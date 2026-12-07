@@ -62,7 +62,7 @@ def to_array_fix(fix, lever, mount_deg):
 
 
 def blank_record(t):
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]})})
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]})})
     return sonar.make_record(make_pose(), time_ns=T0 + int(t * 1e9))
 
 
@@ -253,7 +253,7 @@ def test_a_target_seen_through_the_corrected_pose_is_where_the_array_saw_it(engi
                      "roll": 0.03 * np.sin(0.7 * t) + 4 * DEG, "pitch": -3 * DEG, "yaw": np.pi / 4, "vx": 1.06, "vy": 1.06, "vz": 0.25,
                      "sound_speed": 1500.0, "water_depth": 100.0, "roll_sigma": 0.0004})
     array = [to_array_fix(f, lever, mount) for f in unit]
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
                                                        "transmit": {"waveform": {"duration": 1.0}}})
     chain = {"bearings_deg": [-50.0, 50.0, 0.5], "cfar": {"pfa": 1e-6, "guard_m": 20.0, "train_m": 100.0}, "min_snr_db": 15.0,
              "backend": "host", "engine": engine, "tracker": {"range_sigma": 5.0, "confirm_hits": 2},

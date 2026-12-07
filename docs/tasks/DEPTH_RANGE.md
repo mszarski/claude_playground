@@ -27,7 +27,7 @@ The figure quoted for the face builds' anchored `pre_mission` profile (12 km med
 2. **The depth is computed from the true ray's own launch angle** (`ray_depth_arcs(z_own, angle, ...)` with the angle of the
    true path): no stacked-row angle is measured, and the angle's noise enters only the sigma, not the estimate.
 3. **The uncertainty studied is not the one shipped.** Studied: `sigma_profile_m_s` 2.0 / 2.5 / 2.5 / 0.4 / 0.4 / 0.4 m/s at
-   0 / 50 / 200 / 250 / 600 / 1000 m, `sample_sigma_m_s` 0.1. Shipped in `popoto_face_3x32` and `_ss5`
+   0 / 50 / 200 / 250 / 600 / 1000 m, `sample_sigma_m_s` 0.1. Shipped in `flank_face_3x32` and `_ss5`
    (`configs/builds/profiles/temperate_climatology.yaml`): 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s at 0 / 50 / 200 / 600 / 1000 m,
    `sample_sigma_m_s` 0.2.
 
@@ -81,7 +81,7 @@ angle's sigma there may be some 25 % small; four pings a case.
 
 ## DR.2 What estimates depth, and what the physics says before measuring
 
-`PYTHONPATH=python python3 tools/depth_range_sweep.py --physics` (the build `popoto_face_3x32`; 4-6 kHz, c = 1500 m/s).
+`PYTHONPATH=python python3 tools/depth_range_sweep.py --physics` (the build `flank_face_3x32`; 4-6 kHz, c = 1500 m/s).
 
 **(a) The stacked rows** (the only depth the deployed face reports; `chain.elevation`, both engines, the fold of
 `elevation.fold_depth`). Rows at -0.75, -0.20, +0.75 m: an aperture of 1.5 m = 5.0 wavelengths at 5 kHz, a resolution
@@ -136,7 +136,7 @@ dangerous case.
 
 ## DR.3 The 1.7 km failure of the rehearsal self-test, exactly
 
-`tools/build_from_spec.py popoto_face_3x32 --out DIR --self-test --only rehearsal` (22 min on this CPU; C++ and Python
+`tools/build_from_spec.py flank_face_3x32 --out DIR --self-test --only rehearsal` (22 min on this CPU; C++ and Python
 equal): free field passes; the rehearsal (100 m of water over sand, own depth 30 m, the target 60 m deep at 1.7 km, 3 deg of
 roll at 1.5 deg/s, raw boards with their clocks) gives:
 
@@ -340,7 +340,7 @@ Not run here, for the GPU job (`tools/gpu_job.sh --help`; one JSON a sweep, uplo
 
 The `eigenray` tier on this grid needs a fidelity option the tool does not have yet (a follow-up).
 
-The rehearsal self-test with the baseline (22 min on this CPU): `tools/build_from_spec.py popoto_face_3x32 --out DIR
+The rehearsal self-test with the baseline (22 min on this CPU): `tools/build_from_spec.py flank_face_3x32 --out DIR
 --self-test --only rehearsal`; the shelf at 12 km with Bellhop: `tests/python/test_buildspec.py -k 12km` (GPUSONAR_BELLHOP).
 
 Files: `tools/depth_range_sweep.py` (new), `tests/python/test_depth_range_sweep.py` (new: 9 tests, 5 expected to fail,
@@ -436,7 +436,7 @@ deployment files); approved in principle, shown to the owner before merge.
 
 ### What got worse, what is still wide or not run (read first)
 
-1. **Wider depth sigmas and fewer calls on every deployed long-range face build** (`popoto_vehicle_elevation`, `_ss5`). On
+1. **Wider depth sigmas and fewer calls on every deployed long-range face build** (`flank_vehicle_elevation`, `_ss5`). On
    the 12 cases below (16 stacked-row depths) the median stated sigma goes from 51.6 to 97.4 m (per depth 1.3 to 6.4 times,
    median 1.9) and the calls from 8 "submerged" (3 of them wrong: the ship) and 8 undecided to 1 "submerged" (right) and 15
    undecided: **four right "submerged" calls are lost** (60 m at 1.7 km from 30 m; 60 m at 1 km in 100 m of water, twice;

@@ -2,7 +2,7 @@
 
 Closes the gap between sparse 1..N hydrophone calibration (`simcal.py`) and full
 multi-element horizontal flank arrays (`16..64+` channels, plus arbitrary 2-D/3-D towed
-or seafloor arrays such as SWellEx-96 `HLA North` 27-ch, `32`-ch Popoto-sized slice, and
+or seafloor arrays such as SWellEx-96 `HLA North` 27-ch, `32`-ch Flank-sized slice, and
 `55`-ch dual-HLA):
 
 1. `read_sio_array`: clean-room streaming reader for Scripps MPL `.sio` / `.sio.gz`

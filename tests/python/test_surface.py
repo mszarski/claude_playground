@@ -48,7 +48,7 @@ def test_surface_reverberation_level():
     depth, pulse, wind, fc = 20.0, 2e-3, 8.0, 27.5e3
     intensity = 0.0
     for seed in range(6):
-        sonar = SonarModel.load("popoto_8", {
+        sonar = SonarModel.load("flank_8", {
             "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]},
                         "sensitivity_db": None},
             "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": fc, "f_stop": fc,
@@ -71,7 +71,7 @@ def test_surface_reverberation_level():
 
 
 def test_unknown_reverberation_model_is_refused():
-    sonar = SonarModel.load("popoto_8", {"receive": {"window": {"range": [25.0, 40.0]}}})
+    sonar = SonarModel.load("flank_8", {"receive": {"window": {"range": [25.0, 40.0]}}})
     with pytest.raises(ValueError, match="reverberation model"):
         simulate_ping(sonar, make_pose(position=(0, 0, 20.0)), Scene(), adc=False,
                       reverberation=[{"boundary_z": 0.0, "model": "nope"}])

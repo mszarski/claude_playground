@@ -76,7 +76,7 @@ CLOSED = {
 }
 
 # Bounds, from the measurement (job 6b120ff2eac0109646acf3af, 17 scenes, two runs each, and job 6b123aa39a452457e186ae6a,
-# 24 scenes one run each, bellhopcxx and bellhopcuda; the two closed cases; popoto_12km_ocean_front apart, KNOWN below): the coherent pressure at the run's frequency, p99 over receivers, worst 1.26 dB
+# 24 scenes one run each, bellhopcxx and bellhopcuda; the two closed cases; flank_12km_ocean_front apart, KNOWN below): the coherent pressure at the run's frequency, p99 over receivers, worst 1.26 dB
 # (fjord_static_trial_2row) -> bound 2.0 dB; the incoherent energy after joining pairs, p99, worst 0.60 dB
 # (flank_ridge_nx2d) -> bound 1.0 dB. Margins about 1.6 times. Eigenray-by-eigenray delays and amplitudes are printed,
 # not bounded: about 1 % of eigenrays (steep, many-bounce, at beam edges) pair with a different eigenray or split
@@ -125,14 +125,14 @@ _FRONT = ("range-dependent water (SSP 'Q', five runs): coherent pressure p99 3.4
           "from Fortran, both bellhopcxx and bellhopcuda (job 6b123aa39a452457e186ae6a); the only scene over the 2 dB bound. "
           "Not explained: the programs step to the range-dependent sound-speed cells' boundaries differently (their "
           "doc/accuracy.md) is the likely cause, not shown (sonar-249n follow-up)")
-_DEEP = ("refracting water over a deep bottom: coherent pressure p99 5.86 dB (popoto_env_deep_silt_1000m) and 2.29 dB "
-         "(popoto_env_winter_sand_200m) from Fortran with bellhopcxx, measured on this machine's CPU (bellhopcuda not run "
+_DEEP = ("refracting water over a deep bottom: coherent pressure p99 5.86 dB (flank_env_deep_silt_1000m) and 2.29 dB "
+         "(flank_env_winter_sand_200m) from Fortran with bellhopcxx, measured on this machine's CPU (bellhopcuda not run "
          "there; its arrivals equalled bellhopcxx's on every run compared on the device); joined energy within 0.12 dB, "
          "eigenray delays up to 155 us apart: the single-frequency field near caustics is sensitive to small ray "
          "differences. Not investigated further (sonar-249n follow-up)")
-KNOWN = {("popoto_12km_ocean_front", "cxx"): _FRONT, ("popoto_12km_ocean_front", "cuda"): _FRONT,
-         ("popoto_env_deep_silt_1000m", "cxx"): _DEEP, ("popoto_env_deep_silt_1000m", "cuda"): _DEEP,
-         ("popoto_env_winter_sand_200m", "cxx"): _DEEP, ("popoto_env_winter_sand_200m", "cuda"): _DEEP}
+KNOWN = {("flank_12km_ocean_front", "cxx"): _FRONT, ("flank_12km_ocean_front", "cuda"): _FRONT,
+         ("flank_env_deep_silt_1000m", "cxx"): _DEEP, ("flank_env_deep_silt_1000m", "cuda"): _DEEP,
+         ("flank_env_winter_sand_200m", "cxx"): _DEEP, ("flank_env_winter_sand_200m", "cuda"): _DEEP}
 
 
 @pytest.mark.parametrize("name", list(PROGRAMS))

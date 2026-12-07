@@ -214,8 +214,8 @@ def scene_config(name, args):
     from gpusonar.sonar import SonarModel
     cfg = load_scenario_config(name, expand=False)
     if getattr(args, "set", None):
-        # --set KEY=VALUE (opt-in), as tools/doppler_tone_eval.py takes it: e.g. the 1 s linear sweep popoto_long_range sent until
-        # D-256, which the committed baseline runs on popoto_12km were made with (tools/regen_stale.py states it)
+        # --set KEY=VALUE (opt-in), as tools/doppler_tone_eval.py takes it: e.g. the 1 s linear sweep flank_long_range sent until
+        # D-256, which the committed baseline runs on flank_12km were made with (tools/regen_stale.py states it)
         import sys as _sys
         from pathlib import Path as _Path
         _sys.path.insert(0, str(_Path(__file__).resolve().parent))
@@ -465,7 +465,7 @@ def cmd_reverb_spectrum(args):
         rev = dict(model="chapman_harris", scatterer_motion=dict(wind_speed=float(args.wind)))
     if args.geometry == "bistatic" or args.boundary == "surface":
         rev.update(geometry="bistatic", n_elevation=9)
-    cfg = dict(name="doppler_study_reverb", sonar="popoto_long_range", fidelity="image_source",
+    cfg = dict(name="doppler_study_reverb", sonar="flank_long_range", fidelity="image_source",
                sonar_overrides=dict(transmit=dict(waveform=dict(type="cw", f_start=f0, f_stop=f0, duration=T,
                                                                 window_alpha=0.5)),
                                     receive=dict(kind="baseband", sample_rate=8000.0, window=dict(range=[1500.0, 3500.0]))),

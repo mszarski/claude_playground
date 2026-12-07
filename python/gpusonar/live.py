@@ -37,7 +37,7 @@ _DEFAULT_MULTISCALE = detect.multiscale
 DEFAULTS = {
     "bearings_deg": [-40.0, 40.0, 0.5],        # first, last, step: from broadside
     "window": "hann",                          # aperture weighting
-    "sync": None,                              # several boards: {sonar: popoto_4x7} or {reference: {...}}, see sync.py
+    "sync": None,                              # several boards: {sonar: flank_4x7} or {reference: {...}}, see sync.py
     "blanking": None,                          # {recovery_s, taper_s, mode: zero | ignore}: the projector's own sound overloads the
                                                # inputs for the pulse and their recovery after it: blank that, report no nearer
     "grating_veto": None,                      # opt-in sub-band split grating-lobe veto (sonar-68e; Urick 1983 Ch. 3, Van Trees

@@ -53,7 +53,7 @@ tests in `tests/python/test_surface_tail_lmxz.py` prove each opt-in remedy passe
      `[2, 2, 2, 1] -> [1, 1, 1, 1]` (`2 -> 1` tracks) at `6 km` and `[2, 2, 2, 2] -> [1, 1, 1, 1]` (`2 -> 1` tracks) at
      `12 km` (`deep_target_surface_tail.*.two_targets_40m_apart_second_minus_10db_tradeoff`).
 3. **`time_spread.max_spacing` increases two-way ray pairs `(K (1 + n_taps))^2` and simulation time (`ours`).**
-   - On 4 baseband pings of `popoto_12km` (`image_source`, `max_order: 1`, NVIDIA L4 CUDA), simulation wall time grows
+   - On 4 baseband pings of `flank_12km` (`image_source`, `max_order: 1`, NVIDIA L4 CUDA), simulation wall time grows
      from `2.1369 s` (`taps: 6`) to `6.2542 s` (`max_spacing: 4.0e-3`, `2.9x`) and `19.3541 s` (`max_spacing: 2.0e-3`,
      `9.1x`) at `6 km`, and from `2.0310 s` to `9.4756 s` (`4.7x`) and `56.6014 s` (`27.9x`) at `12 km`.
 4. **`chain.cfar.background: "smallest_of"` slightly raises clean-noise finite-training thresholds and cannot escape
@@ -116,9 +116,9 @@ tests in `tests/python/test_surface_tail_lmxz.py` prove each opt-in remedy passe
   grazing, `SD = 5 m, RD = 0.2 m, 5 m/s` wind), restoring `boat_under_way` to `2.9923 m/s` on `fls_330k_transit` and
   classifying `boat_closing` as `mover` on `3/3` (`5/5`) seeds of `fls_170k_traffic` with `0` false movers.
 
-### 2.3 Shallow `14`-bounce CA-CFAR right-window self-masking (`popoto_face_2row_shallow`)
+### 2.3 Shallow `14`-bounce CA-CFAR right-window self-masking (`flank_face_2row_shallow`)
 
-- **Root cause (`ours`).** On `popoto_face_2row_shallow` (`100 m` water, `3 km` range, `max_order` keeping `14` bounce
+- **Root cause (`ours`).** On `flank_face_2row_shallow` (`100 m` water, `3 km` range, `max_order` keeping `14` bounce
   orders, `guard_m = 20 m`, `train_m = 100 m`, `min_snr_db = 15.0`), the target's own reverberant surface/bottom bounce
   train fills the entire far training window `[3015 m, 3115 m]` at `+27 dB` above the clean ambient noise in the near
   training window `[2875 m, 2975 m]`. Two-sided cell-averaging (`background: "mean"`) averages clean `1x` left noise with
@@ -130,7 +130,7 @@ tests in `tests/python/test_surface_tail_lmxz.py` prove each opt-in remedy passe
   both Python (`detect.background`) and C++ (`DetectorCellKernel` and `DetectorHullKernel` on Host, CUDA, and Metal) take
   `min(mean_lo, mean_hi) / mu_SO(a)` with `a = min(n_lo, n_hi) * train_looks_per_cell`,
   `mu_SO(a) = 1 - Gamma(a + 1/2) / (sqrt(pi) Gamma(a + 1))`, and `worth = min(n_lo, n_hi)` (falling back to `mean` near
-  window edges). On `popoto_face_2row_shallow`, `"smallest_of"` uses the uncontaminated near training window and lifts all
+  window edges). On `flank_face_2row_shallow`, `"smallest_of"` uses the uncontaminated near training window and lifts all
   4 pings to `[44.84, 43.87, 44.60, 44.38] dB` (`0.0000 dB` Python vs C++ difference), passing every wide and bounded
   elevation/depth assertion on both engines.
 
@@ -181,19 +181,19 @@ Python and C++ (`LiveChain`) agree to `0.0000 m` in range and `0.0000 dB` in SNR
 | `fls_330k_transit` (`full`, 10 pings) | `boat_under_way` speed (`m/s`) / `boat_at_anchor` | — | `3.9861` / tracked (`0.9240 m/s`) | `3.9242` / untracked *(trade-off)* |
 | `fls_170k_traffic` (`quick`, seeds `63..65`, 3-seed gate) | `boat_closing == "mover"` / false movers (`<= 2` wanted) | `3/3` `mover` (`5.92, 6.09, 5.83 m/s`), `1` false mover (**PASS**) | `1/3` `mover` (`5.81`, `12.15` unc., untracked), `0` false (**FAIL**, strict `xfail`) | `3/3` `mover` (`5.79, 5.89, 5.96 m/s`), `0` false (`"dahl"`, **PASS**) |
 | `fls_170k_traffic` (`quick`, seeds `63..67`, 5-seed view) | `boat_closing == "mover"` / false movers | `5/5` `mover` (`5.83..6.09 m/s`), `1` false mover | `2/5` `mover`, `0` false | `5/5` `mover` (`5.79..5.96 m/s`), `0` false (`"dahl"`) |
-| `popoto_face_2row_shallow` (4 pings, `min_snr_db = 15.0`) | Bounded strongest SNR per ping (`dB`) | `[None, 15.24, 15.32, 15.30]` (**PASS** ping 4) | `[None, 15.53, 15.96, None]` (`14.71 dB` unthresholded on ping 4; **FAIL**, strict `xfail`) | `[44.84, 43.87, 44.60, 44.38]` (`background: "smallest_of"`, **PASS** all 4 pings) |
-| `popoto_face_2row_shallow` (ping 4 bounded, true `z = 60 m`) | `elevation_deg` / `depth_m +- sigma_m` / track `depth_m` | `-0.1650 deg` / `38.62 +- 31.83 m` / `37.62 m` | no detection on ping 4 | `-0.1545 deg` / `38.07 +- 27.82 m` / `37.69 m` (`path: "direct"`, `kind: "static"`) |
+| `flank_face_2row_shallow` (4 pings, `min_snr_db = 15.0`) | Bounded strongest SNR per ping (`dB`) | `[None, 15.24, 15.32, 15.30]` (**PASS** ping 4) | `[None, 15.53, 15.96, None]` (`14.71 dB` unthresholded on ping 4; **FAIL**, strict `xfail`) | `[44.84, 43.87, 44.60, 44.38]` (`background: "smallest_of"`, **PASS** all 4 pings) |
+| `flank_face_2row_shallow` (ping 4 bounded, true `z = 60 m`) | `elevation_deg` / `depth_m +- sigma_m` / track `depth_m` | `-0.1650 deg` / `38.62 +- 31.83 m` / `37.62 m` | no detection on ping 4 | `-0.1545 deg` / `38.07 +- 27.82 m` / `37.69 m` (`path: "direct"`, `kind: "static"`) |
 
 ### Table 4 — Cross-modality regression and deployed 12 km checks (`cross_modality`, L4 CUDA)
 
 - **SAS (`sas_minsas_survey`, quick):** leg 1 covered `0.7276`, shadow `-32.81 dB`, `wreck_hull` `+39.98 dB`; leg 2 covered
   `0.7259`, shadow `-43.03 dB`, `wreck_hull` `+41.08 dB` (unchanged).
-- **3-row free-field (`popoto_elevation_free`):** track depths `[9.9283, 60.0460, 159.8119] m` under defaults and
+- **3-row free-field (`flank_elevation_free`):** track depths `[9.9283, 60.0460, 159.8119] m` under defaults and
   `[9.9283, 60.0460, 159.8118] m` under `smallest_of` + `tail_span_m: 60.0` (`<= 0.1 mm` difference).
-- **Bellhop scenes (`flank_patrol`, `popoto_far_mover`):** `flank_patrol` submarine error `3.5048 m`, velocity
-  `[2.8118, 0.0536] m/s`, wreck error `1.2404 m`; `popoto_far_mover` ship error `6.6932 m`, array gains `20.32 < 23.39 <
+- **Bellhop scenes (`flank_patrol`, `flank_far_mover`):** `flank_patrol` submarine error `3.5048 m`, velocity
+  `[2.8118, 0.0536] m/s`, wreck error `1.2404 m`; `flank_far_mover` ship error `6.6932 m`, array gains `20.32 < 23.39 <
   26.28 dB` (`8 / 16 / 32` hydrophones).
-- **Deployed 3-row 12 km Bellhop (`popoto_12km_3row`, 6 pings, `popoto_vehicle_elevation` chain):**
+- **Deployed 3-row 12 km Bellhop (`flank_12km_3row`, 6 pings, `flank_vehicle_elevation` chain):**
   - Deployed default (`mean`, `tail_span_m: 0`): detections `[2, 2, 2, 2, 2, 1]`, strongest SNR
     `[25.31, 24.76, 26.12, 26.21, 26.30, 24.35] dB`, `2` confirmed tracks (`1` mover).
   - With `tail_span_m: 60.0`: identical to `0.0001 dB`.
@@ -230,7 +230,7 @@ Sec. 7.4; Gamma-looks debiasing `ours`). NVIDIA L4 jobs `6b14ae0d5f905d98005dae6
      in `z`) into one Swerling-1 voxel at `170 kHz` (`1/3` seeds `mover` vs `3/3` flat). Opt-in `coherence_length: "dahl"`
      (`(0.080, 0.011) m` at `330 kHz`, `(0.155, 0.022) m` at `170 kHz`) gives `2.99 m/s` on `fls_330k_transit` and `3/3`
      (`5/5`) `mover` with `0` false movers on `fls_170k_traffic`.
-  3. *`popoto_face_2row_shallow`:* `14`-bounce target multipath fills the far training window `[3015, 3115] m` at `+27 dB`
+  3. *`flank_face_2row_shallow`:* `14`-bounce target multipath fills the far training window `[3015, 3115] m` at `+27 dB`
      over ambient noise, inflating `background: "mean"` by `+24 dB` (`15.30 dB` flat -> `14.71 dB < 15.0 dB` rough on ping
      4). Opt-in `cfar.background: "smallest_of"` (Python and C++ Host/CUDA/Metal) lifts pings 1..4 to
      `[44.84, 43.87, 44.60, 44.38] dB`, passing all wide and bounded depth assertions (`38.07 +- 27.82 m` on ping 4,

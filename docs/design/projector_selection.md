@@ -38,7 +38,7 @@ duty = 2 s every 18.9 s; level unchanged, so the drive voltages and volt-amperes
   can change the pulse length from one ping to the next, and how soon after a transmission the receiver can listen
   (`projector.blanking_after_s` of the face specs now holds an `unconfirmed` 0.05 s placeholder, opening the disabled
   `short_range` preset at 225 m). Nothing in this document's tables includes the mode.
-- **Sea-state-5 alternate (`Q68`, `configs/builds/popoto_face_3x32_ss5.yaml`, measured in `D-260` `candidate_ss5_hfm4p203`)**:
+- **Sea-state-5 alternate (`Q68`, `configs/builds/flank_face_3x32_ss5.yaml`, measured in `D-260` `candidate_ss5_hfm4p203`)**:
   a **4.0 s hyperbolic sweep (`type: hfm`) at 203.0 dB rms** (`209 dB re 1 uPa^2 s at 1 m` a ping, `19.1 %` duty = 4.0 s
   every 20.9 s) for sea state 5 (12.6 m/s wind). No single listed unit reaches 203.0 dB rms (`Massa TR-1075D` reaches
   202.0 / 202.4 / 201.7 dB at 4 / 5 / 6 kHz at its 30 % duty rating, 1.3 dB short). Backed in
@@ -89,7 +89,7 @@ Both conventions are printed wherever it matters.
 
 ## 0. Summary
 
-| Requirement | Value for the 12 km point (`popoto_face_3x32`) | Origin |
+| Requirement | Value for the 12 km point (`flank_face_3x32`) | Origin |
 | --- | --- | --- |
 | Source level | 197 dB re 1 µPa at 1 m rms; each dB is a dB of SNR. at 197 dB the ship at 12 km has -1.1 / +1.4 / +2.9 dB of margin with 1 / 2 / 3 rows (detection probability 0.22 / 0.87 / 0.99 on one ping); at 194 dB three rows are just under the design probability (-0.1 dB, 0.46; two rows -1.6 dB, 0.13); 190 dB does not detect it | link budget, Sec. 1.1 |
 | Band | 4–6 kHz, 40% of the centre; response within 3 dB across it (mechanical Q of 2.4 or less), or voltage headroom to equalise | Sec. 1.2 |
@@ -475,7 +475,7 @@ Z(f) = |Z| e^{jφ}:
 - **Waveform fidelity.** A class-D stage switching at hundreds of kHz puts ripple into the cable; its harmonics
   must stay clear of the 38–48 kHz synchronisation burst and of the ADC's alias bands (102.4 kHz sampling).
   A transmit-current or voltage monitor output is worth asking for: it gives the replica and the trigger instant
-  the build needs ("a trigger whose instant is in the board stream", `popoto_parts.md`).
+  the build needs ("a trigger whose instant is in the board stream", `flank_parts.md`).
 
 ### 1.8 The trade that reduces all of the above: lower level, longer or coded pulse
 
@@ -534,7 +534,7 @@ needs the near field) and two to four times the Doppler channels.
 The short row (32 at 0.09 m) with the 0.1 s pulse of the short-range builds. The table below is from before the
 detector recount of D-134: *Needed* is now 15.3 dB, so every margin is 0.1 dB less; the Pd and reach columns were not
 recomputed. *Tool*
-(`tools/projector_requirements.py popoto_testauv_1x32 --levels 160 ... --ranges 500 1000 2000`):
+(`tools/projector_requirements.py flank_testauv_1x32 --levels 160 ... --ranges 500 1000 2000`):
 
 | Rows | Source level (dB) | Needed (dB) | Ship at 0.5 km (dB) | Ship at 1 km (dB) | Ship at 2 km (dB) | margin at 2 km (dB) | Pd at 2 km | Small at 0.5 km (dB) | Small at 1 km (dB) | Small at 2 km (dB) | Reach ship / small (km) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1130,9 +1130,9 @@ Naval Postgraduate School archive (Calhoun):
   active sonar operations in shallow water", thesis, 1997,
   https://calhoun.nps.edu/items/7b583fbe-ec21-4d14-8524-3bbf343aebaf (abstract).
 
-Repository files read: `docs/DESIGN.md` (Sec. 3 and 5), `docs/design/popoto_parts.md`,
-`docs/design/direct_sound_study.json`, `docs/design/popoto_12km.json`, `configs/builds/*.yaml`,
-`tools/popoto_range_study.py`, `python/gpusonar/buildspec.py`, `docs/HARDCODED_AUDIT.md` (P-5),
+Repository files read: `docs/DESIGN.md` (Sec. 3 and 5), `docs/design/flank_parts.md`,
+`docs/design/direct_sound_study.json`, `docs/design/flank_12km.json`, `configs/builds/*.yaml`,
+`tools/flank_range_study.py`, `python/gpusonar/buildspec.py`, `docs/HARDCODED_AUDIT.md` (P-5),
 `docs/REFERENCE_DESIGN.md`.
 
 ## Appendix A. Feeding back into the build spec
@@ -1192,8 +1192,8 @@ their owner to apply; every one stays `unconfirmed` until a data sheet or a meas
 ## Appendix B. Reproducing the numbers
 
     PYTHONPATH=python python3 tools/projector_requirements.py                      # all builds; writes docs/design/projector_requirements.json
-    PYTHONPATH=python python3 tools/projector_requirements.py popoto_face_3x32
-    PYTHONPATH=python python3 tools/projector_requirements.py popoto_testauv_1x32 --levels 160 165 170 175 180 185 190 197 --ranges 500 1000 2000 --no-json
+    PYTHONPATH=python python3 tools/projector_requirements.py flank_face_3x32
+    PYTHONPATH=python python3 tools/projector_requirements.py flank_testauv_1x32 --levels 160 165 170 175 180 185 190 197 --ranges 500 1000 2000 --no-json
     PYTHONPATH=python python3 tools/projector_candidates.py                        # Sec. 3 tables; writes docs/design/projector_candidates.json
 
 The tool reads the build spec, so a changed source level, band, pulse, projector position, hydrophone

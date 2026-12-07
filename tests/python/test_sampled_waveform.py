@@ -218,7 +218,7 @@ def test_sources_file_and_inline_samples_give_the_same_pulse(tmp_path):
 # --- the record ---------------------------------------------------------------------------------
 
 def test_record_carries_the_pulse_in_its_existing_fields_and_survives_the_file(tmp_path):
-    sonar = sonar_with("popoto_8", {"type": "sampled", "source": "barker", "code": 13, "duration": 6.5e-3},
+    sonar = sonar_with("flank_8", {"type": "sampled", "source": "barker", "code": 13, "duration": 6.5e-3},
                        95.0, 105.0)
     rec = simulate_ping(sonar, make_pose(), Scene().add_points([sonar.boresight * 100.0]),
                         environment={"sound_speed": C}, absorption_model="none", adc=False)
@@ -383,14 +383,14 @@ def test_sampled_lfm_matches_analytic_lfm_in_every_propagation_tier(label, kind)
 @pytest.mark.parametrize("kind", ["baseband", "real"])
 @pytest.mark.parametrize("source, n_chips, extra", [("barker", 13, {"code": 13}), ("mseq", 127, {"degree": 7})])
 def test_phase_coded_pulse_compresses_to_the_expected_peak_and_sidelobes_at_the_right_range(kind, source, n_chips, extra):
-    """popoto_8's band (20-35 kHz), chip rate 7.5 kHz (the band is twice the chip rate).
+    """flank_8's band (20-35 kHz), chip rate 7.5 kHz (the band is twice the chip rate).
     Expected: a peak equal to the echo amplitude at the two-way delay, and the code's
     sidelobes: 1/13 (-22.3 dB) for Barker 13; for the m-sequence the aperiodic sidelobes of
     this 127-chip code computed from the chips themselves."""
     chip_rate = 7.5e3
     wave = {"type": "sampled", "source": source, "duration": n_chips / chip_rate, **extra}
     r0 = 100.0
-    sonar = sonar_with("popoto_8", wave, r0 - 10.0, r0 + 14.0, kind, omni=True)
+    sonar = sonar_with("flank_8", wave, r0 - 10.0, r0 + 14.0, kind, omni=True)
     target = sonar.boresight * r0 + np.array([0.3, 0.0, 0.2])
     rec = simulate_ping(sonar, make_pose(), Scene().add_points([target]), environment={"sound_speed": C},
                         absorption_model="none", adc=False)
@@ -420,7 +420,7 @@ def test_phase_coded_pulse_compresses_to_the_expected_peak_and_sidelobes_at_the_
 
 def test_cpp_pulse_compression_of_a_sampled_pulse_matches_the_numpy_reference():
     wave = {"type": "sampled", "source": "mseq", "degree": 6, "duration": 63 / 7.5e3}
-    sonar = sonar_with("popoto_8", wave, 90.0, 110.0, omni=True)
+    sonar = sonar_with("flank_8", wave, 90.0, 110.0, omni=True)
     scene = Scene().add_points([sonar.boresight * 97.0, sonar.boresight * 103.0], amplitude=[1.0, 0.5j])
     rec = simulate_ping(sonar, make_pose(), scene, environment={"sound_speed": C}, absorption_model="none", adc=False)
     for scale in (1.0, 1.004):

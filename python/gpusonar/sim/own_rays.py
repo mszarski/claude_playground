@@ -667,8 +667,8 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     the construction Bellhop's printout names for its default run ("Geometric hat beams in Cartesian coordinates");
     "pair" brackets each receiver between two neighbouring rays of one bounce history, which leaves a receiver near
     the surface or the bed without the arrivals whose neighbouring rays differ there in bounce count (measured at the
-    targets of `popoto_env_winter_sand_200m`, 2 m deep: -1.52 dB against Bellhop with "pair", -0.41 dB with "hat";
-    `popoto_12km`, 5 m: -0.39 and -0.04 dB). `tube` applies to "pair" only."""
+    targets of `flank_env_winter_sand_200m`, 2 m deep: -1.52 dB against Bellhop with "pair", -0.41 dB with "hat";
+    `flank_12km`, 5 m: -0.39 and -0.04 dB). `tube` applies to "pair" only."""
     if tube not in ("pair", "drt"):
         raise ValueError(f"own rays: tube {tube!r}: pair or drt")
     if construction not in ("pair", "hat"):

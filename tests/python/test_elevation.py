@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXE = ROOT / "build" / "bin" / "sonar_live"
 C = 1500.0
 BASEBAND = {"kind": "baseband", "sample_rate": 8.0e3}
-FACE2, FACE3, STATIC2, STATIC3 = "popoto_long_range_2row", "popoto_long_range_3row", "popoto_static_2row", "popoto_static_3row"
+FACE2, FACE3, STATIC2, STATIC3 = "flank_long_range_2row", "flank_long_range_3row", "flank_static_2row", "flank_static_3row"
 NEAR2 = "two rows 0.30 m apart"       # rows of the static frame a wavelength apart: no repeats
 CHAIN = {"bearings_deg": [-50.0, 50.0, 0.5], "range_cell_m": 2.0, "cfar": {"pfa": 1e-6, "guard_m": 20.0, "train_m": 100.0},
          "min_snr_db": 15.0, "backend": "host", "tracker": {"range_sigma": 5.0, "bearing_sigma_deg": 1.0, "confirm_hits": 2, "max_misses": 2},
@@ -96,7 +96,7 @@ def strongest(report):
 
 def static_chain(scenario):
     """The static array's own deployment file, as a chain for baseband pings of a scenario's water."""
-    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_static_3row.yaml")
+    chain = load_yaml(ROOT / "configs" / "deploy" / "flank_static_3row.yaml")
     assert "static" in chain["nav"] and chain["chain"]["elevation"]["attitude_time"] == "transmit"      # a fixed pose: no history
     chain = chain["chain"]
     chain.pop("sync")
@@ -110,7 +110,7 @@ def static_chain(scenario):
 def test_static_array_reports_depths_in_free_field_and_tracks_a_passing_target():
     """The frame does not move. Free field, tilted 2 degrees: the three targets' depths. A target crossing at
     3 m/s in 30 m of water: one mover at that speed and near its depth, and nothing else moving."""
-    sc = load_scenario_config("popoto_static_free")
+    sc = load_scenario_config("flank_static_free")
     assert sc["platform"]["velocity"] == [0, 0, 0] and SonarModel.load(sc["sonar"]).config["platform"]["static"] is True
     truth_depths = sorted(float(o["positions"][0][2]) for o in sc["scene"])
     records = run_scenario(dict(sc, pings=dict(sc["pings"], count=3))).records
@@ -119,7 +119,7 @@ def test_static_array_reports_depths_in_free_field_and_tracks_a_passing_target()
         assert last["rows"] == 3 and sorted(t["depth_m"] for t in last["tracks"]) == pytest.approx(truth_depths, abs=1.0), engine
         assert all(t["kind"] != "mover" and t["speed_m_s"] < 0.5 for t in last["tracks"]), engine
         assert all(d["elevation_sigma_deg"] >= 1.0 for d in last["detections"]), engine      # the frame's assumed tilt accuracy is owned up to
-    sc = load_scenario_config("popoto_static_passing")
+    sc = load_scenario_config("flank_static_passing")
     mover = sc["scene"][0]
     records = run_scenario(dict(sc, pings=dict(sc["pings"], count=6))).records
     for engine in ("python", "cpp"):
@@ -154,7 +154,7 @@ def test_static_array_hears_the_elevation_of_noise_sources():
 # --- layout and rows --------------------------------------------------------------------------------
 
 def test_stage_layouts_put_rows_at_their_heights_and_boards_follow():
-    one, two, three = (SonarModel.load(n) for n in ("popoto_long_range", FACE2, FACE3))
+    one, two, three = (SonarModel.load(n) for n in ("flank_long_range", FACE2, FACE3))
     assert (two.n_elements, len(two.boards), three.n_elements, len(three.boards)) == (64, 8, 96, 12)
     assert np.allclose(two.positions[:32, [0, 1]], one.positions[:, [0, 1]])          # each row is the one-row array
     assert np.allclose(two.positions[:32, 2], 0.75) and np.allclose(two.positions[32:, 2], -0.75)   # z is down: the first row is the lower
@@ -168,9 +168,9 @@ def test_stage_layouts_put_rows_at_their_heights_and_boards_follow():
         assert abs(tx[0]) <= plat["span_m"] / 2 and abs(tx[2]) <= plat["height_m"] / 2
         assert tx[0] == 0.0 and tx[2] == plat["height_m"] / 2 and tx[2] > m.positions[:, 2].max()   # was: beyond the rows' ends along the face ([4, 0, 0])
     # The test AUV: 32 hydrophones over 3 m (2 m by override), ONE row. The static drop-in array: two or three rows.
-    p1 = SonarModel.load("popoto_testauv_1row")
+    p1 = SonarModel.load("flank_testauv_1row")
     assert (p1.n_elements, len(p1.boards)) == (32, 4) and 32 * p1.config["array"]["pitch"] <= p1.config["platform"]["span_m"]
-    assert "popoto_testauv_2row" not in list_configs("sonars")
+    assert "flank_testauv_2row" not in list_configs("sonars")
     s2, s3 = SonarModel.load(STATIC2), SonarModel.load(STATIC3)
     assert (s2.n_elements, len(s2.boards), s3.n_elements, len(s3.boards)) == (64, 8, 96, 12)
     for m in (s2, s3):
@@ -180,14 +180,14 @@ def test_stage_layouts_put_rows_at_their_heights_and_boards_follow():
         assert not np.allclose(m.positions[:32, 0], p1.positions[:, 0])           # the test AUV's short row is the exception
     assert sorted(set(np.round(-s3.positions[:, 2], 3))) == pytest.approx([-0.75, -0.20, 0.75])
     assert np.ptp(sonar_rows(NEAR2).positions[:, 2]) == pytest.approx(0.30)
-    short = SonarModel.load("popoto_testauv_1row", {"array": {"pitch": 0.0625}})
+    short = SonarModel.load("flank_testauv_1row", {"array": {"pitch": 0.0625}})
     assert np.ptp(short.positions[:, 0]) == pytest.approx(31 * 0.0625)
     # Four from each row in turn: a board of eight inputs then holds the same stations of both rows.
     inter = SonarModel.load(FACE2, {"array": {"interleave": 4}})
     assert np.allclose(inter.positions[:4], two.positions[:4]) and np.allclose(inter.positions[4:8], two.positions[32:36])
     assert sorted(map(tuple, np.round(inter.positions, 6))) == sorted(map(tuple, np.round(two.positions, 6)))
-    for name, boards in (("popoto_testauv_1row_clocks", 4), ("popoto_static_2row_clocks", 8), ("popoto_static_3row_clocks", 12),
-                         ("popoto_long_range_2row_clocks", 8), ("popoto_long_range_3row_clocks", 12)):
+    for name, boards in (("flank_testauv_1row_clocks", 4), ("flank_static_2row_clocks", 8), ("flank_static_3row_clocks", 12),
+                         ("flank_long_range_2row_clocks", 8), ("flank_long_range_3row_clocks", 12)):
         m = SonarModel.load(name)
         assert len(m.boards) == boards and len(m.config["receive"]["reference"]["channels"]) == boards
 
@@ -195,7 +195,7 @@ def test_stage_layouts_put_rows_at_their_heights_and_boards_follow():
 def test_rows_are_found_from_the_positions_whatever_the_wiring_and_with_channels_missing():
     rec = sonar_rows(FACE2).make_record(make_pose())
     assert elevation.find_rows(rec) == [list(range(32)), list(range(32, 64))] == core.live_find_rows(rec)
-    assert len(elevation.find_rows(sonar_rows("popoto_long_range").make_record(make_pose()))) == 1
+    assert len(elevation.find_rows(sonar_rows("flank_long_range").make_record(make_pose()))) == 1
     assert [len(r) for r in elevation.find_rows(sonar_rows(FACE3).make_record(make_pose()))] == [32, 32, 32]
     inter = sonar_rows(FACE2, array={"interleave": 4}).make_record(make_pose())
     rows = elevation.find_rows(inter)
@@ -383,7 +383,7 @@ def test_tracker_carries_depth_and_chooses_among_an_ambiguous_detections_candida
 
 @pytest.fixture(scope="module")
 def free_field():
-    return run_scenario("popoto_elevation_free").records
+    return run_scenario("flank_elevation_free").records
 
 
 def test_chain_reports_depth_with_the_roll_taken_out_and_the_bearing_corrected(free_field):
@@ -538,7 +538,7 @@ def test_the_elevation_is_searched_about_the_centroid_whatever_range_is_reported
     the elevation's own range for its position, range_m and time: within 0.02 m of the true slant ranges (399.62,
     421.90, 504.08 m), where the leading edge was 3.6, 1.9 and 2.1 m short and the centroid is +0.05, +0.03, -0.02 m.
     The positions are the centroid run's; the tracks differ from it only by the time stamps (a few microseconds)."""
-    sc = load_scenario_config("popoto_static_free")
+    sc = load_scenario_config("flank_static_free")
     truth_depths = sorted(float(o["positions"][0][2]) for o in sc["scene"])
     own = np.asarray(sc["platform"]["position"], float)
     truth_slant = sorted(float(np.linalg.norm(np.asarray(o["positions"][0], float) - own)) for o in sc["scene"])
@@ -565,7 +565,7 @@ def test_the_elevation_is_searched_about_the_centroid_whatever_range_is_reported
 def test_local_sound_speed_from_config_replaces_the_records_in_both_engines():
     """The vehicle measures the sound speed where it is. A record whose environment says 1500 m/s while the
     water is at 1470 puts a target at 1 km 20 m too far; `chain.sound_speed` puts it back."""
-    sonar = sonar_rows("popoto_long_range", window=(800.0, 1200.0))
+    sonar = sonar_rows("flank_long_range", window=(800.0, 1200.0))
     rec = one_ping(sonar, [0.0, 1000.0, 60.0], noise_rms=1e-6, sound_speed=1470.0)
     env = rec.environment
     env.sound_speed = 1500.0
@@ -642,8 +642,8 @@ def test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_dec
     """Two rows on the face. 100 m of water, a target at 60 m depth 3 km away: every arrival is within 4 degrees of level,
     less than half a repeat (5.7 degrees). Searching only where the water lets an echo come from, two rows
     give one answer; searching +-30 degrees they give candidates, which a track that has a depth chooses among."""
-    records = run_scenario("popoto_face_2row_shallow").records
-    cfar_2row = dict(CHAIN["cfar"], background="smallest_of", tail_span_m=60.0)     # as configs/deploy/popoto_face_2row.yaml deploys (D-358 / D-360)
+    records = run_scenario("flank_face_2row_shallow").records
+    cfar_2row = dict(CHAIN["cfar"], background="smallest_of", tail_span_m=60.0)     # as configs/deploy/flank_face_2row.yaml deploys (D-358 / D-360)
     for engine in ("python", "cpp"):
         wide = run(records, dict(CHAIN, cfar=cfar_2row, elevation=dict(QUIET, water_depth=100.0)), engine)
         d = strongest(wide[-1])
@@ -677,7 +677,7 @@ def test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_dec
 def test_interleaved_wiring_gives_the_same_depths():
     """Four hydrophones of each row per board (the rows of a board share its clock): the chain finds
     the rows from the positions, so the channel order does not matter."""
-    sc = load_scenario_config("popoto_elevation_free")
+    sc = load_scenario_config("flank_elevation_free")
     sc["sonar_overrides"]["array"] = {"interleave": 4}
     sc["pings"]["count"] = 3
     records = run_scenario(sc).records
@@ -689,7 +689,7 @@ def test_interleaved_wiring_gives_the_same_depths():
 def test_one_row_is_processed_exactly_as_without_the_option():
     """The option on a one-row array, and the option off, give the same report lines in both engines:
     the long-range row and the prototype's."""
-    for name in ("popoto_long_range", "popoto_testauv_1row"):
+    for name in ("flank_long_range", "flank_testauv_1row"):
         sonar = sonar_rows(name, window=(800.0, 1200.0))
         rng = np.random.default_rng(4)
         pings = [simulate_ping(sonar, make_pose(position=(1.5 * i, 0.0, 30.0), velocity=(1.5, 0.0, 0.0)),
@@ -721,7 +721,7 @@ def test_shallow_channel_direct_surface_and_bottom_arrivals_fold_to_the_targets_
     """Image-source multipath: 100 m of water, array at 30 m, target at 50 m, 1 km. The simulator
     gives every bounce path its own arrival angle at each element (its image position), so the
     surface echo comes from above and the bottom echo from below, as geometry says."""
-    records = run_scenario("popoto_elevation_shallow", {"pings": {"count": 2}}).records
+    records = run_scenario("flank_elevation_shallow", {"pings": {"count": 2}}).records
     rec = records[0].copy()
     recon.prepare([rec])
     rows = elevation.find_rows(rec)
@@ -755,10 +755,10 @@ def test_shallow_channel_direct_surface_and_bottom_arrivals_fold_to_the_targets_
 # --- every stage, from its own files ----------------------------------------------------------------
 
 STAGES = [   # scenario, deployment file, rows, check
-    ("popoto_testauv_trial_1row", "popoto_testauv_1row", 1, None),
-    ("popoto_static_trial_2row", "popoto_static_2row", 2, None),          # None: candidates, no one depth (change A, below)
-    ("popoto_static_trial_3row", "popoto_static_3row", 3, 18.0),
-    ("popoto_elevation_rehearsal", "popoto_elevation_rehearsal", 3, 60.0),
+    ("flank_testauv_trial_1row", "flank_testauv_1row", 1, None),
+    ("flank_static_trial_2row", "flank_static_2row", 2, None),          # None: candidates, no one depth (change A, below)
+    ("flank_static_trial_3row", "flank_static_3row", 3, 18.0),
+    ("flank_elevation_rehearsal", "flank_elevation_rehearsal", 3, 60.0),
 ]
 
 
@@ -882,7 +882,7 @@ def test_exported_command_carries_the_elevation_settings(tmp_path):
     import sys
     sys.path.insert(0, str(ROOT / "tools"))
     import sonar_live
-    cfg = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")
+    cfg = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")
     # The sonar files now state their operational window (750 m to 12.7 km: 1.7 million samples a channel); a short one here.
     cfg["source"]["sonar_overrides"] = {"receive": {"window": {"range": [900.0, 1000.0]}}}
     cmd = sonar_live.export_template(cfg, str(tmp_path / "t.h5"))
@@ -891,11 +891,11 @@ def test_exported_command_carries_the_elevation_settings(tmp_path):
                  "elevation_ssp_depth=0,50,200,600,1000", "elevation_gradient_sigma=0.05", "elevation_water_depth_sigma=5", "sync=1"):
         assert part in cmd, part
     assert gs.RecordReader(str(tmp_path / "t.h5")).read(0).samples.n_channels == 96
-    for name in ("popoto_testauv_1row", "popoto_static_2row", "popoto_static_3row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_elevation_rehearsal"):
+    for name in ("flank_testauv_1row", "flank_static_2row", "flank_static_3row", "flank_face_2row", "flank_vehicle_elevation", "flank_elevation_rehearsal"):
         chain = load_yaml(ROOT / "configs" / "deploy" / f"{name}.yaml")["chain"]
         opts = live.cpp_chain_options(chain, live.sync_reference(chain))
         core.LiveChainCpp(dict(opts, backend=core.Backend.Host))                   # every key is one the C++ chain takes
-    face2 = load_yaml(ROOT / "configs" / "deploy" / "popoto_face_2row.yaml")
+    face2 = load_yaml(ROOT / "configs" / "deploy" / "flank_face_2row.yaml")
     face2["source"]["sonar_overrides"] = {"receive": {"window": {"range": [900.0, 1000.0]}}}
     two = sonar_live.export_template(face2, str(tmp_path / "u.h5"))
     for part in ("elevation_sector_from_depth=1", "elevation_sector_bounces=1", "elevation_use_gradient=1", "elevation_gradient=0.017"):

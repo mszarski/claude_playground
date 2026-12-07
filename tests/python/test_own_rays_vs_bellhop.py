@@ -178,11 +178,11 @@ GATE_XFAIL: dict = {
                         "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
     "flank_seamount_3d_opening_nx2d": "against Bellhop (12441 beams): clusters 87.5 %: " + _REL + "; verdict against PyRAM: "
                                       "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
-    "popoto_12km_ocean_front": "against converged Bellhop (8040 beams): target -0.01 dB, grid p90 0.04 dB, clusters 74.2 %; "
+    "flank_12km_ocean_front": "against converged Bellhop (8040 beams): target -0.01 dB, grid p90 0.04 dB, clusters 74.2 %; "
                                "the shipped 201 beams are 3.70 dB off converged Bellhop at the target; the clusters are "
                                "judged against the exact closed form of the local water in "
                                "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
-    "popoto_env_deep_silt_1000m": "against Bellhop (11201 beams): clusters 75.1 %: BELLHOP is wrong, its delays up to 20 us "
+    "flank_env_deep_silt_1000m": "against Bellhop (11201 beams): clusters 75.1 %: BELLHOP is wrong, its delays up to 20 us "
                                   "off the exact closed form; verdict: "
                                   "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
 }
@@ -269,7 +269,7 @@ def _closed_form_cluster_share(env, f, zs, arr, nodes, max_order=14):
 
 
 @needs_bellhop
-@pytest.mark.parametrize("name", ["popoto_env_deep_silt_1000m", "popoto_env_summer_mud_60m", "popoto_12km_ocean_front"])
+@pytest.mark.parametrize("name", ["flank_env_deep_silt_1000m", "flank_env_summer_mud_60m", "flank_12km_ocean_front"])
 def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form(name):
     """The verdict for these scenes is the gate against the EXACT reference (the closed form of their depth-only
     profile over a level bed), not against Bellhop: at least 95 % of the exact arrivals within 10 dB of their node's

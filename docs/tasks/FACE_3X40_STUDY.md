@@ -3,7 +3,7 @@
 Issue sonar-qr88, 2026-12-03. Every number here is ours (simulation and arithmetic on the build specs; one scene, an illustrative
 deep site, assumed target strengths) unless it says otherwise, and names the file it comes from. The tables at the end are generated
 from the committed JSONs (`tools/face3x40_study.py --doc`) and a test holds them equal (`tests/python/test_face3x40_study_doc.py`).
-**The default build stays `popoto_face_3x32`.** The 3 x 40 family is a named alternate (the owner, 2026-12-03: "leave both options
+**The default build stays `flank_face_3x32`.** The 3 x 40 family is a named alternate (the owner, 2026-12-03: "leave both options
 documented and tested so we dont have to run again").
 
 The owner's words: on the array, "i think we can only do 3.6 basically"; "ventral projector at the bttom of the 2m face and then the
@@ -63,24 +63,24 @@ named). Planner and engineering numbers: `docs/tasks/face3x40_study.json` (Table
 ## What was done
 
 - Row module `long_3p6m` (40 at 0.09 m; count and pitch the owner's stated values) and five builds on it, each generating its sonar,
-  `_clocks` and deployment file through `tools/build_from_spec.py` (nothing hand-edited): `popoto_face_3x40` (4-6 kHz 2 s hyperbolic
-  sweep, one T170 ring, 197.0 dB), `popoto_face_3x40_2ring` (same sweep, two stacked rings, 203.0 dB), `popoto_face_3x40_4ring`
-  (5-8 kHz 2 s, four stacked rings, 210.0 dB, the owner's values), `popoto_face_3x40_8k` (7-9 kHz 2 s, one ring, 197.0 dB; opt-in),
-  `popoto_face_3x40_ss5` (4-6 kHz 4 s, two rings, 203.0 dB: the sea-state-5 waveform, cheap to add). Rows at the 3 x 32's heights
+  `_clocks` and deployment file through `tools/build_from_spec.py` (nothing hand-edited): `flank_face_3x40` (4-6 kHz 2 s hyperbolic
+  sweep, one T170 ring, 197.0 dB), `flank_face_3x40_2ring` (same sweep, two stacked rings, 203.0 dB), `flank_face_3x40_4ring`
+  (5-8 kHz 2 s, four stacked rings, 210.0 dB, the owner's values), `flank_face_3x40_8k` (7-9 kHz 2 s, one ring, 197.0 dB; opt-in),
+  `flank_face_3x40_ss5` (4-6 kHz 4 s, two rings, 203.0 dB: the sea-state-5 waveform, cheap to add). Rows at the 3 x 32's heights
   (-0.75, -0.20, +0.75 m). Projector at the bottom centre of the face, `position_m` [0, 0, 1.0] (owner's statement; exact offset
   unconfirmed). The wider bands needed no hand edit: the sonar's centre frequency, the deployment file's coverage budget and
   absorption, the simulator's noise, absorption, bubble loss and reverberation all follow the waveform (`tests/python/test_face3x40.py`).
 - The measurement: `tools/doppler_gpu_runs.sh` `deep12` gained an opt-in `GPUSONAR_DOPPLER_DEEP12_BUILDS` (the scene's sonar replaced by a
   build's generated sonar; `<build>:<case>+<case>` for a build's own cases) and `GPUSONAR_DOPPLER_DEEP12_SEEDS`; without them the
   sub-run is as before (its existing test, and a new one for the builds). The scene is the one the baseline was judged on
-  (`popoto_12km_deep_sea_state_5` at sea state 3; D-260, D-262): `large_submerged` closing, oblique, crossing, the `ship`, the point
+  (`flank_12km_deep_sea_state_5` at sea state 3; D-260, D-262): `large_submerged` closing, oblique, crossing, the `ship`, the point
   target; 6 pings and 4 target-free pings a seed; C++ chain (both engines on `ss3_baseline`); rows added in power (`elevation={}`).
   Reduced by `tools/face3x40_study.py --measured` into `docs/tasks/face3x40_deep12_eval.json` (job 6b114560cffacbec9ab4168b, tree
   859334f, projector at the bottom centre) and `docs/tasks/face3x40_deep12_eval_job1.json` (job 6b1141d3ee94d665b6fe3fa1, tree
   57325b6, projector at the 3 x 32 placeholder [4, 0, 0] on every build).
 - The planner: `tools/face3x40_study.py` computes for every build the free-field 12 km margin (`buildspec.performance`, as
   `docs/design/derived.json` and DESIGN.md do) and each illustrative site's depth plan (`depthplan.plan`, as
-  `docs/design/popoto_depth_planner.json`), into `docs/tasks/face3x40_study.json`. DESIGN.md prints both families
+  `docs/design/flank_depth_planner.json`), into `docs/tasks/face3x40_study.json`. DESIGN.md prints both families
   (`reference_plan.array_alternates`).
 
 ## Limits of these numbers
@@ -132,7 +132,7 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
   something liek 40 elements at 9cm, for a 2.6deg beamwidth at 8khz"; "120 channels is fine, rows stay where they are"; "keep the
   current design and use that projector [Neptune T170], lets do a one ring baseline and a 2 ring option"; "lets do 4 ring stack 210db
   5-8khz"; "projector is at the bottom centre of the face"; "leave both options documented and tested so we dont have to run again".
-- What changed: row module `long_3p6m`; builds `popoto_face_3x40`, `_2ring`, `_4ring`, `_8k`, `_ss5` with their generated sonar,
+- What changed: row module `long_3p6m`; builds `flank_face_3x40`, `_2ring`, `_4ring`, `_8k`, `_ss5` with their generated sonar,
   `_clocks` and deployment files; `tools/doppler_gpu_runs.sh` `deep12` names builds and seeds (opt-in; default unchanged, held by its
   test); `tools/face3x40_study.py`; DESIGN.md prints the 3 x 40 family as an array alternate. The default build, every existing
   build's files and the record schema are unchanged.
@@ -159,17 +159,17 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 
 | Build | Family | Band, pulse | Source (rms, model) | Beam at centre, unshaded | Grating-free at top of band | Absorption at centre | Free-field margin 12 km | Deep site ss3 / ss4 / ss5, `large_submerged` | Same, `ship` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.42 dB | +3.9 / -1.4 / -4.5 dB | +5.8 / +0.7 / -3.6 dB |
-| `popoto_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.46 dB | +13.0 / +7.6 / +4.5 dB | +14.9 / +9.7 / +5.5 dB |
-| `popoto_face_3x40` | 3 x 40 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 4.23 deg | 90.0 deg | 0.314 dB/km | +4.25 dB | +2.8 / -2.6 / -5.7 dB | +4.7 / -0.5 / -4.7 dB |
-| `popoto_face_3x40_2ring` | 3 x 40 | 4-6 kHz, 2 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +10.25 dB | +8.8 / +3.4 / +0.3 dB | +10.7 / +5.5 / +1.2 dB |
-| `popoto_face_3x40_4ring` | 3 x 40 | 5-8 kHz, 2 s | 210 dB, 4 x Neptune T170 (vertical stack) | 3.25 deg | 90.0 deg | 0.452 dB/km | +16.77 dB | +14.0 / +9.9 / +6.8 dB | +16.6 / +11.4 / +7.4 dB |
-| `popoto_face_3x40_8k` | 3 x 40 | 7-9 kHz, 2 s | 197 dB, Neptune T170 | 2.64 deg | 58.4 deg | 0.623 dB/km | +2.21 dB | -0.8 / -4.6 / -7.7 dB | +1.9 / -3.3 / -7.3 dB |
-| `popoto_face_3x40_ss5` | 3 x 40 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +13.28 dB | +11.8 / +6.4 / +3.3 dB | +13.7 / +8.5 / +4.3 dB |
+| `flank_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.42 dB | +3.9 / -1.4 / -4.5 dB | +5.8 / +0.7 / -3.6 dB |
+| `flank_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.46 dB | +13.0 / +7.6 / +4.5 dB | +14.9 / +9.7 / +5.5 dB |
+| `flank_face_3x40` | 3 x 40 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 4.23 deg | 90.0 deg | 0.314 dB/km | +4.25 dB | +2.8 / -2.6 / -5.7 dB | +4.7 / -0.5 / -4.7 dB |
+| `flank_face_3x40_2ring` | 3 x 40 | 4-6 kHz, 2 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +10.25 dB | +8.8 / +3.4 / +0.3 dB | +10.7 / +5.5 / +1.2 dB |
+| `flank_face_3x40_4ring` | 3 x 40 | 5-8 kHz, 2 s | 210 dB, 4 x Neptune T170 (vertical stack) | 3.25 deg | 90.0 deg | 0.452 dB/km | +16.77 dB | +14.0 / +9.9 / +6.8 dB | +16.6 / +11.4 / +7.4 dB |
+| `flank_face_3x40_8k` | 3 x 40 | 7-9 kHz, 2 s | 197 dB, Neptune T170 | 2.64 deg | 58.4 deg | 0.623 dB/km | +2.21 dB | -0.8 / -4.6 / -7.7 dB | +1.9 / -3.3 / -7.3 dB |
+| `flank_face_3x40_ss5` | 3 x 40 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +13.28 dB | +11.8 / +6.4 / +3.3 dB | +13.7 / +8.5 / +4.3 dB |
 
 #### Table 3. The planner at each illustrative site: the best margin at 12 km over own depth, `large_submerged` / `ship` (ours; `depthplan.plan`, its margin-planned own depth)
 
-| Site | `popoto_face_3x32` | `popoto_face_3x32_ss5` | `popoto_face_3x40` | `popoto_face_3x40_2ring` | `popoto_face_3x40_4ring` | `popoto_face_3x40_8k` | `popoto_face_3x40_ss5` |
+| Site | `flank_face_3x32` | `flank_face_3x32_ss5` | `flank_face_3x40` | `flank_face_3x40_2ring` | `flank_face_3x40_4ring` | `flank_face_3x40_8k` | `flank_face_3x40_ss5` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `deep_no_bottom_return` | +10.0 / +11.3 | +19.0 / +20.3 | +8.8 / +10.1 | +14.8 / +16.1 | +20.7 / +22.5 | +4.4 / +8.1 | +17.9 / +19.2 |
 | `deep_no_bottom_return_sea_state_5` | -4.5 / -3.6 | +4.5 / +5.5 | -5.7 / -4.7 | +0.3 / +1.2 | +6.8 / +7.4 | -7.7 / -7.3 | +3.3 / +4.3 |
@@ -182,13 +182,13 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 
 | Build | Projector (body m: along, out, down) | Nearest hydrophone | Level there (rms) | Over full scale, nearest / farthest | Inputs overloaded |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | [0.0, 0.0, 1.0] | 0.261 m | 208.7 dB | +38.3 / +17.4 dB | 96 of 96 |
-| `popoto_face_3x32_ss5` | [0.0, 0.0, 1.0] | 0.261 m | 214.7 dB | +44.3 / +23.4 dB | 96 of 96 |
-| `popoto_face_3x40` | [0.0, 0.0, 1.0] | 0.254 m | 208.9 dB | +38.6 / +18.8 dB | 120 of 120 |
-| `popoto_face_3x40_2ring` | [0.0, 0.0, 1.0] | 0.254 m | 214.9 dB | +44.6 / +24.8 dB | 120 of 120 |
-| `popoto_face_3x40_4ring` | [0.0, 0.0, 1.0] | 0.254 m | 221.9 dB | +51.6 / +31.8 dB | 120 of 120 |
-| `popoto_face_3x40_8k` | [0.0, 0.0, 1.0] | 0.254 m | 208.9 dB | +38.6 / +18.8 dB | 120 of 120 |
-| `popoto_face_3x40_ss5` | [0.0, 0.0, 1.0] | 0.254 m | 214.9 dB | +44.6 / +24.8 dB | 120 of 120 |
+| `flank_face_3x32` | [0.0, 0.0, 1.0] | 0.261 m | 208.7 dB | +38.3 / +17.4 dB | 96 of 96 |
+| `flank_face_3x32_ss5` | [0.0, 0.0, 1.0] | 0.261 m | 214.7 dB | +44.3 / +23.4 dB | 96 of 96 |
+| `flank_face_3x40` | [0.0, 0.0, 1.0] | 0.254 m | 208.9 dB | +38.6 / +18.8 dB | 120 of 120 |
+| `flank_face_3x40_2ring` | [0.0, 0.0, 1.0] | 0.254 m | 214.9 dB | +44.6 / +24.8 dB | 120 of 120 |
+| `flank_face_3x40_4ring` | [0.0, 0.0, 1.0] | 0.254 m | 221.9 dB | +51.6 / +31.8 dB | 120 of 120 |
+| `flank_face_3x40_8k` | [0.0, 0.0, 1.0] | 0.254 m | 208.9 dB | +38.6 / +18.8 dB | 120 of 120 |
+| `flank_face_3x40_ss5` | [0.0, 0.0, 1.0] | 0.254 m | 214.9 dB | +44.6 / +24.8 dB | 120 of 120 |
 
 #### Table 4. Measured at the deep site at 12 km through the simulator and the live chain (ours; `docs/tasks/face3x40_deep12_eval.json`, job `6b114560cffacbec9ab4168b`, tree `859334f`, seeds 61, 62, 63, 64, 65, 6 pings and 4 target-free pings a seed)
 
@@ -196,15 +196,15 @@ Hits are detected pings out of pings over all seeds; the margin is the mean over
 
 | Variant | Build, case | Seeds | closing | oblique | crossing | ship | point | False | Every target on half its pings, every seed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `3x32_1ring_197` | `popoto_face_3x32`, `ss3_baseline` | 5 | 27/30, +1.15 | 30/30, +0.88 | 30/30, +5.56 | 30/30, +6.31 | 30/30, +5.91 | 0 in 20 | yes |
-| `3x40_1ring_197` | `popoto_face_3x40`, `ss3_baseline` | 5 | 19/30, +0.97 | 20/30, +0.69 | 24/30, +5.48 | 30/30, +5.28 | 30/30, +4.84 | 0 in 20 | no |
-| `3x40_4ring_210` | `popoto_face_3x40_4ring`, `ss3_baseline` | 5 | 30/30, +10.43 | 30/30, +10.76 | 30/30, +14.68 | 30/30, +15.17 | 30/30, +17.11 | 0 in 20 | yes |
-| `3x40_2ring_203` | `popoto_face_3x40_2ring`, `ss3_baseline` | 5 | 30/30, +5.17 | 30/30, +4.93 | 29/30, +10.21 | 30/30, +10.72 | 30/30, +10.66 | 0 in 20 | yes |
-| `3x40_8k_1ring_197` | `popoto_face_3x40_8k`, `ss3_baseline` | 5 | 1/30, +0.11 | 0/30, — | 6/30, +4.27 | 0/30, — | 25/30, +0.83 | 0 in 20 | no |
-| `3x40_8k_2ring_203` | `popoto_face_3x40_8k`, `ss3_hfm2p203` | 5 | 30/30, +1.84 | 30/30, +0.85 | 20/30, +4.83 | 30/30, +1.14 | 30/30, +5.83 | 0 in 20 | yes |
-| `3x32_2ring_203` | `popoto_face_3x32`, `ss3_hfm2p203` | 5 | 30/30, +6.10 | 30/30, +5.83 | 30/30, +11.35 | 30/30, +11.84 | 30/30, +11.76 | 0 in 20 | yes |
-| `3x32_ss5_4s_203` | `popoto_face_3x32_ss5`, `ss5_baseline` | 5 | 21/30, +0.97 | 19/30, +0.71 | 30/30, +4.70 | 30/30, +4.32 | 30/30, +5.27 | 0 in 20 | no |
-| `3x40_ss5_4s_203` | `popoto_face_3x40_ss5`, `ss5_baseline` | 5 | 10/30, +0.47 | 7/30, +0.53 | 26/30, +4.32 | 30/30, +3.47 | 29/30, +4.11 | 0 in 20 | no |
+| `3x32_1ring_197` | `flank_face_3x32`, `ss3_baseline` | 5 | 27/30, +1.15 | 30/30, +0.88 | 30/30, +5.56 | 30/30, +6.31 | 30/30, +5.91 | 0 in 20 | yes |
+| `3x40_1ring_197` | `flank_face_3x40`, `ss3_baseline` | 5 | 19/30, +0.97 | 20/30, +0.69 | 24/30, +5.48 | 30/30, +5.28 | 30/30, +4.84 | 0 in 20 | no |
+| `3x40_4ring_210` | `flank_face_3x40_4ring`, `ss3_baseline` | 5 | 30/30, +10.43 | 30/30, +10.76 | 30/30, +14.68 | 30/30, +15.17 | 30/30, +17.11 | 0 in 20 | yes |
+| `3x40_2ring_203` | `flank_face_3x40_2ring`, `ss3_baseline` | 5 | 30/30, +5.17 | 30/30, +4.93 | 29/30, +10.21 | 30/30, +10.72 | 30/30, +10.66 | 0 in 20 | yes |
+| `3x40_8k_1ring_197` | `flank_face_3x40_8k`, `ss3_baseline` | 5 | 1/30, +0.11 | 0/30, — | 6/30, +4.27 | 0/30, — | 25/30, +0.83 | 0 in 20 | no |
+| `3x40_8k_2ring_203` | `flank_face_3x40_8k`, `ss3_hfm2p203` | 5 | 30/30, +1.84 | 30/30, +0.85 | 20/30, +4.83 | 30/30, +1.14 | 30/30, +5.83 | 0 in 20 | yes |
+| `3x32_2ring_203` | `flank_face_3x32`, `ss3_hfm2p203` | 5 | 30/30, +6.10 | 30/30, +5.83 | 30/30, +11.35 | 30/30, +11.84 | 30/30, +11.76 | 0 in 20 | yes |
+| `3x32_ss5_4s_203` | `flank_face_3x32_ss5`, `ss5_baseline` | 5 | 21/30, +0.97 | 19/30, +0.71 | 30/30, +4.70 | 30/30, +4.32 | 30/30, +5.27 | 0 in 20 | no |
+| `3x40_ss5_4s_203` | `flank_face_3x40_ss5`, `ss5_baseline` | 5 | 10/30, +0.47 | 7/30, +0.53 | 26/30, +4.32 | 30/30, +3.47 | 29/30, +4.11 | 0 in 20 | no |
 
 Control: the 3 x 32 at the scene's seed against the committed `docs/tasks/doppler_deep12_eval.json` ss3_baseline: reproduced (same detected pings; largest margin difference 0.0011 dB, tolerance 0.2 dB).
 

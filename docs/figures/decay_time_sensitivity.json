@@ -1,5 +1,5 @@
 {
- "popoto_12km, image-source paths (6 pings, 6 taps)": {
+ "flank_12km, image-source paths (6 pings, 6 taps)": {
   "as shipped": {
    "pings": 6,
    "pings_detected": 6,
@@ -97,7 +97,7 @@
    "wind_speed": 5.0
   }
  },
- "popoto_12km, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
+ "flank_12km, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
   "as shipped": {
    "pings": 3,
    "pings_detected": 3,
@@ -164,7 +164,7 @@
    "wind_speed": 5.0
   }
  },
- "popoto_env_gravel_30m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
+ "flank_env_gravel_30m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
   "as shipped": {
    "pings": 3,
    "pings_detected": 3,
@@ -231,7 +231,7 @@
    "wind_speed": 5.0
   }
  },
- "popoto_env_summer_mud_60m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
+ "flank_env_summer_mud_60m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
   "as shipped": {
    "pings": 3,
    "pings_detected": 0,
@@ -278,7 +278,7 @@
    "wind_speed": 5.0
   }
  },
- "popoto_env_winter_sand_200m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
+ "flank_env_winter_sand_200m, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)": {
   "as shipped": {
    "pings": 3,
    "pings_detected": 3,
@@ -364,7 +364,7 @@
    "difference_db": -0.08312445878982544,
    "standard_error_db": 0.2977107675516731
   },
-  "popoto_12km geometry (12 km)": {
+  "flank_12km geometry (12 km)": {
    "wind_speed": 5.0,
    "pings": 24,
    "facet": {

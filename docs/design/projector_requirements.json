@@ -1,6 +1,6 @@
 {
- "popoto_face_1x32": {
-  "build": "popoto_face_1x32",
+ "flank_face_1x32": {
+  "build": "flank_face_1x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -833,8 +833,8 @@
    }
   }
  },
- "popoto_face_2x32": {
-  "build": "popoto_face_2x32",
+ "flank_face_2x32": {
+  "build": "flank_face_2x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -1667,8 +1667,8 @@
    }
   }
  },
- "popoto_face_3x32": {
-  "build": "popoto_face_3x32",
+ "flank_face_3x32": {
+  "build": "flank_face_3x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -2501,8 +2501,8 @@
    }
   }
  },
- "popoto_face_3x32_ss5": {
-  "build": "popoto_face_3x32_ss5",
+ "flank_face_3x32_ss5": {
+  "build": "flank_face_3x32_ss5",
   "source_level_db": 203.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -3335,8 +3335,8 @@
    }
   }
  },
- "popoto_face_3x40": {
-  "build": "popoto_face_3x40",
+ "flank_face_3x40": {
+  "build": "flank_face_3x40",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -4169,8 +4169,8 @@
    }
   }
  },
- "popoto_face_3x40_2ring": {
-  "build": "popoto_face_3x40_2ring",
+ "flank_face_3x40_2ring": {
+  "build": "flank_face_3x40_2ring",
   "source_level_db": 203.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -5003,8 +5003,8 @@
    }
   }
  },
- "popoto_face_3x40_4ring": {
-  "build": "popoto_face_3x40_4ring",
+ "flank_face_3x40_4ring": {
+  "build": "flank_face_3x40_4ring",
   "source_level_db": 210.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -5837,8 +5837,8 @@
    }
   }
  },
- "popoto_face_3x40_8k": {
-  "build": "popoto_face_3x40_8k",
+ "flank_face_3x40_8k": {
+  "build": "flank_face_3x40_8k",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -6671,8 +6671,8 @@
    }
   }
  },
- "popoto_face_3x40_ss5": {
-  "build": "popoto_face_3x40_ss5",
+ "flank_face_3x40_ss5": {
+  "build": "flank_face_3x40_ss5",
   "source_level_db": 203.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -7505,8 +7505,8 @@
    }
   }
  },
- "popoto_static_2x32": {
-  "build": "popoto_static_2x32",
+ "flank_static_2x32": {
+  "build": "flank_static_2x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -8339,8 +8339,8 @@
    }
   }
  },
- "popoto_static_3x32": {
-  "build": "popoto_static_3x32",
+ "flank_static_3x32": {
+  "build": "flank_static_3x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [
@@ -9173,8 +9173,8 @@
    }
   }
  },
- "popoto_testauv_1x32": {
-  "build": "popoto_testauv_1x32",
+ "flank_testauv_1x32": {
+  "build": "flank_testauv_1x32",
   "source_level_db": 197.0,
   "source_level_convention": "rms, dB re 1 uPa at 1 m",
   "band_hz": [

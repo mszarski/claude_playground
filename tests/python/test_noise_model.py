@@ -27,8 +27,8 @@ CFG = {"bearings_deg": [-60.0, 60.0, 0.5], "cfar": {"hull_span_m": 100.0, "hull_
 @pytest.fixture(scope="module")
 def template():
     """The deployed baseline build's sonar at the deep scene's window (an empty record: band, pulse, array)."""
-    sonar = bs.names(bs.load("popoto_face_3x32"))["sonar"]
-    overrides = load_scenario_config("popoto_12km_deep_sea_state_5", expand=False)["sonar_overrides"]
+    sonar = bs.names(bs.load("flank_face_3x32"))["sonar"]
+    overrides = load_scenario_config("flank_12km_deep_sea_state_5", expand=False)["sonar_overrides"]
     return SonarModel.load(sonar, overrides).make_record(gs.core.Pose(), environment={"sound_speed": 1500.0})
 
 

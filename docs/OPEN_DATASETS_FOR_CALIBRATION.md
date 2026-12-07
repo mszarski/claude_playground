@@ -1,4 +1,4 @@
-# Open Datasets for Calibrating and Validating `gpusonar` (`FLS` / `SAS` / `Popoto`)
+# Open Datasets for Calibrating and Validating `gpusonar` (`FLS` / `SAS` / `Flank`)
 
 Status: first-hand audit and format/physics mapping on 2026-12-03 (`sonar-jqzq`), extending
 `docs/tasks/REAL_DATA.md` and `docs/OPEN_SOURCE.md`. Source tags follow `docs/REFERENCES.md`:
@@ -37,12 +37,12 @@ and `unconfirmed`.
      `Marine Debris FLS`, `UATD`, `.oculus` / `.aris`):** polar `[range, beam]` logs feed
      `simcal.observe_frames` (`tools/calibrate_sim.py fls --frames`), while controlled tank and
      turntable sequences validate `MeshBVH` highlight-to-shadow geometry.
-   - **Popoto `10–38 kHz` active multipath + `1–4` hydrophone passive noise & ship signatures
+   - **Flank `10–38 kHz` active multipath + `1–4` hydrophone passive noise & ship signatures
      (`Watermark BCH1/NOF1/NCS1` + `MBARI MARS` / `ShipsEar` / `DCLDE` + `SWellEx-96`):**
-     convolving a Popoto LFM/HFM pulse with `Watermark BCH1` (`4` hydrophones at `32.5–37.5 kHz`,
+     convolving a Flank LFM/HFM pulse with `Watermark BCH1` (`4` hydrophones at `32.5–37.5 kHz`,
      `800 m` range, `20 m` water depth) yields a real-ocean 4-channel active multipath/fading
      ping stream; `MBARI MARS` (`256 kHz`), `ShipsEar` (`52.7 kHz`), and `DCLDE` (`96–500 kHz`,
-     including 4-hydrophone tetrahedral arrays) cover Popoto's `18–38 kHz` band for
+     including 4-hydrophone tetrahedral arrays) cover Flank's `18–38 kHz` band for
      `tools/fit_noise.py` and `ship_signature`; `SWellEx-96` (`64`-el VLA, `27`-el HLAs, CTDs,
      GPS ship tracks) validates shallow-water `KRAKEN`/`SCOOTER`/`PyRAM` waveguides and
      multi-channel passive tracking below `1.5 kHz`.
@@ -69,10 +69,10 @@ and `unconfirmed`.
 | **Penn State `AirSAS`** | Penn State ARL (Blanford, Brown et al., *Sci. Data* 11:1203, 2024; `PMC11538465`; Figshare `26961892`) | Paper `CC BY-NC-ND 4.0` (`confirmed`); MATLAB repo `GPL-3.0` (`confirmed`, not copied); check Figshare data licence | In-air SAS, `10–30 kHz` LFM ($f_c = 20\text{ kHz}$, $\lambda \approx 1.72\text{ cm}$ at $c \approx 343\text{ m/s}$) | `1` speaker (`1.91 cm`) + `4` mics (`3` vertical interferometric + `1` bistatic at `45 cm`) on precision rail | `.h5` (`scenes/*.h5` + passive `noise*.h5`): raw waveforms, rail/laser pose, $T$/RH, SLC | **Full SAS chain**: `to_baseband` $\to$ `pulse_compress` $\to$ `estimate_motion` $\to$ `sas_image` $\to$ `calibrate_sas_image` + `MeshBVH` + `fit_noise.py` | Set `sound_speed = 343.0`; non-commercial restriction on article (`CC BY-NC-ND 4.0`) — verify Figshare terms |
 | **NSWC `SASSED` & CMRE `MUSCLE` Tiles** | NSWC PCD (Cobb & Zare 2014, Mendeley `s5j5gzr2vc`) / NATO CMRE (`MUSCLE` `300 kHz`) | `SASSED`: Approved for Public Release / Mendeley CC (`confirmed`); `MUSCLE`: restricted raw, open paper tiles | High-frequency underwater SAS (`100–300 kHz`) | Post-beamformed `1001 × 1001` single-look complex (`SLC`) snippets | Complex `.mat` / `.npy` / `.tif` + texture masks (`129` snippets) | `simcal.calibrate_sas_image`: `scintillation_index`, `cell_area_m2`, `density_per_m2`, `shadow_below_seabed_db` | Post-beamformed imagery only (no raw element pings); uncalibrated overall gain (handled natively) |
 | **PICMUS** | CREATIS / IEEE IUS 2016 (Liebgott et al.; HF `zeahub/picmus`) | `picmus-free-use` with citation (`confirmed` in `OPEN_SOURCE.md` §3.4) | Plane-wave RF/IQ ultrasound, `5.2 MHz` ($c = 1540\text{ m/s}$) | `128`-element linear array (`L11-4v`), `75` steering angles | `zea` HDF5 (`.hdf5`) | `PicmusSource` (`sources/picmus.py`) $\to$ `BpKernel` element-level DAS, point FWHM, cyst CNR | Already wired in `gpusonar`; medical mm-scale geometry rather than seabed multipath |
-| **FFI `Watermark` (`BCH1`, `NOF1`, `NCS1`, `KAU1/2`)** | FFI Norway (van Walree et al., IEEE J-OE 2017; Socheleau et al. `hal-01404491`) | Free public download (`770 MB` zip); no licence file inside (`confirmed` in `OPEN_SOURCE.md` §3.13) | Measured ocean $h(t,\tau)$: `BCH1` `32.5–37.5 kHz`; `NOF1/NCS1` `10–18 kHz`; `KAU1/2` `4–8 kHz` | `BCH1`: **`4` hydrophones** (`3,4,5,6 m` depth, `800 m` range, `20 m` water); `NOF1/NCS1`: `1` rx; `KAU1/2`: `16` rx | MATLAB v5 `.mat` (`h`, `fs_t`, `fs_tau`, `fc`, `V0`) | Active Popoto LFM/HFM convolution (`synthesize_watermark_ping_records`), `timespread.py`, multipath/Doppler fading | Correlative soundings without wind/SSP/sediment logs; Doppler wraps above $\pm f_{s,t}/2$ |
-| **UACR v1.0 & SFI Smart Ocean** | `uwa-channels` (`zenodo.21287414`) & FFI Smart Ocean (`doi:10.21227/3aa6-4k33`) | Both `CC BY 4.0` (`confirmed`; Smart Ocean requires IEEE DataPort login) | `UACR`: `12.5 kHz` (`SPACE'08` + 5 sites); `Smart Ocean`: `4–8`, `9–14`, `24–32 kHz` | `UACR`: up to `12` rx + noise `.mat`; `Smart Ocean`: `2` rx (`274 m`, `1020 m`) + CTD + chart | `.mat` (`h_hat`) / raw `.wav` + `CTD.csv` | `channel_replay.py`, `sim/basin.py` fjord reverberation, `fit_noise.py` heavy-tailed `K` noise | Smart Ocean `24–32 kHz` band overlaps Popoto directly, but download is login-gated (`fetch_channels.py --from-hf`) |
-| **SWellEx-96** | MPL / Scripps (Booth et al. 2000, `swellex96.ucsd.edu`) | Public academic archive (`via secondary`) | Shallow-water passive & multi-tone (`49–400 Hz` combs + surface ship), $f_s = 1.5\text{ / }3.28\text{ kHz}$ | `64`-el VLA (`1.875 m` pitch), `64`-el `45°` TLA, two `27`-el HLAs (`HLA N/S`), 50+ CTDs | Multi-channel binary `sio` / `.wav` conversions + ASCII CTD & GPS logs | `4`-ch subarray `fit_noise.py`, passive `ship_signature` (`DEMON` + tonals), `LiveChain` bearing tracks, `KRAKEN`/`PyRAM` TL | $f_s \le 3276.8\text{ Hz}$: **cannot** test `23 kHz` $\text{MgSO}_4$ absorption or Popoto active chirps |
-| **HF Passive Archives (`MBARI MARS`, `ShipsEar`, `SanctSound`, `ONC`, `DCLDE`)** | MBARI (`AWS`), Univ. Vigo (Santos-Domínguez 2016), NOAA NCEI, ONC, Scripps/NOAA DCLDE | `MBARI`: `CC BY 4.0`; `NOAA`/`DCLDE`: Public Domain (`CC0`); `ShipsEar`: academic (`via secondary`) | Broadband passive ocean & vessel noise: `ShipsEar` `52.7 kHz`; `SanctSound` `48–384 kHz`; `MBARI` **`256 kHz`**; `DCLDE` `96–500 kHz` | `1`-ch (`MBARI`, `ShipsEar`, `SanctSound`) & **`4`-hydrophone tetrahedral / towed arrays** (`DCLDE`, `ONC`) | `.wav` / `.flac` + AIS / wind metadata | `tools/fit_noise.py` at Popoto `18–38 kHz` (`23 kHz` band!), `ship_signature` cavitation slopes, 4-ch noise coherence & `K`/`SαS` click tails | Note: `DeepShip` is $f_s = 32\text{ kHz}$ (Nyquist `16 kHz`, below Popoto); pick `fs >= 48 kHz` (`ShipsEar` / `MBARI` / `DCLDE`) |
+| **FFI `Watermark` (`BCH1`, `NOF1`, `NCS1`, `KAU1/2`)** | FFI Norway (van Walree et al., IEEE J-OE 2017; Socheleau et al. `hal-01404491`) | Free public download (`770 MB` zip); no licence file inside (`confirmed` in `OPEN_SOURCE.md` §3.13) | Measured ocean $h(t,\tau)$: `BCH1` `32.5–37.5 kHz`; `NOF1/NCS1` `10–18 kHz`; `KAU1/2` `4–8 kHz` | `BCH1`: **`4` hydrophones** (`3,4,5,6 m` depth, `800 m` range, `20 m` water); `NOF1/NCS1`: `1` rx; `KAU1/2`: `16` rx | MATLAB v5 `.mat` (`h`, `fs_t`, `fs_tau`, `fc`, `V0`) | Active Flank LFM/HFM convolution (`synthesize_watermark_ping_records`), `timespread.py`, multipath/Doppler fading | Correlative soundings without wind/SSP/sediment logs; Doppler wraps above $\pm f_{s,t}/2$ |
+| **UACR v1.0 & SFI Smart Ocean** | `uwa-channels` (`zenodo.21287414`) & FFI Smart Ocean (`doi:10.21227/3aa6-4k33`) | Both `CC BY 4.0` (`confirmed`; Smart Ocean requires IEEE DataPort login) | `UACR`: `12.5 kHz` (`SPACE'08` + 5 sites); `Smart Ocean`: `4–8`, `9–14`, `24–32 kHz` | `UACR`: up to `12` rx + noise `.mat`; `Smart Ocean`: `2` rx (`274 m`, `1020 m`) + CTD + chart | `.mat` (`h_hat`) / raw `.wav` + `CTD.csv` | `channel_replay.py`, `sim/basin.py` fjord reverberation, `fit_noise.py` heavy-tailed `K` noise | Smart Ocean `24–32 kHz` band overlaps Flank directly, but download is login-gated (`fetch_channels.py --from-hf`) |
+| **SWellEx-96** | MPL / Scripps (Booth et al. 2000, `swellex96.ucsd.edu`) | Public academic archive (`via secondary`) | Shallow-water passive & multi-tone (`49–400 Hz` combs + surface ship), $f_s = 1.5\text{ / }3.28\text{ kHz}$ | `64`-el VLA (`1.875 m` pitch), `64`-el `45°` TLA, two `27`-el HLAs (`HLA N/S`), 50+ CTDs | Multi-channel binary `sio` / `.wav` conversions + ASCII CTD & GPS logs | `4`-ch subarray `fit_noise.py`, passive `ship_signature` (`DEMON` + tonals), `LiveChain` bearing tracks, `KRAKEN`/`PyRAM` TL | $f_s \le 3276.8\text{ Hz}$: **cannot** test `23 kHz` $\text{MgSO}_4$ absorption or Flank active chirps |
+| **HF Passive Archives (`MBARI MARS`, `ShipsEar`, `SanctSound`, `ONC`, `DCLDE`)** | MBARI (`AWS`), Univ. Vigo (Santos-Domínguez 2016), NOAA NCEI, ONC, Scripps/NOAA DCLDE | `MBARI`: `CC BY 4.0`; `NOAA`/`DCLDE`: Public Domain (`CC0`); `ShipsEar`: academic (`via secondary`) | Broadband passive ocean & vessel noise: `ShipsEar` `52.7 kHz`; `SanctSound` `48–384 kHz`; `MBARI` **`256 kHz`**; `DCLDE` `96–500 kHz` | `1`-ch (`MBARI`, `ShipsEar`, `SanctSound`) & **`4`-hydrophone tetrahedral / towed arrays** (`DCLDE`, `ONC`) | `.wav` / `.flac` + AIS / wind metadata | `tools/fit_noise.py` at Flank `18–38 kHz` (`23 kHz` band!), `ship_signature` cavitation slopes, 4-ch noise coherence & `K`/`SαS` click tails | Note: `DeepShip` is $f_s = 32\text{ kHz}$ (Nyquist `16 kHz`, below Flank); pick `fs >= 48 kHz` (`ShipsEar` / `MBARI` / `DCLDE`) |
 
 ---
 
@@ -240,7 +240,7 @@ and `unconfirmed`.
 
 ---
 
-## 3. Sparse (`1–4` Hydrophones) & Multi-Channel Array Datasets (`Popoto` `18–38 kHz` & Passive)
+## 3. Sparse (`1–4` Hydrophones) & Multi-Channel Array Datasets (`Flank` `18–38 kHz` & Passive)
 
 ### 3.1 FFI `Watermark` Benchmark (`van Walree et al. 2017`) — Real-Ocean `14–37.5 kHz` `1–4` Hydrophone Channels
 
@@ -248,7 +248,7 @@ and `unconfirmed`.
   --watermark`, `hal-01630274`, and `hal-01404491`):**
   Public `770 MB` zip (`WatermarkV1.zip`) of correlative (unfiltered matched-filter) ocean impulse
   responses $h(t, \tau)$:
-  - **`BCH1` (Brest Harbour, France — exact Popoto upper band & 4-hydrophone array!):**
+  - **`BCH1` (Brest Harbour, France — exact Flank upper band & 4-hydrophone array!):**
     `32.5–37.5 kHz` ($f_c = 35\text{ kHz}$, $B = 5\text{ kHz}$), **`4` vertical hydrophones** at
     depths `3, 4, 5, 6 m` (`1 m` spacing), projector at `2 m` depth, **`800 m` horizontal range in
     `20 m` water depth**, `59.4 s` duration at snapshot rate $f_{s,t} = 9.8\text{ Hz}$ (`confirmed`
@@ -265,8 +265,8 @@ and `unconfirmed`.
     `10.5281/zenodo.21287414`, `CC BY 4.0`, with 12-hydrophone `12.5 kHz` `SPACE'08` + noise `.mat`
     files; and **SFI Smart Ocean** `doi:10.21227/3aa6-4k33`, `CC BY 4.0` behind IEEE DataPort login,
     covering `4–8`, `9–14`, and **`24–32 kHz`** on 2 hydrophones with CTD casts.)*
-- **Active 4-hydrophone Popoto calibration recipe (`synthesize_watermark_ping_records`):**
-  Convolving a Popoto LFM chirp (for example `33–37 kHz` inside `BCH1`'s `32.5–37.5 kHz` band, or
+- **Active 4-hydrophone Flank calibration recipe (`synthesize_watermark_ping_records`):**
+  Convolving a Flank LFM chirp (for example `33–37 kHz` inside `BCH1`'s `32.5–37.5 kHz` band, or
   `11–17 kHz` inside `NOF1`/`NCS1`) with the measured 4-hydrophone $h(t, \tau)$ matrix plus fitted
   or Wenz ambient noise synthesizes valid `4`-channel `gpusonar` `PingRecord`s carrying real harbour
   multipath, surface-wave Doppler fading, and inter-hydrophone arrival delays:
@@ -300,8 +300,8 @@ and `unconfirmed`.
 - **What `SWellEx-96` calibrates vs what it cannot (`ours`):**
   - **Frequency caveat:** Because $f_s \le 3276.8\text{ Hz}$ (Nyquist $\le 1.64\text{ kHz}$),
     `SWellEx-96` **cannot** test `23 kHz` $\text{MgSO}_4$ chemical relaxation absorption or active
-    `20–35 kHz` Popoto pulse compression.
-  - **Four high-value Popoto / `LiveChain` calibrations on any `4`-hydrophone (or `8–27` element)
+    `20–35 kHz` Flank pulse compression.
+  - **Four high-value Flank / `LiveChain` calibrations on any `4`-hydrophone (or `8–27` element)
     `HLA North` / `VLA` slice:**
     1. **`tools/fit_noise.py`:** multi-channel ocean cross-spectral density matrix $S(f)$ + automatic
        narrowband tonal line separation (`tone_threshold_db`) and regeneration round-trip (`--check`).
@@ -313,22 +313,22 @@ and `unconfirmed`.
        modal interference striation slopes and transmission loss using the measured Point Loma CTD
        casts and two-layer sediment model (`test_wave_oracles.py`).
 
-### 3.3 High-Frequency Open Passive Hydrophone Archives Covering Popoto's `18–38 kHz` Band
+### 3.3 High-Frequency Open Passive Hydrophone Archives Covering Flank's `18–38 kHz` Band
 
-To calibrate `receiver.ambient_noise` at Popoto's `23 kHz` centre frequency (`18–38 kHz` band) and
+To calibrate `receiver.ambient_noise` at Flank's `23 kHz` centre frequency (`18–38 kHz` band) and
 high-frequency merchant-ship cavitation slopes (`-6 dB/octave` above `1 kHz`), the recording's
 sample rate must satisfy **$f_s > 46\text{ kHz}$** (for `23 kHz`) and **$f_s \ge 76\text{ kHz}$**
 (for the full `38 kHz` upper edge). `tools/open_data_inspect.py` checks these Nyquist thresholds
 automatically on any `.wav` file:
 
-| Archive | Sample Rate $f_s$ (Nyquist) | Hydrophones | Popoto `23 kHz` / `38 kHz` Coverage | Licence & Calibration Utility |
+| Archive | Sample Rate $f_s$ (Nyquist) | Hydrophones | Flank `23 kHz` / `38 kHz` Coverage | Licence & Calibration Utility |
 | --- | --- | --- | --- | --- |
 | **MBARI MARS (`Pacific Sound`, AWS Open Data)** | **`256 kHz`** (`128 kHz`) | `1` cabled `icListen HF` (`891 m` depth, Monterey Bay) | **Yes (`23 kHz`) / Yes (`38 kHz`)** | `CC BY 4.0` (`confirmed`); calibrated sensitivity, AIS ship ranges, ERA5 wind $\to$ `fit_noise.py` + `23 kHz` wind/shipping noise curve |
 | **DCLDE Multi-Hydrophone Benchmarks (`2015–2024`, `data.gov` / NCEI)** | **`96–500 kHz`** (`48–250 kHz`; odontocete sets `200 kHz`) | **`4`-hydrophone tetrahedral HARPs** & towed arrays | **Yes (`23 kHz`) / Yes (`38 kHz`)** | US Gov Public Domain (`confirmed` `200 kHz` on `data.gov`); **4-channel spatial coherence** + impulsive click/shrimp `K` & `SαS` tails in `fit_noise.py` |
 | **Ocean Networks Canada (`ONC` Oceans 3.0)** | **`64–512 kHz`** (`32–256 kHz`) | `1`-ch & **`4`-hydrophone** seabed arrays (Strait of Georgia) | **Yes (`23 kHz`) / Yes (`>=96 kHz` sets)** | Open attribution (`via secondary`); dense ferry/cargo shipping lanes $\to$ high-frequency cavitation + `DEMON` calibration |
 | **ShipsEar** (Santos-Domínguez et al. 2016) | **`52,734 Hz`** (`26.37 kHz`) | `1` calibrated coastal hydrophone (Vigo estuary, `90` clips, 11 vessel classes) | **Yes (`23 kHz`) / Partial (`<=26.4 kHz`)** | Academic open access (`via secondary`); vessel-class cavitation spectra & `DEMON` envelopes across `18–26 kHz` |
 | **NOAA NCEI `SanctSound`** | `48 kHz` (`24 kHz`) standard; `96–384 kHz` HF subsets | `1` `SoundTrap` across 8 US sanctuaries | **Yes (`23 kHz`) / HF subsets (`38 kHz`)** | US Gov Public Domain (`confirmed`); wind, rain, echosounder & vessel soundscape separation |
-| **DeepShip** (Irfan et al. 2021) & **Watkins Marine Mammal DB** | `DeepShip`: `32 kHz` (`16 kHz`); `Watkins`: `2–192 kHz` | `1` ch (`DeepShip`: `265` ships) | **No (`16 kHz` < `18 kHz`!)** for `DeepShip` | Use `DeepShip` only for `<15 kHz` `DEMON`/tonals, **never** for `23 kHz` Popoto ambient noise (`allow_uncovered` would properly refuse it in `noise_fit.py`) |
+| **DeepShip** (Irfan et al. 2021) & **Watkins Marine Mammal DB** | `DeepShip`: `32 kHz` (`16 kHz`); `Watkins`: `2–192 kHz` | `1` ch (`DeepShip`: `265` ships) | **No (`16 kHz` < `18 kHz`!)** for `DeepShip` | Use `DeepShip` only for `<15 kHz` `DEMON`/tonals, **never** for `23 kHz` Flank ambient noise (`allow_uncovered` would properly refuse it in `noise_fit.py`) |
 
 **4-channel passive `.wav` calibration recipe (`tools/open_data_inspect.py` + `tools/fit_noise.py`):**
 ```bash

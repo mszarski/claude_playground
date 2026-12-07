@@ -17,8 +17,8 @@ import numpy as np
 FAMILIES = [
     ("Point targets", "point_targets", (
         "point_grid_l12_5d", "point_grid_p4_2v", "point_grid_fls_300k", "point_grid_fls_750k", "point_grid_sas_auv",
-        "point_grid_sas_rail", "point_grid_flank_32", "point_grid_popoto_8", "point_grid_popoto_8_low",
-        "point_grid_popoto_4x8", "pool_wires_l12_5d", "stripmap_points", "rail_points", "rail_position_errors")),
+        "point_grid_sas_rail", "point_grid_flank_32", "point_grid_flank_8", "point_grid_flank_8_low",
+        "point_grid_flank_4x8", "pool_wires_l12_5d", "stripmap_points", "rail_points", "rail_position_errors")),
     ("Forward-looking sonar", "fls", (
         "pool_fls_l12_5d", "pool_fls_p4_2v", "harbour_fls_750k", "seafloor_objects_fls", "fls_120k_transit",
         "fls_170k_transit", "fls_330k_transit", "fls_120k_cluttered_seabed", "fls_120k_rough_surface",
@@ -43,22 +43,22 @@ FAMILIES = [
         "flank_canyon_nx2d", "flank_elastic_layered_bottom")),
     ("TR 0702 validation and ASIAEX", "validation", (
         "sst_pursuit", "sst_asiaex", "sst_echo_level", "sst_sediment_reverb", "asiaex_dahl_2004")),
-    ("Popoto 27.5 kHz and the first long-range design", "popoto", (
-        "popoto_trial_100m", "popoto_trial_1000m", "popoto_trial_2000m", "popoto_far_mover", "popoto_far_mover_doppler")),
+    ("Flank 27.5 kHz trials and the first long-range design", "flank_trials", (
+        "flank_trial_100m", "flank_trial_1000m", "flank_trial_2000m", "flank_far_mover", "flank_far_mover_doppler")),
     ("The 12 km design", "design_12km", (
-        "popoto_12km", "popoto_12km_2row", "popoto_12km_3row", "popoto_12km_doppler", "popoto_12km_two_ships",
-        "popoto_12km_large_submerged", "popoto_12km_large_submerged_tone", "popoto_12km_deep", "popoto_12km_deep_sea_state_5",
-        "popoto_env_winter_sand_200m", "popoto_env_summer_mud_60m", "popoto_env_gravel_30m",
-        "popoto_env_deep_silt_1000m", "popoto_short_range_mode", "popoto_12km_ocean_front", "popoto_passive_moving_ships")),
+        "flank_12km", "flank_12km_2row", "flank_12km_3row", "flank_12km_doppler", "flank_12km_two_ships",
+        "flank_12km_large_submerged", "flank_12km_large_submerged_tone", "flank_12km_deep", "flank_12km_deep_sea_state_5",
+        "flank_env_winter_sand_200m", "flank_env_summer_mud_60m", "flank_env_gravel_30m",
+        "flank_env_deep_silt_1000m", "flank_short_range_mode", "flank_12km_ocean_front", "flank_passive_moving_ships")),
     ("Stacked rows", "rows", (
-        "popoto_elevation_free", "popoto_elevation_shallow", "popoto_elevation_rehearsal", "popoto_face_2row_shallow",
-        "popoto_elevation_short_range")),
+        "flank_elevation_free", "flank_elevation_shallow", "flank_elevation_rehearsal", "flank_face_2row_shallow",
+        "flank_elevation_short_range")),
     ("Staged builds", "staged", (
-        "popoto_testauv_trial_1row", "popoto_static_trial_2row", "popoto_static_trial_3row", "popoto_static_free",
-        "popoto_static_passing", "popoto_trial_sea_state_bubble")),
+        "flank_testauv_trial_1row", "flank_static_trial_2row", "flank_static_trial_3row", "flank_static_free",
+        "flank_static_passing", "flank_trial_sea_state_bubble")),
     ("Direct sound and overload", "direct", (
-        "popoto_testauv_direct_overload", "popoto_testauv_direct_overload_fast",
-        "popoto_testauv_direct_overload_gain_switch")),
+        "flank_testauv_direct_overload", "flank_testauv_direct_overload_fast",
+        "flank_testauv_direct_overload_gain_switch")),
     ("Fjord-type water", "fjord", ("fjord_testauv_trial_1row", "fjord_static_trial_2row", "fjord_static_trial_3row")),
     ("Water that changes with range", "ssp_range", (
         "ssp_front_static_trial_2row", "ssp_front_testauv_trial_1row", "ssp_thermocline_static_trial_3row")),
@@ -68,9 +68,9 @@ FAMILIES = [
 # show the family's propagation at its most particular (ours).
 FAMILY_EXAMPLE = {
     "point_targets": "point_grid_flank_32", "fls": "fls_120k_quay_multipath", "sas": "buried_cylinder",
-    "flank": "flank_target_1km", "validation": "sst_asiaex", "popoto": "popoto_trial_100m",
-    "design_12km": "popoto_env_winter_sand_200m", "rows": "popoto_elevation_shallow", "staged": "popoto_static_passing",
-    "direct": "popoto_testauv_direct_overload", "fjord": "fjord_testauv_trial_1row",
+    "flank": "flank_target_1km", "validation": "sst_asiaex", "flank_trials": "flank_trial_100m",
+    "design_12km": "flank_env_winter_sand_200m", "rows": "flank_elevation_shallow", "staged": "flank_static_passing",
+    "direct": "flank_testauv_direct_overload", "fjord": "fjord_testauv_trial_1row",
     "ssp_range": "ssp_front_testauv_trial_1row",
 }
 

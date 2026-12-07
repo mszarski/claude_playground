@@ -2,7 +2,7 @@
  "what": "Exact sub-test attribution of every false detection in docs/tasks/falsealarm_d349/{base_a,base_b,alt_a,alt_b}.json by matching against the paired `before` variant (where sample and cell_mean detections preserve identical peak/background snr_db while hull detections remap hull_equiv through thr[0]/hull_thr; verified by CPU replay of seed 71069 ping 1725 and seed 70196 ping 4902); ours",
  "parts": {
   "base_a": {
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "sea_state": 3,
    "pings": 5000,
    "seeds": [
@@ -83,7 +83,7 @@
    ]
   },
   "base_b": {
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "sea_state": 3,
    "pings": 5000,
    "seeds": [
@@ -204,7 +204,7 @@
    ]
   },
   "alt_a": {
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "sea_state": 5,
    "pings": 5000,
    "seeds": [
@@ -275,7 +275,7 @@
    ]
   },
   "alt_b": {
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "sea_state": 5,
    "pings": 5000,
    "seeds": [
@@ -387,7 +387,7 @@
   }
  },
  "by_build": {
-  "popoto_face_3x32": {
+  "flank_face_3x32": {
    "sea_state": 3,
    "pings": 10000,
    "counts_9db": {
@@ -401,7 +401,7 @@
     "sample": 4
    }
   },
-  "popoto_face_3x32_ss5": {
+  "flank_face_3x32_ss5": {
    "sea_state": 5,
    "pings": 10000,
    "counts_9db": {

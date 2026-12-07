@@ -113,7 +113,7 @@
   "test_parallel_normal.py": 0.5,
   "test_picmus.py": 0.5,
   "test_pipeline.py": 3.1,
-  "test_popoto_trade_study.py": 65.2,
+  "test_flank_trade_study.py": 65.2,
   "test_position_lookup.py": 0.5,
   "test_profile_ladder.py": 17.3,
   "test_propagation.py": 2.6,

@@ -9,9 +9,9 @@ Outputs under `docs/layouts/` (or `--out DIR`):
   overview_all_sonars.png             dimensional & acoustic comparison of every base sonar in configs/sonars/
   fls_arrays.png                      physical body-NED layouts of all 9 FLS receive arrays, the Mills-cross transmit lines + `look: boresight`
   sas_and_subbottom_arrays.png        physical body-NED layouts of SAS (`sas_rail`, `sas_auv`, `sas_minsas120`, `sas_uhf_600k`) & `subbottom`
-  popoto_and_flank_arrays.png         physical body-NED layouts of all Flank/Popoto arrays + annotated 3x32 vehicle face
+  flank_arrays.png         physical body-NED layouts of all Flank arrays + annotated 3x32 vehicle face
   beam_patterns_and_grating_lobes.png 1-D azimuth/elevation array factors & grating-lobe physics from YAML coordinates
-  beams_3d_gallery.png                8-panel 3-D spherical polar beam surfaces across FLS, SAS, Sub-bottom, and Popoto
+  beams_3d_gallery.png                8-panel 3-D spherical polar beam surfaces across FLS, SAS, Sub-bottom, and Flank
   beams_3d_steered_and_vernier.png    4-panel 3-D comparison: uniform vs unequal 3x32 Vernier & CW vs broadband HFM steering
   beams_3d_viewer.html                compact (<80 KB) offline 3-D WebGL interactive beam explorer for all base sonars
 """
@@ -386,17 +386,17 @@ def ordered_base_sonars(summaries: dict[str, dict]) -> list[tuple[str, list[dict
     fls_order = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_330k_3d", "fls_300k", "fls_170k", "fls_120k"]
     sas_order = ["sas_rail", "sas_uhf_600k", "sas_minsas120", "sas_auv", "subbottom"]
     flank_pref = [
-        "popoto_8", "popoto_array", "popoto_8_low", "popoto_4x7", "popoto_4x8", "flank_32",
-        "popoto_testauv_1row", "popoto_long_range", "popoto_face_1row",
-        "popoto_static_2row", "popoto_long_range_2row",
-        "popoto_static_3row", "popoto_long_range_3row", "popoto_long_range_3row_ss5",
+        "flank_8", "flank_array", "flank_8_low", "flank_4x7", "flank_4x8", "flank_32",
+        "flank_testauv_1row", "flank_long_range", "flank_face_1row",
+        "flank_static_2row", "flank_long_range_2row",
+        "flank_static_3row", "flank_long_range_3row", "flank_long_range_3row_ss5",
     ]
     used = set()
     groups = []
     for label, pref, mode_match in (
         ("Forward-Looking (FLS)", fls_order, "fls"),
         ("SAS & Sub-bottom", sas_order, "sas"),
-        ("Flank & Popoto Long-Range", flank_pref, "flank"),
+        ("Flank Long-Range", flank_pref, "flank"),
     ):
         items = [summaries[k] for k in pref if k in summaries]
         used.update(m["name"] for m in items)
@@ -518,7 +518,7 @@ def draw_overview(summaries: dict[str, dict], out_path: Path) -> Path:
         )
         fig.text(
             0.015, 0.935,
-            "Blue: Forward-Looking Sonar (FLS, athwartships y-axis, +x boresight)  |  Green: Synthetic Aperture & Sub-bottom (SAS, along-track x-axis or downward +z)  |  Orange: Flank & Popoto (along-hull x-axis, +y starboard)",
+            "Blue: Forward-Looking Sonar (FLS, athwartships y-axis, +x boresight)  |  Green: Synthetic Aperture & Sub-bottom (SAS, along-track x-axis or downward +z)  |  Orange: Flank (along-hull x-axis, +y starboard)",
             fontsize=8.8, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -812,7 +812,7 @@ def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
     return out_path
 
 
-# --- Figure 4: Popoto and Flank arrays ---------------------------------------------------------------
+# --- Figure 4: Flank arrays ---------------------------------------------------------------
 
 _SWEEP_WORDS = {"hfm": "HFM", "lfm": "LFM", "cw": "CW"}
 
@@ -837,7 +837,7 @@ def _source_array_for(build: str) -> dict | None:
     return None
 
 
-def projector_label(tx, face_build: str = "popoto_face_3x32", ss5_build: str = "popoto_face_3x32_ss5") -> str:
+def projector_label(tx, face_build: str = "flank_face_3x32", ss5_build: str = "flank_face_3x32_ss5") -> str:
     """Projector annotation text, read from the build specs (configs/builds/*.yaml) and the candidate source array."""
     def one(build):
         p = _build_projector(build)
@@ -855,16 +855,16 @@ def projector_label(tx, face_build: str = "popoto_face_3x32", ss5_build: str = "
         lines.append(f"({int(units)} units {float(spacing):.2f} m apart, {status})")
     return "\n".join(lines)
 
-def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
-    d_face = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
-    d_ss5 = buildspec.describe_shipped("popoto_long_range_3row_ss5", "popoto_vehicle_elevation_ss5")
-    d_stat3 = buildspec.describe_shipped("popoto_static_3row", "popoto_static_3row")
+def draw_flank_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
+    d_face = buildspec.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
+    d_ss5 = buildspec.describe_shipped("flank_long_range_3row_ss5", "flank_vehicle_elevation_ss5")
+    d_stat3 = buildspec.describe_shipped("flank_static_3row", "flank_static_3row")
 
     with plt.rc_context(RC):
         fig = plt.figure(figsize=(17.5, 13.0))
         gs = fig.add_gridspec(2, 2, left=0.115, right=0.985, top=0.905, bottom=0.055, height_ratios=[1.22, 1.0], hspace=0.34, wspace=0.18)
 
-        # Top span (both columns): Annotated 3x32 vehicle face (`popoto_long_range_3row` / `popoto_face_3x32`)
+        # Top span (both columns): Annotated 3x32 vehicle face (`flank_long_range_3row` / `flank_face_3x32`)
         ax = fig.add_subplot(gs[0, :])
         plat = d_face["platform"]
         span_m, height_m = float(plat["span_m"]), float(plat["height_m"])
@@ -950,13 +950,13 @@ def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.set_xlabel("along-hull body +x (m, aft -> forward)")
         ax.set_ylabel("up -z (m; body +z is down)")
         ax.set_title(
-            "Annotated 3x32 Vehicle Face (`popoto_long_range_3row` / `popoto_face_3x32` & `_ss5`): 96 hydrophones on 12 Popoto PMM6081 boards (ringed dot = sync burst summed into first input)",
+            "Annotated 3x32 Vehicle Face (`flank_long_range_3row` / `flank_face_3x32` & `_ss5`): 96 hydrophones on 12 Flank PMM6081 boards (ringed dot = sync burst summed into first input)",
             fontsize=9.2, fontweight="bold", loc="left",
         )
 
-        # Bottom-left: All 1-D Flank & Popoto line configurations to scale along body x
+        # Bottom-left: All 1-D Flank line configurations to scale along body x
         ax_l = fig.add_subplot(gs[1, 0])
-        line_names = ["popoto_8", "popoto_array", "popoto_8_low", "popoto_4x7", "popoto_4x8", "flank_32", "popoto_testauv_1row", "popoto_long_range", "popoto_face_1row"]
+        line_names = ["flank_8", "flank_array", "flank_8_low", "flank_4x7", "flank_4x8", "flank_32", "flank_testauv_1row", "flank_long_range", "flank_face_1row"]
         y_ticks, y_labels = [], []
         for idx, nm in enumerate(line_names):
             meta = summaries[nm]
@@ -988,9 +988,9 @@ def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
         ax_l.spines["top"].set_visible(False)
         ax_l.spines["right"].set_visible(False)
         ax_l.set_xlabel("along-array body +x (m); orange square = TX x-position, red x = dedicated sync channel")
-        ax_l.set_title("1-D Flank & Popoto Line Arrays (Stage 0, Batching 4x7 vs 4x8, Flank-32, Stage 1 & 4)", fontsize=8.8, loc="left")
+        ax_l.set_title("1-D Flank Line Arrays (Stage 0, Batching 4x7 vs 4x8, Flank-32, Stage 1 & 4)", fontsize=8.8, loc="left")
 
-        # Bottom-right: Static Frame (`popoto_static_2row`, `popoto_static_3row`) vs Vehicle Multi-Row (`2row`, `3row`)
+        # Bottom-right: Static Frame (`flank_static_2row`, `flank_static_3row`) vs Vehicle Multi-Row (`2row`, `3row`)
         ax_r = fig.add_subplot(gs[1, 1])
         plat_s = d_stat3["platform"]
         sw, sh = float(plat_s["span_m"]), float(plat_s["height_m"])
@@ -1018,15 +1018,15 @@ def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
         ax_r.set_xlabel("along-frame body +x (m)")
         ax_r.set_ylabel("up -z (m)")
         ax_r.set_title(
-            f"Static Frame (`popoto_static_2row` & `popoto_static_3row`): {sw:g}x{sh:g} m frame at {plat_s.get('depth_m', 10):g} m depth\n"
+            f"Static Frame (`flank_static_2row` & `flank_static_3row`): {sw:g}x{sh:g} m frame at {plat_s.get('depth_m', 10):g} m depth\n"
             "Same `long_4p8m` row module & heights as vehicle face; TX hung below centre at [0, 0, +1.0] m",
             fontsize=8.5, loc="left",
         )
 
-        fig.suptitle("Flank & Popoto Hydrophone Family: Physical Geometries, Board Wiring, and Direct-Path Geometry", fontsize=11.5, fontweight="bold", x=0.06, y=0.968, ha="left")
+        fig.suptitle("Flank Hydrophone Family: Physical Geometries, Board Wiring, and Direct-Path Geometry", fontsize=11.5, fontweight="bold", x=0.06, y=0.968, ha="left")
         fig.text(
             0.06, 0.936,
-            "Note: `popoto_4x7` and `popoto_4x8` are 4-board x 7/8-channel 1-D line arrays (3.0 m / 2.91 m), whereas `popoto_static_{2,3}row` and `popoto_long_range_{2,3}row` are 2-D multi-row elevation arrays.",
+            "Note: `flank_4x7` and `flank_4x8` are 4-board x 7/8-channel 1-D line arrays (3.0 m / 2.91 m), whereas `flank_static_{2,3}row` and `flank_long_range_{2,3}row` are 2-D multi-row elevation arrays.",
             fontsize=8.8, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1047,9 +1047,9 @@ def draw_beam_patterns_2d(summaries: dict[str, dict], out_path: Path) -> Path:
         fig = plt.figure(figsize=(16.8, 10.6))
         gs = fig.add_gridspec(2, 2, left=0.06, right=0.98, top=0.89, bottom=0.07, hspace=0.36, wspace=0.18)
 
-        # Panel A: Horizontal azimuth pattern of 32-el 0.15m Popoto row at 4, 5, 6 kHz + steered at 6 kHz (`sonar-68e`)
+        # Panel A: Horizontal azimuth pattern of 32-el 0.15m Flank row at 4, 5, 6 kHz + steered at 6 kHz (`sonar-68e`)
         ax = fig.add_subplot(gs[0, 0])
-        m_pop = summaries["popoto_long_range"]
+        m_pop = summaries["flank_long_range"]
         dirs_az = unit_dirs_from_az_el(m_pop, az_rad, np.zeros_like(az_rad))
         for f_khz, col, ls_style in ((4.0, AQUA, "--"), (5.0, BLUE, "-"), (6.0, VIOLET, "-.")):
             amp = beam_response_amplitude(m_pop, dirs_az, f_khz * 1e3, steer_az_deg=0.0, window="hann")
@@ -1081,14 +1081,14 @@ def draw_beam_patterns_2d(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.set_xlabel("azimuth bearing from starboard broadside (deg)")
         ax.set_ylabel("response 20 log10 |AF| (dB)")
         ax.set_title(
-            f"Popoto 1x32 Row (`d = {m_pop['pitch_m']:.2f} m`): Azimuth Pattern & 6 kHz Grating Lobe (`d = {m_pop['d_over_lam_top']:.2f} λ_6kHz`)",
+            f"Flank 1x32 Row (`d = {m_pop['pitch_m']:.2f} m`): Azimuth Pattern & 6 kHz Grating Lobe (`d = {m_pop['d_over_lam_top']:.2f} λ_6kHz`)",
             fontsize=8.6, loc="left",
         )
 
         # Panel B: Vertical elevation pattern at 5 kHz — Unequal 3-row vs Uniform 3-row vs 2-row
         ax = fig.add_subplot(gs[0, 1])
-        m_3r = summaries["popoto_long_range_3row"]
-        m_2r = summaries["popoto_long_range_2row"]
+        m_3r = summaries["flank_long_range_3row"]
+        m_2r = summaries["flank_long_range_2row"]
         dirs_el = unit_dirs_from_az_el(m_3r, np.zeros_like(el_rad), el_rad)
 
         # Hypothetical uniform 3-row [-0.75, 0.0, +0.75] m using exact x coordinates from m_3r
@@ -1119,7 +1119,7 @@ def draw_beam_patterns_2d(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.legend(loc="lower right", fontsize=7.1, framealpha=0.94)
         ax.set_xlabel("elevation angle from horizontal (deg, +up)")
         ax.set_ylabel("vertical response (dB)")
-        ax.set_title("Vertical Elevation Ambiguity: Why Popoto Places Middle Row at -0.20 m (0.55 / 0.95 / 1.50 m)", fontsize=8.6, loc="left")
+        ax.set_title("Vertical Elevation Ambiguity: Why Flank Places Middle Row at -0.20 m (0.55 / 0.95 / 1.50 m)", fontsize=8.6, loc="left")
 
         # Panel C: FLS beam patterns (`fls_120k` vs `fls_750k`, RX element envelope & steered array beam)
         ax = fig.add_subplot(gs[1, 0])
@@ -1345,9 +1345,9 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
         fig = plt.figure(figsize=(16.4, 10.8))
         gs = fig.add_gridspec(2, 2, left=0.035, right=0.955, top=0.875, bottom=0.045, hspace=0.22, wspace=0.11)
 
-        # --- Panel A: Popoto 1x32 (241 simultaneous 5.3° x 180° vertical fan sheets covering 12 km ship) ---
+        # --- Panel A: Flank 1x32 (241 simultaneous 5.3° x 180° vertical fan sheets covering 12 km ship) ---
         ax_a = fig.add_subplot(gs[0, 0], projection="3d", facecolor=SURFACE, computed_zorder=False)
-        m_1r = summaries["popoto_long_range"]
+        m_1r = summaries["flank_long_range"]
         # Draw 13 translucent vertical fan sheets representing the 241 simultaneous beams (-60..+60 deg)
         el_sheet = np.radians(np.linspace(-72.0, 72.0, 29))
         for az_b in np.linspace(-60.0, 60.0, 13):
@@ -1357,7 +1357,7 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
                                                    linewidths=0.45, alpha=0.11, zorder=1))
         plot_3d_beam_panel(
             ax_a, m_1r,
-            title="A) Popoto 1x32 — 241 Simultaneous Azimuth Fan Sheets (-60°..+60°, 0.5° step)\n"
+            title="A) Flank 1x32 — 241 Simultaneous Azimuth Fan Sheets (-60°..+60°, 0.5° step)\n"
                   "Cyan sheets = full 241-beam bank tiling 120° x 180°; viridis = Beam #128 (+3.8°) on 12 km Ship",
             freq_hz=5.0e3, steer_az_deg=3.8, window="hann", mode="rx", dyn_db=35.0,
             sector_az_deg=(-60.0, 60.0, 13), elev_view=23, azim_view=-50,
@@ -1371,9 +1371,9 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
             bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=RED, lw=0.75, alpha=0.94),
         )
 
-        # --- Panel B: Popoto 3x32 Two-Stage Beamforming (241 Az Detection Fans + 121 Coherent El Beams) ---
+        # --- Panel B: Flank 3x32 Two-Stage Beamforming (241 Az Detection Fans + 121 Coherent El Beams) ---
         ax_b = fig.add_subplot(gs[0, 1], projection="3d", facecolor=SURFACE, computed_zorder=False)
-        m_3r = summaries["popoto_long_range_3row"]
+        m_3r = summaries["flank_long_range_3row"]
         # Draw 6 translucent 3-row elevation lobes stacked along the ship's +3.8 deg bearing (-30..+30 deg)
         az_sub = np.radians(np.linspace(-6.0, 13.6, 21))
         for el_st in (-30.0, -20.0, -10.0, 10.0, 20.0, 30.0):
@@ -1387,7 +1387,7 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
                               color="#8b5cf6", alpha=0.16, linewidth=0.15, edgecolor="#6d28d9", shade=False, zorder=2)
         plot_3d_beam_panel(
             ax_b, m_3r,
-            title="B) Popoto 3x32 — Two-Stage: 241 Az Detection Fans (cyan) + 121 Elevation Beams (violet)\n"
+            title="B) Flank 3x32 — Two-Stage: 241 Az Detection Fans (cyan) + 121 Elevation Beams (violet)\n"
                   "Stage 1 sums 3 rows in power (0 blind spots); Stage 2 steers 121 el beams (-30..+30°) -> 0° hits Ship!",
             freq_hz=5.0e3, steer_az_deg=3.8, steer_el_deg=0.0, window="uniform", mode="rx", dyn_db=35.0,
             el_peaks=[-23.6, -11.5, 11.5, 23.6], sector_az_deg=(-60.0, 60.0, 13), sector_el_deg=(-30.0, 30.0, 7),
@@ -1485,25 +1485,25 @@ def draw_beams_3d_gallery(summaries: dict[str, dict], out_path: Path) -> Path:
         gs = fig.add_gridspec(2, 4, left=0.02, right=0.935, top=0.875, bottom=0.04, hspace=0.22, wspace=0.08)
 
         panels = [
-            ("popoto_long_range", dict(
-                title="a) popoto_long_range (1x32, 5 kHz, Hann)\n1 of 241 beams (5.3°x180°); cyan = ±60° bank",
+            ("flank_long_range", dict(
+                title="a) flank_long_range (1x32, 5 kHz, Hann)\n1 of 241 beams (5.3°x180°); cyan = ±60° bank",
                 freq_hz=5.0e3, window="hann", mode="rx", dyn_db=35.0,
                 sector_az_deg=(-60.0, 60.0, 13), elev_view=23, azim_view=-52,
             )),
-            ("popoto_long_range_3row", dict(
-                title="b) popoto_long_range_3row (3x32, 5 kHz)\n1 of 241 az x 121 el beams "
-                f"({summaries['popoto_long_range_3row']['bw_array_az_deg']:.1f}°x{summaries['popoto_long_range_3row']['bw_array_el_deg']:.1f}°); cyan = ±60°",
+            ("flank_long_range_3row", dict(
+                title="b) flank_long_range_3row (3x32, 5 kHz)\n1 of 241 az x 121 el beams "
+                f"({summaries['flank_long_range_3row']['bw_array_az_deg']:.1f}°x{summaries['flank_long_range_3row']['bw_array_el_deg']:.1f}°); cyan = ±60°",
                 freq_hz=5.0e3, window="uniform", mode="rx", dyn_db=35.0,
                 el_peaks=[-23.6, -11.5, 11.5, 23.6], sector_az_deg=(-60.0, 60.0, 13), sector_el_deg=(-30.0, 30.0, 7),
                 elev_view=22, azim_view=-50,
             )),
-            ("popoto_long_range_3row", dict(
-                title="c) popoto_long_range_3row steered (+50°,+12°)\n6 kHz: 0 dB grating cone @ -66.5° (`sonar-68e`)",
+            ("flank_long_range_3row", dict(
+                title="c) flank_long_range_3row steered (+50°,+12°)\n6 kHz: 0 dB grating cone @ -66.5° (`sonar-68e`)",
                 freq_hz=6.0e3, steer_az_deg=50.0, steer_el_deg=12.0, window="uniform", mode="rx", dyn_db=35.0,
                 az_peaks=[-66.5, -60.0], el_peaks=[-12.0, 0.0], sector_az_deg=(-60.0, 60.0, 13), elev_view=25, azim_view=-55,
             )),
-            ("popoto_4x8", dict(
-                title="d) popoto_4x8 (4x8ch = 1x32 line, 27.5 kHz)\nd = 1.72 λ: multi-cone 3-D grating rings",
+            ("flank_4x8", dict(
+                title="d) flank_4x8 (4x8ch = 1x32 line, 27.5 kHz)\nd = 1.72 λ: multi-cone 3-D grating rings",
                 freq_hz=27.5e3, window="uniform", mode="rx", dyn_db=30.0, az_peaks=[-35.5, 35.5], elev_view=24, azim_view=-50,
             )),
             ("fls_120k", dict(
@@ -1552,7 +1552,7 @@ def draw_beams_3d_gallery(summaries: dict[str, dict], out_path: Path) -> Path:
 
 
 def draw_beams_3d_steered_and_vernier(summaries: dict[str, dict], out_path: Path) -> Path:
-    m_3r = summaries["popoto_long_range_3row"]
+    m_3r = summaries["flank_long_range_3row"]
     pos_uniform = m_3r["positions"].copy()
     pos_uniform[32:64, 2] = 0.0  # hypothetical uniform [-0.75, 0.00, +0.75] m
 
@@ -1595,7 +1595,7 @@ def draw_beams_3d_steered_and_vernier(summaries: dict[str, dict], out_path: Path
         cb = fig.colorbar(sm, cax=cax)
         cb.set_label("beam power 20 log10 |B| (dB re peak; 30 dB dynamic range)", fontsize=8.5)
 
-        fig.suptitle("3-D Physics of Vernier Elevation Spacing and Wideband Grating-Lobe Smearing (`popoto_long_range_3row`)", fontsize=11.8, fontweight="bold", x=0.04, y=0.965, ha="left")
+        fig.suptitle("3-D Physics of Vernier Elevation Spacing and Wideband Grating-Lobe Smearing (`flank_long_range_3row`)", fontsize=11.8, fontweight="bold", x=0.04, y=0.965, ha="left")
         fig.text(
             0.04, 0.928,
             "Top row: Uniform vs Shipped Unequal vertical row spacing at 5 kHz. Bottom row: 6 kHz narrowband CW vs 4–6 kHz 2 s HFM band-averaged power steered to +52°.",
@@ -1914,7 +1914,7 @@ const sonarSel = document.getElementById('sonarSel');
 Object.keys(SONARS).forEach(k => {
   const opt = document.createElement('option');
   opt.value = k; opt.textContent = `${k} (${SONARS[k].mode.toUpperCase()}, ${SONARS[k].n_hyd} el)`;
-  if (k === 'popoto_long_range_3row') opt.selected = true;
+  if (k === 'flank_long_range_3row') opt.selected = true;
   sonarSel.appendChild(opt);
 });
 
@@ -2131,7 +2131,7 @@ document.getElementById('resetSteerBtn').addEventListener('click', () => {
   document.getElementById('azRng').value = 0; document.getElementById('elRng').value = 0; recompute();
 });
 document.getElementById('glDemoBtn').addEventListener('click', () => {
-  sonarSel.value = 'popoto_long_range_3row';
+  sonarSel.value = 'flank_long_range_3row';
   document.getElementById('freqRng').value = 1000;
   document.getElementById('bandAvgChk').checked = false;
   document.getElementById('azRng').value = 52;
@@ -2190,11 +2190,11 @@ def _fmt_vec(v) -> str:
 # The 3 x 40 alternate face (D-322, sonar-qr88): build spec, sonar file, deployment file. No hardware or timing diagrams are
 # drawn for them (tools/build_diagrams.py STAGES holds the staged plan); their numbers come from buildspec.describe_shipped.
 ALTERNATE_3X40 = [
-    ("popoto_face_3x40", "popoto_long_range_3x40", "popoto_vehicle_3x40"),
-    ("popoto_face_3x40_2ring", "popoto_long_range_3x40_2ring", "popoto_vehicle_3x40_2ring"),
-    ("popoto_face_3x40_4ring", "popoto_long_range_3x40_4ring", "popoto_vehicle_3x40_4ring"),
-    ("popoto_face_3x40_8k", "popoto_long_range_3x40_8k", "popoto_vehicle_3x40_8k"),
-    ("popoto_face_3x40_ss5", "popoto_long_range_3x40_ss5", "popoto_vehicle_3x40_ss5"),
+    ("flank_face_3x40", "flank_long_range_3x40", "flank_vehicle_3x40"),
+    ("flank_face_3x40_2ring", "flank_long_range_3x40_2ring", "flank_vehicle_3x40_2ring"),
+    ("flank_face_3x40_4ring", "flank_long_range_3x40_4ring", "flank_vehicle_3x40_4ring"),
+    ("flank_face_3x40_8k", "flank_long_range_3x40_8k", "flank_vehicle_3x40_8k"),
+    ("flank_face_3x40_ss5", "flank_long_range_3x40_ss5", "flank_vehicle_3x40_ss5"),
 ]
 
 
@@ -2266,10 +2266,10 @@ def markdown_reference() -> str:
         "Source status words follow `docs/REFERENCES.md`: **confirmed** (stated by the owner or read directly in the primary "
         "source, e.g. `32` hydrophones per row, `9 m x 2 m` vertical vehicle face, `500 m` maximum operating depth, and the "
         "`64`-channel `50 MSPS` converter in the ultrasound reference source), **via secondary** (quoted by `docs/plan/GPU-FLS-Phased-Plan.pdf` "
-        "from the Popoto PMM6081 interface document or published Kraken MINSAS sheets), **ours** (derived design choices and "
+        "from the Flank PMM6081 interface document or published Kraken MINSAS sheets), **ours** (derived design choices and "
         "software contracts), and **unconfirmed** (typed assumptions in config carrying `unconfirmed:` flags). "
         "For an intuitive first-principles guide to 3-D beams, sidelobes/grating lobes, Vernier elevation, sound-speed refraction, "
-        "convergence zones, and HFM Doppler, see [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).\n"
+        "convergence zones, and HFM Doppler, see [FLANK_PHYSICS_PRIMER.md](FLANK_PHYSICS_PRIMER.md).\n"
     )
 
     L.append("## 1. What Is At Risk in the Array & Front-End Designs\n")
@@ -2280,14 +2280,14 @@ def markdown_reference() -> str:
     near = [d["direct"]["nearest_m"] for d in face_dir]
     ofs = [d["direct"]["over_full_scale_db"] for d in face_dir]
     lvls = sorted({float(d["source_level_db"]) for d in face_dir})
-    d32 = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
-    d40 = buildspec.describe_shipped("popoto_long_range_3x40", "popoto_vehicle_3x40")
-    p32 = _build_projector("popoto_face_3x32")
-    p40_4 = _build_projector("popoto_face_3x40_4ring")
+    d32 = buildspec.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
+    d40 = buildspec.describe_shipped("flank_long_range_3x40", "flank_vehicle_3x40")
+    p32 = _build_projector("flank_face_3x32")
+    p40_4 = _build_projector("flank_face_3x40_4ring")
     L.append(
-        "- **Two array options for the vehicle face (`D-322`, `sonar-qr88`; ours):** the **default** stays `popoto_face_3x32` "
+        "- **Two array options for the vehicle face (`D-322`, `sonar-qr88`; ours):** the **default** stays `flank_face_3x32` "
         f"(`{d32['rows']} x {d32['per_row'][0]}` at `{d32['pitch_m']:.2f} m`, `{d32['channels']}` channels on "
-        f"`{len(d32['boards'])}` boards); the **alternate** is the `popoto_face_3x40` family (`_2ring`, `_4ring`, `_8k`, `_ss5`: "
+        f"`{len(d32['boards'])}` boards); the **alternate** is the `flank_face_3x40` family (`_2ring`, `_4ring`, `_8k`, `_ss5`: "
         f"`{d40['rows']} x {d40['per_row'][0]}` at `{d40['pitch_m']:.2f} m`, `3.6 m` rows, `{d40['channels']}` channels on "
         f"`{len(d40['boards'])}` boards), documented and tested beside it (the owner, 2026-12-03: \"leave both options documented "
         "and tested so we dont have to run again\"). Measured at 12 km (`docs/tasks/FACE_3X40_STUDY.md`, "
@@ -2295,7 +2295,7 @@ def markdown_reference() -> str:
         "rings do. Its pitch is free of grating lobes up to `8 kHz`; the 3 x 32's is not above `6 kHz` (next item).\n"
         f"- **Projector (`D-320`, `D-321`; via secondary sheet, unconfirmed level):** `{p32['model']}` free-flooded ring; one ring on "
         "the baseline builds, a vertical stack of two on the sea-state-5 alternates and the `_2ring` build, "
-        f"`{p40_4['model']}` on `popoto_face_3x40_4ring`. On the face builds it sits at the bottom centre of the face, "
+        f"`{p40_4['model']}` on `flank_face_3x40_4ring`. On the face builds it sits at the bottom centre of the face, "
         f"`{_fmt_vec(d32['projector_m'])}` m (the owner's statement; the exact offset is unconfirmed)."
     )
     L.append(
@@ -2303,7 +2303,7 @@ def markdown_reference() -> str:
         "(`32` hydrophones at `d = 0.15 m`, `4.65 m` center-to-center span), `d = 0.50 lambda` at `5 kHz` (`c = 1500 m/s`) "
         "but `d = 0.60 lambda` at `6 kHz` (`lambda_min = 0.25 m`). Narrowband steering is free of grating lobes only within "
         "`+-41.8 deg` of starboard broadside at `6 kHz`, whereas the shipped deployment files steer `[-60.0, +60.0] deg`.\n"
-        "- **Direct-path overload from the projector (`S-4`, `VA-7`; ours, point source):** On the staged Popoto builds and the "
+        "- **Direct-path overload from the projector (`S-4`, `VA-7`; ours, point source):** On the staged Flank builds and the "
         f"3 x 40 alternates (`{' / '.join(f'{v:g}' for v in lvls)} dB` rms), direct sound at the nearest hydrophone "
         f"(`{min(near):.2f} m` to `{max(near):.2f} m`) exceeds the PMM6081's `37 mVpp` (`173.3 dB re 1 uPa` at `-208 dB re 1 V/uPa`) "
         f"input full scale by `+{min(ofs):.1f} dB` to `+{max(ofs):.1f} dB` (`all` channels overloaded during transmit; the default "
@@ -2364,7 +2364,7 @@ def markdown_reference() -> str:
 
     L.append("### 3.1 Rehearsal Variants with Simulated Free-Running Board Clocks (`*_clocks.yaml`)\n")
     L.append(
-        "Each of the seven Popoto builds generates a companion `<sonar>_clocks.yaml` file (`tools/build_from_spec.py`) with identical "
+        "Each of the seven Flank builds generates a companion `<sonar>_clocks.yaml` file (`tools/build_from_spec.py`) with identical "
         "3-D hydrophone coordinates and waveform parameters, adding per-board simulated clock offsets, drift rates, jitter, and the "
         "shared electrical synchronisation burst summed into each board's first channel.\n"
     )
@@ -2424,23 +2424,23 @@ def markdown_reference() -> str:
     )
     L.append("![SAS and sub-bottom physical layouts](layouts/sas_and_subbottom_arrays.png)\n")
 
-    L.append("## 6. Flank & Popoto Family and Staged Builds (`popoto_and_flank_arrays.png`)\n")
+    L.append("## 6. Flank Family and Staged Builds (`flank_arrays.png`)\n")
     L.append(
-        "**Clarifying `popoto_4x7` and `popoto_4x8` vs Multi-Row Stacked Arrays:**\n"
-        "- `popoto_8` (`8` el uniform `27 mm` `dense`, plus an `8`-el `3.0 m` minimum-redundancy `sparse` layout used by `popoto_8_low`), "
-        "`popoto_array` (scalable `1`-D template), `popoto_4x7`, `popoto_4x8`, and `flank_32` are all **`1`-D single-row horizontal line arrays** "
-        "along body `+x` (`z = 0`). In `popoto_4x7`, **`4x7` means `4` boards × `7` hydrophones = `28` acoustic hydrophones** over `3.0 m`, "
+        "**Clarifying `flank_4x7` and `flank_4x8` vs Multi-Row Stacked Arrays:**\n"
+        "- `flank_8` (`8` el uniform `27 mm` `dense`, plus an `8`-el `3.0 m` minimum-redundancy `sparse` layout used by `flank_8_low`), "
+        "`flank_array` (scalable `1`-D template), `flank_4x7`, `flank_4x8`, and `flank_32` are all **`1`-D single-row horizontal line arrays** "
+        "along body `+x` (`z = 0`). In `flank_4x7`, **`4x7` means `4` boards × `7` hydrophones = `28` acoustic hydrophones** over `3.0 m`, "
         "with channels `[7, 15, 23, 31]` dedicated to an in-band (`22–32 kHz`) electrical sync chirp (`receive.reference.dedicated: true`). "
-        "In `popoto_4x8`, **`4x8` means `4` boards × `8` hydrophones = `32` hydrophones** at `94 mm` pitch (`2.91 m`), summing an out-of-band "
+        "In `flank_4x8`, **`4x8` means `4` boards × `8` hydrophones = `32` hydrophones** at `94 mm` pitch (`2.91 m`), summing an out-of-band "
         "(`38–48 kHz`) sync burst into channels `[0, 8, 16, 24]`.\n"
-        "- True **`2`-D multi-row planar arrays** (`stacked_lines` in `(x, z)`) are the static and vehicle builds: `popoto_static_2row` (`2x32`), "
-        "`popoto_static_3row` (`3x32`), `popoto_long_range_2row` (`2x32`), `popoto_long_range_3row` (`3x32` baseline, the default face), "
-        "`popoto_long_range_3row_ss5` (`3x32` sea-state-5 alternate: `4 s` HFM, `203 dB`, two stacked T170 rings), and the five "
-        "`popoto_long_range_3x40*` files of the `3x40` alternate face (`D-322`; Section 6.1).\n"
+        "- True **`2`-D multi-row planar arrays** (`stacked_lines` in `(x, z)`) are the static and vehicle builds: `flank_static_2row` (`2x32`), "
+        "`flank_static_3row` (`3x32`), `flank_long_range_2row` (`2x32`), `flank_long_range_3row` (`3x32` baseline, the default face), "
+        "`flank_long_range_3row_ss5` (`3x32` sea-state-5 alternate: `4 s` HFM, `203 dB`, two stacked T170 rings), and the five "
+        "`flank_long_range_3x40*` files of the `3x40` alternate face (`D-322`; Section 6.1).\n"
     )
-    L.append("![Popoto and flank physical layouts](layouts/popoto_and_flank_arrays.png)\n")
+    L.append("![Flank physical layouts](layouts/flank_arrays.png)\n")
 
-    L.append("### 6.1 Staged Popoto Builds & Hardware/Timing Diagrams (`configs/builds/*.yaml`)\n")
+    L.append("### 6.1 Staged Flank Builds & Hardware/Timing Diagrams (`configs/builds/*.yaml`)\n")
     L.append(
         "| Stage | Build Spec | Sonar Config | Deploy Config | Array (`up = -z` heights) | Face / Frame (`usable`) | Waveform & SL | Window & Ping Interval | Nearest Direct Sound | Diagrams |\n"
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
@@ -2456,7 +2456,7 @@ def markdown_reference() -> str:
         win_txt = f"{d['window_m'][0]:g}–{d['window_m'][1]:g} m, {d['ping_interval_s']:.2f} s"
         dir_txt = f"{d['direct']['nearest_m']:.2f} m: {d['direct']['level_db']:.0f} dB (`+{d['direct']['over_full_scale_db']:.0f} dB` FS)"
         links = f"[hardware](design/build_{stem}_hardware.png), [timing](design/build_{stem}_timing.png)"
-        b_spec = f"popoto_{stem}"
+        b_spec = f"flank_{stem}"
         L.append(f"| {label} | `{b_spec}` | `{s_name}` | `{dep_name}` | {arr_txt} | {face_txt} | {wf_txt} | {win_txt} | {dir_txt} | {links} |")
     L.append("")
     L.append(
@@ -2482,7 +2482,7 @@ def markdown_reference() -> str:
                  f"`{_fmt_vec(d['projector_m'])}` | {wf_txt} | {win_txt} | {dir_txt} |")
     L.append("")
 
-    d3 = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
+    d3 = buildspec.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
     L.append("### 6.2 Capture-Board Channel Wiring on the 3x32 Recommended Face (`row_by_row`)\n")
     L.append(
         "Channels run aft-to-forward (`-2.325 m` to `+2.325 m` along `+x`) within each row, lowest row first (`row 0` at `up = -0.75 m` / "
@@ -2523,12 +2523,12 @@ def markdown_reference() -> str:
     L.append("### 7.2 How Formed Receive Beam Banks Cover Targets (`formed_beams_3d.png`)\n")
     L.append(
         "Digital beamforming forms **all sector beams simultaneously** from the same multi-channel `PingRecord` on every ping "
-        "(e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` "
+        "(e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Flank and FLS — nothing scans mechanically, and adjacent `0.5 deg` "
         "beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth "
         "fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams "
-        "(`[-30, +30] deg` in `0.5 deg` steps; " + rows_elevation_text(summaries["popoto_long_range_3row"]) + ") on each detection to measure target depth:\n"
+        "(`[-30, +30] deg` in `0.5 deg` steps; " + rows_elevation_text(summaries["flank_long_range_3row"]) + ") on each detection to measure target depth:\n"
     )
-    L.append("![Simultaneous formed receive beam banks across Popoto 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)\n")
+    L.append("![Simultaneous formed receive beam banks across Flank 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)\n")
 
     L.append("### 7.3 3-D Spherical Polar Beam Gallery (`beams_3d_gallery.png`)\n")
     L.append(
@@ -2581,7 +2581,7 @@ def generate_all(out_dir: Path | str | None = None, doc_path: Path | str | None 
         draw_overview(summaries, out / "overview_all_sonars.png"),
         draw_fls_arrays(summaries, out / "fls_arrays.png"),
         draw_sas_and_subbottom(summaries, out / "sas_and_subbottom_arrays.png"),
-        draw_popoto_and_flank(summaries, out / "popoto_and_flank_arrays.png"),
+        draw_flank_arrays(summaries, out / "flank_arrays.png"),
         draw_beam_patterns_2d(summaries, out / "beam_patterns_and_grating_lobes.png"),
         draw_formed_beams_3d(summaries, out / "formed_beams_3d.png"),
         draw_beams_3d_gallery(summaries, out / "beams_3d_gallery.png"),

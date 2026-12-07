@@ -2,7 +2,7 @@
 plan_tone step 4b, `chain.doppler.tone_lobe_notch: auto | off`; docs/tasks/DOPPLER.md, "Grating-lobe notch"), both
 engines (one C++ function, tone_stage, and the chain's merge written twice).
 
-The defect it removes (DOPPLER.md "Large submerged at 12 km", LS.1 item 0, measured on popoto_12km_large_submerged):
+The defect it removes (DOPPLER.md "Large submerged at 12 km", LS.1 item 0, measured on flank_12km_large_submerged):
 with the tone above the sweep's band the long-range array's 0.15 m pitch is 0.65 of a wavelength at 6.5 kHz, a beam
 steered beyond about 32 degrees has a grating lobe near endfire, the still water seen through it lies 2.31 m/s (1.5 m/s
 along the line x lambda / d) from the beam's own-ship rate, and the tone path tested that ridge as a target.
@@ -36,8 +36,8 @@ from gpusonar.sonar import SonarModel
 core = gs.core
 C = 1500.0
 F = 6.5e+3
-V = 1.5                                   # m/s along the line (+x), as popoto_12km's platform
-PITCH = 0.15                              # popoto_long_range (configs/sonars/popoto_long_range.yaml)
+V = 1.5                                   # m/s along the line (+x), as flank_12km's platform
+PITCH = 0.15                              # flank_long_range (configs/sonars/flank_long_range.yaml)
 CW = {"type": "cw", "f_start": F, "f_stop": F, "duration": 1.0, "window_alpha": 1.0}
 LFM = {"type": "lfm", "f_start": 4.0e+3, "f_stop": 6.0e+3, "duration": 1.0, "window_alpha": 0.05}
 BEARINGS_DEG = [-40.0, 40.0, 1.0]
@@ -46,14 +46,14 @@ OFF = dict(TONE, tone_lobe_notch="off")
 strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
 
 
-def sonar(wave, sonar_name="popoto_long_range", window=(300.0, 2300.0)):
+def sonar(wave, sonar_name="flank_long_range", window=(300.0, 2300.0)):
     over = {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": list(window)}}, "transmit": {"waveform": wave}}
     if sonar_name == "flank_32":
         over["receive"] = {"window": {"range": list(window)}}
     return SonarModel.load(sonar_name, over)
 
 
-def ping(wave=CW, field=0, movers=(), own=(V, 0.0, 0.0), seed=5, sequence=0, sonar_name="popoto_long_range", ts_field=-35.0):
+def ping(wave=CW, field=0, movers=(), own=(V, 0.0, 0.0), seed=5, sequence=0, sonar_name="flank_long_range", ts_field=-35.0):
     """A ping with `field` still point scatterers all round (400 to 1400 m, the horizontal plane: the water behind every
     lobe) and point movers [(bearing deg, range m, radial speed over ground m/s, opening positive)] at -20 dB.
     The field at -35 dB each: on 6 seeds (ours, while writing this) 15 false tone detections without the lobe notch and
@@ -108,7 +108,7 @@ def field_ping():
 # --- the lobes ----------------------------------------------------------------------------------------------------------
 
 def test_the_plan_takes_the_lobes_from_the_pitch_and_the_wavelength():
-    """popoto_long_range at 6.5 kHz: pitch 0.15 m from the hydrophones; every beam's visible lobes are
+    """flank_long_range at 6.5 kHz: pitch 0.15 m from the hydrophones; every beam's visible lobes are
     asin(sin b + m lambda / d) for the m with |sin| <= 1 (the arithmetic's edge cases are GoogleTest's): from 32.6
     degrees; each lobe's ridge is -v . u_g (V lambda / d = 2.31 m/s from the beam's) and its notch the beam's rule at g.
     The endfire rule: a beam whose response towards endfire (the Hann aperture's array factor, computed here) is at
@@ -264,12 +264,12 @@ TONE_TRAIN = dict(TONE, tone_frequency_hz=F, tone_start_s=0.0, tone_duration_s=1
 
 
 def reverb_train_ping():
-    """popoto_12km_large_submerged_tone's train (a 6.5 kHz tone, then the 4-6 kHz sweep; the record's centre 5.3 kHz)
+    """flank_12km_large_submerged_tone's train (a 6.5 kHz tone, then the 4-6 kHz sweep; the record's centre 5.3 kHz)
     over a flat bottom 50 m below, the simulator's boundary reverberation, under way at 1.5 m/s. That reverberation
     shifts each sector by its Doppler at the record's CENTRE frequency (sim/reverb.py), so the tone sees the still water
     at 5.3 / 6.5 of its physical ridge, where the lobe notch's edge cuts it: the case of the GPU run of 2026-11-27,
     many detections at the notch's edges (DOPPLER.md GL.8)."""
-    s = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [300.0, 1500.0]}},
+    s = SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [300.0, 1500.0]}},
                                               "transmit": {"waveform": TRAIN}})
     return simulate_ping(s, make_pose(position=(0.0, 0.0, 50.0), velocity=(V, 0.0, 0.0)), Scene(), environment={"sound_speed": C}, adc=False,
                          noise_rms=1e-7, absorption_model="none", reverberation=[{"mu_db": -27.0, "boundary_z": 0.0}], rng=np.random.default_rng(3))

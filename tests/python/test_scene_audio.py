@@ -64,17 +64,17 @@ def test_plans_name_their_method_band_and_what_they_misrepresent():
     st = audio.listen_plan([3.75e6, 6.25e6], "RealPassband", 50e6, 5e6, 0.003, method="time_stretch")
     assert st["factor"] == 391 and st["audio_duration_s"] == pytest.approx(0.003 * 391)
     assert st["kept_audio_hz"][1] <= 0.5 * st["rate_hz"] and "slower" in st["misrepresents"]
-    # The Popoto 4-6 kHz baseband boards: as recorded, the carrier put back.
-    popoto = audio.listen_plan([4000.0, 6000.0], "ComplexBaseband", 8000.0, 5000.0, 2.871)
-    assert popoto["method"] == "as_recorded" and popoto["kept_hz"] == [1000.0, 9000.0]
+    # The Flank 4-6 kHz baseband boards: as recorded, the carrier put back.
+    flank_bb = audio.listen_plan([4000.0, 6000.0], "ComplexBaseband", 8000.0, 5000.0, 2.871)
+    assert flank_bb["method"] == "as_recorded" and flank_bb["kept_hz"] == [1000.0, 9000.0]
 
 
 # The default method per family (the owner's rules of 2026-11-27): (band Hz, sample kind, rate Hz, centre Hz, record s,
 # the method auto must take). Bands and rates: the sonar configs as docs/tasks/VISUALIZATION.md section 4.1 counts them.
 FAMILY_RECORDS = {
     "flank 6-10 kHz, real": ([6e3, 10e3], "RealPassband", 64e3, 8e3, 2.0, "as_recorded"),
-    "Popoto 4-6 kHz, baseband": ([4e3, 6e3], "ComplexBaseband", 8e3, 5e3, 2.871, "as_recorded"),
-    "Popoto 27.5 kHz board, 1 s": ([20e3, 35e3], "RealPassband", 102.4e3, 27.5e3, 1.0, "heterodyne"),
+    "Flank 4-6 kHz, baseband": ([4e3, 6e3], "ComplexBaseband", 8e3, 5e3, 2.871, "as_recorded"),
+    "Flank 27.5 kHz board, 1 s": ([20e3, 35e3], "RealPassband", 102.4e3, 27.5e3, 1.0, "heterodyne"),
     "FLS 3.75-6.25 MHz, 3 ms": ([3.75e6, 6.25e6], "RealPassband", 50e6, 5e6, 0.003, "time_stretch"),
     "FLS 110-130 kHz, baseband 40 ms": ([110e3, 130e3], "ComplexBaseband", 40e3, 120e3, 0.04, "time_stretch"),
     "SAS rail 1.7-3.7 MHz, 0.27 ms": ([1.7136e6, 3.7264e6], "RealPassband", 50e6, 2.72e6, 0.00027, "time_stretch"),
@@ -139,7 +139,7 @@ def test_the_rail_scenes_default_sound_is_not_silent(name, tmp_path):
 
 def test_every_non_rail_short_ultrasonic_scenario_defaults_to_d253_time_stretch():
     """Every shipped non-rail scenario shorter than 0.5 s above 16 kHz defaults to D-253's time-stretch law (FLS, SAS,
-    and sub-bottom), while committed popoto_trial_100m.audio (0.941 s >= 0.5 s) stays heterodyne."""
+    and sub-bottom), while committed flank_trial_100m.audio (0.941 s >= 0.5 s) stays heterodyne."""
     scen_dir = os.path.join(ROOT, "configs", "scenarios")
     non_rail_stretched = []
     with warnings.catch_warnings():
@@ -165,7 +165,7 @@ def test_every_non_rail_short_ultrasonic_scenario_defaults_to_d253_time_stretch(
             assert dur * k >= audio.STRETCH_MIN_SOUND_S - 1e-9 or 0.5 * (band[0] + band[1]) / (k + 1) < audio.STRETCH_MIN_CENTRE_HZ
             assert 0.5 * (band[0] + band[1]) / k >= audio.STRETCH_MIN_CENTRE_HZ or k == math.ceil(band[1] / audio.STRETCH_TOP_HZ)
     assert len(non_rail_stretched) >= 25
-    committed = json.load(open(os.path.join(ROOT, "docs", "figures", "scenes", "popoto_trial_100m.audio", "manifest.json")))
+    committed = json.load(open(os.path.join(ROOT, "docs", "figures", "scenes", "flank_trial_100m.audio", "manifest.json")))
     assert committed["record_duration_s"] >= audio.STRETCH_BELOW_S
     assert committed["plan"]["method"] == audio.default_method(committed["plan"]["sonar_band_hz"], committed["record_duration_s"]) == "heterodyne"
 
@@ -543,18 +543,18 @@ def test_single_arrivals_ranked_by_the_synthesis_are_never_silent(tmp_path):
 
 
 def test_the_overload_scenes_page_says_the_parts_do_not_sum(tmp_path):
-    """popoto_testauv_direct_overload: the parts are taken before the front end, which clips; the page says so, with
+    """flank_testauv_direct_overload: the parts are taken before the front end, which clips; the page says so, with
     the residual, instead of showing a silent mismatch. A scene without an overload front end (sst_echo_level) says its
     parts are before the front end and sum to the record."""
     sv = _scenario_view()
-    facts = sv.view("popoto_testauv_direct_overload", str(tmp_path), None, True, "cdn", "numpy", audio_opts={"mode": "side"})
-    m = json.load(open(tmp_path / "popoto_testauv_direct_overload.audio" / "manifest.json"))
+    facts = sv.view("flank_testauv_direct_overload", str(tmp_path), None, True, "cdn", "numpy", audio_opts={"mode": "side"})
+    m = json.load(open(tmp_path / "flank_testauv_direct_overload.audio" / "manifest.json"))
     fe = m["front_end"]
     assert fe["overload"] and fe["mismatch"] and fe["residual_db"] > audio.PARTS_MISMATCH_DB
     assert "before the front end" in fe["statement"] and "do NOT sum" in fe["statement"] and "clipped" in fe["statement"]
-    js = open(tmp_path / "popoto_testauv_direct_overload.audio" / "manifest.js").read()
+    js = open(tmp_path / "flank_testauv_direct_overload.audio" / "manifest.js").read()
     assert "do NOT sum" in js and facts["html"]["audio"] == "side"
-    page = open(tmp_path / "popoto_testauv_direct_overload.html").read()
+    page = open(tmp_path / "flank_testauv_direct_overload.html").read()
     assert "A.front_end.mismatch" in page and "parts ≠ record" in page          # the page's warning line reads it
     sv.view("sst_echo_level", str(tmp_path), None, False, None, "numpy", audio_opts={"mode": "side"})
     fe2 = json.load(open(tmp_path / "sst_echo_level.audio" / "manifest.json"))["front_end"]

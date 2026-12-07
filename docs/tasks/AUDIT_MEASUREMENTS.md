@@ -1,12 +1,12 @@
-# The measurements behind POP-3's headline claims (sonar-esy9, 2026-12-03)
+# The measurements behind FLK-3's headline claims (sonar-esy9, 2026-12-03)
 
 > **Note, 2026-12-05 (D-349):** "as deployed" here means the long-range chain before D-349. See the note at the end, and the
-> proof of D-349 after it: 9 and 6 false detections in 10 000 pings, POP-3 not shown.
+> proof of D-349 after it: 9 and 6 false detections in 10 000 pings, FLK-3 not shown.
 
 The audit of 2026-12-03 (D-314 to D-319) found that several headline claims rest on thin evidence; the corrections so far
 said so beside each claim. This package makes the missing measurements it could within its budget (about 12 L4-hours, two
 jobs at a time). Every number here is ours: the simulator and the live chain on an NVIDIA L4 (Hugging Face Jobs), at the
-illustrative deep site at 12 km (`popoto_12km_deep_sea_state_5`; no bottom return, isovelocity water, the apl_1994 bubble
+illustrative deep site at 12 km (`flank_12km_deep_sea_state_5`; no bottom return, isovelocity water, the apl_1994 bubble
 law; assumed target strengths), with the builds as shipped at `a65dd11` (the projector at the bottom centre of the face,
 `[0, 0, 1.0]` m, D-321; the profile's provenance, D-324). The tables between the markers are written by
 `tools/audit_measurements.py --markdown --write` from `docs/tasks/audit_measurements.json`, and
@@ -14,12 +14,12 @@ law; assumed target strengths), with the builds as shipped at `a65dd11` (the pro
 
 ## What failed, contradicts a claim, or was not run (read first)
 
-1. **The false-alarm requirement is not held at the deep site by either deployed build.** POP-3 asks for
+1. **The false-alarm requirement is not held at the deep site by either deployed build.** FLK-3 asks for
    `false_alarms_per_ping <= 0.001`. On the scene's target-free pings through the deployed chain (hull scale on, the 9 dB
-   floor), pooled over two runs of 3000 new pings each: `popoto_face_3x32` at sea state 3, 49 false detections in 6000
-   pings (8.2e-3 a ping, exact 95 % interval 6.0e-3 to 1.1e-2); `popoto_face_3x32_ss5` at sea state 5, 45 in 6000 (7.5e-3,
+   floor), pooled over two runs of 3000 new pings each: `flank_face_3x32` at sea state 3, 49 false detections in 6000
+   pings (8.2e-3 a ping, exact 95 % interval 6.0e-3 to 1.1e-2); `flank_face_3x32_ss5` at sea state 5, 45 in 6000 (7.5e-3,
    5.5e-3 to 1.0e-2): seven to eight times the budget, each interval wholly above it (every single run's too). This
-   contradicts POP-3's "met" at this site; the status word is the owner's and is not changed here. (Since changed by the owner, 2026-12-04, D-329: POP-3 reads "partly met", not met for false alarms at this site.) The detector's own count
+   contradicts FLK-3's "met" at this site; the status word is the owner's and is not changed here. (Since changed by the owner, 2026-12-04, D-329: FLK-3 reads "partly met", not met for false alarms at this site.) The detector's own count
    (0 dB floor) is 4.2e-2 and 3.8e-2 a ping, about forty times the budget; the 9 dB floor removes most of it.
    **Where they come from** (`--attribute`: the same pings through the same chain without the hull scale): 31 and 22 with
    it, 12 and 7 without (4.0e-3, interval 2.1e-3 to 7.0e-3; 2.3e-3, 9.4e-4 to 4.8e-3). The hull scale's own detections
@@ -63,8 +63,8 @@ What the measurements support:
 
 | # | Claim (where) | What it rested on | Missing measurement | Made here |
 | --- | --- | --- | --- | --- |
-| 1 | POP-3 "met" at `false_alarms_per_ping <= 1e-3` (`docs/DESIGN.md` POP-3; D-293) | 0 false detections in 4 target-free pings a case, one seed (D-260); 20 a build over five seeds (D-322); on chains without the deployed hull scale | About 3000 target-free pings a build through the deployed chain: with none seen the 95 % upper bound is about 3 / N | A |
-| 2 | One own depth serves both classes (`docs/DESIGN.md` POP-3 evidence: "one depth for both classes: not run") | The measured scenes hold the array at 225 m for every target; the planner recommends 325 m for `large_submerged` and 225 m for `ship` at the deep site at sea state 3 (the alternate at sea state 5: 395 and 225 m) | The acceptance at the planner's common depth and at the per-class depth, over seeds | B |
+| 1 | FLK-3 "met" at `false_alarms_per_ping <= 1e-3` (`docs/DESIGN.md` FLK-3; D-293) | 0 false detections in 4 target-free pings a case, one seed (D-260); 20 a build over five seeds (D-322); on chains without the deployed hull scale | About 3000 target-free pings a build through the deployed chain: with none seen the 95 % upper bound is about 3 / N | A |
+| 2 | One own depth serves both classes (`docs/DESIGN.md` FLK-3 evidence: "one depth for both classes: not run") | The measured scenes hold the array at 225 m for every target; the planner recommends 325 m for `large_submerged` and 225 m for `ship` at the deep site at sea state 3 (the alternate at sea state 5: 395 and 225 m) | The acceptance at the planner's common depth and at the per-class depth, over seeds | B |
 | 3 | The hull scale `cfar.hull_span_m: 100.0` holds the resolved hulls (D-288, D-293: +2.1 to +3.4 dB; D-319: +2.68 / +2.37 dB on the same echo) | One echo per hull; every acceptance run (D-260, D-322) ran the chain's defaults with `elevation: {}`, so WITHOUT the hull scale and with bearings -40 to 40 degrees | Five seeds with and without the hull scale on the deployed chain: hits on the resolved hulls and false detections | C |
 | 4 | The 12 km depth `148.8 -> 16.4 m` (D-276, D-293) | A ray study with the true launch angle and time and a profile built from the truth's base (D-315, D-316); DR.10 measures the deployed chain at 1.7 to 3 km, one seed; the 90-case grid was not run on the deployed chain | The deployed chain's depth at 12 km over five seeds: median and spread | D |
 | 5 | The sea-state-5 alternate "met" (D-293) | One seed (D-260); five seeds fail at seed 62 (D-322) with the projector at `[4, 0, 0]` and without the hull scale | Five seeds of the alternate as shipped (projector at the bottom centre, deployed chain) | E (in C's job) |
@@ -93,17 +93,17 @@ two jobs, `e11160d` for the attribution runs, `c638462` for the last (tool chang
 <!-- audit_measurements.py: begin false_alarm -->
 | Build | Sea state | Background | Target-free pings | False detections as deployed (9 dB floor) | Rate a ping | 95 % interval | 95 % upper bound (one-sided) | Of them hull-scale detections (extent > 10 m) | Without the hull scale, same pings | Detector's own (0 dB floor) | Seeds | Job |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 3 | as the scene has it | 3000 | 18 | 6.0e-03 | 3.6e-03 to 9.5e-03 | 8.9e-03 | 9 | not run | 131 (4.4e-02) | 30000 to 30119 | `6b11e2429a452457e1863519` |
-| `popoto_face_3x32_ss5` | 5 | as the scene has it | 3000 | 23 | 7.7e-03 | 4.9e-03 to 1.2e-02 | 1.1e-02 | 19 | not run | 116 (3.9e-02) | 40000 to 40119 | `6b11e9709a452457e1863cb3` |
-| `popoto_face_3x32` | 3 | as the scene has it | 3000 | 31 | 1.0e-02 | 7.0e-03 to 1.5e-02 | 1.4e-02 | 22 | 12 (4.0e-03; 2.1e-03 to 7.0e-03) | 123 (4.1e-02) | 31000 to 31119 | `6b11f5599a452457e186482a` |
-| `popoto_face_3x32_ss5` | 5 | as the scene has it | 3000 | 22 | 7.3e-03 | 4.6e-03 to 1.1e-02 | 1.0e-02 | 17 | 7 (2.3e-03; 9.4e-04 to 4.8e-03) | 112 (3.7e-02) | 41000 to 41119 | `6b11fce8eac0109646acd376` |
-| `popoto_face_3x32` | 3 | no boundary reverberation (`reverberation=[]`) | 3000 | 27 | 9.0e-03 | 5.9e-03 to 1.3e-02 | 1.2e-02 | 22 | 9 (3.0e-03; 1.4e-03 to 5.7e-03) | 111 (3.7e-02) | 32000 to 32119 | `6b12030feac0109646acdaa0` |
-| `popoto_face_3x32`, pooled | 3 | as the scene has it | 6000 | 49 | 8.2e-03 | 6.0e-03 to 1.1e-02 | 1.0e-02 | 31 | | 254 (4.2e-02) | | `6b11e2429a452457e1863519`, `6b11f5599a452457e186482a` |
-| `popoto_face_3x32_ss5`, pooled | 5 | as the scene has it | 6000 | 45 | 7.5e-03 | 5.5e-03 to 1.0e-02 | 9.6e-03 | 36 | | 228 (3.8e-02) | | `6b11e9709a452457e1863cb3`, `6b11fce8eac0109646acd376` |
+| `flank_face_3x32` | 3 | as the scene has it | 3000 | 18 | 6.0e-03 | 3.6e-03 to 9.5e-03 | 8.9e-03 | 9 | not run | 131 (4.4e-02) | 30000 to 30119 | `6b11e2429a452457e1863519` |
+| `flank_face_3x32_ss5` | 5 | as the scene has it | 3000 | 23 | 7.7e-03 | 4.9e-03 to 1.2e-02 | 1.1e-02 | 19 | not run | 116 (3.9e-02) | 40000 to 40119 | `6b11e9709a452457e1863cb3` |
+| `flank_face_3x32` | 3 | as the scene has it | 3000 | 31 | 1.0e-02 | 7.0e-03 to 1.5e-02 | 1.4e-02 | 22 | 12 (4.0e-03; 2.1e-03 to 7.0e-03) | 123 (4.1e-02) | 31000 to 31119 | `6b11f5599a452457e186482a` |
+| `flank_face_3x32_ss5` | 5 | as the scene has it | 3000 | 22 | 7.3e-03 | 4.6e-03 to 1.1e-02 | 1.0e-02 | 17 | 7 (2.3e-03; 9.4e-04 to 4.8e-03) | 112 (3.7e-02) | 41000 to 41119 | `6b11fce8eac0109646acd376` |
+| `flank_face_3x32` | 3 | no boundary reverberation (`reverberation=[]`) | 3000 | 27 | 9.0e-03 | 5.9e-03 to 1.3e-02 | 1.2e-02 | 22 | 9 (3.0e-03; 1.4e-03 to 5.7e-03) | 111 (3.7e-02) | 32000 to 32119 | `6b12030feac0109646acdaa0` |
+| `flank_face_3x32`, pooled | 3 | as the scene has it | 6000 | 49 | 8.2e-03 | 6.0e-03 to 1.1e-02 | 1.0e-02 | 31 | | 254 (4.2e-02) | | `6b11e2429a452457e1863519`, `6b11f5599a452457e186482a` |
+| `flank_face_3x32_ss5`, pooled | 5 | as the scene has it | 6000 | 45 | 7.5e-03 | 5.5e-03 to 1.0e-02 | 9.6e-03 | 36 | | 228 (3.8e-02) | | `6b11e9709a452457e1863cb3`, `6b11fce8eac0109646acd376` |
 <!-- audit_measurements.py: end false_alarm -->
 
 **B to E. The 12 km acceptance on the deployed chain, five seeds.** `GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=deep12`
-with the builds (`popoto_face_3x32` at sea state 3, case `ss3_baseline`; `popoto_face_3x32_ss5` at sea state 5,
+with the builds (`flank_face_3x32` at sea state 3, case `ss3_baseline`; `flank_face_3x32_ss5` at sea state 5,
 `ss5_baseline`), seeds 61 to 65, the new opt-in `GPUSONAR_DOPPLER_DEEP12_CHAIN=build` (`tools/doppler_bank_eval.py
 --chain-build`: the deployed chain; the records given an attitude history and the own-ship sound-speed reading, as the
 vehicle's navigation sends them) and `GPUSONAR_DOPPLER_DEEP12_ARMS` (each run once an arm): `hull` (as deployed, own depth
@@ -115,7 +115,7 @@ Job `6b11e23b9a452457e1863512` (L4, tree `e6c8208`: `a65dd11`'s builds and confi
 switches; 35 runs, all exit 0; about 15 minutes of running after the build). Both engines ran the baseline's `hull` arm:
 margins equal to 7.1e-7 dB, the same pings detected; depths and sigmas within 2.7 m (on depths near 1 km).
 
-The baseline `popoto_face_3x32`, sea state 3 (arms `hull` and `nohull` on the same records; `z325` the per-class depth of
+The baseline `flank_face_3x32`, sea state 3 (arms `hull` and `nohull` on the same records; `z325` the per-class depth of
 `large_submerged`):
 
 <!-- audit_measurements.py: begin baseline_arms -->
@@ -126,7 +126,7 @@ The baseline `popoto_face_3x32`, sea state 3 (arms `hull` and `nohull` on the sa
 | z325 | 325 | 5 | 30 / 30 (+2.43) | 30 / 30 (+2.60) | 30 / 30 (+5.78) | 30 / 30 (+4.44) | 30 / 30 (+6.50) | none | 1 / 20 |
 <!-- audit_measurements.py: end baseline_arms -->
 
-The sea-state-5 alternate `popoto_face_3x32_ss5`, sea state 5 (`z190` the planner's depth for both classes, `z395`
+The sea-state-5 alternate `flank_face_3x32_ss5`, sea state 5 (`z190` the planner's depth for both classes, `z395`
 `large_submerged`'s own):
 
 <!-- audit_measurements.py: begin alternate_arms -->
@@ -175,16 +175,16 @@ another package of this batch).
 <!-- audit_measurements.py: begin depth -->
 | Build | Target | True depth (m) | Pings with a depth | Median depth (m) | Median abs error (m) | Quartiles of abs error (m) | Range (m) | Median sigma (m) | Honest (2 sigma) | Calls: submerged / surface / undecided (wrong) | Median abs error by seed (m) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | `closing` | 50 | 30 | 1073.2 | 1023.2 | 892.5 to 1049.3 | 681.2 to 5296.8 | 1444.9 | 28 of 30 | 2 / 0 / 28 (0) | 61: 980.3, 62: 1024.0, 63: 1026.0, 64: 1021.8, 65: 982.4 |
-| `popoto_face_3x32` | `oblique` | 50 | 30 | 1017.8 | 967.8 | 876.2 to 1049.8 | 562.4 to 3757.6 | 1063.0 | 29 of 30 | 1 / 0 / 29 (0) | 61: 928.9, 62: 825.6, 63: 946.5, 64: 1059.2, 65: 983.4 |
-| `popoto_face_3x32` | `crossing` | 50 | 27 | 979.7 | 929.7 | 859.5 to 958.2 | 480.0 to 1116.8 | 1470.3 | 27 of 27 | 0 / 0 / 27 (0) | 61: 884.3, 62: 877.9, 63: 956.4, 64: 960.6, 65: 933.6 |
-| `popoto_face_3x32` | `ship` | 4 | 30 | 948.7 | 944.7 | 883.7 to 980.5 | 588.1 to 1050.5 | 1001.6 | 30 of 30 | 0 / 0 / 30 (0) | 61: 1000.1, 62: 934.0, 63: 780.6, 64: 925.6, 65: 958.1 |
-| `popoto_face_3x32` | `point` | 50 | 30 | 968.1 | 918.1 | 833.8 to 974.4 | 365.1 to 1143.5 | 3123.1 | 30 of 30 | 0 / 0 / 30 (0) | 61: 830.7, 62: 873.0, 63: 918.1, 64: 965.3, 65: 964.6 |
-| `popoto_face_3x32_ss5` | `closing` | 50 | 30 | 975.1 | 925.1 | 836.5 to 1072.6 | 348.0 to 1150.4 | 2414.4 | 30 of 30 | 0 / 0 / 30 (0) | 61: 939.7, 62: 884.7, 63: 969.4, 64: 998.9, 65: 880.4 |
-| `popoto_face_3x32_ss5` | `oblique` | 50 | 30 | 1049.2 | 999.2 | 961.8 to 1097.6 | 815.9 to 5870.8 | 1051.9 | 26 of 30 | 4 / 0 / 26 (0) | 61: 1093.2, 62: 979.0, 63: 1044.9, 64: 1012.4, 65: 988.9 |
-| `popoto_face_3x32_ss5` | `crossing` | 50 | 29 | 953.8 | 903.8 | 855.1 to 979.2 | 360.4 to 1154.3 | 2388.6 | 29 of 29 | 0 / 0 / 29 (0) | 61: 881.0, 62: 921.3, 63: 963.2, 64: 871.5, 65: 919.2 |
-| `popoto_face_3x32_ss5` | `ship` | 4 | 30 | 967.7 | 963.7 | 902.9 to 1030.8 | 686.2 to 1104.9 | 937.0 | 30 of 30 | 0 / 0 / 30 (0) | 61: 1037.1, 62: 908.6, 63: 1004.1, 64: 942.7, 65: 962.7 |
-| `popoto_face_3x32_ss5` | `point` | 50 | 29 | 975.8 | 925.8 | 803.8 to 981.3 | 267.8 to 1119.3 | 1768.1 | 29 of 29 | 0 / 0 / 29 (0) | 61: 949.9, 62: 886.4, 63: 950.1, 64: 868.0, 65: 974.6 |
+| `flank_face_3x32` | `closing` | 50 | 30 | 1073.2 | 1023.2 | 892.5 to 1049.3 | 681.2 to 5296.8 | 1444.9 | 28 of 30 | 2 / 0 / 28 (0) | 61: 980.3, 62: 1024.0, 63: 1026.0, 64: 1021.8, 65: 982.4 |
+| `flank_face_3x32` | `oblique` | 50 | 30 | 1017.8 | 967.8 | 876.2 to 1049.8 | 562.4 to 3757.6 | 1063.0 | 29 of 30 | 1 / 0 / 29 (0) | 61: 928.9, 62: 825.6, 63: 946.5, 64: 1059.2, 65: 983.4 |
+| `flank_face_3x32` | `crossing` | 50 | 27 | 979.7 | 929.7 | 859.5 to 958.2 | 480.0 to 1116.8 | 1470.3 | 27 of 27 | 0 / 0 / 27 (0) | 61: 884.3, 62: 877.9, 63: 956.4, 64: 960.6, 65: 933.6 |
+| `flank_face_3x32` | `ship` | 4 | 30 | 948.7 | 944.7 | 883.7 to 980.5 | 588.1 to 1050.5 | 1001.6 | 30 of 30 | 0 / 0 / 30 (0) | 61: 1000.1, 62: 934.0, 63: 780.6, 64: 925.6, 65: 958.1 |
+| `flank_face_3x32` | `point` | 50 | 30 | 968.1 | 918.1 | 833.8 to 974.4 | 365.1 to 1143.5 | 3123.1 | 30 of 30 | 0 / 0 / 30 (0) | 61: 830.7, 62: 873.0, 63: 918.1, 64: 965.3, 65: 964.6 |
+| `flank_face_3x32_ss5` | `closing` | 50 | 30 | 975.1 | 925.1 | 836.5 to 1072.6 | 348.0 to 1150.4 | 2414.4 | 30 of 30 | 0 / 0 / 30 (0) | 61: 939.7, 62: 884.7, 63: 969.4, 64: 998.9, 65: 880.4 |
+| `flank_face_3x32_ss5` | `oblique` | 50 | 30 | 1049.2 | 999.2 | 961.8 to 1097.6 | 815.9 to 5870.8 | 1051.9 | 26 of 30 | 4 / 0 / 26 (0) | 61: 1093.2, 62: 979.0, 63: 1044.9, 64: 1012.4, 65: 988.9 |
+| `flank_face_3x32_ss5` | `crossing` | 50 | 29 | 953.8 | 903.8 | 855.1 to 979.2 | 360.4 to 1154.3 | 2388.6 | 29 of 29 | 0 / 0 / 29 (0) | 61: 881.0, 62: 921.3, 63: 963.2, 64: 871.5, 65: 919.2 |
+| `flank_face_3x32_ss5` | `ship` | 4 | 30 | 967.7 | 963.7 | 902.9 to 1030.8 | 686.2 to 1104.9 | 937.0 | 30 of 30 | 0 / 0 / 30 (0) | 61: 1037.1, 62: 908.6, 63: 1004.1, 64: 942.7, 65: 962.7 |
+| `flank_face_3x32_ss5` | `point` | 50 | 29 | 975.8 | 925.8 | 803.8 to 981.3 | 267.8 to 1119.3 | 1768.1 | 29 of 29 | 0 / 0 / 29 (0) | 61: 949.9, 62: 886.4, 63: 950.1, 64: 868.0, 65: 974.6 |
 <!-- audit_measurements.py: end depth -->
 
 ## GPU time a ping of the 12 km scenes (a by-product; ours, measured)
@@ -200,13 +200,13 @@ L4 is `l4x1`, A10G `a10g-small` (the owner approved A10G on 2026-12-03 because t
 <!-- audit_measurements.py: begin timing -->
 | Job | Flavor | Scene, build (channels) | Pings | Seconds a ping, as the log prints it | What it includes | Simulator alone | Chain alone |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `6b11e2429a452457e1863519` | l4x1 | `popoto_12km_deep_sea_state_5`, target-free, `popoto_face_3x32` (96) | 3000 | 0.60 | simulation (25 pings a call) and 2 C++ chains on every ping (as deployed and with a 0 dB floor) | not separated | not separated |
-| `6b11e9709a452457e1863cb3` | l4x1 | `popoto_12km_deep_sea_state_5`, target-free, `popoto_face_3x32_ss5` (96) | 3000 | 0.96 | simulation (25 pings a call) and 2 C++ chains on every ping (as deployed and with a 0 dB floor) | not separated | not separated |
-| `6b11f5599a452457e186482a` | l4x1 | `popoto_12km_deep_sea_state_5`, target-free, `popoto_face_3x32` (96) | 3000 | 0.70 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | not separated | not separated |
-| `6b11fce8eac0109646acd376` | a10g-small | `popoto_12km_deep_sea_state_5`, target-free, `popoto_face_3x32_ss5` (96) | 3000 | 1.59 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | not separated | not separated |
-| `6b12030feac0109646acdaa0` | a10g-small | `popoto_12km_deep_sea_state_5` without boundary reverberation, target-free, `popoto_face_3x32` (96) | 3000 | 0.77 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | 0.63 | 0.13 (4 chains) |
-| `6b11e23b9a452457e1863512` | l4x1 | `popoto_12km_deep_sea_state_5` with its five targets, `popoto_face_3x32` (96) | 6 a run, 10 runs | - | the parts apart | 1.83 (whole seconds over 6 pings, the run's setup included) | cpp 0.07, python 0.41 (one chain, median over a run's pings after the first) |
-| `6b11e23b9a452457e1863512` | l4x1 | `popoto_12km_deep_sea_state_5` with its five targets, `popoto_face_3x32_ss5` (96) | 6 a run, 15 runs | - | the parts apart | 3.33 (whole seconds over 6 pings, the run's setup included) | cpp 0.11 (one chain, median over a run's pings after the first) |
+| `6b11e2429a452457e1863519` | l4x1 | `flank_12km_deep_sea_state_5`, target-free, `flank_face_3x32` (96) | 3000 | 0.60 | simulation (25 pings a call) and 2 C++ chains on every ping (as deployed and with a 0 dB floor) | not separated | not separated |
+| `6b11e9709a452457e1863cb3` | l4x1 | `flank_12km_deep_sea_state_5`, target-free, `flank_face_3x32_ss5` (96) | 3000 | 0.96 | simulation (25 pings a call) and 2 C++ chains on every ping (as deployed and with a 0 dB floor) | not separated | not separated |
+| `6b11f5599a452457e186482a` | l4x1 | `flank_12km_deep_sea_state_5`, target-free, `flank_face_3x32` (96) | 3000 | 0.70 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | not separated | not separated |
+| `6b11fce8eac0109646acd376` | a10g-small | `flank_12km_deep_sea_state_5`, target-free, `flank_face_3x32_ss5` (96) | 3000 | 1.59 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | not separated | not separated |
+| `6b12030feac0109646acdaa0` | a10g-small | `flank_12km_deep_sea_state_5` without boundary reverberation, target-free, `flank_face_3x32` (96) | 3000 | 0.77 | simulation (25 pings a call) and 4 C++ chains on every ping (as deployed and with a 0 dB floor; and both again without the hull scale (--attribute)) | 0.63 | 0.13 (4 chains) |
+| `6b11e23b9a452457e1863512` | l4x1 | `flank_12km_deep_sea_state_5` with its five targets, `flank_face_3x32` (96) | 6 a run, 10 runs | - | the parts apart | 1.83 (whole seconds over 6 pings, the run's setup included) | cpp 0.07, python 0.41 (one chain, median over a run's pings after the first) |
+| `6b11e23b9a452457e1863512` | l4x1 | `flank_12km_deep_sea_state_5` with its five targets, `flank_face_3x32_ss5` (96) | 6 a run, 15 runs | - | the parts apart | 3.33 (whole seconds over 6 pings, the run's setup included) | cpp 0.11 (one chain, median over a run's pings after the first) |
 <!-- audit_measurements.py: end timing -->
 
 ## Jobs and credit
@@ -225,8 +225,8 @@ In all 2.25 L4-hours and 2.14 A10G-hours (the jobs' running time, setup included
 
 ## The false alarms at the deep site: the cause, the budget arithmetic and an opt-in fix (sonar-cl0q, 2026-12-04)
 
-The owner ruled POP-3 "partly met" (not met for false alarms at this site) and asked to look at the false alarms. Everything
-in this section is ours and simulated: the deep scene `popoto_12km_deep_sea_state_5` with its targets removed (the scene's
+The owner ruled FLK-3 "partly met" (not met for false alarms at this site) and asked to look at the false alarms. Everything
+in this section is ours and simulated: the deep scene `flank_12km_deep_sea_state_5` with its targets removed (the scene's
 window 11.3 to 12.7 km), the deployed chain of each build (`doppler_bank_eval.build_chain`), the C++ engine, simulator and
 chain on the device; the tables between the markers are `tools/audit_measurements.py`'s, from `noise_model` in
 `docs/tasks/audit_measurements.json`. The derivation is `docs/PHYSICS_NOTES.md` Sec. 49. No default, shipped configuration,
@@ -236,8 +236,8 @@ deployment file or committed result is changed; the fix is the opt-in chain key 
 ### What failed, is uncertain or was not done (read first)
 
 1. **No configuration measured here is shown to hold `false_alarms_per_ping <= 0.001` at 95 % on either build.** The
-   fix alone (`cfar.noise_model: map`) takes the deployed rate from 7.3e-3 to 3.2e-3 a ping (`popoto_face_3x32`, 6000 new
-   pings, 44 to 19 false detections) and from 1.2e-2 to 4.3e-3 and 7.4e-3 to 2.6e-3 (`popoto_face_3x32_ss5`, 3000 and 3500
+   fix alone (`cfar.noise_model: map`) takes the deployed rate from 7.3e-3 to 3.2e-3 a ping (`flank_face_3x32`, 6000 new
+   pings, 44 to 19 false detections) and from 1.2e-2 to 4.3e-3 and 7.4e-3 to 2.6e-3 (`flank_face_3x32_ss5`, 3000 and 3500
    new pings: 37 to 13, 26 to 9): about three times the budget, every interval above it. With the budget lowered as well
    (an existing key): at 2e-4, 4 in 6000 (6.7e-4 a ping, exact 95 % interval 1.8e-4 to 1.7e-3) for the baseline, 4 in 3000
    and 5 in 3500 for the alternate (pooled 9 in 6500, 1.4e-3, 6.3e-4 to 2.6e-3); at 1e-4, 4 in 3500 for the alternate
@@ -273,7 +273,7 @@ deployment file or committed result is changed; the fix is the opt-in chain key 
 ### The cause, by controlled replay
 
 Same build, map, window and chain; the scene changed one thing at a time with the simulator's own keys, on the SAME seeds
-(the same random draws, shaped otherwise): batches 50000 on, `popoto_face_3x32` at sea state 3. Counts at the 9 dB floor /
+(the same random draws, shaped otherwise): batches 50000 on, `flank_face_3x32` at sea state 3. Counts at the 9 dB floor /
 at 0 dB (the detector's own); the scene's column is the baseline job's first pings (`6b1248399a452457e186bb6c`, counted
 from its detection lists), the others are the replay job's (`6b126537eac0109646ad7c4f`).
 
@@ -314,7 +314,7 @@ What this finds (cheapest experiment first; the map statistics behind it, two pi
 
 ### The budget arithmetic for the deployed map
 
-As the code computes it (replica) and as it should be on this noise field, for `popoto_face_3x32` and `_ss5` at the scene's
+As the code computes it (replica) and as it should be on this noise field, for `flank_face_3x32` and `_ss5` at the scene's
 window (the two builds' maps are the same: 699 cells of 2 m x 241 bearings, 8 samples a cell, three rows added, 28.7
 independent beams; `live.detector_plan`; `PHYSICS_NOTES.md` Sec. 49):
 
@@ -362,41 +362,41 @@ above or estimated where said):
 <!-- audit_measurements.py: begin noise_runs -->
 | Build | Background | Pings (seeds) | Chain | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound | At 0 dB (rate) | Measured looks a row (mean, min to max) | Job |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | as deployed (`replica`, hull scale on) | 44 | 7.3e-03 (5.3e-03 to 9.8e-03) | 9.4e-03 | 258 (4.3e-02) | - | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | without the hull scale | 13 | 2.2e-03 (1.2e-03 to 3.7e-03) | 3.4e-03 | 290 (4.8e-02) | - | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `cfar.noise_model: map` | 19 | 3.2e-03 (1.9e-03 to 4.9e-03) | 4.6e-03 | 35 (5.8e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, without the hull scale | 7 | 1.2e-03 (4.7e-04 to 2.4e-03) | 2.2e-03 | 36 (6.0e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 5e-4 | 9 | 1.5e-03 (6.9e-04 to 2.8e-03) | 2.6e-03 | 20 (3.3e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 2e-4 | 4 | 6.7e-04 (1.8e-04 to 1.7e-03) | 1.5e-03 | 10 (1.7e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `replica`, budget 1e-4 | 10 | 1.7e-03 (8.0e-04 to 3.1e-03) | 2.8e-03 | 70 (1.2e-02) | - | `6b1248399a452457e186bb6c` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | as deployed (`replica`, hull scale on) | 37 | 1.2e-02 (8.7e-03 to 1.7e-02) | 1.6e-02 | 132 (4.4e-02) | - | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | without the hull scale | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 128 (4.3e-02) | - | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `cfar.noise_model: map` | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 19 (6.3e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, without the hull scale | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 5e-4 | 8 | 2.7e-03 (1.2e-03 to 5.3e-03) | 4.8e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 2e-4 | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 6 (2.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `replica`, budget 1e-4 | 9 | 3.0e-03 (1.4e-03 to 5.7e-03) | 5.2e-03 | 24 (8.0e-03) | - | `6b124379eac0109646ad43d8` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | as deployed (`replica`, hull scale on) | 26 | 7.4e-03 (4.9e-03 to 1.1e-02) | 1.0e-02 | 128 (3.7e-02) | - | `6b126ccc9a452457e18701c0` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `cfar.noise_model: map` | 9 | 2.6e-03 (1.2e-03 to 4.9e-03) | 4.5e-03 | 17 (4.9e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 2e-4 | 5 | 1.4e-03 (4.6e-04 to 3.3e-03) | 3.0e-03 | 7 (2.0e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
-| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 1e-4 | 4 | 1.1e-03 (3.1e-04 to 2.9e-03) | 2.6e-03 | 5 (1.4e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
-| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 5 | 2.5e-03 (8.1e-04 to 5.8e-03) | 5.3e-03 | 6 (3.0e-03) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 1 (5.0e-04) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | as deployed (`replica`, hull scale on) | 5 | 4.3e-03 (1.4e-03 to 9.9e-03) | 8.9e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `cfar.noise_model: map` | 2 | 1.7e-03 (2.1e-04 to 6.1e-03) | 5.4e-03 | 2 (1.7e-03) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `noise_model: map`, without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 1 (8.5e-04) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 8 | 4.0e-03 (1.7e-03 to 7.9e-03) | 7.2e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | without the hull scale | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 2 | 1.0e-03 (1.2e-04 to 3.6e-03) | 3.1e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | as deployed (`replica`, hull scale on) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | `elevation: {}` (rows added, no elevation settings) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | bearings -40 to 40 degrees | 2 | 2.6e-03 (3.1e-04 to 9.3e-03) | 8.1e-03 | 24 (3.1e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | as deployed (`replica`, hull scale on) | 5 | 7.4e-03 (2.4e-03 to 1.7e-02) | 1.6e-02 | 30 (4.4e-02) | - | `6b126537eac0109646ad7c4f` |
-| `popoto_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | `cfar.noise_model: map` | 3 | 4.4e-03 (9.2e-04 to 1.3e-02) | 1.1e-02 | 6 (8.9e-03) | 4.55 (4.21 to 4.82) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | as deployed (`replica`, hull scale on) | 44 | 7.3e-03 (5.3e-03 to 9.8e-03) | 9.4e-03 | 258 (4.3e-02) | - | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | without the hull scale | 13 | 2.2e-03 (1.2e-03 to 3.7e-03) | 3.4e-03 | 290 (4.8e-02) | - | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `cfar.noise_model: map` | 19 | 3.2e-03 (1.9e-03 to 4.9e-03) | 4.6e-03 | 35 (5.8e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, without the hull scale | 7 | 1.2e-03 (4.7e-04 to 2.4e-03) | 2.2e-03 | 36 (6.0e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 5e-4 | 9 | 1.5e-03 (6.9e-04 to 2.8e-03) | 2.6e-03 | 20 (3.3e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 2e-4 | 4 | 6.7e-04 (1.8e-04 to 1.7e-03) | 1.5e-03 | 10 (1.7e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `replica`, budget 1e-4 | 10 | 1.7e-03 (8.0e-04 to 3.1e-03) | 2.8e-03 | 70 (1.2e-02) | - | `6b1248399a452457e186bb6c` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | as deployed (`replica`, hull scale on) | 37 | 1.2e-02 (8.7e-03 to 1.7e-02) | 1.6e-02 | 132 (4.4e-02) | - | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | without the hull scale | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 128 (4.3e-02) | - | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `cfar.noise_model: map` | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 19 (6.3e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, without the hull scale | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 5e-4 | 8 | 2.7e-03 (1.2e-03 to 5.3e-03) | 4.8e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 2e-4 | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 6 (2.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `replica`, budget 1e-4 | 9 | 3.0e-03 (1.4e-03 to 5.7e-03) | 5.2e-03 | 24 (8.0e-03) | - | `6b124379eac0109646ad43d8` |
+| `flank_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | as deployed (`replica`, hull scale on) | 26 | 7.4e-03 (4.9e-03 to 1.1e-02) | 1.0e-02 | 128 (3.7e-02) | - | `6b126ccc9a452457e18701c0` |
+| `flank_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `cfar.noise_model: map` | 9 | 2.6e-03 (1.2e-03 to 4.9e-03) | 4.5e-03 | 17 (4.9e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `flank_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 2e-4 | 5 | 1.4e-03 (4.6e-04 to 3.3e-03) | 3.0e-03 | 7 (2.0e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `flank_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 1e-4 | 4 | 1.1e-03 (3.1e-04 to 2.9e-03) | 2.6e-03 | 5 (1.4e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `flank_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 5 | 2.5e-03 (8.1e-04 to 5.8e-03) | 5.3e-03 | 6 (3.0e-03) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 1 (5.0e-04) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | as deployed (`replica`, hull scale on) | 5 | 4.3e-03 (1.4e-03 to 9.9e-03) | 8.9e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `cfar.noise_model: map` | 2 | 1.7e-03 (2.1e-04 to 6.1e-03) | 5.4e-03 | 2 (1.7e-03) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `noise_model: map`, without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 1 (8.5e-04) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 8 | 4.0e-03 (1.7e-03 to 7.9e-03) | 7.2e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | without the hull scale | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 2 | 1.0e-03 (1.2e-04 to 3.6e-03) | 3.1e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | as deployed (`replica`, hull scale on) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | `elevation: {}` (rows added, no elevation settings) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | bearings -40 to 40 degrees | 2 | 2.6e-03 (3.1e-04 to 9.3e-03) | 8.1e-03 | 24 (3.1e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | as deployed (`replica`, hull scale on) | 5 | 7.4e-03 (2.4e-03 to 1.7e-02) | 1.6e-02 | 30 (4.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `flank_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | `cfar.noise_model: map` | 3 | 4.4e-03 (9.2e-04 to 1.3e-02) | 1.1e-02 | 6 (8.9e-03) | 4.55 (4.21 to 4.82) | `6b126537eac0109646ad7c4f` |
 <!-- audit_measurements.py: end noise_runs -->
 
 The 12 km evaluation on the deployed chain, five seeds 61 to 65, as D-328's table (`GPUSONAR_DOPPLER_DEEP12_CHAIN=build`,
@@ -404,7 +404,7 @@ arms on the same records; `hull` is D-328's arm again: the same hits on every pi
 an L4 there); `fix` is
 `--chain-set cfar.noise_model=map`, `fix_b2e4` and `fix_b1e4` add `cfar.false_alarms_per_ping` 2e-4 and 1e-4; the margin is
 against each arm's own single-sample threshold; job `6b1263a49a452457e186e6a6`, a10g-small; both engines on the baseline's
-arms, margins equal to 1.0e-6 dB). The baseline `popoto_face_3x32`, sea state 3:
+arms, margins equal to 1.0e-6 dB). The baseline `flank_face_3x32`, sea state 3:
 
 <!-- audit_measurements.py: begin noise_deep12_baseline -->
 | Arm | Own depth (m) | Seeds | `closing` hits / pings (margin dB) | `oblique` hits / pings (margin dB) | `crossing` hits / pings (margin dB) | `ship` hits / pings (margin dB) | `point` hits / pings (margin dB) | Seeds failing the acceptance | False detections / target-free pings |
@@ -415,7 +415,7 @@ arms, margins equal to 1.0e-6 dB). The baseline `popoto_face_3x32`, sea state 3:
 | fix_b1e4 | 225 | 5 | 30 / 30 (+2.39) | 30 / 30 (+2.10) | 27 / 30 (+5.48) | 30 / 30 (+7.97) | 30 / 30 (+5.35) | none | 0 / 20 |
 <!-- audit_measurements.py: end noise_deep12_baseline -->
 
-The sea-state-5 alternate `popoto_face_3x32_ss5`, sea state 5:
+The sea-state-5 alternate `flank_face_3x32_ss5`, sea state 5:
 
 <!-- audit_measurements.py: begin noise_deep12_alternate -->
 | Arm | Own depth (m) | Seeds | `closing` hits / pings (margin dB) | `oblique` hits / pings (margin dB) | `crossing` hits / pings (margin dB) | `ship` hits / pings (margin dB) | `point` hits / pings (margin dB) | Seeds failing the acceptance | False detections / target-free pings |
@@ -453,10 +453,10 @@ section.
 
 ## The proof of D-349: 10 000 target-free pings a build (appended 2026-12-05)
 
-**It does not show POP-3.** With the long-range default since D-349 (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`,
-the hull scale on), the deep site at 12 km gave 9 false detections in 10 000 target-free pings on `popoto_face_3x32` at sea state 3
-and 6 in 10 000 on `popoto_face_3x32_ss5` at sea state 5. Neither one-sided 95 % upper bound (1.6e-3 and 1.2e-3) is at or under
-POP-3's 1e-3 a ping, so POP-3 stays partly met. The measured rate is 3 to 4.5 times the detector's own budget of 2e-4, and both
+**It does not show FLK-3.** With the long-range default since D-349 (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`,
+the hull scale on), the deep site at 12 km gave 9 false detections in 10 000 target-free pings on `flank_face_3x32` at sea state 3
+and 6 in 10 000 on `flank_face_3x32_ss5` at sea state 5. Neither one-sided 95 % upper bound (1.6e-3 and 1.2e-3) is at or under
+FLK-3's 1e-3 a ping, so FLK-3 stays partly met. The measured rate is 3 to 4.5 times the detector's own budget of 2e-4, and both
 pooled 95 % intervals lie wholly above it: the budget is the detector's setting, not the rate it achieves here. The detector
 before D-349 on the same pings gave 82 and 71 (8.2e-3 and 7.1e-3 a ping): about nine and twelve times as many.
 
@@ -464,7 +464,7 @@ One part alone (`alt_a`, 1 in 5000) has its upper bound under 1e-3; the other pa
 not the proof: the proof is the pool of each build's two parts, planned before the jobs ran. Every number here is ours
 (simulated, the illustrative deep site, assumed target strengths).
 
-How it was run: `tools/detector_search_factor.py --at-default --scene popoto_12km_deep_sea_state_5 --builds <build> --set
+How it was run: `tools/detector_search_factor.py --at-default --scene flank_12km_deep_sea_state_5 --builds <build> --set
 environment.sea_state=<3 or 5> --pings 5000 --batch 25 --seed <seed> --variant before=cfar.noise_model=replica;cfar.false_alarms_per_ping=1.0e-3`
 in `GPUSONAR_JOB=falsealarm` on an NVIDIA L4, one job a part, on tree `2150208` (simulator 0.53 s and two chains 0.12 s a ping on
 the baseline, 0.82 to 0.85 s and 0.19 s on the alternate); then `--pool` on each build's two parts. The parts, the pools and the jobs
@@ -472,12 +472,12 @@ are under `docs/tasks/falsealarm_d349/` (`base_a.json`, `base_b.json`, `alt_a.js
 `pooled_alt.json`, `jobs.json`). The table is written by `tools/audit_measurements.py` from those files.
 
 <!-- audit_measurements.py: begin proof_d349 -->
-| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | POP-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |
+| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | FLK-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 3 | base_a | 5000 (70000 to 70199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 6 | 44 (8.8e-03) | `6b13748bdccc34da9450791d` |
-| `popoto_face_3x32` | 3 | base_b | 5000 (71000 to 71199) | 4 | 8.0e-04 (2.2e-04 to 2.0e-03) | 1.8e-03 | not shown | over (interval wholly above) | 10 | 38 (7.6e-03) | `6b13748bdccc34da9450791f` |
-| `popoto_face_3x32` | 3 | **pooled** | 10000 (70000 to 70199 and 71000 to 71199) | 9 | 9.0e-04 (4.1e-04 to 1.7e-03) | 1.6e-03 | not shown | over (interval wholly above) | 16 | 82 (8.2e-03) | both |
-| `popoto_face_3x32_ss5` | 5 | alt_a | 5000 (72000 to 72199) | 1 | 2.0e-04 (5.1e-06 to 1.1e-03) | 9.5e-04 | shown | not shown | 5 | 31 (6.2e-03) | `6b13748c5f905d9800585936` |
-| `popoto_face_3x32_ss5` | 5 | alt_b | 5000 (73000 to 73199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 9 | 40 (8.0e-03) | `6b13748cdccc34da94507927` |
-| `popoto_face_3x32_ss5` | 5 | **pooled** | 10000 (72000 to 72199 and 73000 to 73199) | 6 | 6.0e-04 (2.2e-04 to 1.3e-03) | 1.2e-03 | not shown | over (interval wholly above) | 14 | 71 (7.1e-03) | both |
+| `flank_face_3x32` | 3 | base_a | 5000 (70000 to 70199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 6 | 44 (8.8e-03) | `6b13748bdccc34da9450791d` |
+| `flank_face_3x32` | 3 | base_b | 5000 (71000 to 71199) | 4 | 8.0e-04 (2.2e-04 to 2.0e-03) | 1.8e-03 | not shown | over (interval wholly above) | 10 | 38 (7.6e-03) | `6b13748bdccc34da9450791f` |
+| `flank_face_3x32` | 3 | **pooled** | 10000 (70000 to 70199 and 71000 to 71199) | 9 | 9.0e-04 (4.1e-04 to 1.7e-03) | 1.6e-03 | not shown | over (interval wholly above) | 16 | 82 (8.2e-03) | both |
+| `flank_face_3x32_ss5` | 5 | alt_a | 5000 (72000 to 72199) | 1 | 2.0e-04 (5.1e-06 to 1.1e-03) | 9.5e-04 | shown | not shown | 5 | 31 (6.2e-03) | `6b13748c5f905d9800585936` |
+| `flank_face_3x32_ss5` | 5 | alt_b | 5000 (73000 to 73199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 9 | 40 (8.0e-03) | `6b13748cdccc34da94507927` |
+| `flank_face_3x32_ss5` | 5 | **pooled** | 10000 (72000 to 72199 and 73000 to 73199) | 6 | 6.0e-04 (2.2e-04 to 1.3e-03) | 1.2e-03 | not shown | over (interval wholly above) | 14 | 71 (7.1e-03) | both |
 <!-- audit_measurements.py: end proof_d349 -->

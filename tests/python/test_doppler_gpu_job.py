@@ -130,9 +130,9 @@ def test_the_mode_in_its_quick_host_form(tmp_path):
     assert set(fa["rows"]) == {"off", "max/1", "cfar/1"} and all(r["pings"] == 3 for r in fa["rows"].values())
     trial = json.loads((out / "timing_trial.json").read_text())
     assert sorted((r["variant"], r["engine"]) for r in trial) == sorted((v, e) for v in ("off", "max", "cfar") for e in ("cpp", "python"))
-    scene = json.loads((out / "timing_popoto_12km_cpp.json").read_text())
-    assert [r["variant"] for r in scene] == ["off", "max", "cfar"] and all(r["scene"] == "popoto_12km" for r in scene)
-    tone_t = json.loads((out / "timing_popoto_12km_doppler.json").read_text())
+    scene = json.loads((out / "timing_flank_12km_cpp.json").read_text())
+    assert [r["variant"] for r in scene] == ["off", "max", "cfar"] and all(r["scene"] == "flank_12km" for r in scene)
+    tone_t = json.loads((out / "timing_flank_12km_doppler.json").read_text())
     assert [r["variant"] for r in tone_t] == ["off", "tone"]
     for name in ("tone", "falsealarm", "timing"):
         assert "exit 0" in (out / f"{name}.log").read_text()
@@ -264,7 +264,7 @@ def test_bank_eval_without_the_new_switches_writes_what_it_wrote(tmp_path, monke
         return cfg
     monkeypatch.setattr(doppler_bank_eval, "load_scenario_config", free_field)
     out = tmp_path / "plain.json"
-    assert doppler_bank_eval.main(["popoto_12km_large_submerged", "--pings", "1", "--background", "0", "--engines", "cpp", "--max-rate", "0.3",
+    assert doppler_bank_eval.main(["flank_12km_large_submerged", "--pings", "1", "--background", "0", "--engines", "cpp", "--max-rate", "0.3",
                                    "--json", str(out)]) == 0
     res = json.loads(out.read_text())
     assert set(res) == OLD_KEYS and set(res["engines"]["cpp"]) == {"off", "on", "summary"}
@@ -275,7 +275,7 @@ def test_bank_eval_changes_the_transmit_with_set_and_runs_an_hfm_without_the_ban
     the bank (which refuses it); the result names the changes, the backends and the transmit; the cache names carry the
     changes (the LFM's records are not reused for the HFM)."""
     out, cache = tmp_path / "hfm.json", tmp_path / "cache"
-    argv = ["popoto_12km_large_submerged", "--pings", "1", "--background", "0", "--engines", "cpp", "--truth-at", "reflection",
+    argv = ["flank_12km_large_submerged", "--pings", "1", "--background", "0", "--engines", "cpp", "--truth-at", "reflection",
             "--gate-range-m", "250", "--cache", str(cache), "--json", str(out)]
     assert doppler_bank_eval.main(argv + QUICK + HFM + ["--off-only"]) == 0
     res = json.loads(out.read_text())
@@ -351,7 +351,7 @@ def test_the_deep12_sub_run_in_its_quick_host_form(tmp_path):
             "ss3_baseline": (3, "Hfm", 2.0, 197.0, True)}            # D-256, D-283: the shipped sonar as it is (analytic HFM)
     for name, (ss, kind, dur, level, off_only) in want.items():
         res = json.loads((out / f"deep12_{name}.json").read_text())
-        assert res["scene"] == "popoto_12km_deep_sea_state_5" and f"environment.sea_state={ss}" in res["set"], name
+        assert res["scene"] == "flank_12km_deep_sea_state_5" and f"environment.sea_state={ss}" in res["set"], name
         assert res["transmit"]["type"] == kind and res["transmit"]["duration"] == dur and res["off_only"] == off_only, name
         assert res["chain_set"] == ["elevation={}"] and res["channels"] == 96 and res["truth_at"] == "reflection", name
         assert set(res["engines"]) == ({"python", "cpp"} if name == "ss3_baseline" else {"cpp"}), name    # D-256: the baseline's case (ss3_lfm1 before)
@@ -374,7 +374,7 @@ def test_the_deep12_sub_run_names_builds_and_seeds_in_its_quick_host_form(tmp_pa
     out = tmp_path / "doppler"
     env = dict(os.environ, GPUSONAR_DOPPLER_RUNS="deep12", GPUSONAR_DOPPLER_QUICK="1", GPUSONAR_DOPPLER_BACKEND="host", OMP_NUM_THREADS="1",
                PYTHON=sys.executable, GPUSONAR_DOPPLER_DEEP12_CASES="ss3_baseline,ss3_hfm2p203",
-               GPUSONAR_DOPPLER_DEEP12_BUILDS="popoto_face_3x40_4ring,no_such_build,popoto_face_3x40_8k:ss3_hfm2p203",
+               GPUSONAR_DOPPLER_DEEP12_BUILDS="flank_face_3x40_4ring,no_such_build,flank_face_3x40_8k:ss3_hfm2p203",
                GPUSONAR_DOPPLER_DEEP12_SEEDS="scene,62")
     env.pop("GPUSONAR_UPLOAD_REPO", None)
     got = subprocess.run(["bash", str(ROOT / "tools" / "doppler_gpu_runs.sh"), str(out)], cwd=ROOT, env=env, capture_output=True, text=True,
@@ -384,16 +384,16 @@ def test_the_deep12_sub_run_names_builds_and_seeds_in_its_quick_host_form(tmp_pa
     assert list(out.glob("deep12_*.json")) == []
     calls = [line for line in got.stdout.splitlines() if line.startswith("=== doppler deep12 (limit")]
     assert ["seed=62" in c for c in calls] == [False] * 3 + [True] * 3           # every build at the first seed before the next seed
-    assert sorted(p.name for p in (out / "builds" / "popoto_face_3x40_8k").glob("*.json")) == ["deep12_ss3_hfm2p203.json", "deep12_ss3_hfm2p203_s62.json"]
-    eight = json.loads((out / "builds" / "popoto_face_3x40_8k" / "deep12_ss3_hfm2p203.json").read_text())
+    assert sorted(p.name for p in (out / "builds" / "flank_face_3x40_8k").glob("*.json")) == ["deep12_ss3_hfm2p203.json", "deep12_ss3_hfm2p203_s62.json"]
+    eight = json.loads((out / "builds" / "flank_face_3x40_8k" / "deep12_ss3_hfm2p203.json").read_text())
     assert (eight["transmit"]["f_start"], eight["transmit"]["f_stop"], eight["transmit"]["type"]) == (7000.0, 9000.0, "Arbitrary")
     assert "sonar_overrides.transmit.waveform.source_level_db_rms=203.0" in eight["set"]
-    folder = out / "builds" / "popoto_face_3x40_4ring"
+    folder = out / "builds" / "flank_face_3x40_4ring"
     assert sorted(p.name for p in folder.glob("*.json")) == ["deep12_ss3_baseline.json", "deep12_ss3_baseline_s62.json",
                                                             "deep12_ss3_hfm2p203.json", "deep12_ss3_hfm2p203_s62.json"]
     for name in ("ss3_baseline", "ss3_baseline_s62", "ss3_hfm2p203"):
         res = json.loads((folder / f"deep12_{name}.json").read_text())
-        assert res["channels"] == 120 and "sonar=popoto_long_range_3x40_4ring" in res["set"], name
+        assert res["channels"] == 120 and "sonar=flank_long_range_3x40_4ring" in res["set"], name
         assert ("seed=62" in res["set"]) == name.endswith("_s62"), name
         assert (res["transmit"]["f_start"], res["transmit"]["f_stop"], res["transmit"]["duration"]) == (5000.0, 8000.0, 2.0), name
         assert set(res["engines"]) == ({"python", "cpp"} if name.startswith("ss3_baseline") else {"cpp"}), name
@@ -437,7 +437,7 @@ def test_the_regen_sub_run_in_its_quick_host_form(tmp_path):
     env.pop("GPUSONAR_UPLOAD_REPO", None)
     got = subprocess.run(["bash", str(ROOT / "tools" / "doppler_gpu_runs.sh"), str(out)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=1500)
     assert got.returncode == 0, got.stdout[-4000:] + got.stderr[-2000:]
-    for path, replaced in (("docs/tasks/doppler_bank_eval.json", ["scenes.popoto_12km"]), ("docs/tasks/doppler_d3_eval.json", ["cfar_scenes.popoto_12km"]),
+    for path, replaced in (("docs/tasks/doppler_bank_eval.json", ["scenes.flank_12km"]), ("docs/tasks/doppler_d3_eval.json", ["cfar_scenes.flank_12km"]),
                            ("docs/tasks/doppler_large_submerged_eval.json", ["bank"]), ("docs/tasks/doppler_baseline.json", ["runs.rs_mono"])):
         new, old = json.loads((out / pathlib.Path(path).name).read_text()), json.loads((ROOT / path).read_text())
         assert new["regenerated"]["replaced"] == replaced and new["regenerated"]["backend"] == "host", path
@@ -445,5 +445,5 @@ def test_the_regen_sub_run_in_its_quick_host_form(tmp_path):
         for key in regen_stale.KEPT[path]:
             assert regen_stale._get(new, key) == regen_stale._get(old, key), (path, key)          # kept parts as committed
         assert regen_stale._get(new, replaced[0]) != regen_stale._get(old, replaced[0]), path
-    assert not (out / "popoto_12km.json").exists()                                                 # not asked for
+    assert not (out / "flank_12km.json").exists()                                                 # not asked for
     assert json.loads((out / "doppler_baseline.json").read_text())["runs"]["rs_mono"]["command"].endswith("--sim-backend host")

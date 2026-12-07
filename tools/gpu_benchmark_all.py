@@ -401,8 +401,8 @@ QUICK_OVERRIDES = {
     "flank_sst_shallow": {"sonar_overrides": {"array": {"count": 8}, "transmit": {"waveform": {"duration": 0.1}}}},
     "flank_sst_spread": {"sonar_overrides": {"array": {"count": 8}, "transmit": {"waveform": {"duration": 0.1}}}},
     # Bellhop scenarios keep fewer arrivals per leg (paths per scatterer go as its square).
-    "popoto_12km": {"propagation": {"max_arrivals": 8}},
-    "popoto_far_mover": {"propagation": {"max_arrivals": 8}},
+    "flank_12km": {"propagation": {"max_arrivals": 8}},
+    "flank_far_mover": {"propagation": {"max_arrivals": 8}},
 }
 
 
@@ -754,22 +754,22 @@ def group_scenarios(b):
     q = b.quick
     known = list_configs("scenarios")
     names = sorted(n for n in known if n.startswith("sst_"))
-    names += [n for n in ("flank_sst_shallow", "flank_sst_spread", "popoto_elevation_free", "popoto_elevation_shallow",
-                          "popoto_12km", "popoto_far_mover") if n in known]
+    names += [n for n in ("flank_sst_shallow", "flank_sst_spread", "flank_elevation_free", "flank_elevation_shallow",
+                          "flank_12km", "flank_far_mover") if n in known]
     have_bellhop = bool(find_bellhop())
     totals = {}
     for name in names:
         def build(name=name):
             full = load_scenario_config(name)
             count = int((full.get("pings") or {}).get("count", 1))
-            n = min(count, 2 if name.startswith("popoto_elevation") else 1) if q else max(int(round(count * b.scale)), 1)
+            n = min(count, 2 if name.startswith("flank_elevation") else 1) if q else max(int(round(count * b.scale)), 1)
             cfg = scenario_config(name, n, quick=q)
             if q and cfg.get("reverberation"):
                 cfg["reverberation"] = [coarse_bistatic(i) for i in cfg["reverberation"]]
             variants = [(name, cfg)]
             if needs_bellhop(cfg):
                 variants = [(name + " (image-source stand-in)", without_bellhop(cfg))]
-                if have_bellhop and q and name != "popoto_12km":
+                if have_bellhop and q and name != "flank_12km":
                     b.skip(name + " (Bellhop)", "left out of the quick run (Bellhop alone takes most of a minute); the image-source stand-in is run")
                 elif have_bellhop:
                     variants.insert(0, (name + " (Bellhop)", cfg))
@@ -929,7 +929,7 @@ def live_pings(rows_sonar, n_pings, window=None):
     (simulated once on the host and kept; copies are returned)."""
     key = (rows_sonar, tuple(window) if window else None)
     if key not in _LIVE_PINGS or len(_LIVE_PINGS[key]) < n_pings:
-        cfg = scenario_config("popoto_elevation_free", n_pings)
+        cfg = scenario_config("flank_elevation_free", n_pings)
         cfg["sonar"] = rows_sonar
         if window is not None:
             cfg["sonar_overrides"] = deep_merge(cfg.get("sonar_overrides") or {}, {"receive": {"window": {"range": window}}})
@@ -940,7 +940,7 @@ def live_pings(rows_sonar, n_pings, window=None):
 def live_window(b):
     if b.quick or b.scale == 1.0:
         return None
-    w = (load_scenario_config("popoto_elevation_free").get("sonar_overrides") or {}).get("receive", {}).get("window", {}).get("range")
+    w = (load_scenario_config("flank_elevation_free").get("sonar_overrides") or {}).get("receive", {}).get("window", {}).get("range")
     return None if not w else [float(w[0]), float(w[0]) + (float(w[1]) - float(w[0])) * b.scale]
 
 
@@ -960,10 +960,10 @@ def group_detect(b):
     b.guard("CFAR", cfar)
 
     def sbl():
-        rec = live_pings("popoto_long_range", 1, live_window(b))[0]
+        rec = live_pings("flank_long_range", 1, live_window(b))[0]
         recon.prepare([rec])
         s = rec.samples
-        chain = (load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle.yaml").get("chain") or {})
+        chain = (load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle.yaml").get("chain") or {})
         first, last, _ = chain.get("bearings_deg", [-60.0, 60.0, 0.5])
         bearings = [float(v) for v in np.radians(np.arange(first, last + 0.125, 0.25))]
         from gpusonar.live import DEFAULTS as LIVE
@@ -985,7 +985,7 @@ def group_detect(b):
     b.guard("doa_gate", sbl)
 
     def passive():
-        rec = live_pings("popoto_long_range", 1, live_window(b))[0]
+        rec = live_pings("flank_long_range", 1, live_window(b))[0]
 
         def run(_, be):
             frames, _ = core.doa_passive(rec, method="sbl", backend=be, step_deg=1.0 if q else 0.5, max_iterations=20, tolerance=0.01)
@@ -1002,7 +1002,7 @@ def beamformer_cases(b):
     from gpusonar import flank
     q = b.quick
     sonars = list_configs("sonars")
-    for rows, sonar in ((1, "popoto_long_range"), (2, "popoto_long_range_2row"), (3, "popoto_long_range_3row")):
+    for rows, sonar in ((1, "flank_long_range"), (2, "flank_long_range_2row"), (3, "flank_long_range_3row")):
         if sonar not in sonars or (q and rows > 1):
             continue
 
@@ -1046,14 +1046,14 @@ def group_live(b):
     sonars = list_configs("sonars")
     beamformer_cases(b)
     deploy = ROOT / "configs" / "deploy"
-    rows_sonar = {1: "popoto_long_range", 2: "popoto_long_range_2row", 3: "popoto_long_range_3row"}
+    rows_sonar = {1: "flank_long_range", 2: "flank_long_range_2row", 3: "flank_long_range_3row"}
     n_pings = 2 if q else max(int(round(5 * min(b.scale, 4.0))), 3)
     window = live_window(b)
     for rows in (1, 2, 3):
         if rows_sonar[rows] not in sonars:
             b.skip(f"{rows} row(s)", f"no sonar config {rows_sonar[rows]}")
             continue
-        chain_file = deploy / ("popoto_vehicle.yaml" if rows == 1 else "popoto_vehicle_elevation.yaml")
+        chain_file = deploy / ("flank_vehicle.yaml" if rows == 1 else "flank_vehicle_elevation.yaml")
         if not chain_file.exists():
             b.skip(f"{rows} row(s)", f"no chain config {chain_file.name}")
             continue
@@ -1118,7 +1118,7 @@ def group_hostonly(b):
     from gpusonar import flank
 
     def beamformers():
-        rec = live_pings("popoto_long_range", 1, live_window(b))[0]
+        rec = live_pings("flank_long_range", 1, live_window(b))[0]
         recon.prepare([rec])
         if q:
             samples = rec.samples                    # the quick run: the first 4096 samples of the ping

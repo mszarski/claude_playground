@@ -1,8 +1,8 @@
 """Checks restored from tests/python/test_hfm_baseline.py (audit 2026-12-03 item 1): 607b099 (sonar-o6tv) replaced
 `test_both_engines_refuse_the_linear_sweeps_range_doppler_correction_on_a_sampled_pulse` and with it lost the linear
-sweep's factor check (f0 T / B = 2.5 s for popoto_long_range's 4-6 kHz sweep cut to 1 s) and the run of the range-Doppler
-correction on an LFM record in both engines. The builds that still transmit a linear sweep (popoto_static_2x32,
-popoto_static_3x32, popoto_testauv_1x32: 0.1 s) depend on it. Nothing here contradicts the owner-approved change: an
+sweep's factor check (f0 T / B = 2.5 s for flank_long_range's 4-6 kHz sweep cut to 1 s) and the run of the range-Doppler
+correction on an LFM record in both engines. The builds that still transmit a linear sweep (flank_static_2x32,
+flank_static_3x32, flank_testauv_1x32: 0.1 s) depend on it. Nothing here contradicts the owner-approved change: an
 analytic HFM's factor (f_stop T / B) and the default `range_doppler: full` are held in test_hfm_baseline.py."""
 
 import pytest
@@ -16,7 +16,7 @@ RECEIVE = {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300
 
 
 def _lfm_record(duration_s: float):
-    return SonarModel.load("popoto_long_range", {"transmit": {"waveform": {"type": "lfm", "duration": duration_s}},
+    return SonarModel.load("flank_long_range", {"transmit": {"waveform": {"type": "lfm", "duration": duration_s}},
                                                  "receive": RECEIVE}).make_record(core.Pose())
 
 
@@ -31,7 +31,7 @@ def test_a_linear_sweep_is_corrected_as_before(engine, mode):
         chain.process(lfm.copy())
 
 
-@pytest.mark.parametrize("build", ["popoto_static_2x32", "popoto_static_3x32", "popoto_testauv_1x32"])
+@pytest.mark.parametrize("build", ["flank_static_2x32", "flank_static_3x32", "flank_testauv_1x32"])
 def test_the_builds_that_keep_the_linear_sweep_have_its_factor(build):
     sonar = bs.names(bs.load(build))["sonar"]
     rec = SonarModel.load(sonar).make_record(core.Pose())

@@ -1,8 +1,8 @@
 # The three-row static array against a target 2.6 km away, under a THERMOCLINE THAT DEEPENS WITH RANGE: the mixed layer is 15 m thick
 # at the array and 45 m thick at 3 km.
-#   tools/sonar_live.py configs/deploy/popoto_static_3row.yaml --scenario ssp_thermocline_static_trial_3row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
+#   tools/sonar_live.py configs/deploy/flank_static_3row.yaml --scenario ssp_thermocline_static_trial_3row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
 #   tools/ssp_range_study.py                                                  (this against the same scenario with the local profile everywhere)
-# The three-row static sonar with the pulse, platform, target and window of `popoto_static_trial_2row` (the shipped three-row rehearsal has its
+# The three-row static sonar with the pulse, platform, target and window of `flank_static_trial_2row` (the shipped three-row rehearsal has its
 # target at 150 m, too near for the water to change on the way). The water is ILLUSTRATIVE (nobody measured it): everywhere a mixed layer of
 # 1500 m/s, under it a thermocline 20 m thick down to 1485 m/s, isothermal water below (0.017 /s); the mixed layer's thickness is
 #   15 m at the array (the LOCAL profile: the one a cast at the array gives, and all a chain can be told), 25 m at 1 km, 35 m at 2 km, 45 m at 3 km,
@@ -12,7 +12,7 @@
 # Range is horizontal distance from the array, the same on every bearing (the provider's section). The seabed is flat. The eigenrays reflect
 # from a flat surface. Every depth, the target and the water are placeholders for a trial site that is not chosen.
 name: ssp_thermocline_static_trial_3row
-sonar: popoto_static_3row_clocks
+sonar: flank_static_3row_clocks
 fidelity: eigenray
 sonar_overrides:
   transmit: {waveform: {duration: 1.0}}

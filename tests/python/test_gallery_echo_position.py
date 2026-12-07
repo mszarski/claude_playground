@@ -1,6 +1,6 @@
 """tools/gallery.py echo_position: an echo is placed from where the array is when it arrives (sonar-960).
 
-The simulator receives with a moving array where it is at the echo's arrival; the gallery placed every Popoto
+The simulator receives with a moving array where it is at the echo's arrival; the gallery placed every Flank
 detection from the array at transmit, 24 m behind along the track at 12 km and 1.5 m/s."""
 import importlib.util
 import pathlib
@@ -77,7 +77,7 @@ def test_the_simulated_echo_of_a_fast_array_is_placed_on_its_target(gallery):
 
 
 def test_the_leading_edge_of_a_merged_multipath_echo_is_its_direct_arrival(gallery):
-    """sonar-ca3 / sonar-a98: in the Popoto and flank scenes one object's echo is several arrivals within tens of
+    """sonar-ca3 / sonar-a98: in the flank scenes one object's echo is several arrivals within tens of
     metres, the later ones (surface and bottom paths) the stronger, merged into one detection by detect.cluster. Its
     centroid lies beyond the object; `set_range_estimate("first")` (gallery.RANGE_ESTIMATE, the default since the
     owner's choice on those issues) gives the nearest cell, the direct arrival. A map of 2 m cells: the direct arrival at 6000 m, 6 dB weaker than one at +34 m, the
@@ -104,7 +104,7 @@ def test_the_leading_edge_of_a_merged_multipath_echo_is_its_direct_arrival(galle
 
 def test_doppler_range_takes_out_the_ownships_lfm_coupling_only_when_asked(gallery, monkeypatch):
     """sonar-fyj / sonar-ittr, the gallery's RANGE_DOPPLER: full (the default since sonar-ittr) and ownship add
-    f0 T / B times the ownship's closing speed along the look direction (popoto_long_range's 4-6 kHz, 1 s up-chirp: 2.5 s;
+    f0 T / B times the ownship's closing speed along the look direction (flank_long_range's 4-6 kHz, 1 s up-chirp: 2.5 s;
     1.5 m/s along x seen 30 degrees off +y: 0.75 m/s, 1.875 m), with target_doppler given only under full; off
     (--range-doppler off) leaves a range as it is and gives None for target_doppler."""
     from types import SimpleNamespace

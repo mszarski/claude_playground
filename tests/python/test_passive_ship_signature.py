@@ -12,7 +12,7 @@ Tests:
 3. Multi-ping phase continuity of machinery harmonics and DEMON modulation envelope, plus
    96-channel C++ speedup verification over NumPy.
 4. End-to-end passive SBL/conventional DOA + DEMON + Goertzel recovery on the 96-channel
-   `popoto_passive_moving_ships` scenario (`popoto_face_3x32`).
+   `flank_passive_moving_ships` scenario (`flank_face_3x32`).
 """
 
 from __future__ import annotations
@@ -303,9 +303,9 @@ def test_multi_ping_phase_continuity_of_ship_machinery_and_demon_envelope():
 
 @needs_cpp
 def test_96_channel_cpp_speedup_and_parity():
-    """On 96 channels (`popoto_long_range_3row`), C++ passive_stream matches NumPy (< 1e-5) and is faster."""
+    """On 96 channels (`flank_long_range_3row`), C++ passive_stream matches NumPy (< 1e-5) and is faster."""
     model = SonarModel.load(
-        "popoto_long_range_3row",
+        "flank_long_range_3row",
         {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [0.0, 0.0]}}},
     )
     assert len(model.positions) == 96
@@ -355,14 +355,14 @@ def test_96_channel_cpp_speedup_and_parity():
     assert dt_cpp < dt_np, (dt_cpp, dt_np)
 
 
-# --- 4. End-to-end passive DOA + DEMON + Goertzel recovery on popoto_passive_moving_ships -----
+# --- 4. End-to-end passive DOA + DEMON + Goertzel recovery on flank_passive_moving_ships -----
 
-def test_end_to_end_popoto_passive_moving_ships_doa_demon_and_goertzel():
-    """Run `popoto_passive_moving_ships` and recover both moving vessels' bearings (< 1.5 deg),
+def test_end_to_end_flank_passive_moving_ships_doa_demon_and_goertzel():
+    """Run `flank_passive_moving_ships` and recover both moving vessels' bearings (< 1.5 deg),
     true shaft rates, blade counts / blade-pass frequencies (> 10 dB SNR), and Doppler-shifted
     machinery harmonics via SBL/conventional DOA + DEMON + Goertzel (`libs/live` C++ & Python).
     """
-    result = run_scenario("popoto_passive_moving_ships")
+    result = run_scenario("flank_passive_moving_ships")
     records = result.records
     assert len(records) == 4
     assert records[0].samples.n_channels == 96

@@ -3,7 +3,7 @@ the projector's pattern where the sonar gives it one (docs/tasks/VISUALIZATION.m
 
 Steered receive beams are not in the simulator: they belong to the processing. Where the bearings come from, per mode:
 
-- `flank` (the flank array and every Popoto build): the live chain. A deployment file under configs/deploy whose
+- `flank` (every flank array and face build): the live chain. A deployment file under configs/deploy whose
   source names the scenario's sonar gives `chain.bearings_deg`, `look` and `window`; otherwise the live chain's
   defaults (`live.DEFAULTS`: -40 to 40 deg from broadside by 0.5, Hann, starboard).
 - `fls`: the fan the gallery images the scene with (tools/gallery.py, its `FLS` table, or -60 to 60 deg by 0.4 for

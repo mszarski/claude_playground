@@ -26,8 +26,8 @@ TRUE_HYDRO_BOTTOM_OFFSET_DB = 5.5
 TRUE_HYDRO_NOISE_DB = 58.0
 
 
-def _base_popoto_hydro_scenario(n_elements: int = 8, water_depth_m: float = 35.0) -> dict:
-    """Compact shallow-water Popoto active scenario where bottom onset is at 25 m and noise
+def _base_flank_hydro_scenario(n_elements: int = 8, water_depth_m: float = 35.0) -> dict:
+    """Compact shallow-water Flank active scenario where bottom onset is at 25 m and noise
     takes over past 90 m, running in <1 s on CPU."""
     sonar_over: dict = {
         "transmit": {
@@ -59,7 +59,7 @@ def _base_popoto_hydro_scenario(n_elements: int = 8, water_depth_m: float = 35.0
             },
         }
     cfg = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": sonar_over,
@@ -79,9 +79,9 @@ def _base_popoto_hydro_scenario(n_elements: int = 8, water_depth_m: float = 35.0
 
 
 @pytest.fixture(scope="module")
-def popoto_8ch_hidden_records():
-    """Simulate 8-hydrophone Popoto pings with hidden bottom +5.5 dB and noise 58.0 dB."""
-    cfg = _base_popoto_hydro_scenario(n_elements=8, water_depth_m=35.0)
+def flank_8ch_hidden_records():
+    """Simulate 8-hydrophone Flank pings with hidden bottom +5.5 dB and noise 58.0 dB."""
+    cfg = _base_flank_hydro_scenario(n_elements=8, water_depth_m=35.0)
     cfg["reverberation"][0]["offset_db"] = TRUE_HYDRO_BOTTOM_OFFSET_DB
     cfg["receiver"]["ambient_noise"] = {"level_db": TRUE_HYDRO_NOISE_DB}
     cfg["seed"] = 777
@@ -90,9 +90,9 @@ def popoto_8ch_hidden_records():
 
 # --- Part A.1: 4-hydrophone active calibration (.h5, channel subset, .wav + sidecar, CLI) ---------
 
-def test_four_hydrophone_active_calibration_direct_and_subset(popoto_8ch_hidden_records):
+def test_four_hydrophone_active_calibration_direct_and_subset(flank_8ch_hidden_records):
     # 1) Direct 4-element sonar config with 4-channel records.
-    cfg_4el = _base_popoto_hydro_scenario(n_elements=4, water_depth_m=35.0)
+    cfg_4el = _base_flank_hydro_scenario(n_elements=4, water_depth_m=35.0)
     cfg_4el_truth = copy.deepcopy(cfg_4el)
     cfg_4el_truth["reverberation"][0]["offset_db"] = TRUE_HYDRO_BOTTOM_OFFSET_DB
     cfg_4el_truth["receiver"]["ambient_noise"] = {"level_db": TRUE_HYDRO_NOISE_DB}
@@ -109,10 +109,10 @@ def test_four_hydrophone_active_calibration_direct_and_subset(popoto_8ch_hidden_
     assert cal_direct.fitted_noise_level_db == pytest.approx(TRUE_HYDRO_NOISE_DB, abs=1.2)
     assert cal_direct.geometry_warning is None
 
-    # 2) Slicing 4 hydrophones (channels 0,1,2,3) out of the 8-element Popoto scenario.
-    cfg_8el = _base_popoto_hydro_scenario(n_elements=8, water_depth_m=35.0)
+    # 2) Slicing 4 hydrophones (channels 0,1,2,3) out of the 8-element Flank scenario.
+    cfg_8el = _base_flank_hydro_scenario(n_elements=8, water_depth_m=35.0)
     cal_subset = simcal.calibrate_hydrophones(
-        popoto_8ch_hidden_records,
+        flank_8ch_hidden_records,
         cfg_8el,
         channels=[0, 1, 2, 3],
         pings=4,
@@ -127,11 +127,11 @@ def test_four_hydrophone_active_calibration_direct_and_subset(popoto_8ch_hidden_
     assert cal_subset.fitted_noise_level_db == pytest.approx(TRUE_HYDRO_NOISE_DB, abs=1.2)
 
 
-def test_four_hydrophone_wav_sidecar_roundtrip_and_cli(popoto_8ch_hidden_records, tmp_path):
+def test_four_hydrophone_wav_sidecar_roundtrip_and_cli(flank_8ch_hidden_records, tmp_path):
     from tools import calibrate_sim
 
-    # Export channels [0, 1, 2, 3] of the 8-channel Popoto records to a 4-channel float32 .wav + sidecar .yaml.
-    recs = popoto_8ch_hidden_records
+    # Export channels [0, 1, 2, 3] of the 8-channel Flank records to a 4-channel float32 .wav + sidecar .yaml.
+    recs = flank_8ch_hidden_records
     r0 = recs[0]
     fs = int(round(r0.samples.sample_rate))
     full_scale_v = 2.61
@@ -150,13 +150,13 @@ def test_four_hydrophone_wav_sidecar_roundtrip_and_cli(popoto_8ch_hidden_records
         arr4 = np.asarray(rec.samples.array[:4], dtype=np.float32) / full_scale_v
         stream[:, i0 : i0 + arr4.shape[1]] += arr4
 
-    wav_path = tmp_path / "popoto_4ch.wav"
+    wav_path = tmp_path / "flank_4ch.wav"
     wavfile.write(wav_path, fs, stream.T)
 
     rx_pos_4 = [[float(v) for v in r0.geometry.rx[c].lever_arm] for c in range(4)]
-    sidecar_path = tmp_path / "popoto_4ch.yaml"
+    sidecar_path = tmp_path / "flank_4ch.yaml"
     sidecar_cfg = {
-        "array_id": "popoto_4ch_logger",
+        "array_id": "flank_4ch_logger",
         "mode": "flank",
         "file": wav_path.name,
         "fs": float(fs),
@@ -186,12 +186,12 @@ def test_four_hydrophone_wav_sidecar_roundtrip_and_cli(popoto_8ch_hidden_records
     }
     sidecar_path.write_text(simcal.format_overrides_yaml(sidecar_cfg), encoding="utf-8")
 
-    scen_cfg = _base_popoto_hydro_scenario(n_elements=8, water_depth_m=35.0)
+    scen_cfg = _base_flank_hydro_scenario(n_elements=8, water_depth_m=35.0)
     scen_path = tmp_path / "scenario_base.yaml"
     # Save a clean scenario YAML for the CLI subcommand.
     scen_raw = {
         "name": "hydro_cli_test",
-        "sonar": "popoto_8",
+        "sonar": "flank_8",
         "fidelity": "free_field",
         "sonar_overrides": scen_cfg["sonar_overrides"],
         "environment": {"base": "coastal_12c_sand", "water_depth_m": 35.0, "absorption": "ainslie_mccolm"},
@@ -229,18 +229,18 @@ def test_four_hydrophone_wav_sidecar_roundtrip_and_cli(popoto_8ch_hidden_records
     assert parsed["receiver"]["ambient_noise"]["level_db"] == pytest.approx(TRUE_HYDRO_NOISE_DB, abs=1.3)
 
 
-def test_multipath_geometry_check_and_pairwise_coherence_6_pairs(popoto_8ch_hidden_records):
-    recs_4 = [simcal._slice_record_channels(r, [0, 1, 2, 3]) for r in popoto_8ch_hidden_records]
+def test_multipath_geometry_check_and_pairwise_coherence_6_pairs(flank_8ch_hidden_records):
+    recs_4 = [simcal._slice_record_channels(r, [0, 1, 2, 3]) for r in flank_8ch_hidden_records]
 
     # True water depth is 35.0 m (sonar at 10.0 m -> first bottom bounce at 25.0 m).
-    cfg_ok = _base_popoto_hydro_scenario(n_elements=4, water_depth_m=35.0)
+    cfg_ok = _base_flank_hydro_scenario(n_elements=4, water_depth_m=35.0)
     geo_ok = simcal.estimate_hydrophone_multipath_geometry(recs_4, cfg_ok, backend=HOST)
     assert geo_ok["geometry_ok"] and geo_ok["geometry_warning"] is None
     assert geo_ok["estimated_bottom_range_m"] == pytest.approx(25.0, abs=3.0)
     assert geo_ok["estimated_water_depth_m"] == pytest.approx(35.0, abs=3.0)
 
     # Intentionally wrong scenario water_depth_m = 65.0 m (expects bottom bounce at 55.0 m -> 30 m off!).
-    cfg_wrong = _base_popoto_hydro_scenario(n_elements=4, water_depth_m=65.0)
+    cfg_wrong = _base_flank_hydro_scenario(n_elements=4, water_depth_m=65.0)
     geo_bad = simcal.estimate_hydrophone_multipath_geometry(recs_4, cfg_wrong, backend=HOST)
     assert not geo_bad["geometry_ok"]
     assert geo_bad["geometry_warning"] is not None
@@ -256,7 +256,7 @@ def test_multipath_geometry_check_and_pairwise_coherence_6_pairs(popoto_8ch_hidd
 
 
 def test_cw_hydrophone_envelope_observation():
-    cfg = _base_popoto_hydro_scenario(n_elements=4, water_depth_m=35.0)
+    cfg = _base_flank_hydro_scenario(n_elements=4, water_depth_m=35.0)
     cfg["sonar_overrides"]["transmit"]["waveform"] = {
         "type": "cw",
         "f_start": 27.5e+3,
@@ -349,7 +349,7 @@ def test_four_hydrophone_passive_calibration_and_cli(tmp_path):
 
     res = simcal.calibrate_passive_hydrophones(
         wav_path,
-        "popoto_passive_moving_ships",
+        "flank_passive_moving_ships",
         sidecar=sidecar_path,
         f_band=(300.0, 12000.0),
     )
@@ -370,7 +370,7 @@ def test_four_hydrophone_passive_calibration_and_cli(tmp_path):
         "hydrophones",
         "--wav", str(wav_path),
         "--sidecar", str(sidecar_path),
-        "--scenario", "popoto_passive_moving_ships",
+        "--scenario", "flank_passive_moving_ships",
         "--passive",
         "--noise-model-out", str(out_h5),
         "--out-overrides", str(out_yaml),
@@ -638,15 +638,15 @@ def test_observe_tvg_corrected_frames_and_fls_bottom_onset_warning():
     assert "disagrees with scenario expected onset" in chk_bad["geometry_warning"]
 
 
-def test_passive_ship_signature_on_4ch_popoto_subset(popoto_8ch_hidden_records):
-    """Simulate a D-305 `ship_signature` radiator at +35 deg on 4 channels of Popoto (`transmit=False`)
+def test_passive_ship_signature_on_4ch_flank_subset(flank_8ch_hidden_records):
+    """Simulate a D-305 `ship_signature` radiator at +35 deg on 4 channels of Flank (`transmit=False`)
     and verify `calibrate_passive_hydrophones` recovers bearing within 3 deg, plus `fit_sound_speed`."""
     # 1) Passive `ship_signature` scenario on 4 linear hydrophones (0.04 m pitch along +x, boresight +y).
     ship_bearing_deg = 35.0
     b_rad = np.radians(ship_bearing_deg)
     r_ship = 400.0
     cfg_pass = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -694,9 +694,9 @@ def test_passive_ship_signature_on_4ch_popoto_subset(popoto_8ch_hidden_records):
     assert res.excess_tonal_or_ship_db > 3.0
 
     # 2) Active `fit_sound_speed` grid search on 4-channel slice.
-    cfg_base = _base_popoto_hydro_scenario(n_elements=8, water_depth_m=35.0)
+    cfg_base = _base_flank_hydro_scenario(n_elements=8, water_depth_m=35.0)
     cal_c = simcal.calibrate_hydrophones(
-        popoto_8ch_hidden_records,
+        flank_8ch_hidden_records,
         cfg_base,
         channels=[0, 1, 2, 3],
         pings=3,

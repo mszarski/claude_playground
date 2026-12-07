@@ -3,7 +3,7 @@
 
     GPUSONAR_BELLHOP=.../bellhop.exe tools/fjord_depth_plan.py [--out docs/figures/fjord_depth_plan.md]
 
-`tools/popoto_depth_planner.py` takes its waters from a build spec's `environments:`; this runs the same planner
+`tools/flank_depth_planner.py` takes its waters from a build spec's `environments:`; this runs the same planner
 (gpusonar.depthplan, Bellhop for the profile) for the three builds trialled first in two waters given here:
 
     fjord_profile   the ILLUSTRATIVE profile of sim/basin.py `stratified_profile` (a maximum of 1495 m/s at 19 m
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "tools"))
 
-CASES = [("popoto_testauv_1x32", 500.0, 10.0), ("popoto_static_3x32", 150.0, 10.0), ("popoto_static_2x32", 2600.0, 15.0)]
+CASES = [("flank_testauv_1x32", 500.0, 10.0), ("flank_static_3x32", 150.0, 10.0), ("flank_static_2x32", 2600.0, 15.0)]
 
 
 def waters() -> list:
@@ -42,12 +42,12 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=None)
     ap.add_argument("--builds", default=",".join(c[0] for c in CASES))
     args = ap.parse_args(argv)
-    import popoto_depth_planner as planner
+    import flank_depth_planner as planner
     from gpusonar import buildspec as bs
     from gpusonar import depthplan
     from gpusonar import target_classes as tc
     lines = ["# Own depth against a sound-speed maximum: the depth planner in fjord-type water", "",
-             "Made by `tools/fjord_depth_plan.py` (the planner of `tools/popoto_depth_planner.py` with the waters named below; flat seabed). ILLUSTRATIVE water; placeholder targets.", ""]
+             "Made by `tools/fjord_depth_plan.py` (the planner of `tools/flank_depth_planner.py` with the waters named below; flat seabed). ILLUSTRATIVE water; placeholder targets.", ""]
     for build, range_m, ts in CASES:
         if build not in args.builds.split(","):
             continue

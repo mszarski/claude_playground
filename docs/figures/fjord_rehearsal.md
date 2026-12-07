@@ -2,7 +2,7 @@
 
 Made by `tools/fjord_rehearsal.py` at commit e10b17f: each variant simulated (C++ synthesis, Bellhop for the fjord's water) and passed through the C++ chain of the build's deployment file as shipped. Four pings each. SNR: the target's detection over the chain's local background, median of the pings it was detected on (the strongest whose ranges, from its first arrival to the end of what it spans, reach from 30 m before the target to 60 m behind it: the detector reports the echo and the tail behind it as one detection at their energy-weighted range). Range error: that range / its first arrival, against the target's. Other detections per ping: behind the target on its bearing (within 3 degrees, up to 400 m later) / anywhere else. The fjord's profile, section and seabed are ILLUSTRATIVE (modelled on one site); the late tail's numbers are one fjord, one night, 4-8 kHz; the own-ping level is a what-if that nothing measured.
 
-## Test AUV, one row of 32 (`popoto_testauv_trial_1row` against `fjord_testauv_trial_1row`)
+## Test AUV, one row of 32 (`flank_testauv_trial_1row` against `fjord_testauv_trial_1row`)
 
 Target of 10 dB at 500 m, 15 m deep; array at 10 m.
 
@@ -52,7 +52,7 @@ The same records through the chain with other settings:
 | + own ping, what-if @ 2000 m | min_snr_db 15, cfar guard 30 m, train 100 m | 4/4 | 26.4 | 0.0 / 0.0 | 3 | 0 |
 | + own ping, what-if @ 2000 m | min_snr_db 15, confirm on 4 of 4 | 4/4 | 32.0 | 0.0 / 0.0 | 4 | 0 |
 
-## Static array, two rows (`popoto_static_trial_2row` against `fjord_static_trial_2row`)
+## Static array, two rows (`flank_static_trial_2row` against `fjord_static_trial_2row`)
 
 Target of 15 dB at 2600 m, 60 m deep; array at 30 m.
 
@@ -94,7 +94,7 @@ Elevation and depth of the target's detection (median of the pings; in brackets 
 | + machinery noise | as deployed | +0.01 (-0.66) [-2.38, +2.40, +2.40, -2.38] | 2/4 | 29.4 (60.0) [41.3, 17.4, 17.5, 41.2] | 127.2, 125.5, 125.1, 127.2 | None |
 | + machinery noise | profile given | +0.01 (-0.66) [-2.38, +2.40, +2.40, -2.38] | 2/4 | 24.8 (60.0) [39.5, 9.8, 10.0, 39.6] | 126.0, 126.2, 125.8, 126.0 | None |
 
-## Static array, three rows (`popoto_static_trial_3row` against `fjord_static_trial_3row`)
+## Static array, three rows (`flank_static_trial_3row` against `fjord_static_trial_3row`)
 
 Target of 10 dB at 150 m, 18 m deep; array at 10 m.
 

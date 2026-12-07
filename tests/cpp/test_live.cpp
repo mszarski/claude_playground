@@ -980,7 +980,7 @@ TEST(Report, IsOneJsonLineWithTheFieldsTheVehicleReads) {
 }
 
 TEST(Classify, FitsTheMeasuredPositionsOfANoiseFree12kmCrossing) {
-  // D-157 (tests/python/test_classify.py, popoto_12km_noise_free): exact detections of a ship crossing at 6 m/s 12 km
+  // D-157 (tests/python/test_classify.py, flank_12km_noise_free): exact detections of a ship crossing at 6 m/s 12 km
   // away, six pings 19.9 s apart from an ownship making 1.5 m/s, each at transmit + R/c, through the tracker the live
   // chain derives for that array (15 m, 1 deg). Classified at the last ping's transmit time the position is within 2 m
   // of the ship. The fit through the filtered history (before D-157) was 38.7 m behind along track.

@@ -33,7 +33,7 @@ specification: `docs/tasks/REAL_DATA.md`).
 ## 2. YAML Sidecar Template for a 4-Hydrophone `.wav` Log
 
 When you have a 4-channel `.wav` recorder (either standalone or 4 channels tapped from a larger
-flank/Popoto array), create a sidecar `.yaml` beside the `.wav` file. Body-frame axes follow
+flank array), create a sidecar `.yaml` beside the `.wav` file. Body-frame axes follow
 `docs/RECORD_FORMAT.md`: `x` forward, `y` starboard, `z` down, units in SI (`m`, `s`, `Hz`, `rad`).
 
 ```yaml
@@ -170,7 +170,7 @@ python3 tools/calibrate_sim.py fls \
 python3 tools/calibrate_sim.py hydrophones \
   --wav "$GPUSONAR_REAL_DATA_DIR/dive04_4ch.wav" \
   --sidecar "$GPUSONAR_REAL_DATA_DIR/dive04_4ch.yaml" \
-  --scenario "$GPUSONAR_REAL_DATA_DIR/my_popoto_dive.yaml" \
+  --scenario "$GPUSONAR_REAL_DATA_DIR/my_flank_dive.yaml" \
   --channels 0,1,2,3 \
   --out-overrides "$GPUSONAR_REAL_DATA_DIR/dive04_overrides.yaml" \
   --out-diagnostics "$GPUSONAR_REAL_DATA_DIR/dive04_diag.json" \
@@ -180,7 +180,7 @@ python3 tools/calibrate_sim.py hydrophones \
 python3 tools/calibrate_sim.py hydrophones \
   --wav "$GPUSONAR_REAL_DATA_DIR/passive_4ch.wav" \
   --sidecar "$GPUSONAR_REAL_DATA_DIR/passive_4ch.yaml" \
-  --scenario popoto_passive_moving_ships \
+  --scenario flank_passive_moving_ships \
   --passive \
   --noise-model-out "$GPUSONAR_REAL_DATA_DIR/fitted_noise.h5" \
   --out-overrides "$GPUSONAR_REAL_DATA_DIR/passive_overrides.yaml" \
@@ -220,14 +220,14 @@ Do not accept `--out-overrides` blindly; read the console report, `--plot`, and 
    from gpusonar.sim import run_scenario
 
    overrides = load_yaml("dive04_overrides.yaml")
-   cfg = load_scenario_config("my_popoto_dive.yaml", overrides)
+   cfg = load_scenario_config("my_flank_dive.yaml", overrides)
    sim_records = run_scenario(cfg).records
    ```
    Re-observe `sim_records` with `simcal.observe_records` (FLS) or
    `simcal.observe_hydrophone_records` (hydrophones) and confirm the simulated profile tracks
    the real background within `rms_residual_db` (~1–2 dB).
 2. **Validate live detector/tracker parity (`tools/sonar_live.py`)**:
-   For Popoto / flank recordings, run `tools/sonar_live.py` with **both** `--engine python` and
+   For flank recordings, run `tools/sonar_live.py` with **both** `--engine python` and
    `--engine cpp` (`docs/tasks/REAL_DATA.md` Sec. 4 item 7) and compare:
    - `report.jsonl` parity between Python and C++ engines (`tests/python/test_live_cpp.py`),
    - background false-alarm rate per ping against `chain.cfar.false_alarms_per_ping`,
@@ -270,12 +270,12 @@ scattering strengths (`offset_db`) and stationary noise (`level_db`). They **can
 
 ## 5. `16–64+` Channel Flank Arrays (`flank`) & Repeatable Open-Data Reference Scripts (`D-313`)
 
-When a horizontal flank or bottom array has enough elements (`16–64+` channels, such as `popoto_long_range` `1×32` / `3×32` or `SWellEx-96` `27`-ch `HLA North` / `55`-ch dual `HLA`) to form narrow horizontal beams, calibrate in **`[range, bearing]` beam space** in addition to element space. (What the `SWellEx-96` run did and did not show, 2026-12-03: the 1 kHz noise level agrees because the simulation's wind and shipping were chosen to match it, the slope and band-centre level do not; every array was inside its near field and `HLA South`'s bearings disagree with the GPS by `44` to `66°`; the active beam-space check is synthetic. `docs/OPEN_DATASETS_FOR_CALIBRATION.md` Sec. 5.)
+When a horizontal flank or bottom array has enough elements (`16–64+` channels, such as `flank_long_range` `1×32` / `3×32` or `SWellEx-96` `27`-ch `HLA North` / `55`-ch dual `HLA`) to form narrow horizontal beams, calibrate in **`[range, bearing]` beam space** in addition to element space. (What the `SWellEx-96` run did and did not show, 2026-12-03: the 1 kHz noise level agrees because the simulation's wind and shipping were chosen to match it, the slope and band-centre level do not; every array was inside its near field and `HLA South`'s bearings disagree with the GPS by `44` to `66°`; the active beam-space check is synthetic. `docs/OPEN_DATASETS_FOR_CALIBRATION.md` Sec. 5.)
 
 ```bash
 # Active 16..64+ ch beam-space reverberation + noise + azimuthal clutter anisotropy fit:
 PYTHONPATH=python python3 tools/calibrate_sim.py flank \
-  --log /path/to/flank_pings.h5 --scenario configs/scenarios/popoto_12km.yaml \
+  --log /path/to/flank_pings.h5 --scenario configs/scenarios/flank_12km.yaml \
   --n-beams 61 --fov-deg 120 --out /tmp/flank_overrides.yaml --plot /tmp/flank_fit.png
 ```
 

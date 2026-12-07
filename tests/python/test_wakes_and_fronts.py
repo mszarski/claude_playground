@@ -229,9 +229,9 @@ def ADIABATIC_HYDROSTATIC(z: np.ndarray) -> np.ndarray:
 
 
 @needs_bellhop
-def test_popoto_12km_ocean_front_scenario_runs():
-    """Shipped scenario `popoto_12km_ocean_front` loads cleanly and executes one ping with Bellhop."""
-    cfg = load_scenario_config("popoto_12km_ocean_front", {"pings": {"count": 1}}, expand=False)
+def test_flank_12km_ocean_front_scenario_runs():
+    """Shipped scenario `flank_12km_ocean_front` loads cleanly and executes one ping with Bellhop."""
+    cfg = load_scenario_config("flank_12km_ocean_front", {"pings": {"count": 1}}, expand=False)
     res = run_scenario(cfg)
     assert len(res.records) == 1
     samples = res.records[0].samples.array

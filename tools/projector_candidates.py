@@ -89,8 +89,8 @@ CANDIDATES = [
      # A re-fetch on 2026-12-03 was refused (HTTP 403), so nothing here was re-checked. Capacitance: '68,000 pF' in the search summary
      # of the sheet, 68 nF above: the same value.
      "chosen": {"by": "the owner, 2026-12-03", "words": "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option",
-                "baseline": "1 x Neptune T170 (popoto_face_3x32 and the other 2 s 197 dB face builds)",
-                "alternate": "2 x Neptune T170 (vertical stack) (popoto_face_3x32_ss5)",
+                "baseline": "1 x Neptune T170 (flank_face_3x32 and the other 2 s 197 dB face builds)",
+                "alternate": "2 x Neptune T170 (vertical stack) (flank_face_3x32_ss5)",
                 "mounting": "ventral, at the bottom of the 2 m face; ring axes vertical, rings stacked (the owner's words; position unconfirmed)",
                 "owner_range": "the owner: 'could do 197-210 db' (a statement, not a design value; 210 dB would take four rings by 20 log10 N)"}},
     {"model": "GeoSpectrum M27-450", "type": "free-flooded ring", "url": GEO + "SP-M27-450-R0.pdf",
@@ -148,7 +148,7 @@ SOURCE_ARRAYS = [
      "superseded": False,
      "what": "two Neptune T170 free-flooded rings driven in phase, stacked on a common vertical axis at the bottom of the 2 m face, "
              "0.15 m centre to centre (half a wavelength at 5 kHz, ours, unconfirmed; the sheet's 85 mm ring height bounds it from below)",
-     "note": "the owner's choice (2026-12-03) for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, 19.1 % "
+     "note": "the owner's choice (2026-12-03) for the sea-state-5 alternate (`flank_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, 19.1 % "
              "duty). By the sheet as read (via secondary): 140 + 20 log10(750) = 197.5 dB per ring at 6 kHz at 750 V rms (rated 10 % "
              "duty), 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz; two in phase: +6.0 dB on the horizontal = 198.5 / 202.5 / 203.5 dB. "
              "19.1 % duty is nearly twice the 10 % rating and the sheet states nothing between 10 % (750 V) and 100 % (250 V): "
@@ -176,7 +176,7 @@ SOURCE_ARRAYS = [
      "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), 0.19 m apart centre to centre "
              "(the 184 mm square flanges allow no closer; 0.63 wavelength at 5 kHz)",
      "note": "SUPERSEDED 2026-12-03 by `2 x Neptune T170 (vertical stack)` (the owner's choice); kept as history. Was the "
-             "unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
+             "unconfirmed source-array candidate for the sea-state-5 alternate (`flank_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
              "19.1 % duty; Q68, D-260): each unit runs at 197.0 dB rms (inside its 30 % duty rating) and is cavitation-free below "
              "18 m per unit by Massa's statement scaled with static pressure; mutual coupling, the mounting axis, the 0.19 m spacing "
              "and 4 s pulse duration are unconfirmed. The +6.0 dB is on the pair's broadside only: along its axis an in-phase pair "
@@ -416,7 +416,7 @@ def f3(x, fmt="{:.1f}"):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("build", nargs="?", default="popoto_face_3x32")
+    ap.add_argument("build", nargs="?", default="flank_face_3x32")
     ap.add_argument("--depth-required", type=float, default=500.0, help="the owner: 'Depth no further than 500m'")
     ap.add_argument("--depths", type=float, nargs="+", default=[5.0, 10.0, 30.0, 100.0, 200.0, 500.0])
     ap.add_argument("--no-json", action="store_true")
@@ -495,8 +495,8 @@ def main():
                          (f"{n * min(sup) * pulse / interval:.0f}–{n * max(sup) * pulse / interval:.0f} Wh") if sup[0] else "—"])
             chains.append({"projector": name, "units": n, "amplifier": x["model"], "level_db": got, "per_frequency": pf_, "transformer": ch["transformer"]})
     pr.table(["Projector", "Amplifier", "Level at 4 / 5 / 6 kHz (dB)", "Volts at the projector", "Volt-amperes each", "Step-up transformer needed", "From the supply in the pulse", "Per hour of pinging"], rows)
-    t170 = t170_design(buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "popoto_face_3x32.yaml")),
-                       buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "popoto_face_3x32_ss5.yaml")))
+    t170 = t170_design(buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "flank_face_3x32.yaml")),
+                       buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "flank_face_3x32_ss5.yaml")))
     print("**The owner's projector (2026-12-03): Neptune T170, one ring on the baseline, two stacked in phase on the alternate** "
           "(sheet as read, via secondary; arithmetic ours):\n")
     pr.table(["Build", "Units", "Duty (rated 10 %)", "Level at 750 V, 4 / 5 / 6 kHz (dB)", "Constant-power drive (estimate)", "Level at that drive (dB)"],

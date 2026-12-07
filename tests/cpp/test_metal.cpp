@@ -125,7 +125,7 @@ TEST(MetalDsFloat, FloorInt64AndFracCyclesAtLongRangeAnd5MHz) {
     }
   }
 
-  // Carrier phase accuracy at t = 16 s across Popoto (30 kHz), SAS (330 kHz), and FLS (5 MHz = 8e7 cycles).
+  // Carrier phase accuracy at t = 16 s across Flank (30 kHz), SAS (330 kHz), and FLS (5 MHz = 8e7 cycles).
   for (double fc : {30.0e3, 330.0e3, 5.0e6}) {
     for (double tau : {0.01234567890123, 0.3987654321098, 8.7654321098765, 16.0123456789012}) {
       const ds_float dfc = ds_from_double(fc);
@@ -152,7 +152,7 @@ TEST(MetalDsFloat, FloorInt64AndFracCyclesAtLongRangeAnd5MHz) {
   }
 }
 
-TEST(MetalDsFloat, ArrivalTimeAndReferenceDelayParityAcrossPopotoSasAndFls) {
+TEST(MetalDsFloat, ArrivalTimeAndReferenceDelayParityAcrossFlankSasAndFls) {
   struct Regime {
     const char* name;
     double range_m;
@@ -163,7 +163,7 @@ TEST(MetalDsFloat, ArrivalTimeAndReferenceDelayParityAcrossPopotoSasAndFls) {
     Vec3d lever;
   };
   const std::vector<Regime> regimes = {
-      {"Popoto_12km_16s", 12000.0, 28.0e3, 100.0e3, {3.2, -0.4, 0.05}, {0.01, -0.008, 0.015}, {1.4, -0.35, 0.2}},
+      {"Flank_12km_16s", 12000.0, 28.0e3, 100.0e3, {3.2, -0.4, 0.05}, {0.01, -0.008, 0.015}, {1.4, -0.35, 0.2}},
       {"SAS_minsas120_330kHz", 180.0, 330.0e3, 200.0e3, {2.1, 0.15, -0.03}, {0.02, -0.015, 0.03}, {0.65, 0.22, 0.1}},
       {"FLS_l12_5d_5MHz", 35.0, 5.0e6, 20.0e6, {1.5, -0.2, 0.04}, {0.03, 0.02, -0.025}, {0.12, -0.04, 0.03}},
   };

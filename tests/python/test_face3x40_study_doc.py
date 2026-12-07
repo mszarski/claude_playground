@@ -69,7 +69,7 @@ def test_the_study_json_is_what_the_specs_give_now():
     """The engineering numbers and the free-field planner margins in docs/tasks/face3x40_study.json are what the build specs give
     today (the per-site plans are not recomputed here: they take minutes and Bellhop)."""
     St = json.loads(S.STUDY_JSON.read_text())
-    for name in ("popoto_face_3x32", "popoto_face_3x40", "popoto_face_3x40_4ring"):
+    for name in ("flank_face_3x32", "flank_face_3x40", "flank_face_3x40_4ring"):
         now = json.loads(json.dumps(S.build_numbers(name, sites=False)))
         old = {k: v for k, v in St["builds"][name].items() if k != "planner_sites"}
         assert _close(now, old), name
@@ -93,8 +93,8 @@ def _close(a, b, path=""):
 def test_the_design_report_names_the_3x40_family_as_an_alternate_and_keeps_the_default():
     design = (ROOT / "docs" / "DESIGN.md").read_text()
     assert "### Array alternate: the 3 x 40 face (3.6 m rows)" in design
-    assert "| `popoto_face_3x32` (default) |" in design
-    for n in ("popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5"):
+    assert "| `flank_face_3x32` (default) |" in design
+    for n in ("flank_face_3x40", "flank_face_3x40_2ring", "flank_face_3x40_4ring", "flank_face_3x40_8k", "flank_face_3x40_ss5"):
         assert f"| `{n}` |" in design, n
     import reference_plan
-    assert reference_plan.REQUIREMENT_BUILD == "popoto_face_3x32"
+    assert reference_plan.REQUIREMENT_BUILD == "flank_face_3x32"

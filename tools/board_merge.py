@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Merge per-board GSFB streams into one whole-array stream, as a UDP relay (sonar-6f9).
 
-    tools/board_merge.py popoto_testauv_1row_clocks --port 5710 --to 127.0.0.1:5700
+    tools/board_merge.py flank_testauv_1row_clocks --port 5710 --to 127.0.0.1:5700
     tools/board_merge.py SONAR --port 5710 --to HOST:PORT --boards boards.yaml --idle 30
 
 Every capture board sends its own stream (its channels, its own sample counter and capture start, its board id in

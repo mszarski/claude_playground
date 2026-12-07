@@ -127,7 +127,7 @@ def test_the_sources_take_clock_ppm_and_refuse_what_is_not_a_rate():
 
 # --- several boards on clocks of their own ---------------------------------------------------------------------
 
-TRIAL = "popoto_testauv_trial_1row"
+TRIAL = "flank_testauv_trial_1row"
 TIMES = [0.0, 1200.0, 2400.0, HOUR]             # four pings an hour apart in all, true seconds after the reference's start
 RATES = {0: 25.0, 1: -20.0, 2: 10.0, 3: -5.0}  # each board's counter against true time, ppm
 

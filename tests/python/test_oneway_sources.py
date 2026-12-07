@@ -373,7 +373,7 @@ def test_same_record_as_echoes_and_reverberation_and_default_unchanged():
 # --- the passive chain -------------------------------------------------------------------------
 
 def two_rows(seconds=2.0):
-    return SonarModel.load("popoto_long_range_2row", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [0.0, 0.5 * C * seconds]}}})
+    return SonarModel.load("flank_long_range_2row", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [0.0, 0.5 * C * seconds]}}})
 
 
 def passive_capture(provider=None):

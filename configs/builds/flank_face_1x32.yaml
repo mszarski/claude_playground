@@ -1,0 +1,141 @@
+# Build spec: The face to start with: ONE row of the long module.
+# The owner: "Keep at 32, can start with a smaller array in the 7m zone": read, after "have static array the longer row", as fewer rows
+# of the one row design (start with one, then two, then three), not a shorter row.
+# One file says what the build IS, in spec-sheet terms; tools/build_from_spec.py makes the sonar, deployment and scenario
+# files, the diagrams, the parts list, the expected performance and the bring-up checklist from it.
+# Fields, units and what to do when a value is unknown: docs/REFERENCE_DESIGN.md.
+# A section's `confirmed` list names the fields that are measured, from a datasheet in hand, or stated by the owner;
+# every other value is an assumption and is carried as `unconfirmed` into the generated files.
+build: flank_face_1x32
+title: "Full face, one row of 32"
+stage: "4: full face, 1 x 32"
+base_sonar: flank_long_range    # the generated sonar file extends this shipped one: only what differs is written
+names: {sonar: flank_face_1row, deploy: flank_face_1row}
+
+platform:
+  kind: vehicle
+  max_depth_m: 500.0             # the owner: "Depth no further than 500m": the planner searches no deeper; the depth rating every wet part needs
+  name: full_face
+  mounting: flat vertical face
+  span_m: 9.0                    # the owner: "a vertical straight face 2m high and 9m long" (stated)
+  height_m: 2.0
+  usable_span_m: 7.0             # the owner: "Need way more margin. Projector etc, I think probably try like a 7m horizontal" (a working value)
+  confirmed: [span_m, height_m, max_depth_m]
+
+array:
+  module: long_4p8m             # the row design (count, pitch, hydrophone): configs/builds/modules/long_4p8m.yaml
+  rows: 1
+  look: starboard
+  wiring: row_by_row             # the owner: "Probably row by row": every board serves one row
+
+boards:
+  model: Flank PMM6081
+  inputs: 8                      # the plan (PMM6081 ICD): "8 single-ended hydrophone inputs, 43 dB preamp, 37 mVpp full scale, 100 Hz high-pass"
+  gain_db: 43.0
+  input_full_scale_vpp: 0.037
+  adc_full_scale_v: 2.61         # 18.5 mV peak x 10^(43/20): what the records carry
+  highpass_hz: 100.0             # the ICD's value; 10 Hz has also been quoted
+  sample_rate_hz: 102400.0       # NOT in the plan ("ADC sample rate" is a question for Flank): an assumption
+  adc_bits: 24                   # an assumption
+  clock_tolerance_ppm: 25.0      # assumptions: whether boards can be batched at all is a question for Flank
+  clock_offset_max_s: 3.0e-4
+  jitter_rms_s: 2.0e-8
+  clocks: {seed: 41}             # drawn inside the tolerance above
+  confirmed: [model, inputs, gain_db, input_full_scale_vpp]
+
+sync:
+  scheme: shared_reference       # one electrical burst wired to every board and summed into its first input, above the acoustic band
+  reference: {f_start_hz: 38.0e+3, f_stop_hz: 48.0e+3, duration_s: 4.0e-3, level_v: 2.0e-3, lead_s: 5.0e-3, tail_s: 10.0e-3}
+  elevation_error_deg: 0.05      # the elevation error allowed from clock error between rows: sets the required agreement
+
+projector:
+  # PROJECTOR (the owner, 2026-12-03: "keep the current design and use that projector, lets do a one ring baseline and a 2 ring
+  # option"; the "neptune t170", a "ventral projector at the bottom of the 2m face"). ONE Neptune T170 free-flooded ring, ring axis
+  # vertical. Sheet as read (via secondary; tools/projector_candidates.py, docs/design/projector_selection.md): 140 dB re 1 uPa/V
+  # at 1 m at its 6 kHz resonance, band 4-8 kHz, 750 V rms at 10 % duty / 250 V rms at 100 %, minimum depth 10 m at 750 V,
+  # 68 nF. 140 + 20 log10(750) = 197.5 dB at 6 kHz (ours); 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz by the TVR curve as read
+  # (+/-1 dB): 197.0 dB is NOT reached at 4 or 5 kHz at the rated drive (4.5 / 0.5 dB short), unconfirmed. This build's duty is
+  # 10.6 % (2 s every 18.9 s), just over the 10 % rating (constant average power, ours: 730 V, 197.3 dB at 6 kHz). No amplifier
+  # chosen; nothing measured. `source_level_db_rms` stays 197.0 (the link budget's figure, not the ring's).
+  model: Neptune T170            # 1 x (the owner, 2026-12-03); not in `confirmed`: no sheet in hand, nothing measured
+  amplifier: null
+  source_level_db_rms: 197.0         # RMS level, dB re 1 uPa at 1 m: the 12 km link budget (docs/DESIGN.md Sec. 5); not a part's figure
+  band_hz: [4000.0, 6000.0]
+  waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
+  blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
+  # POSITION (the owner, 2026-12-03: "projector is at the bottom centre of the face"): [0, 0, 1.0] = on the along-face centre
+  # line, 1.0 m DOWN from the array's centre (z is down; the 2 m face spans z = -1.0 to +1.0 about it, 
+  # one row at height 0 = z 0), i.e. at the face's bottom edge, 1.0 m below the row.
+  # Status: the owner's statement; the exact offset (how far below the lowest row, how far out of the face) is unconfirmed.
+  # THE SIMULATED DIRECT SOUND OVERSTATES WHAT THE ROWS WILL SEE, by an amount not on record (unconfirmed): a free-flooded ring
+  # with a vertical axis radiates least along its axis, and the hydrophones sit above the ring near that axis, while the
+  # simulation's source is a point, equal in every direction (no vertical pattern of a single ring has been read).
+  # Recovery from overload and preamp protection during the transmit are hardware questions (docs/handoff/HARDWARE.md).
+  position_m: [0.0, 0.0, 1.0]    # body frame [along, out, down] from the array's centre: bottom centre of the face (the owner, 2026-12-03)
+
+short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
+  enabled: false
+  pulse_s: 0.25
+  every: 1
+  range_m: [225.0, 3000.0]       # opens after 0.25 s pulse + 0.05 s recovery placeholder (225 m)
+
+navigation:
+  unit: SPRINT-Nav               # the owner: "sprintnav IMU and dvl". Its figures are from its datasheet - to be supplied
+  adapter: json_udp
+  roll_sigma_deg: 0.2            # a placeholder until the datasheet figure is supplied
+  attitude_time: arrival
+  attitude_rate_sigma_deg_s: 0.5
+  confirmed: [unit]
+
+sound_speed:
+  nominal_m_s: 1500.0
+  rung: gradient_prior           # the owner: no long-range profile; the platform measures the local value (navigation datagram)
+  gradient_per_s: 0.017          # isothermal water: an assumption ("Won't always we need to handle it")
+  gradient_sigma_per_s: 0.05
+
+water_depth:
+  source: navigation
+  sigma_m: 5.0                   # the owner: "some idea of water depth"
+
+network: {stream_port: 5700, nav_port: 5702, report_udp: [127.0.0.1, 5701]}
+
+storage:
+  record: raw                    # the owner's decision: record raw during trials (a decimated recording has lost the synchronisation reference for good); `decimated` for storage-limited runs
+  recording: /data/sonar/flank_%Y%m%d_%H%M%S.h5
+  report: /data/sonar/flank_%Y%m%d_%H%M%S.jsonl
+  taps_dir: /data/sonar/taps
+  taps_pings: 2
+
+compute:
+  option: decimate_first_cpu     # one row may run on a CPU with the decimate-first stage (the owner's decision on the stage-2 timings)
+  unit: null                     # not chosen
+
+# chain.cfar is not written here: buildspec gives every long-range build (window >= 5 km) `buildspec.LONG_RANGE_CFAR`
+# (`hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 3.5e-5, cell_false_alarms_per_ping: 5.0e-6,
+# hull_false_alarms_per_ping: 2.0e-6, tail_span_m: 60.0`: hull scale D-288 / D-293 Q67; measured noise model D-339 / D-349;
+# decoupled per-scale budgets `cal_s350e7` and 60 m causal tail merge, D-358 / D-360). False alarms at the deep 12 km site:
+# 4 in 10 000 target-free pings on `flank_face_3x32` (95 % upper bound 9.15e-4 <= 1e-3) and 3 in 10 000 on
+# `flank_face_3x32_ss5` (7.75e-4 <= 1e-3; `docs/tasks/falsealarm_5scv/pooled_{base,alt}.json`), against 9 and 6 in 10 000
+# under D-349 (`docs/tasks/falsealarm_d349/`). Before D-349: `buildspec.REPLICA_NOISE_CFAR`.
+operation:
+  range_m: [null, 12700.0]       # the receive window; null: from the pulse's blind range. A choice made here, not the owner's
+  # The coverage picture on the report line (chain.coverage), on for the face builds (the owner). It needs a SITE: water depth,
+  # bottom and wind have no default anywhere, and the generator refuses a site that lacks one. No site is chosen: this is the
+  # illustrative shelf of the 12 km design point, and the deployment file flags it unconfirmed. Name the real site's
+  # environment here (or write it inline: {environment: {name, water_depth_m, bottom, wind_speed_m_s}}) before a deployment.
+  coverage: {environment: shelf_100m_sand}
+
+trial:                           # the water the simulated trials are in: placeholders for a site that is not chosen
+  water_depth_m: 100.0
+  own_depth_m: 30.0
+  ranges_m: [1700.0]             # beyond the 2 s pulse's 1.5 km blind range (D-256; 1000 m with the former 1 s pulse)
+  target_depths_m: [10.0, 30.0, 60.0]
+  roll_deg: 3.0
+  roll_rate_deg_s: 1.5
+  speed_m_s: 1.5
+  seed: 23
+
+# What the build is planned against (tools/flank_depth_planner.py; they change no generated sonar or deployment file).
+# Every target strength, depth, speed, water and operating depth limit in these two files is an ASSUMED PLACEHOLDER.
+targets: reference_classes        # configs/builds/targets/reference_classes.yaml: ship, xl_auv, large_submerged
+environments: illustrative        # configs/builds/environments/illustrative.yaml

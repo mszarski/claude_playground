@@ -70,7 +70,7 @@ def _round_floats(obj, ndigits: int = 4):
 def measure_thresholds_and_false_alarms(backend_name: str) -> dict:
     """Exact threshold shifts (dB) and target-free Monte Carlo false-alarm rate check."""
     shifts = []
-    for rows, sonar_name in ((1, "popoto_long_range"), (2, "popoto_long_range_2row"), (3, "popoto_long_range_3row")):
+    for rows, sonar_name in ((1, "flank_long_range"), (2, "flank_long_range_2row"), (3, "flank_long_range_3row")):
         for win_span_m, guard_m, train_m in ((400.0, 100.0, 300.0), (1400.0, 100.0, 300.0), (600.0, 20.0, 100.0)):
             sonar = SonarModel.load(sonar_name, {
                 "receive": {"kind": "baseband", "sample_rate": 8.0e3,
@@ -103,7 +103,7 @@ def measure_thresholds_and_false_alarms(backend_name: str) -> dict:
 
     # Synthetic white-noise false-alarm verification on core.live_multiscale_detect (1500 pings of 24 x 320 cells, 8 samples/cell).
     rng = np.random.default_rng(20261206)
-    sonar2 = SonarModel.load("popoto_static_2row", {
+    sonar2 = SonarModel.load("flank_static_2row", {
         "receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [2800.0, 3440.0]}},
         "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 0.1}},
     })
@@ -162,7 +162,7 @@ def measure_deep_target_cases(backend_name: str) -> dict:
     bearings = [-15.0, 15.0, 0.5]
     for range_m, ts_db in ((6000.0, 15.0), (12000.0, 36.0)):
         def _cfg(positions, ts_list_or_val, *, flat=False, extra_ts=None):
-            cfg = load_scenario_config("popoto_12km")
+            cfg = load_scenario_config("flank_12km")
             cfg.pop("truth", None)
             cfg.pop("reverberation", None)
             cfg.pop("environment_overrides", None)
@@ -381,14 +381,14 @@ def measure_fls_scenes(gallery, backend) -> dict:
 
 
 def measure_shallow_2row(backend_name: str) -> dict:
-    """Measure popoto_face_2row_shallow across all 4 pings (flat, default mean CFAR, smallest_of CFAR, smallest_of + tail_span)."""
-    cfg_flat = load_scenario_config("popoto_face_2row_shallow", {"propagation": {"wind_speed": None}})
+    """Measure flank_face_2row_shallow across all 4 pings (flat, default mean CFAR, smallest_of CFAR, smallest_of + tail_span)."""
+    cfg_flat = load_scenario_config("flank_face_2row_shallow", {"propagation": {"wind_speed": None}})
     t0 = time.perf_counter()
     rec_flat = run_scenario(cfg_flat).records
     dt_flat = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    rec_rough = run_scenario("popoto_face_2row_shallow").records
+    rec_rough = run_scenario("flank_face_2row_shallow").records
     dt_rough = time.perf_counter() - t0
 
     chain_base = {
@@ -476,7 +476,7 @@ def measure_shallow_2row(backend_name: str) -> dict:
 
 
 def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> dict:
-    """Representative FLS, SAS, Popoto trial, and 12 km scenes under shipped defaults and opt-ins."""
+    """Representative FLS, SAS, Flank trial, and 12 km scenes under shipped defaults and opt-ins."""
     out = {}
 
     # 1. FLS: fls_120k_transit, fls_170k_transit, fls_120k_cluttered_seabed (default vs dahl)
@@ -516,8 +516,8 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
         for leg in ("leg_1", "leg_2")
     }
 
-    # 3. Popoto elevation free (3-row free-field depth check)
-    rec_ef = run_scenario("popoto_elevation_free").records
+    # 3. Flank elevation free (3-row free-field depth check)
+    rec_ef = run_scenario("flank_elevation_free").records
     ef_chain = {
         "bearings_deg": [-50.0, 50.0, 0.5],
         "range_cell_m": 2.0,
@@ -530,14 +530,14 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
         rep_ef_def = ch_d.run([r.copy() for r in rec_ef])[-1]
     with LiveChain(dict(ef_chain, cfar=dict(ef_chain["cfar"], background="smallest_of", tail_span_m=60.0), engine="cpp")) as ch_o:
         rep_ef_opt = ch_o.run([r.copy() for r in rec_ef])[-1]
-    out["popoto_elevation_free"] = {
+    out["flank_elevation_free"] = {
         "default_track_depths_m": sorted(t["depth_m"] for t in rep_ef_def["tracks"]),
         "smallest_of_tail_merge_track_depths_m": sorted(t["depth_m"] for t in rep_ef_opt["tracks"]),
     }
 
-    # 4. Bellhop scenes: flank_patrol, popoto_far_mover, and popoto_12km_3row
+    # 4. Bellhop scenes: flank_patrol, flank_far_mover, and flank_12km_3row
     if find_bellhop() is not None:
-        for name in ("flank_patrol", "popoto_far_mover"):
+        for name in ("flank_patrol", "flank_far_mover"):
             cfg_b = load_scenario_config(name)
             gallery.QUICK[name](cfg_b)
             fig, m_b = gallery.RUNNERS[name](name, cfg_b, backend, True)[:2]
@@ -548,9 +548,9 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
                 "peak_over_median_db_by_hydrophone_count": m_b.get("peak_over_median_db_by_hydrophone_count"),
             }
 
-        # popoto_12km_3row (6 pings, deployed popoto_vehicle_elevation chain without sync)
-        rec_12k = run_scenario("popoto_12km_3row").records
-        dep_chain = copy.deepcopy(load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"])
+        # flank_12km_3row (6 pings, deployed flank_vehicle_elevation chain without sync)
+        rec_12k = run_scenario("flank_12km_3row").records
+        dep_chain = copy.deepcopy(load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"])
         dep_chain.pop("sync", None)
         dep_chain["backend"] = backend_name
         dep_chain["elevation"]["water_depth"] = 100.0
@@ -571,7 +571,7 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
                 "confirmed_tracks_last_ping": len(reps[-1]["tracks"]),
                 "mover_tracks_last_ping": sum(1 for t in reps[-1]["tracks"] if t.get("kind") == "mover"),
             }
-        out["popoto_12km_3row"] = p12_res
+        out["flank_12km_3row"] = p12_res
     else:
         out["bellhop_scenes"] = "skipped: GPUSONAR_BELLHOP not available"
 
@@ -601,7 +601,7 @@ def run_study(backend_name: str = "auto") -> dict:
             "default_passes": fls["fls_170k_traffic"]["quick_5seeds"]["default_10m"]["passes_3seed_acceptance"],
             "opt_in_dahl_passes": fls["fls_170k_traffic"]["quick_5seeds"]["dahl"]["passes_3seed_acceptance"],
         },
-        "popoto_face_2row_shallow": {
+        "flank_face_2row_shallow": {
             "default_passes": shallow["rough_default_mean_cfar"]["passes_acceptance"],
             "opt_in_smallest_of_passes": shallow["rough_smallest_of_cfar"]["passes_acceptance"],
         },
@@ -618,7 +618,7 @@ def run_study(backend_name: str = "auto") -> dict:
         "thresholds_and_false_alarms": thresholds,
         "deep_target_surface_tail": deep,
         "fls_scenes": fls,
-        "popoto_face_2row_shallow": shallow,
+        "flank_face_2row_shallow": shallow,
         "cross_modality": cross,
     }, ndigits=4)
     return result

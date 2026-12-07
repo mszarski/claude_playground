@@ -106,7 +106,7 @@ def lfm_doppler_loss_db(v: float, bw_hz: float, dur_s: float, c: float = 1500.0,
     """Peak gain (dB, <= 0) of a plain matched filter on a linear sweep (Tukey alpha) echoed by a target closing at
     v m/s: the two-way time compression 1 + 2v/c leaves the quadratic phase pi (4 v / c) B T u^2, u = t/T in
     [-1/2, 1/2] (the sweep rate scales by (1 + 2v/c)^2); the best linear-phase (range) offset is searched. Ours,
-    checked against the direct time-scaled simulation (tools/popoto_physics_diagrams.matched_filter_doppler_response)."""
+    checked against the direct time-scaled simulation (tools/flank_physics_diagrams.matched_filter_doppler_response)."""
     u = np.linspace(-0.5, 0.5, 801)
     w = np.ones_like(u)
     edge = np.abs(u) > 0.5 * (1.0 - alpha)
@@ -284,7 +284,7 @@ def draw_backends(path):
     plt.close(fig)
 
 
-def draw_deployment(path, sonar="popoto_long_range", deploy="popoto_vehicle"):
+def draw_deployment(path, sonar="flank_long_range", deploy="flank_vehicle"):
     """The one-row deployment. The wet end's numbers are read from the sonar file (buildspec.describe_shipped), not typed."""
     from gpusonar import buildspec
     d = buildspec.describe_shipped(sonar, deploy)
@@ -294,7 +294,7 @@ def draw_deployment(path, sonar="popoto_long_range", deploy="popoto_vehicle"):
     box(ax, (0.2, 3.5), 2.2, 0.9, f"{d['channels']} hydrophones\n{100 * d['pitch_m']:.3g} cm pitch", color=GRID, text_color=INK)
     box(ax, (0.2, 2.1), 2.2, 0.9, "shared reference\n(sync bursts)", color=GRID, text_color=INK)
     for i in range(d["n_boards"]):
-        box(ax, (3.2, 5.0 - i * 1.0), 1.9, 0.75, f"Popoto board {i + 1}\n{d['inputs_per_board']} inputs, own clock", color=YELLOW, text_color=INK, fs=8)
+        box(ax, (3.2, 5.0 - i * 1.0), 1.9, 0.75, f"Flank board {i + 1}\n{d['inputs_per_board']} inputs, own clock", color=YELLOW, text_color=INK, fs=8)
         arrow(ax, (2.4, 3.95), (3.2, 5.37 - i * 1.0))
         arrow(ax, (2.4, 2.55), (3.2, 5.2 - i * 1.0), color=VIOLET, lw=0.8)
     ax.text(3.2, 6.3, "Capture", color=MUTED, fontsize=10)
@@ -432,7 +432,7 @@ def draw_live_chain(path):
     plt.close(fig)
 
 
-def draw_build_deployment(path, sonar="popoto_long_range_3row", deploy="popoto_vehicle_elevation"):
+def draw_build_deployment(path, sonar="flank_long_range_3row", deploy="flank_vehicle_elevation"):
     """Deployment view of one build, from its files: programs, ports, files, service, configs."""
     from gpusonar import buildspec
     d = buildspec.describe_shipped(sonar, deploy)
@@ -677,7 +677,7 @@ def draw_real_chains(path):
 
     # --- PATH B: Real-Time Vehicle Active Live Chain ---
     lane_card(ax, (0.2, 3.25), 18.4, 4.15,
-              "Path B — Real-Time Vehicle Active Live Chain (Popoto Flank / Face 1x32..3x32 & Forward-Looking Sonar)",
+              "Path B — Real-Time Vehicle Active Live Chain (Flank / Face 1x32..3x32 & Forward-Looking Sonar)",
               "build/bin/sonar_live  |  build/bin/sonar_live_holoscan  |  tools/sonar_live_hsb.py  |  tools/sonar_live.py")
 
     path_b_row1 = [
@@ -928,7 +928,7 @@ def draw_how_it_works(path):
     ax4.legend(loc="lower right", fontsize=7.0, framealpha=0.94, edgecolor=GRID)
 
     ax4.text(1.55, 2250,
-             "Unequal 3-row face (popoto_face_3x32):\n"
+             "Unequal 3-row face (flank_face_3x32):\n"
              "  up = [-0.75, -0.20, +0.75] m (0.55 + 0.95 m)\n"
              "  160 m lead + H/sqrt(12) fallback (D-268)\n"
              "  Q72 + cast_anchor_local (sonar-mhu8):\n"

@@ -23,7 +23,7 @@ bearing, grows with the threshold: docs/PHYSICS_NOTES.md Sec. 29.3), and the two
 here.
 
 What is done: noise-only pings of the long-range array with one, two and three rows (configs/sonars
-popoto_long_range, _2row, _3row; 800 m of window, the deployed bearings -60 to 60 degrees every 0.5, white noise on
+flank_long_range, _2row, _3row; 800 m of window, the deployed bearings -60 to 60 degrees every 0.5, white noise on
 every hydrophone) go through the Python chain's own map; on each map the detector is run with ONE of its tests at a
 time, at the threshold its plan gives for a stated number of false detections per ping from that test, and the
 detections it reports are counted. The constant that would have made the count equal what was asked is the plan's own
@@ -80,7 +80,7 @@ removed), `receiver.ambient_noise.coherence=independent` (no coherence between h
 
 The proof of D-349 (the long-range default `noise_model: map` at 2e-4 a ping, the owner 2026-12-04): each `--scene` result
 carries `proof` (and each variant its own): the count, the exact 95 % interval, the one-sided 95 % upper bound, and whether
-that bound is at or under the chain's budget (`shows_budget_95`) and under POP-3's 1e-3 a ping (`shows_requirement_95`),
+that bound is at or under the chain's budget (`shows_budget_95`) and under FLK-3's 1e-3 a ping (`shows_requirement_95`),
 or the interval lies wholly above either (`contradicts_*`). The detector before D-349 runs on the same pings as the variant
 `before=cfar.noise_model=replica;cfar.false_alarms_per_ping=1.0e-3`. `--pool A.json,B.json [--json FILE]` sums parts run
 as separate jobs on disjoint seeds (one job is limited to 3 h) and gives the proof on the sum.
@@ -101,7 +101,7 @@ from gpusonar.live import LiveChain  # noqa: E402
 from gpusonar.sim import Scene, make_pose, simulate_ping  # noqa: E402
 from gpusonar.sonar import SonarModel  # noqa: E402
 
-SONARS = {1: "popoto_long_range", 2: "popoto_long_range_2row", 3: "popoto_long_range_3row"}
+SONARS = {1: "flank_long_range", 2: "flank_long_range_2row", 3: "flank_long_range_3row"}
 WINDOW = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1700.0]}}}
 CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "backend": "host", "cell_statistic": "multiscale"}
 NOISE_RMS = 2e-4
@@ -243,15 +243,15 @@ def verify(rows_list, pings: int, budgets, seed: int, search_factor=None, log=sa
 # count. One row: the flank array (configs/sonars/flank_32: another sonar, a 6-10 kHz band, so 15 samples in a 2 m cell
 # where D-134's map had 8, and a cell mean of 10.8 looks, not 5.5), at baseband with the band a quarter of the sample
 # rate as in D-134's map, over the same 0.8 km. Two and three rows: no other sonar has stacked rows, so the static
-# arrays (popoto_static_2row, _3row) over their whole deployed window, 75 m to 3 km: 3.7 times the cells of D-134's map
+# arrays (flank_static_2row, _3row) over their whole deployed window, 75 m to 3 km: 3.7 times the cells of D-134's map
 # (thresholds 0.2 dB higher) and its near end at 75 m. Bearings -60 to 60 degrees every 0.5, as deployed for all.
 DEFAULT_MAPS = {
     "long_range": {r: (SONARS[r], WINDOW) for r in (1, 2, 3)},
     "flank": {1: ("flank_32", {"receive": {"kind": "baseband", "sample_rate": 16000.0, "window": {"range": [900.0, 1700.0]}}})},
-    "static": {r: (f"popoto_static_{r}row", {"receive": {"kind": "baseband", "sample_rate": 8000.0}}) for r in (2, 3)},
+    "static": {r: (f"flank_static_{r}row", {"receive": {"kind": "baseband", "sample_rate": 8000.0}}) for r in (2, 3)},
 }
 DEFAULT_BUDGET = 1e-3          # cfar.false_alarms_per_ping as shipped (live.DEFAULTS, detector.hpp)
-# POP-3's false-alarm requirement (docs/DESIGN.md, `false_alarms_per_ping <= 0.001`; tools/reference_plan.py), which the
+# FLK-3's false-alarm requirement (docs/DESIGN.md, `false_alarms_per_ping <= 0.001`; tools/reference_plan.py), which the
 # 10 000-ping proof of D-349 is judged against beside the long-range builds' own budget (2e-4 a ping since D-349).
 REQUIREMENT_PER_PING = 1e-3
 MIN_SNR_DB = float(live.DEFAULTS["min_snr_db"])      # the chain's floor on what it reports (9 dB)
@@ -386,7 +386,7 @@ def chain_budget(chain_cfg: dict) -> float:
 
 def proof(found: int, pings: int, budget: float, requirement: float = REQUIREMENT_PER_PING) -> dict:
     """What a count of false detections shows (D-349's proof): the rate, its exact two-sided 95 % interval and one-sided 95 %
-    upper bound, and whether that bound is at or under the chain's budget and under POP-3's requirement. A bound over a
+    upper bound, and whether that bound is at or under the chain's budget and under FLK-3's requirement. A bound over a
     limit with the interval's lower end under it shows neither that the limit holds nor that it fails; `contradicts_*` says
     when the interval lies wholly above the limit."""
     lo, hi = poisson_interval(found)
@@ -403,7 +403,7 @@ def proof_line(p: dict) -> str:
         return f"shown at or under {limit:.0e}" if shows else (f"over {limit:.0e} (interval wholly above)" if contradicts else f"not shown under {limit:.0e}")
     return (f"{p['found']} in {p['pings']} pings, {p['rate']:.2e} a ping (95 %: {p['rate_95'][0]:.2e} to {p['rate_95'][1]:.2e}), one-sided 95 % "
             f"upper bound {p['rate_upper_95_one_sided']:.2e}: budget {verdict(p['shows_budget_95'], p['contradicts_budget_95'], p['budget'])}; "
-            f"POP-3 {verdict(p['shows_requirement_95'], p['contradicts_requirement_95'], p['requirement'])}")
+            f"FLK-3 {verdict(p['shows_requirement_95'], p['contradicts_requirement_95'], p['requirement'])}")
 
 
 def pool(results) -> dict:
@@ -564,7 +564,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                            "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
                            "simulate_seconds": round(sim_s, 1), "chain_seconds": round(chain_s, 1), "chains_a_ping": 2 + len(bare_chains),
                            "stopped_early": False, "detections": detections}
-                    res["proof"] = proof(found, done, res["budget"])            # D-349: the deployed chain against its budget and POP-3
+                    res["proof"] = proof(found, done, res["budget"])            # D-349: the deployed chain against its budget and FLK-3
                     if attribute:
                         res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
                                    rate_upper_95_one_sided_no_hull=poisson_upper_one_sided(bare_found[0]) / done)

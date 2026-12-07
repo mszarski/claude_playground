@@ -1,5 +1,5 @@
 """sonar-5scv / D-360: per-scale false-alarm budgets (`cfar.cell_false_alarms_per_ping`, `cfar.hull_false_alarms_per_ping`),
-promoted to `buildspec.LONG_RANGE_CFAR` (`cal_s350e7` + `tail_span_m: 60.0`), and POP-3 false-alarm / margin preservation checks.
+promoted to `buildspec.LONG_RANGE_CFAR` (`cal_s350e7` + `tail_span_m: 60.0`), and FLK-3 false-alarm / margin preservation checks.
 
 Long-range configuration (`buildspec.LONG_RANGE_CFAR`) sets `hull_span_m: 100.0, hull_highlights: 5, noise_model: map,
 false_alarms_per_ping: 3.5e-5, cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6, tail_span_m: 60.0`.
@@ -37,8 +37,8 @@ D349_CFAR = {
 
 @pytest.fixture(scope="module")
 def deep_template():
-    sonar = bs.names(bs.load("popoto_face_3x32"))["sonar"]
-    overrides = load_scenario_config("popoto_12km_deep_sea_state_5", expand=False)["sonar_overrides"]
+    sonar = bs.names(bs.load("flank_face_3x32"))["sonar"]
+    overrides = load_scenario_config("flank_12km_deep_sea_state_5", expand=False)["sonar_overrides"]
     return SonarModel.load(sonar, overrides).make_record(core.Pose(), environment={"sound_speed": 1500.0})
 
 
@@ -57,7 +57,7 @@ def test_shipped_long_range_and_non_long_range_defaults_are_untouched():
     assert live.DEFAULTS["cfar"]["hull_false_alarms_per_ping"] is None
 
     # Short-range / FLS / static deployments carry neither key and keep their defaults.
-    for name in ("popoto_static_2row", "popoto_test_auv_1row", "fls_auv"):
+    for name in ("flank_static_2row", "flank_test_auv_1row", "fls_auv"):
         p = config_dir() / "deploy" / f"{name}.yaml"
         if p.exists():
             d = load_yaml(p)
@@ -119,11 +119,11 @@ def test_per_scale_budgets_conserve_each_budget_and_leave_unset_plans_identical(
 
 
 def test_three_row_planning_threshold_preserves_margin_when_cell_and_hull_are_tightened():
-    """On popoto_face_3x32 and popoto_face_3x32_ss5, tightening cell_false_alarms_per_ping and hull_false_alarms_per_ping
+    """On flank_face_3x32 and flank_face_3x32_ss5, tightening cell_false_alarms_per_ping and hull_false_alarms_per_ping
     alone costs 0.000 dB on the 3-row point-echo planning threshold (`buildspec.detection`), disabling `hull_span_m` on
     deployed D-360 moves the planning threshold by 0.000000 dB, and raising the sample budget above D-349's 6.67e-5 share
     recovers point-echo planning margin directly."""
-    for bname in ("popoto_face_3x32", "popoto_face_3x32_ss5"):
+    for bname in ("flank_face_3x32", "flank_face_3x32_ss5"):
         spec_d360 = bs.load(bname)
         th_d360 = bs.detection(bs.derive(spec_d360))["threshold_db"]
 
@@ -195,7 +195,7 @@ def test_detector_search_factor_chain_budget_sums_active_per_scale_budgets():
     ) == pytest.approx(7.167e-5)
 
 
-def test_committed_5scv_measurements_and_proof_hold_pop3_and_preserve_margin():
+def test_committed_5scv_measurements_and_proof_hold_flk3_and_preserve_margin():
     """Pins the committed sonar-5scv deep-site 10,000-ping proof, 5-seed 12 km acceptance, and trade-study margins."""
     import json
 
@@ -220,15 +220,15 @@ def test_committed_5scv_measurements_and_proof_hold_pop3_and_preserve_margin():
 
     # 2. Five-seed (61..65) 12 km acceptance: nohull fails 3 of 5 seeds on SS5; cal_s350e7 holds all 5 seeds on both builds
     # with 30/30 & 30/30 hulls on SS3 and 29/30 & 28/30 hulls on SS5, and Python == C++ within 1e-5 dB.
-    assert d12["popoto_face_3x32_ss5"]["nohull"]["failed_seeds"] == [62, 63, 64]
-    for bname in ("popoto_face_3x32", "popoto_face_3x32_ss5"):
+    assert d12["flank_face_3x32_ss5"]["nohull"]["failed_seeds"] == [62, 63, 64]
+    for bname in ("flank_face_3x32", "flank_face_3x32_ss5"):
         assert d12[bname]["cal_s350e7"]["failed_seeds"] == []
         assert d12[bname]["cal_s350e7"]["false_detections_bg"] == 0
-    assert d12["popoto_face_3x32"]["cal_s350e7"]["targets"]["closing"]["hits"] == 30
-    assert d12["popoto_face_3x32"]["cal_s350e7"]["targets"]["oblique"]["hits"] == 30
-    assert d12["popoto_face_3x32_ss5"]["cal_s350e7"]["targets"]["closing"]["hits"] == 29
-    assert d12["popoto_face_3x32_ss5"]["cal_s350e7"]["targets"]["oblique"]["hits"] == 28
-    assert d12["popoto_face_3x32"]["cal_s350e7"]["python_cpp_max_margin_diff_db"] < 1.0e-5
+    assert d12["flank_face_3x32"]["cal_s350e7"]["targets"]["closing"]["hits"] == 30
+    assert d12["flank_face_3x32"]["cal_s350e7"]["targets"]["oblique"]["hits"] == 30
+    assert d12["flank_face_3x32_ss5"]["cal_s350e7"]["targets"]["closing"]["hits"] == 29
+    assert d12["flank_face_3x32_ss5"]["cal_s350e7"]["targets"]["oblique"]["hits"] == 28
+    assert d12["flank_face_3x32"]["cal_s350e7"]["python_cpp_max_margin_diff_db"] < 1.0e-5
 
     # 3. 10,000-ping deep-site proof (pooled from disjoint 5,000-ping parts on D-349's exact seeds).
     import detector_search_factor as dsf
@@ -241,7 +241,7 @@ def test_committed_5scv_measurements_and_proof_hold_pop3_and_preserve_margin():
     )
     committed_base = json.loads((fa_dir / "pooled_base.json").read_text())
     assert p_base == committed_base
-    b_res = committed_base["popoto_face_3x32"]
+    b_res = committed_base["flank_face_3x32"]
     assert b_res["pings"] == 10000
     assert b_res["found"] == 9  # matches D-349 exactly on the same seeds
     assert b_res["variants"]["b1e4"]["proof"]["shows_requirement_95"] is False
@@ -257,7 +257,7 @@ def test_committed_5scv_measurements_and_proof_hold_pop3_and_preserve_margin():
     )
     committed_alt = json.loads((fa_dir / "pooled_alt.json").read_text())
     assert p_alt == committed_alt
-    a_res = committed_alt["popoto_face_3x32_ss5"]
+    a_res = committed_alt["flank_face_3x32_ss5"]
     assert a_res["pings"] == 10000
     assert a_res["found"] == 6  # matches D-349 exactly on the same seeds
     assert a_res["variants"]["cal_s150e6"]["proof"]["shows_requirement_95"] is True

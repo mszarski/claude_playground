@@ -25,7 +25,7 @@ Not done or partly done:
 - A7: the AC-coupling corner is hardware description (`hardware.boards.highpass_hz`), not
   simulated unless given as `receive.overload.highpass_corner_hz`.
 - G4: the self-noise generators were removed, not wired in; scenarios have no platform self-noise.
-- G5: `popoto_truth_check.py` is cited by `RESULTS.md`, so it was kept and its hard-coded ship
+- G5: `flank_truth_check.py` is cited by `RESULTS.md`, so it was kept and its hard-coded ship
   track replaced by the scenario's.
 - B5: one Bellhop check (`test_lloyd.py`, read from a validation file) still skips silently.
 - B6: done for the shell scripts too (help and an option-like output directory refused).
@@ -58,7 +58,7 @@ The problems are of five kinds:
 
 | id | where | what | consequence | proposed fix |
 | --- | --- | --- | --- | --- |
-| A1 (L1) **checked** | `tools/build_from_spec.py:133-166`; `libs/live/src/options.cpp:122` | The generated `chain.options` writes nested settings as Python text: `decimate={}`; `options.cpp` reads `atof("{}") = 0`. | The one-row builds' decimate-first choice is off when deployed with `sonar_live` (`popoto_testauv_1x32`, `popoto_face_1x32`): full rate, raw recording. Results are equivalent (test_decimate); compute and disk are not. | One shared flattener for both tools; `options.cpp` refuses non-numeric values where it expects a number; a test feeding `chain.options` through `set_pair`. |
+| A1 (L1) **checked** | `tools/build_from_spec.py:133-166`; `libs/live/src/options.cpp:122` | The generated `chain.options` writes nested settings as Python text: `decimate={}`; `options.cpp` reads `atof("{}") = 0`. | The one-row builds' decimate-first choice is off when deployed with `sonar_live` (`flank_testauv_1x32`, `flank_face_1x32`): full rate, raw recording. Results are equivalent (test_decimate); compute and disk are not. | One shared flattener for both tools; `options.cpp` refuses non-numeric values where it expects a number; a test feeding `chain.options` through `set_pair`. |
 | A2 (L2) | `tools/sonar_live.py:78-82`; `options.cpp:159-160,179-190` | The exported command writes profile booleans and lists as Python text (`True`, `[0.0, 0.017]`). | The profile ensemble is off; the first gradient of the list reads 0. | As A1. |
 | A3 (L3) | `environment.hpp:92`; `options.cpp`; `tools/sonar_live.py:114-116` | `nav.surface_z` has no `sonar_live` key. | Lost in the C++ program (water depth from altitude, the built profile). | Add `nav_surface_z` and export it. |
 | A4 (L4) | `live.py:42`; `chain.hpp:111`; `options.cpp:198` | Python's `backend: auto` uses CUDA when present; the program defaults to host and reads `auto` as host; `backend` is not exported. | A build with `compute.backend: cuda` runs on the host under `sonar_live`. | Export `backend`; accept `auto`; document the default. |
@@ -141,7 +141,7 @@ only "confirmed" where the source was actually opened.
 | E8 (K14) | `chain.coverage.budget.source_level_db` is an RMS level | `coverage.py:48` |
 | E9 (cpp-C5) | Asking for CUDA in a build without it throws, in every library | `platform.hpp` |
 | E10 (tools-T8) | The command that made each `docs/benchmarks/bench_*`, `session_*`, `conditioning_*` file | `RESULTS.md` |
-| E11 (K16) | `truth` blocks in scenarios are for tests and tools only (`first_x_m` read by nothing) | `configs/scenarios/popoto_12km_*row.yaml` |
+| E11 (K16) | `truth` blocks in scenarios are for tests and tools only (`first_x_m` read by nothing) | `configs/scenarios/flank_12km_*row.yaml` |
 
 ## F. Comments and docstrings in code files (no behaviour change, but in code files)
 
@@ -165,7 +165,7 @@ only "confirmed" where the source was actually opened.
 | ~~G2 (cpp-C3)~~ | ~~`core::waveform_eval`: no caller.~~ Wrong: `libs/dsp/src/pulse_compression.cpp:142` calls it (found while fixing F5). It stays. |
 | G3 (P2, P3) | `recon/gain.py` `has_water`, `taps.py` `tap_files`: no caller. |
 | G4 (P1) | `sim/noise.py` `self_noise_spectrum_db`, `add_tones`: not reachable from a scenario (wire in, or mark library-only). |
-| G5 (tools-T13) | `tools/popoto_truth_check.py`: a script with the ship track hard-coded twice; to a test, or remove. |
+| G5 (tools-T13) | `tools/flank_truth_check.py`: a script with the ship track hard-coded twice; to a test, or remove. |
 
 ## In good shape (from the six parts)
 

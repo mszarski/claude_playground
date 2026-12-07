@@ -97,9 +97,9 @@ def test_an_operator_that_throws_ends_the_application_with_its_reason_not_an_abo
         import sonar_live
     finally:
         sys.path.pop(0)
-    sc = load_scenario_config("popoto_testauv_trial_1row")
+    sc = load_scenario_config("flank_testauv_trial_1row")
     records = run_scenario(sc).records
-    cfg = load_yaml(str(ROOT / "configs" / "deploy" / "popoto_testauv_1row.yaml"))
+    cfg = load_yaml(str(ROOT / "configs" / "deploy" / "flank_testauv_1row.yaml"))
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
@@ -142,7 +142,7 @@ def test_holoscan_merges_per_board_streams_as_the_relay_in_front_does(trial, tmp
     sc, sonar, records = trial
     name, options, blocks = next(c for c in tbs._listen_cases(sc, records, sonar) if c[0] == case)
     relayed, relay_stats = tbs._relayed(sonar, options, blocks)
-    cfg = load_yaml(str(ROOT / "configs" / "deploy" / "popoto_testauv_1row.yaml"))
+    cfg = load_yaml(str(ROOT / "configs" / "deploy" / "flank_testauv_1row.yaml"))
     cfg["source"] = dict(cfg["source"], sonar=sc["sonar"], sonar_overrides=sc.get("sonar_overrides"), host="127.0.0.1", port=0,
                          sound_speed=float(records[0].environment.sound_speed), boards=options)
     cfg.pop("nav")

@@ -11,7 +11,7 @@ bit-identical under the new default, eight scenes, both engines). So of each fil
 `STALE` lists them with the command that made them (from the file itself or docs/tasks/DOPPLER.md) and `KEPT` the parts that
 are not stale or cannot be rerun, with the reason. `run` reruns the stale parts with the simulator and the chain on `--backend`
 (the tools' `--backend` / `--sim-backend`, D-241 and D-247; `--sim-backend` for tools/doppler_study.py and both for
-tools/popoto_12km_study.py were added for this, opt-in) into DIR/regen/, one JSON a part; `merge` writes each committed file's
+tools/flank_12km_study.py were added for this, opt-in) into DIR/regen/, one JSON a part; `merge` writes each committed file's
 name into DIR with the stale parts replaced and a `regenerated` block (date, tree, backend, the commands, what was replaced and
 what was kept and why). Nothing under docs/ is written by either: the files are copied in by hand after they are read.
 
@@ -30,51 +30,51 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 QUICK_SET = ["--set", "fidelity=free_field", "--set", "reverberation=[]"]
-# D-256: popoto_long_range sends a 2 s hyperbolic sweep since; the committed bank and margin runs on popoto_12km were made with its
+# D-256: flank_long_range sends a 2 s hyperbolic sweep since; the committed bank and margin runs on flank_12km were made with its
 # former 1 s linear sweep (and the bank takes a linear sweep only): their commands state it.
 LFM1 = ("--set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null "
         "--set sonar_overrides.transmit.waveform.duration=1.0")
 
 # file -> [(part key in the file, regen json name, command (the committed one), quick variant)]
-#   the part key: "scenes.popoto_12km" is d["scenes"]["popoto_12km"]; "runs.k12_scene" is d["runs"]["k12_scene"] ({command, result})
+#   the part key: "scenes.flank_12km" is d["scenes"]["flank_12km"]; "runs.k12_scene" is d["runs"]["k12_scene"] ({command, result})
 STALE = {
     "docs/tasks/doppler_bank_eval.json": [
-        ("scenes.popoto_far_mover", "bank_popoto_far_mover", "tools/doppler_bank_eval.py popoto_far_mover --background 4", None),
-        ("scenes.popoto_12km", "bank_popoto_12km", "tools/doppler_bank_eval.py popoto_12km --background 4 " + LFM1,
-         "tools/doppler_bank_eval.py popoto_12km --pings 1 --background 1 --engines cpp --max-rate 0.3 " + " ".join(QUICK_SET) + " " + LFM1),
+        ("scenes.flank_far_mover", "bank_flank_far_mover", "tools/doppler_bank_eval.py flank_far_mover --background 4", None),
+        ("scenes.flank_12km", "bank_flank_12km", "tools/doppler_bank_eval.py flank_12km --background 4 " + LFM1,
+         "tools/doppler_bank_eval.py flank_12km --pings 1 --background 1 --engines cpp --max-rate 0.3 " + " ".join(QUICK_SET) + " " + LFM1),
     ],
     "docs/tasks/doppler_d3_eval.json": [
-        ("cfar_scenes.popoto_far_mover", "d3_cfar_popoto_far_mover", "tools/doppler_bank_eval.py popoto_far_mover --combine cfar --background 4", None),
-        ("cfar_scenes.popoto_12km", "d3_cfar_popoto_12km", "tools/doppler_bank_eval.py popoto_12km --combine cfar --background 4 " + LFM1,
-         "tools/doppler_bank_eval.py popoto_12km --combine cfar --pings 1 --background 1 --engines cpp --max-rate 0.3 " + " ".join(QUICK_SET) + " " + LFM1),
-        ("tone_p12", "d3_tone_p12", "tools/doppler_tone_eval.py popoto_12km_doppler --background 4", None),
+        ("cfar_scenes.flank_far_mover", "d3_cfar_flank_far_mover", "tools/doppler_bank_eval.py flank_far_mover --combine cfar --background 4", None),
+        ("cfar_scenes.flank_12km", "d3_cfar_flank_12km", "tools/doppler_bank_eval.py flank_12km --combine cfar --background 4 " + LFM1,
+         "tools/doppler_bank_eval.py flank_12km --combine cfar --pings 1 --background 1 --engines cpp --max-rate 0.3 " + " ".join(QUICK_SET) + " " + LFM1),
+        ("tone_p12", "d3_tone_p12", "tools/doppler_tone_eval.py flank_12km_doppler --background 4", None),
     ],
     "docs/tasks/doppler_large_submerged_eval.json": [
-        ("bank", "ls_bank", "tools/doppler_bank_eval.py popoto_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100",
-         "tools/doppler_bank_eval.py popoto_12km_large_submerged --combine cfar --max-rate 0.3 --pings 1 --background 0 --engines cpp --truth-at reflection "
+        ("bank", "ls_bank", "tools/doppler_bank_eval.py flank_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100",
+         "tools/doppler_bank_eval.py flank_12km_large_submerged --combine cfar --max-rate 0.3 --pings 1 --background 0 --engines cpp --truth-at reflection "
          "--gate-range-m 100 " + " ".join(QUICK_SET)),
-        ("alternate", "ls_alternate", "tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100", None),
-        ("train_one_ping", "ls_train_one_ping", "tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection "
+        ("alternate", "ls_alternate", "tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100", None),
+        ("train_one_ping", "ls_train_one_ping", "tools/doppler_tone_eval.py flank_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection "
          "--gate-range-m 100", None),
     ],
     "docs/tasks/doppler_baseline.json": [
         ("runs.fp_v15", "baseline_fp_v15", "tools/doppler_study.py margin flank_patrol --waveform cw_hann --platform-speed 1.5 --target small_vehicle --radial -2 0 0.25 0.5 1 2 --pings 6 --vmax 4", None),
         ("runs.fp_v15_lfm", "baseline_fp_v15_lfm", "tools/doppler_study.py margin flank_patrol --waveform scene --platform-speed 1.5 --target small_vehicle --radial -2 0.5 2 --pings 2 --vmax 4", None),
-        ("runs.fm_scene", "baseline_fm_scene", "tools/doppler_study.py margin popoto_far_mover --waveform scene --pings 2 --vmax 3", None),
-        ("runs.fm_cwhann", "baseline_fm_cwhann", "tools/doppler_study.py margin popoto_far_mover --waveform cw_hann --pings 6 --vmax 3", None),
-        ("runs.k12_scene", "baseline_k12_scene", "tools/doppler_study.py margin popoto_12km --waveform scene --pings 2 --vmax 3 " + LFM1, None),
-        ("runs.k12_cwhann", "baseline_k12_cwhann", "tools/doppler_study.py margin popoto_12km --waveform cw_hann --pings 6 --vmax 3 " + LFM1, None),
+        ("runs.fm_scene", "baseline_fm_scene", "tools/doppler_study.py margin flank_far_mover --waveform scene --pings 2 --vmax 3", None),
+        ("runs.fm_cwhann", "baseline_fm_cwhann", "tools/doppler_study.py margin flank_far_mover --waveform cw_hann --pings 6 --vmax 3", None),
+        ("runs.k12_scene", "baseline_k12_scene", "tools/doppler_study.py margin flank_12km --waveform scene --pings 2 --vmax 3 " + LFM1, None),
+        ("runs.k12_cwhann", "baseline_k12_cwhann", "tools/doppler_study.py margin flank_12km --waveform cw_hann --pings 6 --vmax 3 " + LFM1, None),
         ("runs.sp_scene", "baseline_sp_scene", "tools/doppler_study.py margin sst_pursuit --waveform scene --pings 3 --vmax 25", None),
         ("runs.rs_mono", "baseline_rs_mono", "tools/doppler_study.py reverb-spectrum --speed 3", "tools/doppler_study.py reverb-spectrum --speed 3"),
         ("runs.rs_bi", "baseline_rs_bi", "tools/doppler_study.py reverb-spectrum --speed 3 --geometry bistatic", None),
     ],
-    "docs/design/popoto_12km.json": [
-        ("*", "popoto_12km", "tools/popoto_12km_study.py && tools/popoto_12km_study.py --classes (the file is the tool's whole output)",
-         "tools/popoto_12km_study.py --quick --rows 1"),
+    "docs/design/flank_12km.json": [
+        ("*", "flank_12km", "tools/flank_12km_study.py && tools/flank_12km_study.py --classes (the file is the tool's whole output)",
+         "tools/flank_12km_study.py --quick --rows 1"),
     ],
 }
 PARTS = {"bank": "docs/tasks/doppler_bank_eval.json", "d3": "docs/tasks/doppler_d3_eval.json", "ls": "docs/tasks/doppler_large_submerged_eval.json",
-         "baseline": "docs/tasks/doppler_baseline.json", "p12km": "docs/design/popoto_12km.json"}
+         "baseline": "docs/tasks/doppler_baseline.json", "p12km": "docs/design/flank_12km.json"}
 KEPT = {
     "docs/tasks/doppler_bank_eval.json": {"scenes.flank_patrol": "platform still: not stale (D-251: bit-identical)"},
     "docs/tasks/doppler_d3_eval.json": {"threshold_noise": "noise only: no reverberation, not stale",
@@ -88,7 +88,7 @@ KEPT = {
     "docs/tasks/doppler_baseline.json": {"runs.fp_scene": "flank_patrol, platform still: not stale", "runs.fp_cwhann": "platform still: not stale",
                                          "runs.fp_cw": "platform still: not stale", "runs.fp_sweep": "platform still: not stale",
                                          "runs.rs_surf": "--speed 0: platform still: not stale"},
-    "docs/design/popoto_12km.json": {"cases.the same without reverberation (noise only)": "no reverberation: not stale (rerun with the rest: the tool writes the whole file)"},
+    "docs/design/flank_12km.json": {"cases.the same without reverberation (noise only)": "no reverberation: not stale (rerun with the rest: the tool writes the whole file)"},
 }
 GALLERY_QUICK = ("docs/handoff/examples/gallery_quick_fls_120k_transit.json: CPU-cheap, regenerated in the tree (tools/gallery.py --quick ...; "
                  "docs/handoff/EXAMPLES.md), not here")
@@ -122,8 +122,8 @@ def commands(part: str, out: Path, backend: str, cache: Path, quick: bool) -> li
             res.append((name, argv))
         elif tool.endswith("doppler_study.py"):
             res.append((name, [py, *base, "--sim-backend", "cuda" if backend == "cuda" else "host", "--json", dest]))
-        elif tool.endswith("popoto_12km_study.py"):
-            out_file = out / "regen" / "popoto_12km.json"
+        elif tool.endswith("flank_12km_study.py"):
+            out_file = out / "regen" / "flank_12km.json"
             first = [py, *base, "--backend", backend, "--sim-backend", "cuda" if backend == "cuda" else "host", "--out", str(out_file)]
             res.append((name, first))
             if not quick:
@@ -135,9 +135,9 @@ def cmd_run(a) -> int:
     out = Path(a.out)
     (out / "regen").mkdir(parents=True, exist_ok=True)
     cache = Path(a.cache) if a.cache else out / "cache"
-    if "p12km" in a.parts and not (out / "regen" / "popoto_12km.json").exists():
+    if "p12km" in a.parts and not (out / "regen" / "flank_12km.json").exists():
         # the study keeps the half of the file it does not rerun: start from the committed one
-        (out / "regen" / "popoto_12km.json").write_text((ROOT / PARTS["p12km"]).read_text())
+        (out / "regen" / "flank_12km.json").write_text((ROOT / PARTS["p12km"]).read_text())
     rc = 0
     for part in a.parts:
         for name, argv in commands(part, out, a.backend, cache, a.quick):

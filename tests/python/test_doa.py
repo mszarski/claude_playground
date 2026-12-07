@@ -18,16 +18,16 @@ GRID = np.radians(np.arange(-40.0, 40.01, 0.25))
 R = 3000.0
 
 
-def popoto(extra=None):
+def flank(extra=None):
     over = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [R - 150.0, R + 150.0]}},
             "transmit": {"waveform": {"duration": 0.2}}}
     if extra:
         over = gs.config.deep_merge(over, extra)
-    return SonarModel.load("popoto_long_range", over)
+    return SonarModel.load("flank_long_range", over)
 
 
 def active_ping(bearings_deg, strengths_db=None, noise=3e-9, seed=0, ranges=None):
-    sonar = popoto()
+    sonar = flank()
     strengths_db = strengths_db or [10.0] * len(bearings_deg)
     ranges = ranges or [R] * len(bearings_deg)
     scene = Scene()
@@ -85,7 +85,7 @@ def test_a_weak_echo_beside_a_strong_one():
 
 
 def test_noise_alone_gives_nothing_above_the_floor():
-    sonar = popoto()
+    sonar = flank()
     rec = simulate_ping(sonar, make_pose(), Scene(), environment={"sound_speed": C}, adc=False, noise_rms=3e-9,
                         rng=np.random.default_rng(4))
     recon.prepare([rec])
@@ -97,8 +97,8 @@ def test_noise_alone_gives_nothing_above_the_floor():
 
 def passive_record(sources, seconds=4.0, noise=1.0, seed=1):
     """Broadband noise sources as plane waves across the array, in a baseband record of the
-    Popoto array: [(bearing_deg, rms amplitude), ...] plus independent sensor noise."""
-    sonar = popoto({"receive": {"window": {"range": [0.0, 0.5 * C * seconds]}}})
+    Flank array: [(bearing_deg, rms amplitude), ...] plus independent sensor noise."""
+    sonar = flank({"receive": {"window": {"range": [0.0, 0.5 * C * seconds]}}})
     rec = sonar.make_record(make_pose(), environment={"sound_speed": C})
     s = rec.samples
     n, fs, fc = s.n_samples, s.sample_rate, s.center_frequency

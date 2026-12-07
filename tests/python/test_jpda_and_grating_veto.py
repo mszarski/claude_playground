@@ -23,15 +23,15 @@ def _report_hash(reports: list[dict]) -> str:
     return hashlib.sha256(lines.encode()).hexdigest()
 
 
-def _popoto_grating_pings(pitch_m: float, waveform: dict, strong_bearing_deg: float, n_pings: int = 5):
-    """Simulate a 32-element Popoto stave steered over [-60, +60] deg with a bright target (+20 dB TS) whose 6 kHz
+def _flank_grating_pings(pitch_m: float, waveform: dict, strong_bearing_deg: float, n_pings: int = 5):
+    """Simulate a 32-element Flank stave steered over [-60, +60] deg with a bright target (+20 dB TS) whose 6 kHz
     grating lobe aliases beyond -42 deg, plus a weaker real target (+4 dB TS) at +50 deg."""
     overrides = {
         "array": {"count": 32, "pitch": pitch_m},
         "transmit": {"waveform": waveform},
         "receive": {"sample_rate": 24000.0, "window": {"range": [120.0, 480.0]}},
     }
-    sonar = SonarModel.load("popoto_long_range", overrides)
+    sonar = SonarModel.load("flank_long_range", overrides)
     records = []
     th_s = np.radians(strong_bearing_deg)
     th_w = np.radians(50.0)
@@ -76,7 +76,7 @@ def test_defaults_remain_bit_identical_when_jpda_and_grating_veto_are_off():
     assert "tracker_jpda_pd" not in cpp_opts
     assert "tracker_bearing_sigma_snr" not in cpp_opts
 
-    recs = _popoto_grating_pings(
+    recs = _flank_grating_pings(
         0.15,
         {"type": "hfm", "f_start": 4.0e+3, "f_stop": 6.0e+3, "duration": 0.04, "source_level_db_rms": 197.0},
         strong_bearing_deg=56.0,
@@ -301,14 +301,14 @@ def test_jpda_giant_component_sinkhorn_fallback_and_soft_miss_match_cpp():
         (0.18, {"type": "lfm", "f_start": 2.0e+3, "f_stop": 6.0e+3, "duration": 0.04, "source_level_db_rms": 197.0}, 36.0, "farfield", "peak"),
     ],
 )
-def test_popoto_6khz_grating_lobe_veto_suppresses_alias_and_preserves_50deg_target(
+def test_flank_6khz_grating_lobe_veto_suppresses_alias_and_preserves_50deg_target(
     pitch_m, waveform, strong_bearing_deg, beamformer, cell_stat
 ):
-    """sonar-68e: on Popoto 0.15 m (4-6 kHz HFM) and 0.18 m (2-6 kHz LFM) staves steered across [-60, +60] deg, a
+    """sonar-68e: on Flank 0.15 m (4-6 kHz HFM) and 0.18 m (2-6 kHz LFM) staves steered across [-60, +60] deg, a
     strong target creates a ~20 dB 6 kHz grating-lobe detection/track beyond -42 deg when grating_veto is off; enabling
     grating_veto eliminates 100% of grating-lobe detections/tracks while preserving 100% of detections on both the
     strong target and a weaker real target at +50 deg, identically in Python and C++."""
-    recs = _popoto_grating_pings(pitch_m, waveform, strong_bearing_deg, n_pings=5)
+    recs = _flank_grating_pings(pitch_m, waveform, strong_bearing_deg, n_pings=5)
     base_cfg = {
         "bearings_deg": [-60.0, 60.0, 0.5],
         "beamformer": beamformer,

@@ -6,9 +6,9 @@
    - Extracts `18` real monostatic pings across `3` split-beam receive sectors (`ES200-7CDK-Split`),
      runs `simcal.calibrate_hydrophones`, and measures uncalibrated vs calibrated `rms_residual_db`
      and split-beam sector coherence on calibration sphere and Polar Front echoes.
-2. FFI Watermark (`BCH1` 4-ch `35 kHz`, `KAU1` 4-ch vs 16-ch `4-8 kHz` Popoto band) +
+2. FFI Watermark (`BCH1` 4-ch `35 kHz`, `KAU1` 4-ch vs 16-ch `4-8 kHz` Flank band) +
    UACR `SPACE'08` (`purple_5.mat` 4-ch slice, `12.5 kHz`, `15 m` water):
-   - Replays `33-37 kHz` LFM (`BCH1`), `4.2-6.0 kHz` Popoto HFM (`KAU1`), and `10-15 kHz` LFM (`purple_5`)
+   - Replays `33-37 kHz` LFM (`BCH1`), `4.2-6.0 kHz` Flank HFM (`KAU1`), and `10-15 kHz` LFM (`purple_5`)
      with real UACR multi-channel ocean ambient noise, runs `simcal.calibrate_hydrophones`, and
      records uncalibrated vs calibrated `rms_residual_db`, multipath arrival bounces, and pairwise coherence.
 3. UACR multi-channel real ocean ambient noise (`purple_noise_1.mat` & `blue_noise.mat`, 4 channels):
@@ -585,7 +585,7 @@ def run_calibration(
     pos_3 = ek80_split_beam_positions(p_cal.n_sectors, radius_m=0.018)
 
     scen_ek_cal = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -665,7 +665,7 @@ def run_calibration(
     p_pol = parse_ek80_raw(paths["ek80_polarfront"], max_pings=max_ek80_pings)
     recs_pol = ek80_pings_to_records(p_pol, sonar_depth_m=3.0, water_depth_m=160.0, array_id="ek80_polarfront")
     scen_ek_pol = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -744,7 +744,7 @@ def run_calibration(
         seed=11,
     )
     scen_bch = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -795,7 +795,7 @@ def run_calibration(
     del ch_bch, dp_bch, recs_bch, noise_bch
     gc.collect()
 
-    print("[part 2B] Watermark KAU1 (4-ch vs 16-ch, Popoto 4.2-6.0 kHz HFM, 100 m Kauai)...")
+    print("[part 2B] Watermark KAU1 (4-ch vs 16-ch, Flank 4.2-6.0 kHz HFM, 100 m Kauai)...")
     ch_kau_raw = load_watermark_mat(paths["kau1"])
     kau_rms = float(np.sqrt(np.mean(np.abs(ch_kau_raw.h) ** 2)))
     ch_kau = cr.TimeVaryingChannel(
@@ -835,7 +835,7 @@ def run_calibration(
         seed=21,
     )
     scen_kau4 = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -900,7 +900,7 @@ def run_calibration(
         seed=23,
     )
     scen_kau16 = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -970,7 +970,7 @@ def run_calibration(
         seed=33,
     )
     scen_p5 = load_scenario_config(
-        "popoto_trial_100m",
+        "flank_trial_100m",
         {
             "fidelity": "free_field",
             "sonar_overrides": {
@@ -1150,13 +1150,13 @@ def run_calibration(
                 {"arrival_delays_ms_per_ch": bch_arrivals_ms},
             ),
             "watermark_kau1_4ch": _cal_summary(
-                "FFI Watermark KAU1 (4-ch subset, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+                "FFI Watermark KAU1 (4-ch subset, Flank 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
                 cal_kau4,
                 uncal_kau4,
                 {"arrival_delays_ms_per_ch": kau_arrivals_ms_4},
             ),
             "watermark_kau1_16ch": _cal_summary(
-                "FFI Watermark KAU1 (full 16-ch, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+                "FFI Watermark KAU1 (full 16-ch, Flank 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
                 cal_kau16,
                 uncal_kau16,
             ),
@@ -1260,7 +1260,7 @@ def _render_4panel_figure(summary: dict, out_plot: Path) -> None:
     ax.grid(True, alpha=0.3)
     ax.legend(frameon=False, fontsize=8, loc="upper right")
 
-    # Panel 3: Watermark KAU1 Popoto 4-6 kHz HFM 4-ch vs 16-ch
+    # Panel 3: Watermark KAU1 Flank 4-6 kHz HFM 4-ch vs 16-ch
     ax = axes[1, 0]
     c_k4 = curves["watermark_kau1_4ch"]
     c_k16 = curves["watermark_kau1_16ch"]
@@ -1275,7 +1275,7 @@ def _render_4panel_figure(summary: dict, out_plot: Path) -> None:
         f"SPACE'08 purple_5 (4-ch): {p2_uacr['calibrated_rms_db']:.2f} dB (uncal {p2_uacr['uncalibrated_rms_db']:.2f} dB)",
         transform=ax.transAxes, fontsize=8, bbox=dict(boxstyle="round,pad=0.25", fc="white", alpha=0.85, ec="#cccccc"),
     )
-    ax.set_title("3. Watermark KAU1 Popoto HFM (4-ch vs 16-ch, 100 m Kauai)", loc="left", fontsize=10.5, fontweight="bold")
+    ax.set_title("3. Watermark KAU1 Flank HFM (4-ch vs 16-ch, 100 m Kauai)", loc="left", fontsize=10.5, fontweight="bold")
     ax.set_xlabel("c t / 2 of the replayed one-way channel (m; delay axis, not target range)")
     ax.set_ylabel("Relative Power (dB)")
     ax.grid(True, alpha=0.3)

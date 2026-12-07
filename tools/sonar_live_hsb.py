@@ -9,7 +9,7 @@
 
 `serve` announces a board at --ip (127.0.0.1: both on one machine) and streams when `receive`
 connects; it needs root (the emulator's data socket is a raw socket). `receive` needs a CUDA
-device. CONFIG is a deployment file like configs/deploy/popoto_vehicle.yaml: its source names the
+device. CONFIG is a deployment file like configs/deploy/flank_vehicle.yaml: its source names the
 sonar, its chain, nav and output sections are used as by tools/sonar_live.py; with source.boards
 every frame is one board's block and the boards' streams are merged before the assembler (sonar-bwu;
 `serve --per-board` sends such frames). Both sides must use the same --frame-samples. Sensor Bridge itself: tools/build_hsb.sh.

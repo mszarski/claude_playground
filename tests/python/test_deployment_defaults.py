@@ -33,11 +33,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "configs" / "deploy"
 SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}
 # The 3 x 40 face's alternates (sonar-qr88; the owner, 2026-12-03: "leave both options documented and tested"): generated like the 3 x 32 face's.
-FACE_3X40 = {"popoto_vehicle_3x40", "popoto_vehicle_3x40_2ring", "popoto_vehicle_3x40_4ring", "popoto_vehicle_3x40_8k", "popoto_vehicle_3x40_ss5"}
-STACKED = {"popoto_static_2row", "popoto_static_3row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_elevation_rehearsal",
-           "popoto_vehicle_elevation_ss5"} | FACE_3X40       # popoto_vehicle_elevation_ss5: the alternate design for sea state 5 (D-255)
-WITH_COVERAGE = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_vehicle", "popoto_elevation_rehearsal",
-                 "popoto_vehicle_elevation_ss5"} | FACE_3X40
+FACE_3X40 = {"flank_vehicle_3x40", "flank_vehicle_3x40_2ring", "flank_vehicle_3x40_4ring", "flank_vehicle_3x40_8k", "flank_vehicle_3x40_ss5"}
+STACKED = {"flank_static_2row", "flank_static_3row", "flank_face_2row", "flank_vehicle_elevation", "flank_elevation_rehearsal",
+           "flank_vehicle_elevation_ss5"} | FACE_3X40       # flank_vehicle_elevation_ss5: the alternate design for sea state 5 (D-255)
+WITH_COVERAGE = {"flank_face_1row", "flank_face_2row", "flank_vehicle_elevation", "flank_vehicle", "flank_elevation_rehearsal",
+                 "flank_vehicle_elevation_ss5"} | FACE_3X40
 
 
 def deployed() -> dict:
@@ -83,7 +83,7 @@ def test_multipath_depth_is_deployed_through_rays_and_withholds_flagged_depths()
         mp = cfg["chain"].get("multipath_depth")
         assert mp is None or (mp.get("rays") is True and mp.get("withhold_flagged") is True), name
     assert [n for n, cfg in deployed().items() if cfg["chain"].get("multipath_depth") is not None] == []      # all off today: say so if that changes
-    spec = bs.load("popoto_testauv_1x32")
+    spec = bs.load("flank_testauv_1x32")
     assert "multipath_depth" not in bs.chain_config(spec)                        # not newly enabled
     spec["operation"]["chain"] = {"multipath_depth": {"surface": {"rms_height_m": 0.1}}}
     chain = bs.chain_config(spec)
@@ -104,7 +104,7 @@ def test_face_and_vehicle_files_carry_the_coverage_picture_with_their_site():
         assert [c["name"] for c in cov["classes"]] == ["ship", "xl_auv", "large_submerged"]
         assert coverage.missing_site(cov) == [] and coverage.chain_options(cov)["water_depth"] == 100.0 and coverage.chain_options(cov)["bottom"] == 1
     # the generated ones: the spec names the site, the levels are buildspec.budget's at the site's wind, and nobody has measured any of it
-    for build in ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32"):
+    for build in ("flank_face_1x32", "flank_face_2x32", "flank_face_3x32"):
         spec = bs.load(build)
         assert spec["operation"]["coverage"] == {"environment": "shelf_100m_sand"}
         cfg = bs.deploy_config(spec)
@@ -116,17 +116,17 @@ def test_face_and_vehicle_files_carry_the_coverage_picture_with_their_site():
         assert cov["water_depth_m"] == env["water_depth_m"] and cov["bottom"] == env["bottom"] and cov["bottom_clearance_m"] == env["bottom_clearance_m"]
         assert cov["own_depth_limits_m"] == [5.0, spec["platform"]["max_depth_m"]]
         assert {"chain.coverage.water_depth_m", "chain.coverage.bottom", "chain.coverage.classes", "chain.coverage.budget"} <= set(cfg["unconfirmed"])
-    for build in ("popoto_static_2x32", "popoto_static_3x32", "popoto_testauv_1x32"):
+    for build in ("flank_static_2x32", "flank_static_3x32", "flank_testauv_1x32"):
         assert "coverage" not in bs.chain_config(bs.load(build)) and not any("coverage" in f for f in bs.deploy_config(bs.load(build))["unconfirmed"])
 
 
 @pytest.mark.parametrize("lacking, words", [("water_depth_m", "water_depth_m"), ("bottom", "bottom"), ("wind_speed_m_s", "wind_speed_m_s")])
 def test_the_generator_refuses_a_coverage_site_without_its_facts(lacking, words):
     site = {"name": "somewhere", "water_depth_m": 80.0, "bottom": dict(SAND), "wind_speed_m_s": 6.0}
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     spec["operation"]["coverage"] = {"environment": dict(site)}
     assert bs.chain_config(spec)["coverage"]["water_depth_m"] == 80.0             # an inline site is taken as written
-    assert bs.chain_config(spec)["coverage"]["budget"]["noise_spectrum_db"] > bs.chain_config(bs.load("popoto_face_1x32"))["coverage"]["budget"]["noise_spectrum_db"]   # its wind, not 5 m/s
+    assert bs.chain_config(spec)["coverage"]["budget"]["noise_spectrum_db"] > bs.chain_config(bs.load("flank_face_1x32"))["coverage"]["budget"]["noise_spectrum_db"]   # its wind, not 5 m/s
     site.pop(lacking)
     spec["operation"]["coverage"] = {"environment": site}
     with pytest.raises(ValueError, match=words) as exc:
@@ -141,7 +141,7 @@ def test_the_generator_refuses_a_coverage_site_without_its_facts(lacking, words)
 
 
 def test_the_generator_refuses_a_named_site_that_is_deep_water_or_unknown():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     spec["operation"]["coverage"] = {"environment": "deep_no_bottom_return"}     # one of the build's own environments: no depth, no bottom
     with pytest.raises(ValueError, match="water_depth_m, bottom"):
         bs.chain_config(spec)
@@ -157,7 +157,7 @@ def test_the_generator_refuses_a_named_site_that_is_deep_water_or_unknown():
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_the_chain_refuses_coverage_without_water_depth_or_bottom(engine):
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     full = bs.chain_config(spec)["coverage"]
     base = {"bearings_deg": [-60.0, 60.0, 0.5], "backend": "host", "engine": engine}
     for lacking in (("water_depth_m",), ("bottom",), ("water_depth_m", "bottom")):
@@ -174,7 +174,7 @@ def test_the_chain_refuses_coverage_without_water_depth_or_bottom(engine):
 
 def test_the_cpp_chain_itself_refuses_too():
     """Not only the Python layer in front of it: build/bin/sonar_live is given the same options as key=value."""
-    flat = coverage.cpp_options(bs.chain_config(bs.load("popoto_face_1x32"))["coverage"])
+    flat = coverage.cpp_options(bs.chain_config(bs.load("flank_face_1x32"))["coverage"])
     base = dict(live.cpp_chain_options({"bearings_deg": [-60.0, 60.0, 0.5]}), backend=core.Backend.Host)      # as gpusonar.live hands it over
     core.LiveChainCpp(dict(base, coverage=flat))
     for lacking, words in ((("water_depth",), "coverage_water_depth"), (("bottom",), "coverage_bottom=1"), (("water_depth", "bottom"), "coverage_water_depth")):
@@ -183,10 +183,10 @@ def test_the_cpp_chain_itself_refuses_too():
 
 
 def test_the_site_depth_is_used_when_a_ping_carries_none_and_the_ship_at_12_km_is_seen():
-    """The popoto_12km situation (sonar at 10 m, 100 m of water over sand, the record carries no water depth): with the
+    """The flank_12km situation (sonar at 10 m, 100 m of water over sand, the record carries no water depth): with the
     site's depth and bottom the ship class is seen at 12 km; the picture the chain used to draw there (neither given)
     says it cannot be, which is why both are now required. A depth the ping carries comes first."""
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     d = bs.derive(spec)
     # The deployment file now carries the site's reverberation (sonar-w2w3, the site rule): the picture then needs the beam's
     # integral, which a chain has from its record; here, numbers only, the row's own (reverb_budget.line_beam_integral).
@@ -214,11 +214,11 @@ def test_the_site_depth_is_used_when_a_ping_carries_none_and_the_ship_at_12_km_i
 def test_the_programs_options_carry_the_new_settings():
     """chain.options / --export-template: what the deployment file says, as key=value of build/bin/sonar_live."""
     gen = tool("build_from_spec")
-    o = gen._options(bs.chain_config(bs.load("popoto_static_3x32")))
+    o = gen._options(bs.chain_config(bs.load("flank_static_3x32")))
     assert o["elevation_sector_from_rays"] == 1 and float(o["elevation_sector_rays_margin_deg"]) == pytest.approx(1.0) and "elevation_sector_rays_margin" not in o
     assert o["elevation_multipath_sigma"] == 1 and float(o["elevation_multipath_sigma_bounces"]) == 2.0 and float(o["elevation_multipath_sigma_max_depth"]) == 500.0
     assert "coverage" not in o and "multipath_depth" not in o
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     spec["operation"]["chain"] = {"multipath_depth": {}}
     chain = bs.chain_config(spec)
     record = SonarModel.from_config(copy.deepcopy(bs.sonar_config(spec))).make_record(make_pose())
@@ -232,12 +232,12 @@ def test_the_programs_options_carry_the_new_settings():
 
 
 def test_the_rehearsal_sync_reference_reaches_the_cpp_receivers():
-    """popoto_elevation_rehearsal.yaml's shared reference, read by plain PyYAML as well as by our loader, passes through
+    """flank_elevation_rehearsal.yaml's shared reference, read by plain PyYAML as well as by our loader, passes through
     the C++ readers of a reference (PingAssemblerCpp, PingDecimator: flank_udp with decimate and sync) (sonar-iwq).
     Before, it was written `f_start: 38.0e3`: YAML 1.1 reads that as a string, and the readers refused it with a cast
     error."""
     import yaml
-    path = DEPLOY / "popoto_elevation_rehearsal.yaml"
+    path = DEPLOY / "flank_elevation_rehearsal.yaml"
     for cfg in (yaml.safe_load(path.read_text()), load_yaml(path)):
         ref = live.sync_reference(cfg["chain"])
         assert ref == {"f_start": 38000.0, "f_stop": 48000.0, "duration": 4.0e-3, "lead": 5.0e-3, "tail": 10.0e-3}
@@ -247,7 +247,7 @@ def test_the_rehearsal_sync_reference_reaches_the_cpp_receivers():
         gs.core.PingDecimator(template, {}, ref)
 
 
-LONG_POPOTO = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
+LONG_FLANK = {"flank_face_1row", "flank_face_2row", "flank_vehicle", "flank_vehicle_elevation", "flank_vehicle_elevation_ss5"} | FACE_3X40
 # D-360 (`cal_s350e7` + `tail_span_m: 60.0`; D-349 measured noise model, D-288 / D-293 100 m hull scale):
 LONG_RANGE_CFAR = {
     "hull_span_m": 100.0,
@@ -260,16 +260,16 @@ LONG_RANGE_CFAR = {
 }
 
 
-def test_long_range_popoto_deployments_enable_hull_span_cfar_by_default():
-    """Q67 (D-262), D-349, and D-360: long-range Popoto deployments (`popoto_face_1row`, `popoto_face_2row`, `popoto_vehicle`,
-    `popoto_vehicle_elevation`, `popoto_vehicle_elevation_ss5`, the 3 x 40 faces) set `chain.cfar` to `LONG_RANGE_CFAR`
-    (`popoto_face_2row` also sets `background: smallest_of` for shallow 14-bounce right-window self-masking, D-358), and the
+def test_long_range_flank_deployments_enable_hull_span_cfar_by_default():
+    """Q67 (D-262), D-349, and D-360: long-range Flank deployments (`flank_face_1row`, `flank_face_2row`, `flank_vehicle`,
+    `flank_vehicle_elevation`, `flank_vehicle_elevation_ss5`, the 3 x 40 faces) set `chain.cfar` to `LONG_RANGE_CFAR`
+    (`flank_face_2row` also sets `background: smallest_of` for shallow 14-bounce right-window self-masking, D-358), and the
     C++ program is given the same; short-range static/test-AUV and rehearsal deployments, and every FLS, SAS and other
     deployment file, omit `noise_model` and keep the chain's budget of 1e-3."""
     files = deployed()
     for name, cfg in files.items():
-        if name in LONG_POPOTO:
-            want_cfar = dict(LONG_RANGE_CFAR, background="smallest_of") if name == "popoto_face_2row" else LONG_RANGE_CFAR
+        if name in LONG_FLANK:
+            want_cfar = dict(LONG_RANGE_CFAR, background="smallest_of") if name == "flank_face_2row" else LONG_RANGE_CFAR
             assert cfg["chain"]["cfar"] == want_cfar, name
             for o in (live.cpp_chain_options(cfg["chain"]), live.program_options(cfg["chain"], None, cfg)):
                 assert float(o["cfar_hull_span_m"]) == pytest.approx(100.0) and int(o["cfar_hull_highlights"]) == 5, name
@@ -277,9 +277,9 @@ def test_long_range_popoto_deployments_enable_hull_span_cfar_by_default():
                 assert float(o["cfar_cell_false_alarms_per_ping"]) == pytest.approx(5.0e-6), name
                 assert float(o["cfar_hull_false_alarms_per_ping"]) == pytest.approx(2.0e-6), name
                 assert float(o["cfar_tail_span_m"]) == pytest.approx(60.0), name
-                if name == "popoto_face_2row":
+                if name == "flank_face_2row":
                     assert o["cfar_background"] == "smallest_of", name
-        elif name.startswith("popoto_"):
+        elif name.startswith("flank_"):
             assert "cfar" not in cfg["chain"], name
         else:
             cfar = cfg["chain"].get("cfar") or {}
@@ -293,7 +293,7 @@ def _noise_record(seed: int):
     300 m training either side), which the measured looks need."""
     import numpy as np
     from gpusonar.sim import Scene, simulate_ping
-    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 2500.0]}}})
+    sonar = SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 2500.0]}}})
     scene = Scene()
     scene.add_points([[0.0, 1300.0, 0.0]], target_strength_db=-300.0)
     return simulate_ping(sonar, make_pose(position=(0.0, 0.0, 0.0)), scene, noise_rms=2e-4, rng=np.random.default_rng(seed),
@@ -301,11 +301,11 @@ def _noise_record(seed: int):
 
 
 def test_the_long_range_deployment_plans_on_the_measured_noise_at_2e_4_on_both_engines_and_the_old_keys_restore_the_replica():
-    """D-349 / D-360: the one-row vehicle deployment's chain (`popoto_vehicle.yaml`, less sync and coverage) plans each ping on
+    """D-349 / D-360: the one-row vehicle deployment's chain (`flank_vehicle.yaml`, less sync and coverage) plans each ping on
     its own map's measured looks in both engines, the same plan, at `cal_s350e7` (`3.5e-5` sample, `5.0e-6` cell, `2.0e-6` hull),
     the hull counting every sample as a draw; the same file with `bs.REPLICA_NOISE_CFAR` laid over it is the detector before
     D-349 (no measured looks, no decoupled per-scale budgets, the hull's draws and every threshold as with the hull scale alone)."""
-    chain = {k: v for k, v in deployed()["popoto_vehicle"]["chain"].items() if k not in ("sync", "coverage")}
+    chain = {k: v for k, v in deployed()["flank_vehicle"]["chain"].items() if k not in ("sync", "coverage")}
     old = dict(chain, cfar=dict(chain["cfar"], **bs.REPLICA_NOISE_CFAR))
     hull_only = dict(chain, cfar={"hull_span_m": 100.0, "hull_highlights": 5})
     plans = {}
@@ -327,14 +327,14 @@ def test_the_long_range_deployment_plans_on_the_measured_noise_at_2e_4_on_both_e
     assert plans[("new", "python")] == plans[("new", "cpp")]                                  # the two engines: the same plan
 
 
-def test_dynamic_popoto_deployments_carry_placeholder_nav_lever_arms_flagged_unconfirmed():
-    """sonar-vjq: generated Popoto deployments and `popoto_vehicle.yaml` emit `nav.lever_arm_m: [0.0, 0.0, 0.0]`
+def test_dynamic_flank_deployments_carry_placeholder_nav_lever_arms_flagged_unconfirmed():
+    """sonar-vjq: generated Flank deployments and `flank_vehicle.yaml` emit `nav.lever_arm_m: [0.0, 0.0, 0.0]`
     and `nav.mount_rpy_deg: [0.0, 0.0, 0.0]`, flag both in `unconfirmed`, and load cleanly in `NavListener` and `program_options`."""
     from gpusonar.live import NavListener
 
     files = deployed()
-    shipped = {"popoto_static_2row", "popoto_static_3row", "popoto_testauv_1row", "popoto_face_1row", "popoto_face_2row",
-               "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
+    shipped = {"flank_static_2row", "flank_static_3row", "flank_testauv_1row", "flank_face_1row", "flank_face_2row",
+               "flank_vehicle", "flank_vehicle_elevation", "flank_vehicle_elevation_ss5"} | FACE_3X40
     for name in shipped:
         cfg = files[name]
         assert cfg["nav"]["lever_arm_m"] == [0.0, 0.0, 0.0], name
@@ -348,11 +348,11 @@ def test_dynamic_popoto_deployments_carry_placeholder_nav_lever_arms_flagged_unc
 
 
 def test_full_face_deployments_enable_pre_mission_anchored_ssp_flagged_unconfirmed():
-    """Q71/Q72 (D-281): `popoto_vehicle_elevation` and `popoto_vehicle_elevation_ss5` carry the `pre_mission` locally
+    """Q71/Q72 (D-281): `flank_vehicle_elevation` and `flank_vehicle_elevation_ss5` carry the `pre_mission` locally
     anchored SSP (`anchor_local: true`, `anchor_decay_m: 75.0`, `sample_sigma_m_s: 0.2`) and flag the illustrative
     climatology profile in `unconfirmed`."""
     files = deployed()
-    for name in ("popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5", *sorted(FACE_3X40)):
+    for name in ("flank_vehicle_elevation", "flank_vehicle_elevation_ss5", *sorted(FACE_3X40)):
         cfg = files[name]
         el = cfg["chain"]["elevation"]
         assert el["gradient_per_s"] is None and isinstance(el["ssp"], dict)

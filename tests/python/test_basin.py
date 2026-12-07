@@ -350,7 +350,7 @@ def test_a_radiating_source_gets_a_one_way_tail_of_energy_e():
 
 
 def test_raw_records_with_board_clocks_get_a_real_tail_of_the_right_energy():
-    m = SonarModel.load("popoto_testauv_1row_clocks", {"receive": {"window": {"range": [250.0, 420.0]}}})
+    m = SonarModel.load("flank_testauv_1row_clocks", {"receive": {"window": {"range": [250.0, 420.0]}}})
     scene = Scene().add_points([[0.0, 280.0, 10.0]], target_strength_db=10.0)
 
     def run(cfg):
@@ -403,7 +403,7 @@ def test_fjord_scenario_runs_through_bellhop_and_gains_the_tail():
     cfg = load_scenario_config("fjord_static_trial_3row")
     cfg["pings"] = dict(cfg["pings"], count=1)
     cfg["receiver"] = {"adc": False}
-    cfg["sonar"] = "popoto_static_3row"                                    # ideal clocks: only the water is under test
+    cfg["sonar"] = "flank_static_3row"                                    # ideal clocks: only the water is under test
     with_tail = arrays(run_scenario(copy.deepcopy(cfg)))[0]
     plain = arrays(run_scenario({k: v for k, v in copy.deepcopy(cfg).items() if k != "basin_reverberation"}))[0]
     e = 10.0 ** (cfg["basin_reverberation"]["energy_db"] / 10.0)

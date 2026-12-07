@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 **The GPU sonar suite is the main work here.** One GPU software suite for a forward-looking sonar (FLS), a
-synthetic aperture sonar (SAS) and a long-range flank array ("Popoto"): a C++20/CUDA/Metal core (`libs/`), the
+synthetic aperture sonar (SAS) and a long-range flank array: a C++20/CUDA/Metal core (`libs/`), the
 Python package `gpusonar` (`python/gpusonar/`), applications (`apps/`), tools (`tools/`), YAML configuration
 (`configs/`), tests (`tests/cpp` GoogleTest, `tests/python` pytest) and documents (`docs/`). One record
 format, one backprojection kernel, one simulator for all modes, across OpenMP host, NVIDIA CUDA, and Apple
@@ -22,8 +22,8 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
    work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
-   `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 39 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/FLANK_PHYSICS_PRIMER.md` (wave-to-beam Flank physics primer),
+   `docs/HYDROPHONE_LAYOUTS.md` (all 39 base sonars, flank builds, formed sector banks, and 3-D beam patterns), and
    `docs/SCENARIO_ATLAS.md` (all 132 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
    `docs/SYSTEM_SUMMARY.md` (the whole system on one page, generated from the tree by `tools/system_summary.py`:
    every scenario, the capability matrix with what is NOT equivalent between tiers, families, engines and backends,

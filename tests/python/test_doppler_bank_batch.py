@@ -25,7 +25,7 @@ needs_cuda = pytest.mark.skipif(not core.cuda_available(), reason="no CUDA devic
 strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
 
 
-def make_ping(sonar_name="popoto_long_range", window=(200.0, 520.0), target=(0.0, 360.0, 60.0), velocity=(0.0, 1.2, 0.0),
+def make_ping(sonar_name="flank_long_range", window=(200.0, 520.0), target=(0.0, 360.0, 60.0), velocity=(0.0, 1.2, 0.0),
               own_vel=(0.0, 0.0, 0.0), sound_speed=C, sample_rate=8.0e3, waveform=None, seed=7, sequence=0):
     rx = {"kind": "baseband", "sample_rate": float(sample_rate), "window": {"range": list(window)}}
     wf = dict(LFM_1S, **(waveform or {}))
@@ -121,7 +121,7 @@ def test_filter_cache_invalidates_when_waveform_rate_sound_speed_or_hypotheses_c
 
 # --- (b) & (c) stacked elevation rows (`2x32`, `3x32`) in the batched sweep bank ---------------------------------------
 
-@pytest.mark.parametrize("sonar_name,want_rows", [("popoto_long_range_2row", 2), ("popoto_long_range_3row", 3)])
+@pytest.mark.parametrize("sonar_name,want_rows", [("flank_long_range_2row", 2), ("flank_long_range_3row", 3)])
 @pytest.mark.parametrize("combine", ["max", "cfar"])
 def test_stacked_rows_batched_sweep_bank_matches_loop_bit_for_bit_on_host(sonar_name, want_rows, combine):
     dop_base = MAX if combine == "max" else CFAR
@@ -154,7 +154,7 @@ def test_stacked_rows_batched_sweep_bank_matches_loop_bit_for_bit_on_host(sonar_
         assert got_rates == want_rates
 
 
-@pytest.mark.parametrize("sonar_name,want_rows", [("popoto_long_range_2row", 2), ("popoto_long_range_3row", 3)])
+@pytest.mark.parametrize("sonar_name,want_rows", [("flank_long_range_2row", 2), ("flank_long_range_3row", 3)])
 @pytest.mark.parametrize("combine", ["max", "cfar"])
 def test_stacked_rows_sweep_bank_python_and_cpp_engines_agree(sonar_name, want_rows, combine):
     dop_cfg = dict(MAX if combine == "max" else CFAR, batched="on")
@@ -170,7 +170,7 @@ def test_stacked_rows_sweep_bank_python_and_cpp_engines_agree(sonar_name, want_r
 
 def test_stacked_rows_batched_sweep_bank_handles_dropped_dead_channels():
     """When dead_channels removes elements from one row, row channel indices are non-uniform in size and packed cleanly."""
-    rec = make_ping(sonar_name="popoto_long_range_2row", target=(0.0, 360.0, 50.0), velocity=(0.0, 1.1, 0.0), seed=52)
+    rec = make_ping(sonar_name="flank_long_range_2row", target=(0.0, 360.0, 50.0), velocity=(0.0, 1.1, 0.0), seed=52)
     base_cfg = dict(CHAIN, engine="cpp", elevation={"gradient_sigma_per_s": 0.0}, dead_channels=[3, 35])
     (want,) = run_reports(dict(base_cfg, doppler=dict(CFAR, batched="off")), [rec])
     (got,) = run_reports(dict(base_cfg, doppler=dict(CFAR, batched="on", batch=2)), [rec])
@@ -180,7 +180,7 @@ def test_stacked_rows_batched_sweep_bank_handles_dropped_dead_channels():
 # --- (d) CUDA device filter cache, multi-row device bank, and zero-reupload resident detector --------------------------
 
 @needs_cuda
-@pytest.mark.parametrize("sonar_name", ["popoto_long_range", "popoto_long_range_2row", "popoto_long_range_3row"])
+@pytest.mark.parametrize("sonar_name", ["flank_long_range", "flank_long_range_2row", "flank_long_range_3row"])
 @pytest.mark.parametrize("combine", ["max", "cfar"])
 @pytest.mark.parametrize("with_blanking", [False, True])
 def test_cuda_sweep_bank_caches_device_filters_and_hands_resident_map_to_detector(sonar_name, combine, with_blanking):
@@ -188,7 +188,7 @@ def test_cuda_sweep_bank_caches_device_filters_and_hands_resident_map_to_detecto
     recs = [make_ping(sonar_name=sonar_name, window=(720.0, 1060.0), target=(20.0, 900.0, 48.0), velocity=(0.0, 1.1, 0.0),
                       seed=60 + s, sequence=s)
             for s in range(2)]
-    extra = {"elevation": {"gradient_sigma_per_s": 0.0}} if sonar_name != "popoto_long_range" else {}
+    extra = {"elevation": {"gradient_sigma_per_s": 0.0}} if sonar_name != "flank_long_range" else {}
     if with_blanking:
         extra["blanking"] = {"recovery_s": 0.04, "mode": "ignore"}
 

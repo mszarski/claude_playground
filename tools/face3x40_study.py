@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The 3 x 40 face study (issue sonar-qr88): the engineering numbers and the planner's margins of the candidate builds
-popoto_face_3x40* beside the default popoto_face_3x32, from the build specs alone (gpusonar.buildspec, gpusonar.depthplan,
+flank_face_3x40* beside the default flank_face_3x32, from the build specs alone (gpusonar.buildspec, gpusonar.depthplan,
 the same functions tools/reference_plan.py and tools/design_report.py use for docs/DESIGN.md and docs/design/derived.json).
 
     tools/face3x40_study.py [--json docs/tasks/face3x40_study.json] [--markdown] [--no-sites]
@@ -21,7 +21,7 @@ Every number is ours (arithmetic on the specs; the planner's illustrative sites 
   * range resolution c / 2B, the time-bandwidth product B T, blind range c T / 2, ping interval and transmit duty, channels,
     boards and data rates (buildspec.describe);
   * the planner: the free-field 12 km margin of the ship-sized (+25 dB) target and the 50 % threshold (buildspec.performance), and
-    per illustrative site the depth plan's best margin at 12 km for each class (depthplan.plan, as docs/design/popoto_depth_planner.json),
+    per illustrative site the depth plan's best margin at 12 km for each class (depthplan.plan, as docs/design/flank_depth_planner.json),
     and the deep site at sea states 3, 4, 5 with the sea-state-5 site's bubble law (as reference_plan.requirement_designs).
 """
 from __future__ import annotations
@@ -42,8 +42,8 @@ from gpusonar import acoustics  # noqa: E402
 from gpusonar import buildspec as bs  # noqa: E402
 from gpusonar.sonar_equation import isotropic_noise_gain_db  # noqa: E402
 
-BASELINE = "popoto_face_3x32"
-CANDIDATES = ["popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5"]
+BASELINE = "flank_face_3x32"
+CANDIDATES = ["flank_face_3x40", "flank_face_3x40_2ring", "flank_face_3x40_4ring", "flank_face_3x40_8k", "flank_face_3x40_ss5"]
 FREQS_HZ = [4000.0, 5000.0, 6000.0, 6500.0, 7000.0, 8000.0, 9000.0]
 C = acoustics.NOMINAL_SOUND_SPEED
 RANGE_M = 12000.0
@@ -59,12 +59,24 @@ def hann_weights(n: int) -> np.ndarray:
 def beamwidth_3db_deg(n: int, pitch: float, f: float, weights=None, c: float = C) -> float:
     """Full -3 dB width (deg) of the row's power pattern at broadside, from the array factor (fine grid, interpolated)."""
     w = np.ones(n) if weights is None else np.asarray(weights, dtype=float)
+    w_sum = w.sum()
     x = (np.arange(n) - 0.5 * (n - 1)) * pitch
     th = np.radians(np.linspace(0.0, 20.0, 200001))
-    af = np.abs(np.exp(2j * np.pi * f / c * np.outer(np.sin(th), x)) @ w) / w.sum()
-    p = 20.0 * np.log10(np.maximum(af, 1e-12))
-    i = int(np.argmax(p < -3.0))
-    t = np.interp(-3.0, [p[i], p[i - 1]], [th[i], th[i - 1]])
+
+    def eval_p(t_slice):
+        af = np.abs(np.exp(2j * np.pi * f / c * np.outer(np.sin(t_slice), x)) @ w) / w_sum
+        return 20.0 * np.log10(np.maximum(af, 1e-12))
+
+    step = 250
+    pc = eval_p(th[::step])
+    k = int(np.argmax(pc < -3.0))
+    lo = max(0, (k - 1) * step) if k > 0 else 0
+    hi = min(len(th), k * step + 1) if k > 0 else len(th)
+    ps = eval_p(th[lo:hi])
+    j = int(np.argmax(ps < -3.0))
+    i = lo + j
+    p_prev = ps[j - 1] if j > 0 else float(eval_p(th[i - 1:i])[0])
+    t = np.interp(-3.0, [ps[j], p_prev], [th[i], th[i - 1]])
     return float(2.0 * np.degrees(t))
 
 
@@ -74,7 +86,11 @@ def grating_free_deg(pitch: float, f: float, c: float = C) -> float:
     return 90.0 if r >= 1.0 else float(np.degrees(np.arcsin(r)))
 
 
-def row_numbers(n: int, pitch: float, f: float, sector_deg: float) -> dict:
+import functools
+
+
+@functools.lru_cache(maxsize=None)
+def _row_numbers_cached(n: int, pitch: float, f: float, sector_deg: float) -> dict:
     lam = C / f
     x = np.arange(n) * pitch
     di = isotropic_noise_gain_db(x, f, C)
@@ -87,6 +103,10 @@ def row_numbers(n: int, pitch: float, f: float, sector_deg: float) -> dict:
             "gain_independent_noise_db": float(10.0 * np.log10(n)), "directivity_isotropic_db": float(di), "directivity_isotropic_hann_db": float(di_hann),
             "directivity_long_line_db": float(10.0 * np.log10(2.0 * n * pitch / lam)),
             "simulation_optimism_if_independent_db": float(10.0 * np.log10(n) - di)}
+
+
+def row_numbers(n: int, pitch: float, f: float, sector_deg: float) -> dict:
+    return dict(_row_numbers_cached(int(n), float(pitch), float(f), float(sector_deg)))
 
 
 def absorption(f: float) -> dict:
@@ -156,7 +176,7 @@ def _at_12km(pl: dict) -> dict:
 
 
 def site_margins(spec: dict, d: dict) -> dict:
-    """Per illustrative site and class: the depth plan's best margin at 12 km (popoto_depth_planner's numbers), and the
+    """Per illustrative site and class: the depth plan's best margin at 12 km (flank_depth_planner's numbers), and the
     deep site at sea states 3, 4, 5 with the sea-state-5 site's bubble law (reference_plan.requirement_designs' construction)."""
     from gpusonar import depthplan, environment
     classes = bs.target_classes_of(spec, range_m=RANGE_M)
@@ -179,7 +199,7 @@ def site_margins(spec: dict, d: dict) -> dict:
 
 
 def study(names=None, sites: bool = True) -> dict:
-    names = names or [BASELINE, "popoto_face_3x32_ss5"] + CANDIDATES
+    names = names or [BASELINE, "flank_face_3x32_ss5"] + CANDIDATES
     return {"what": "tools/face3x40_study.py: engineering numbers and planner margins of the 3 x 40 candidates beside the default 3 x 32 (ours)",
             "baseline": BASELINE, "sound_speed_m_s": C, "range_m": RANGE_M,
             "builds": {n: build_numbers(n, sites) for n in names}}
@@ -189,17 +209,17 @@ def study(names=None, sites: bool = True) -> dict:
 
 # (build, deep12 case): what each variant of the study is. `ss3_baseline` on a build is that build's own transmission.
 VARIANTS = {
-    "3x32_1ring_197": ("popoto_face_3x32", "ss3_baseline", "3 x 32 at 0.15 m (4.8 m), 4-6 kHz 2 s HFM, 197 dB (the default; control)"),
-    "3x40_1ring_197": ("popoto_face_3x40", "ss3_baseline", "3 x 40 at 0.09 m (3.6 m), 4-6 kHz 2 s HFM, one T170 ring, 197 dB"),
-    "3x40_4ring_210": ("popoto_face_3x40_4ring", "ss3_baseline", "3 x 40, 5-8 kHz 2 s HFM, four stacked T170 rings, 210 dB"),
-    "3x40_2ring_203": ("popoto_face_3x40_2ring", "ss3_baseline", "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB"),
-    "3x40_8k_1ring_197": ("popoto_face_3x40_8k", "ss3_baseline", "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)"),
-    "3x40_8k_2ring_203": ("popoto_face_3x40_8k", "ss3_hfm2p203", "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)"),
-    "3x32_2ring_203": ("popoto_face_3x32", "ss3_hfm2p203", "3 x 32, 4-6 kHz 2 s HFM (sampled), two T170 rings, 203 dB (the 3 x 32 with the two-ring source)"),
-    "3x32_ss5_4s_203": ("popoto_face_3x32_ss5", "ss5_baseline", "3 x 32, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5 (the shipped sea-state-5 alternate)"),
-    "3x40_ss5_4s_203": ("popoto_face_3x40_ss5", "ss5_baseline", "3 x 40, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5"),
+    "3x32_1ring_197": ("flank_face_3x32", "ss3_baseline", "3 x 32 at 0.15 m (4.8 m), 4-6 kHz 2 s HFM, 197 dB (the default; control)"),
+    "3x40_1ring_197": ("flank_face_3x40", "ss3_baseline", "3 x 40 at 0.09 m (3.6 m), 4-6 kHz 2 s HFM, one T170 ring, 197 dB"),
+    "3x40_4ring_210": ("flank_face_3x40_4ring", "ss3_baseline", "3 x 40, 5-8 kHz 2 s HFM, four stacked T170 rings, 210 dB"),
+    "3x40_2ring_203": ("flank_face_3x40_2ring", "ss3_baseline", "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB"),
+    "3x40_8k_1ring_197": ("flank_face_3x40_8k", "ss3_baseline", "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)"),
+    "3x40_8k_2ring_203": ("flank_face_3x40_8k", "ss3_hfm2p203", "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)"),
+    "3x32_2ring_203": ("flank_face_3x32", "ss3_hfm2p203", "3 x 32, 4-6 kHz 2 s HFM (sampled), two T170 rings, 203 dB (the 3 x 32 with the two-ring source)"),
+    "3x32_ss5_4s_203": ("flank_face_3x32_ss5", "ss5_baseline", "3 x 32, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5 (the shipped sea-state-5 alternate)"),
+    "3x40_ss5_4s_203": ("flank_face_3x40_ss5", "ss5_baseline", "3 x 40, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5"),
 }
-SCENE = "popoto_12km_deep_sea_state_5"
+SCENE = "flank_12km_deep_sea_state_5"
 SCENE_SEED = 61
 TARGETS = ("closing", "oblique", "crossing", "ship", "point")
 CONTROL_TOLERANCE_DB = 0.2     # D-260: regenerated parts "within 0.2 dB"; detections must be the same pings
@@ -294,8 +314,8 @@ DOC = ROOT / "docs" / "tasks" / "FACE_3X40_STUDY.md"
 STUDY_JSON = ROOT / "docs" / "tasks" / "face3x40_study.json"
 MEASURED_JSON = ROOT / "docs" / "tasks" / "face3x40_deep12_eval.json"
 BEGIN, END = "<!-- generated by tools/face3x40_study.py --doc from the committed JSON: do not edit -->", "<!-- end of generated -->"
-FAMILY = {"popoto_face_3x32": "3 x 32", "popoto_face_3x32_ss5": "3 x 32", "popoto_face_3x40": "3 x 40", "popoto_face_3x40_2ring": "3 x 40",
-          "popoto_face_3x40_4ring": "3 x 40", "popoto_face_3x40_8k": "3 x 40", "popoto_face_3x40_ss5": "3 x 40"}
+FAMILY = {"flank_face_3x32": "3 x 32", "flank_face_3x32_ss5": "3 x 32", "flank_face_3x40": "3 x 40", "flank_face_3x40_2ring": "3 x 40",
+          "flank_face_3x40_4ring": "3 x 40", "flank_face_3x40_8k": "3 x 40", "flank_face_3x40_ss5": "3 x 40"}
 
 
 def _f(v, fmt="{:+.2f}"):
@@ -307,7 +327,7 @@ def doc_tables(S: dict, M: dict) -> str:
     B = S["builds"]
     L = [BEGIN, "", "#### Table 1. The two array options side by side (ours; `docs/tasks/face3x40_study.json`)", "",
          "| | 3 x 32 (default) | 3 x 40 (alternate) |", "| --- | --- | --- |"]
-    a, b = B["popoto_face_3x32"], B["popoto_face_3x40"]
+    a, b = B["flank_face_3x32"], B["flank_face_3x40"]
     rows = [("Row: hydrophones x pitch, length", lambda x: f"{x['per_row']} x {x['pitch_m']:g} m, {x['row_length_m']:.2f} m"),
             ("Channels, boards", lambda x: f"{x['channels']}, {x['boards']}"),
             ("Data rate, all channels", lambda x: f"{x['rate_total_bit_s'] / 1e6:.1f} Mbit/s"),

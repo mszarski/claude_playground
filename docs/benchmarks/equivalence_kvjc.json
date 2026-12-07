@@ -1,11 +1,11 @@
 {
  "generated_by": "tools/equivalence_evidence.py",
  "commit": "94a31c70",
- "command": "PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --full popoto_static_trial_2row sst_pursuit --per-path",
+ "command": "PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --full flank_static_trial_2row sst_pursuit --per-path",
  "rows": [
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_static_trial_2row",
+   "scenario": "flank_static_trial_2row",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -18,7 +18,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_elevation_shallow",
+   "scenario": "flank_elevation_shallow",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -172,7 +172,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_12km_deep",
+   "scenario": "flank_12km_deep",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -185,7 +185,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_12km_deep_sea_state_5",
+   "scenario": "flank_12km_deep_sea_state_5",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -201,7 +201,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_trial_sea_state_bubble",
+   "scenario": "flank_trial_sea_state_bubble",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -239,7 +239,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_elevation_rehearsal",
+   "scenario": "flank_elevation_rehearsal",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -252,7 +252,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_static_passing",
+   "scenario": "flank_static_passing",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -265,7 +265,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_testauv_direct_overload",
+   "scenario": "flank_testauv_direct_overload",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -278,7 +278,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_testauv_direct_overload_fast",
+   "scenario": "flank_testauv_direct_overload_fast",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -291,7 +291,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_testauv_direct_overload_gain_switch",
+   "scenario": "flank_testauv_direct_overload_gain_switch",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -304,7 +304,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_static_trial_3row",
+   "scenario": "flank_static_trial_3row",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -317,7 +317,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_testauv_trial_1row",
+   "scenario": "flank_testauv_trial_1row",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -330,7 +330,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_face_2row_shallow",
+   "scenario": "flank_face_2row_shallow",
    "tier": "image_source",
    "wind_m_s": null,
    "time_spread_surface": {
@@ -374,7 +374,7 @@
   },
   {
    "fix": "wind_on_image_source",
-   "scenario": "popoto_passive_moving_ships",
+   "scenario": "flank_passive_moving_ships",
    "note": "no target scatterers (only seabed, surface or wakes)"
   },
   {
@@ -385,7 +385,7 @@
  ],
  "full": [
   {
-   "scenario": "popoto_static_trial_2row",
+   "scenario": "flank_static_trial_2row",
    "fix": "wind_on_image_source",
    "record_rms_change_db": -0.054,
    "record_peak_change_db": -0.463,
@@ -455,7 +455,7 @@
    "largest_sample_change_re_peak": 0.0
   },
   {
-   "scenario": "popoto_trial_sea_state_bubble",
+   "scenario": "flank_trial_sea_state_bubble",
    "fix": "per_path",
    "record_rms_change_db": -0.001,
    "record_peak_change_db": 0.0,

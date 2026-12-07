@@ -1,6 +1,6 @@
 """The multiscale detector's statistic on the device (libs/live detector.hpp, multiscale_cells with backend cuda) held to
 the host reference on the maps the C++ chain detects on in the benchmark's live case (tools/gpu_benchmark_all.py, group
-live: the stacked-row free-field scenario with popoto_long_range[_2row|_3row] and the deployment files' chains).
+live: the stacked-row free-field scenario with flank_long_range[_2row|_3row] and the deployment files' chains).
 
 The maps are those the Python engine hands its detector (its fine map, cell means, window and plan, captured on the way
 in), which the engine-parity tests hold to the C++ chain's. On each:
@@ -24,7 +24,7 @@ from gpusonar import core, detect  # noqa: E402
 from gpusonar.config import load_yaml  # noqa: E402
 from gpusonar.live import LiveChain  # noqa: E402
 
-SONARS = {1: "popoto_long_range", 2: "popoto_long_range_2row", 3: "popoto_long_range_3row"}
+SONARS = {1: "flank_long_range", 2: "flank_long_range_2row", 3: "flank_long_range_3row"}
 PINGS = 2
 _PINGS_CACHE: dict[int, list] = {}
 
@@ -36,7 +36,7 @@ def _cached_pings(rows: int) -> list:
 
 
 def _maps(rows: int, monkeypatch) -> list[dict]:
-    chain = load_yaml(ROOT / "configs" / "deploy" / ("popoto_vehicle.yaml" if rows == 1 else "popoto_vehicle_elevation.yaml"))["chain"]
+    chain = load_yaml(ROOT / "configs" / "deploy" / ("flank_vehicle.yaml" if rows == 1 else "flank_vehicle_elevation.yaml"))["chain"]
     chain.pop("sync", None)                       # the simulated pings carry no reference (as the benchmark does)
     cfg = dict(chain, engine="python", doa="map", beamformer="backprojection", backend="host")
     seen = []
@@ -120,7 +120,7 @@ def test_plain_live_chain_keeps_fine_map_device_resident_and_matches_host(rows):
     matching `Backend.Host`."""
     import json
     from gpusonar import live
-    deploy = load_yaml(ROOT / "configs" / "deploy" / ("popoto_vehicle.yaml" if rows == 1 else "popoto_vehicle_elevation.yaml"))["chain"]
+    deploy = load_yaml(ROOT / "configs" / "deploy" / ("flank_vehicle.yaml" if rows == 1 else "flank_vehicle_elevation.yaml"))["chain"]
     deploy.pop("sync", None)
     pings = _cached_pings(rows)
     base_opt = live.cpp_chain_options(dict(deploy, doa="map", beamformer="backprojection", backend="host"))

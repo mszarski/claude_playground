@@ -9,7 +9,7 @@ simulator models), `OUTPUTS.md` (the full-size gallery and results), `SOFTWARE.m
 ## What failed or surprised, first
 
 1. **`tools/sonar_live.py --emulate` fails on the shipped multi-board trial scenarios.**
-   `tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --emulate popoto_testauv_trial_1row --port 0`
+   `tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --emulate flank_testauv_trial_1row --port 0`
    ends with `RuntimeError: sync: reference burst not found on a board; widen search_time or check
    the wiring` on the first ping. Cause, found and confirmed (example 7): the receiving `flank_udp`
    source lays out the receive window at the sonar's nominal 1500 m/s, while the scenario's records
@@ -36,15 +36,15 @@ simulator models), `OUTPUTS.md` (the full-size gallery and results), `SOFTWARE.m
 
 ## Since 2026-12-03: two faces, the T170 projector at the bottom centre
 
-The examples below use the default face, `popoto_face_3x32` (3 x 32 at 0.15 m, 96 channels). A documented alternate,
-`popoto_face_3x40` (3 x 40 at 0.09 m, 120 channels, 15 boards) and its variants `_2ring`, `_4ring`, `_8k`, `_ss5`, is
+The examples below use the default face, `flank_face_3x32` (3 x 32 at 0.15 m, 96 channels). A documented alternate,
+`flank_face_3x40` (3 x 40 at 0.09 m, 120 channels, 15 boards) and its variants `_2ring`, `_4ring`, `_8k`, `_ss5`, is
 validated the same way (D-322). Run on this tree on a CPU, 2026-12-03, trimmed to the lines that differ from the 3 x 32:
 
 ```
-$ tools/build_from_spec.py configs/builds/popoto_face_3x40.yaml --validate
+$ tools/build_from_spec.py configs/builds/flank_face_3x40.yaml --validate
 warning: projector.position_m: the projector's direct sound is 209 dB re 1 uPa at the nearest hydrophone (0.25 m away): 221.6 V at the ADC, 39 dB over full scale (2.61 V) for the whole pulse; 120 of 120 hydrophones are overloaded (+19 dB at the farthest, 2.48 m). ...
 warning: sound_speed.source: rung 'pre_mission' without the profile's provenance: its sigma is taken as given, as before. ...
-popoto_face_3x40: valid (13 warnings)
+flank_face_3x40: valid (13 warnings)
 ```
 
 The first warning is the projector at the bottom centre of the face (D-321; a point source, which overstates a ring's
@@ -259,8 +259,8 @@ One deployment file says where pings come from, how they are processed and where
 ### 5a. A small one, both engines (no Bellhop)
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --scenario popoto_testauv_trial_1row --out $OUT/t_python
-python3 tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --scenario popoto_testauv_trial_1row --engine cpp --out $OUT/t_cpp
+python3 tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --scenario flank_testauv_trial_1row --out $OUT/t_python
+python3 tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --scenario flank_testauv_trial_1row --engine cpp --out $OUT/t_cpp
 ```
 
 **8.5 s** and **7.4 s**, simulation included (four pings of raw 102.4 kHz samples on four boards,
@@ -288,7 +288,7 @@ the file leaves out, and its warnings. The last line of `$OUT/t_python/report.js
 Every field, with unit, frame and sign, is in the tables of `docs/DEPLOYMENT.md`, "The report
 line". Against the truth, which only the simulation knows: the target is at (120, 485) m and at
 rest, the track says (117.6, 484.6) and `static`; the boards' true clocks in
-`configs/sonars/popoto_testauv_1row_clocks.yaml` are 266, 286 and 64 µs and 0.6, −21.0 and
+`configs/sonars/flank_testauv_1row_clocks.yaml` are 266, 286 and 64 µs and 0.6, −21.0 and
 −6.2 ppm from the first board, and `sync` found them. The two engines' reports differ by at most
 3.1e-6 relative in any number, and in nothing else. `$OUT/t_python/taps/ping0000/` holds every
 stage of the first ping (`tools/inspect_tap.py` lists it: `raw`, `sync`, `prepare`, `beamform`,
@@ -297,11 +297,11 @@ stage of the first ping (`tools/inspect_tap.py` lists it: `raw`, `sync`, `prepar
 ### 5b. The 12 km design point (needs Bellhop)
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --scenario popoto_12km --out $OUT/live12
+python3 tools/sonar_live.py configs/deploy/flank_vehicle.yaml --scenario flank_12km --out $OUT/live12
 python3 docs/handoff/examples/plot_beam_tap.py $OUT/live12/taps/ping0000 --out $OUT/live12_beam.png
 ```
 
-**1 min 54 s** on an L4 container with the simulator on CUDA (`run_scenario("popoto_12km", backend=Backend.Cuda)`, **99.6 s** for six 2 s hyperbolic-sweep pings with Bellhop arrivals, reverberation and noise, then **14.6 s** through the chain; `tools/sonar_live.py --scenario popoto_12km`, which runs `run_scenario` on the CPU host with analytic `WaveformType::Hfm`, takes **18 min 21 s** on the container's 4 CPU threads, down from tens of minutes with the 2 s sampled pulse). On an L4 the gallery's full run of this scene takes about 25 s.
+**1 min 54 s** on an L4 container with the simulator on CUDA (`run_scenario("flank_12km", backend=Backend.Cuda)`, **99.6 s** for six 2 s hyperbolic-sweep pings with Bellhop arrivals, reverberation and noise, then **14.6 s** through the chain; `tools/sonar_live.py --scenario flank_12km`, which runs `run_scenario` on the CPU host with analytic `WaveformType::Hfm`, takes **18 min 21 s** on the container's 4 CPU threads, down from tens of minutes with the 2 s sampled pulse). On an L4 the gallery's full run of this scene takes about 25 s.
 
 ```
 RuntimeWarning: eigenray: arrivals were cut at the cap of 64 per point while more lie within 20 dB of the strongest: 1.4 % of a point's arrival energy is left out. Raise `max_arrivals_cap`, or state `max_arrivals`
@@ -313,7 +313,7 @@ ping    4  detections   1  tracks {"mover": 1}  71 ms
 ping    5  detections   2  tracks {"mover": 1, "multipath": 1}  69 ms
 ```
 
-The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF GPU job `6b0e04e354072e8b7173bdea`, post-D-283 analytic 2 s `WaveformType::Hfm` in schema `1.1.0`, `range_doppler: full` default, D-280 `cfar.range_edge_correction: pulse` default, and D-272 bottom-reflection phase). Its last line, the
+The whole report is committed as `examples/live_flank_12km_report.jsonl` (HF GPU job `6b0e04e354072e8b7173bdea`, post-D-283 analytic 2 s `WaveformType::Hfm` in schema `1.1.0`, `range_doppler: full` default, D-280 `cfar.range_edge_correction: pulse` default, and D-272 bottom-reflection phase). Its last line, the
 `arrivals` list and the `coverage` object trimmed:
 
 ```json
@@ -339,7 +339,7 @@ The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF GP
   (`sonar_live: {"dropped_blocks": ..., "overrun_pings": ..., "bad_blocks": ..., "reports_split": ...}`
   on stderr); nothing was printed here. The C++ program's summary line is in example 7.
 
-![Beamform tap of ping 0](examples/live_popoto_12km_beam.png)
+![Beamform tap of ping 0](examples/live_flank_12km_beam.png)
 
 The map the detector saw on the first ping, 241 bearings by 699 range cells: the ship's echo is
 the smear from 12.02 to 12.15 km near broadside, and the circle marks its leading-edge detection.
@@ -362,7 +362,7 @@ chain:
 ```
 
 ```bash
-python3 tools/sonar_live.py $OUT/popoto_vehicle_edge_off.yaml --replay $OUT/live12/recording.h5 --out $OUT/edge_off_py --quiet
+python3 tools/sonar_live.py $OUT/flank_vehicle_edge_off.yaml --replay $OUT/live12/recording.h5 --out $OUT/edge_off_py --quiet
 ```
 
 For the standalone C++ program the same settings are `key=value` arguments, or lines of a file
@@ -371,7 +371,7 @@ given with `--options` (the list is at the top of `apps/sonar_live.cpp`).
 deployment file; for a replay only its `key=value` part is needed:
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --export-template $OUT/template.h5 --program sonar_live \
+python3 tools/sonar_live.py configs/deploy/flank_vehicle.yaml --export-template $OUT/template.h5 --program sonar_live \
     | tr ' ' '\n' | grep '=' | tr -d '\047' > $OUT/options.txt       # 76 settings, one per line
 $B/bin/sonar_live --replay $OUT/live12/recording.h5 --report $OUT/prog.jsonl --options $OUT/options.txt
 $B/bin/sonar_live --replay $OUT/live12/recording.h5 --report $OUT/edge_off_prog.jsonl --options $OUT/options.txt cfar_range_edge_correction=off
@@ -406,8 +406,8 @@ Every chain key is in `docs/CONFIGURATION.md`.
 through the same deployment file gives the same reports:
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --replay $OUT/live12/recording.h5 --out $OUT/replay_py
-python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --replay $OUT/live12/recording.h5 --engine cpp --out $OUT/replay_cpp
+python3 tools/sonar_live.py configs/deploy/flank_vehicle.yaml --replay $OUT/live12/recording.h5 --out $OUT/replay_py
+python3 tools/sonar_live.py configs/deploy/flank_vehicle.yaml --replay $OUT/live12/recording.h5 --engine cpp --out $OUT/replay_cpp
 ```
 
 **13.8 s** and **13.7 s** (the recording of six 2 s pings is 50 MB).
@@ -495,7 +495,7 @@ other counters.
 **The tool's own rehearsal switch** does the same from a scenario file:
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --emulate flank_target_1km --port 0 --out $OUT/emu    # needs Bellhop; 16 s
+python3 tools/sonar_live.py configs/deploy/flank_vehicle.yaml --emulate flank_target_1km --port 0 --out $OUT/emu    # needs Bellhop; 16 s
 ```
 
 ```
@@ -510,7 +510,7 @@ stream carries neither a start time nor navigation, hence the coverage error.
 **It fails with a shipped multi-board trial scenario** (finding 1 at the top):
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --emulate popoto_testauv_trial_1row --port 0 --out $OUT/emu
+python3 tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --emulate flank_testauv_trial_1row --port 0 --out $OUT/emu
 ```
 
 ```
@@ -533,7 +533,7 @@ the same trial with each of its four boards sending its own stream (`BoardStream
 k × 1031 samples before board 0's), merged by the source (`--per-board` sets `source.boards: {}`):
 
 ```bash
-python3 tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --emulate popoto_testauv_trial_1row --per-board --port 0 --out $OUT/boards
+python3 tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --emulate flank_testauv_trial_1row --per-board --port 0 --out $OUT/boards
 ```
 
 **15 s.**
@@ -810,11 +810,11 @@ strength).
    (`criterion: reach`); equal reaches go to the larger M at 12 km, then to the shallower depth. The same functions
    choose in the trade study's `--plan-by reach`. The plan keeps both: `margin_planned` (every field of the best-12-km
    depth) and `reach_planned` (own depth, margin, reach, farthest range held). Statements about holding a class AT
-   12 km (POP-3's table in `docs/DESIGN.md`, the trade study, the 3 x 40 study, the short-range study at 1.5 km) read
+   12 km (FLK-3's table in `docs/DESIGN.md`, the trade study, the 3 x 40 study, the short-range study at 1.5 km) read
    `margin_planned` (`depthplan.at_range_of_interest`).
 
-**Worked by hand: `xl_auv` (+5 dB, 20-200 m, to 99 m in this 100 m water) over `shelf_100m_sand`, `popoto_face_3x32`.**
-Every number is in `docs/design/popoto_depth_planner.json` (`builds.popoto_face_3x32.plans.shelf_100m_sand`:
+**Worked by hand: `xl_auv` (+5 dB, 20-200 m, to 99 m in this 100 m water) over `shelf_100m_sand`, `flank_face_3x32`.**
+Every number is in `docs/design/flank_depth_planner.json` (`builds.flank_face_3x32.plans.shelf_100m_sand`:
 `free_field_margin_0db_target_db`, `classes.xl_auv.free_field_margin_db`, `factor_at_range_worst_db`,
 `margin_at_range_worst_db`, `reach_by_own_depth_m`, `farthest_range_held_by_own_depth_m`) or printed by the command
 below. At 12 km, F0 = -19.58 dB, so F0 + TS = -14.58 dB (D-360; -19.47 and -14.47 dB under D-349, -19.19 and -14.19 dB before).
@@ -850,12 +850,12 @@ The margin M (dB) against range at three of them, the grid's ranges in km:
 one class, and the margin against range at the depths each criterion picks, the shallowest and the farthest lobe's
 (a few minutes of CPU for this site; `--help` lists the rest):
 
-    tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure
+    tools/flank_depth_planner.py --build flank_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure
 
 The same in Python:
 
     from gpusonar import buildspec as bs, depthplan
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     env = next(e for e in bs.environments_of(spec) if e["name"] == "shelf_100m_sand")
     P = depthplan.plan(bs.derive(spec), env, bs.target_classes_of(spec, range_m=12000.0))
     x = P["classes"]["xl_auv"]
@@ -918,7 +918,7 @@ The environment built here is the same mapping a YAML file gives (`tests/python/
 | 5c Options | yes | no | uses 5b's recording | no | no | 5 s |
 | 6 Replay | yes | no | uses 5b's recording | no | no | 7 s |
 | 7 UDP, lost block | yes | no | only `--emulate flank_target_1km` | no | no | 12 to 17 s |
-| 8 Gallery quick, rules evaluation | yes (quick) | full size: `gpu_job.sh` modes `gallery`, `clseval` | the Popoto and flank scenes | no | no | 26 s each |
+| 8 Gallery quick, rules evaluation | yes (quick) | full size: `gpu_job.sh` modes `gallery`, `clseval` | the flank scenes | no | no | 26 s each |
 | 9 Calibration self-check | yes | no | no | no | no | 37 s |
 | 10 Build spec | yes | no | no | no | no | 3 to 9 s |
 | 11 Bellhop comparison | yes | no | **yes** | no | no | 1 s; tests 11 s |

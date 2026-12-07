@@ -6,8 +6,8 @@ pulse and energy at zero speed (docs/tasks/DOPPLER.md "HFM"; ours).
     tools/hfm_doppler_eval.py [--pulses 1 2 4 8] [--waveforms lfm hfm] [--speeds 0 2 5.6 8] [--pings 3]
                               [--ts-offset-db 0] [--bank] [--bank-engines python cpp] [--engines python cpp] [--json FILE]
 
-The scene (ours, a reduced form of configs/scenarios/popoto_12km_large_submerged.yaml; that file is not changed): its
-sonar (`popoto_long_range`, one row of 32, 4-6 kHz), receive window (11.3 to 12.7 km at 8 kHz baseband), environment,
+The scene (ours, a reduced form of configs/scenarios/flank_12km_large_submerged.yaml; that file is not changed): its
+sonar (`flank_long_range`, one row of 32, 4-6 kHz), receive window (11.3 to 12.7 km at 8 kHz baseband), environment,
 ambient noise (Wenz) and seed, but FREE FIELD (no multipath), no reverberation and a STILL platform (so a target's radial
 speed is its speed along the line of sight, and no beam has an own-ship rate). Two targets 12 km out, each closing at the
 speed of the case straight along its line of sight:
@@ -49,7 +49,7 @@ from gpusonar.config import load_scenario_config  # noqa: E402
 from gpusonar.live import LiveChain  # noqa: E402
 from gpusonar.sim.simulator import run_scenario  # noqa: E402
 
-BASE = "popoto_12km_large_submerged"
+BASE = "flank_12km_large_submerged"
 RANGE_M, DEPTH_M, TS_POINT_DB, TS_HIGHLIGHT_DB = 12000.0, 50.0, 25.0, 18.01
 BEARINGS = {"point": -10.0, "hull": 10.0}
 GATE_BEARING_DEG = 1.5

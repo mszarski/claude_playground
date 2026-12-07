@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 
 OVERVIEW = ["README.md", "CLAUDE.md", "AGENTS.md", "docs/ARCHITECTURE.md", "docs/HANDOFF.md", "docs/FUTURE_WORK.md",
-            "docs/POPOTO_PHYSICS_PRIMER.md", "docs/HYDROPHONE_LAYOUTS.md", "docs/SCENARIO_ATLAS.md", "docs/SCENARIOS.md",
+            "docs/FLANK_PHYSICS_PRIMER.md", "docs/HYDROPHONE_LAYOUTS.md", "docs/SCENARIO_ATLAS.md", "docs/SCENARIOS.md",
             "docs/CONFIGURATION.md", "docs/METAL.md", "docs/NIX.md", "docs/RECORD_FORMAT.md", "docs/JETSON.md",
             "docs/ASSUMPTIONS_AND_REFERENCES.md"] + \
            [f"docs/handoff/{n}" for n in ("README.md", "SOFTWARE.md", "SIMULATION.md", "TESTS.md", "HARDWARE.md",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/live_chain_timing.py with every external program it starts timed: seconds and calls by program name.
 
-    GPUSONAR_BELLHOP=<program> tools/sim_timing.py --scene popoto_12km --scene-pings 4 --sim-backend cuda --backend cuda --engine cpp
+    GPUSONAR_BELLHOP=<program> tools/sim_timing.py --scene flank_12km --scene-pings 4 --sim-backend cuda --backend cuda --engine cpp
 
 What it measures (ours, sonar-249n): the arguments go to tools/live_chain_timing.py unchanged (its TIMING lines: the
 chain's seconds a ping); in addition every `subprocess.run` of the process (the simulator's Bellhop runs) is timed, and

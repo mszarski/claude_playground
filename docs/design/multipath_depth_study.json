@@ -1,5 +1,5 @@
 {
- "sonar": "popoto_long_range (one row of 32, 4-6 kHz, 1 s sweep), projector 1.5 m below the array",
+ "sonar": "flank_long_range (one row of 32, 4-6 kHz, 1 s sweep), projector 1.5 m below the array",
  "options": {
   "max_depth_m": 500.0,
   "min_delay_bandwidth": 3.0,
@@ -1198,8 +1198,8 @@
    }
   },
   "two_row_candidate_spacing_m_per_km": 201.3579207903308,
-  "source": "docs/design/popoto_elevation_study.json (accuracy, 2 rows 1.5 m apart; the same figures for 3 rows over 1.5 m)",
-  "ladder": "docs/design/popoto_stage2.json, profile_ladder.summary: median / worst depth error of each rung at these ranges (refraction, on top of the angle's sigma)"
+  "source": "docs/design/flank_elevation_study.json (accuracy, 2 rows 1.5 m apart; the same figures for 3 rows over 1.5 m)",
+  "ladder": "docs/design/flank_stage2.json, profile_ladder.summary: median / worst depth error of each rung at these ranges (refraction, on top of the angle's sigma)"
  },
  "command": "PYTHONPATH=python python3 tools/multipath_depth_study.py"
 }

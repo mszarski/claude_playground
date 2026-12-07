@@ -1,7 +1,7 @@
 {
- "what": "docs/design/popoto_depth_planner.json as committed before D-349 (claude/gpu-sonar-suite-u289p5 at 34b026d; the long-range detector at noise_model replica, 1e-3 a ping): each class plan's `recommended`, `reach_by_own_depth_m` (continuous coverage, sonar-9c0x), `farthest_range_held_by_own_depth_m` and `margin_at_range_worst_db`; held by tests/python/test_reach_plan.py",
+ "what": "docs/design/flank_depth_planner.json as committed before D-349 (claude/gpu-sonar-suite-u289p5 at 34b026d; the long-range detector at noise_model replica, 1e-3 a ping): each class plan's `recommended`, `reach_by_own_depth_m` (continuous coverage, sonar-9c0x), `farthest_range_held_by_own_depth_m` and `margin_at_range_worst_db`; held by tests/python/test_reach_plan.py",
  "plans": {
-  "popoto_face_1x32|deep_no_bottom_return|ship": {
+  "flank_face_1x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 225.0,
     "inside_platform_limit": true,
@@ -348,7 +348,7 @@
     -3.233931176995295
    ]
   },
-  "popoto_face_1x32|deep_no_bottom_return|xl_auv": {
+  "flank_face_1x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 245.0,
     "inside_platform_limit": true,
@@ -686,7 +686,7 @@
     -13.30926666246592
    ]
   },
-  "popoto_face_1x32|deep_no_bottom_return|large_submerged": {
+  "flank_face_1x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 130.0,
     "inside_platform_limit": true,
@@ -1033,7 +1033,7 @@
     5.88358436597343
    ]
   },
-  "popoto_face_1x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_face_1x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 165.0,
     "inside_platform_limit": true,
@@ -1371,7 +1371,7 @@
     -10.15314364112006
    ]
   },
-  "popoto_face_1x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_face_1x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 245.0,
     "inside_platform_limit": true,
@@ -1709,7 +1709,7 @@
     -28.238739426100018
    ]
   },
-  "popoto_face_1x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_face_1x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 395.0,
     "inside_platform_limit": true,
@@ -2047,7 +2047,7 @@
     -8.200360672380882
    ]
   },
-  "popoto_face_1x32|shelf_100m_sand|ship": {
+  "flank_face_1x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -2159,7 +2159,7 @@
     16.451996027291717
    ]
   },
-  "popoto_face_1x32|shelf_100m_sand|xl_auv": {
+  "flank_face_1x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -2267,7 +2267,7 @@
     -7.424408404850258
    ]
   },
-  "popoto_face_1x32|shelf_100m_sand|large_submerged": {
+  "flank_face_1x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -2375,7 +2375,7 @@
     12.57559159514975
    ]
   },
-  "popoto_face_1x32|slope_1000m_silt_profile|ship": {
+  "flank_face_1x32|slope_1000m_silt_profile|ship": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -2482,7 +2482,7 @@
     -4.213454949522678
    ]
   },
-  "popoto_face_1x32|slope_1000m_silt_profile|xl_auv": {
+  "flank_face_1x32|slope_1000m_silt_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -2580,7 +2580,7 @@
     -22.80731163187711
    ]
   },
-  "popoto_face_1x32|slope_1000m_silt_profile|large_submerged": {
+  "flank_face_1x32|slope_1000m_silt_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 80.0,
     "inside_platform_limit": true,
@@ -2683,7 +2683,7 @@
     -2.8073116318771127
    ]
   },
-  "popoto_face_1x32|winter_200m_sand_profile|ship": {
+  "flank_face_1x32|winter_200m_sand_profile|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -2797,7 +2797,7 @@
     3.1798692238823456
    ]
   },
-  "popoto_face_1x32|winter_200m_sand_profile|xl_auv": {
+  "flank_face_1x32|winter_200m_sand_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 85.0,
     "inside_platform_limit": true,
@@ -2923,7 +2923,7 @@
     -16.418253931323946
    ]
   },
-  "popoto_face_1x32|winter_200m_sand_profile|large_submerged": {
+  "flank_face_1x32|winter_200m_sand_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -3042,7 +3042,7 @@
     5.920976469256754
    ]
   },
-  "popoto_face_1x32|summer_60m_mud_profile|ship": {
+  "flank_face_1x32|summer_60m_mud_profile|ship": {
    "recommended": {
     "own_depth_m": 11.0,
     "inside_platform_limit": true,
@@ -3131,7 +3131,7 @@
     -97.18478172418061
    ]
   },
-  "popoto_face_1x32|summer_60m_mud_profile|xl_auv": {
+  "flank_face_1x32|summer_60m_mud_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 11.0,
     "inside_platform_limit": true,
@@ -3220,7 +3220,7 @@
     -117.18478172418061
    ]
   },
-  "popoto_face_1x32|summer_60m_mud_profile|large_submerged": {
+  "flank_face_1x32|summer_60m_mud_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 38.0,
     "inside_platform_limit": true,
@@ -3309,7 +3309,7 @@
     -12.352738026240427
    ]
   },
-  "popoto_face_1x32|ladder_1|ship": {
+  "flank_face_1x32|ladder_1|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -3423,7 +3423,7 @@
     4.522678641083338
    ]
   },
-  "popoto_face_1x32|ladder_1|xl_auv": {
+  "flank_face_1x32|ladder_1|xl_auv": {
    "recommended": {
     "own_depth_m": 45.0,
     "inside_platform_limit": true,
@@ -3537,7 +3537,7 @@
     -14.461980229980439
    ]
   },
-  "popoto_face_1x32|ladder_1|large_submerged": {
+  "flank_face_1x32|ladder_1|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -3647,7 +3647,7 @@
     7.439246463828397
    ]
   },
-  "popoto_face_1x32|ladder_2|ship": {
+  "flank_face_1x32|ladder_2|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -3757,7 +3757,7 @@
     8.239518472510863
    ]
   },
-  "popoto_face_1x32|ladder_2|xl_auv": {
+  "flank_face_1x32|ladder_2|xl_auv": {
    "recommended": {
     "own_depth_m": 29.0,
     "inside_platform_limit": true,
@@ -3883,7 +3883,7 @@
     -9.520429735746614
    ]
   },
-  "popoto_face_1x32|ladder_2|large_submerged": {
+  "flank_face_1x32|ladder_2|large_submerged": {
    "recommended": {
     "own_depth_m": 189.0,
     "inside_platform_limit": true,
@@ -4009,7 +4009,7 @@
     10.888011060209312
    ]
   },
-  "popoto_face_1x32|ladder_3|ship": {
+  "flank_face_1x32|ladder_3|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -4119,7 +4119,7 @@
     8.37718716694048
    ]
   },
-  "popoto_face_1x32|ladder_3|xl_auv": {
+  "flank_face_1x32|ladder_3|xl_auv": {
    "recommended": {
     "own_depth_m": 53.0,
     "inside_platform_limit": true,
@@ -4245,7 +4245,7 @@
     -15.231438238971764
    ]
   },
-  "popoto_face_1x32|ladder_3|large_submerged": {
+  "flank_face_1x32|ladder_3|large_submerged": {
    "recommended": {
     "own_depth_m": 61.0,
     "inside_platform_limit": true,
@@ -4367,7 +4367,7 @@
     4.768561761028238
    ]
   },
-  "popoto_face_1x32|ladder_4|ship": {
+  "flank_face_1x32|ladder_4|ship": {
    "recommended": {
     "own_depth_m": 141.0,
     "inside_platform_limit": true,
@@ -4481,7 +4481,7 @@
     9.199385985620278
    ]
   },
-  "popoto_face_1x32|ladder_4|xl_auv": {
+  "flank_face_1x32|ladder_4|xl_auv": {
    "recommended": {
     "own_depth_m": 117.0,
     "inside_platform_limit": true,
@@ -4611,7 +4611,7 @@
     -12.872369581115041
    ]
   },
-  "popoto_face_1x32|ladder_4|large_submerged": {
+  "flank_face_1x32|ladder_4|large_submerged": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -4733,7 +4733,7 @@
     7.127630418884959
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return|ship": {
+  "flank_face_2x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 225.0,
     "inside_platform_limit": true,
@@ -5080,7 +5080,7 @@
     -0.6987510392403955
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return|xl_auv": {
+  "flank_face_2x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 120.0,
     "inside_platform_limit": true,
@@ -5418,7 +5418,7 @@
     -10.774086524711018
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return|large_submerged": {
+  "flank_face_2x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 130.0,
     "inside_platform_limit": true,
@@ -5765,7 +5765,7 @@
     8.418764503728337
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_face_2x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 185.0,
     "inside_platform_limit": true,
@@ -6107,7 +6107,7 @@
     -7.619521627433635
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_face_2x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 75.0,
     "inside_platform_limit": true,
@@ -6445,7 +6445,7 @@
     -25.705117412413593
    ]
   },
-  "popoto_face_2x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_face_2x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 395.0,
     "inside_platform_limit": true,
@@ -6783,7 +6783,7 @@
     -5.666738658694456
    ]
   },
-  "popoto_face_2x32|shelf_100m_sand|ship": {
+  "flank_face_2x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -6895,7 +6895,7 @@
     18.24540907223824
    ]
   },
-  "popoto_face_2x32|shelf_100m_sand|xl_auv": {
+  "flank_face_2x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -7011,7 +7011,7 @@
     -5.6309953599037375
    ]
   },
-  "popoto_face_2x32|shelf_100m_sand|large_submerged": {
+  "flank_face_2x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -7119,7 +7119,7 @@
     14.369004640096266
    ]
   },
-  "popoto_face_2x32|slope_1000m_silt_profile|ship": {
+  "flank_face_2x32|slope_1000m_silt_profile|ship": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -7226,7 +7226,7 @@
     -1.7928043384362553
    ]
   },
-  "popoto_face_2x32|slope_1000m_silt_profile|xl_auv": {
+  "flank_face_2x32|slope_1000m_silt_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -7328,7 +7328,7 @@
     -20.38666102079069
    ]
   },
-  "popoto_face_2x32|slope_1000m_silt_profile|large_submerged": {
+  "flank_face_2x32|slope_1000m_silt_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 80.0,
     "inside_platform_limit": true,
@@ -7431,7 +7431,7 @@
     -0.3866610207906902
    ]
   },
-  "popoto_face_2x32|winter_200m_sand_profile|ship": {
+  "flank_face_2x32|winter_200m_sand_profile|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -7541,7 +7541,7 @@
     4.58231815342786
    ]
   },
-  "popoto_face_2x32|winter_200m_sand_profile|xl_auv": {
+  "flank_face_2x32|winter_200m_sand_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 85.0,
     "inside_platform_limit": true,
@@ -7675,7 +7675,7 @@
     -15.01580500177843
    ]
   },
-  "popoto_face_2x32|winter_200m_sand_profile|large_submerged": {
+  "flank_face_2x32|winter_200m_sand_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -7789,7 +7789,7 @@
     7.323425398802268
    ]
   },
-  "popoto_face_2x32|summer_60m_mud_profile|ship": {
+  "flank_face_2x32|summer_60m_mud_profile|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -7878,7 +7878,7 @@
     -94.64969260843026
    ]
   },
-  "popoto_face_2x32|summer_60m_mud_profile|xl_auv": {
+  "flank_face_2x32|summer_60m_mud_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 11.0,
     "inside_platform_limit": true,
@@ -7967,7 +7967,7 @@
     -114.64969260843026
    ]
   },
-  "popoto_face_2x32|summer_60m_mud_profile|large_submerged": {
+  "flank_face_2x32|summer_60m_mud_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 38.0,
     "inside_platform_limit": true,
@@ -8056,7 +8056,7 @@
     -9.817648910490057
    ]
   },
-  "popoto_face_2x32|ladder_1|ship": {
+  "flank_face_2x32|ladder_1|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -8170,7 +8170,7 @@
     6.857945052835472
    ]
   },
-  "popoto_face_2x32|ladder_1|xl_auv": {
+  "flank_face_2x32|ladder_1|xl_auv": {
    "recommended": {
     "own_depth_m": 141.0,
     "inside_platform_limit": true,
@@ -8284,7 +8284,7 @@
     -12.126713818228316
    ]
   },
-  "popoto_face_2x32|ladder_1|large_submerged": {
+  "flank_face_2x32|ladder_1|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -8394,7 +8394,7 @@
     9.774512875580523
    ]
   },
-  "popoto_face_2x32|ladder_2|ship": {
+  "flank_face_2x32|ladder_2|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -8504,7 +8504,7 @@
     10.612387276187583
    ]
   },
-  "popoto_face_2x32|ladder_2|xl_auv": {
+  "flank_face_2x32|ladder_2|xl_auv": {
    "recommended": {
     "own_depth_m": 29.0,
     "inside_platform_limit": true,
@@ -8626,7 +8626,7 @@
     -7.147560932069894
    ]
   },
-  "popoto_face_2x32|ladder_2|large_submerged": {
+  "flank_face_2x32|ladder_2|large_submerged": {
    "recommended": {
     "own_depth_m": 189.0,
     "inside_platform_limit": true,
@@ -8752,7 +8752,7 @@
     13.260879863886029
    ]
   },
-  "popoto_face_2x32|ladder_3|ship": {
+  "flank_face_2x32|ladder_3|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -8862,7 +8862,7 @@
     10.738035456208
    ]
   },
-  "popoto_face_2x32|ladder_3|xl_auv": {
+  "flank_face_2x32|ladder_3|xl_auv": {
    "recommended": {
     "own_depth_m": 77.0,
     "inside_platform_limit": true,
@@ -8972,7 +8972,7 @@
     -12.87058994970424
    ]
   },
-  "popoto_face_2x32|ladder_3|large_submerged": {
+  "flank_face_2x32|ladder_3|large_submerged": {
    "recommended": {
     "own_depth_m": 61.0,
     "inside_platform_limit": true,
@@ -9094,7 +9094,7 @@
     7.129410050295764
    ]
   },
-  "popoto_face_2x32|ladder_4|ship": {
+  "flank_face_2x32|ladder_4|ship": {
    "recommended": {
     "own_depth_m": 141.0,
     "inside_platform_limit": true,
@@ -9208,7 +9208,7 @@
     11.57074232431702
    ]
   },
-  "popoto_face_2x32|ladder_4|xl_auv": {
+  "flank_face_2x32|ladder_4|xl_auv": {
    "recommended": {
     "own_depth_m": 117.0,
     "inside_platform_limit": true,
@@ -9338,7 +9338,7 @@
     -10.5010132424183
    ]
   },
-  "popoto_face_2x32|ladder_4|large_submerged": {
+  "flank_face_2x32|ladder_4|large_submerged": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -9460,7 +9460,7 @@
     9.498986757581708
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return|ship": {
+  "flank_face_3x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 225.0,
     "inside_platform_limit": true,
@@ -9810,7 +9810,7 @@
     0.7580594000439085
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return|xl_auv": {
+  "flank_face_3x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 245.0,
     "inside_platform_limit": true,
@@ -10148,7 +10148,7 @@
     -9.317276085426716
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return|large_submerged": {
+  "flank_face_3x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 130.0,
     "inside_platform_limit": true,
@@ -10495,7 +10495,7 @@
     9.875574943012634
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_face_3x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 195.0,
     "inside_platform_limit": true,
@@ -10841,7 +10841,7 @@
     -6.164115078167267
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_face_3x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 245.0,
     "inside_platform_limit": true,
@@ -11179,7 +11179,7 @@
     -24.249710863147225
    ]
   },
-  "popoto_face_3x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_face_3x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 395.0,
     "inside_platform_limit": true,
@@ -11517,7 +11517,7 @@
     -4.21133210942809
    ]
   },
-  "popoto_face_3x32|shelf_100m_sand|ship": {
+  "flank_face_3x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -11629,7 +11629,7 @@
     19.127404117488954
    ]
   },
-  "popoto_face_3x32|shelf_100m_sand|xl_auv": {
+  "flank_face_3x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -11753,7 +11753,7 @@
     -4.749000314653035
    ]
   },
-  "popoto_face_3x32|shelf_100m_sand|large_submerged": {
+  "flank_face_3x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": true,
@@ -11861,7 +11861,7 @@
     15.25099968534698
    ]
   },
-  "popoto_face_3x32|slope_1000m_silt_profile|ship": {
+  "flank_face_3x32|slope_1000m_silt_profile|ship": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -11968,7 +11968,7 @@
     -0.43669585307818615
    ]
   },
-  "popoto_face_3x32|slope_1000m_silt_profile|xl_auv": {
+  "flank_face_3x32|slope_1000m_silt_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 55.0,
     "inside_platform_limit": true,
@@ -12074,7 +12074,7 @@
     -19.03055253543262
    ]
   },
-  "popoto_face_3x32|slope_1000m_silt_profile|large_submerged": {
+  "flank_face_3x32|slope_1000m_silt_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 80.0,
     "inside_platform_limit": true,
@@ -12177,7 +12177,7 @@
     0.9694474645673772
    ]
   },
-  "popoto_face_3x32|winter_200m_sand_profile|ship": {
+  "flank_face_3x32|winter_200m_sand_profile|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -12287,7 +12287,7 @@
     5.222321501415671
    ]
   },
-  "popoto_face_3x32|winter_200m_sand_profile|xl_auv": {
+  "flank_face_3x32|winter_200m_sand_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 85.0,
     "inside_platform_limit": true,
@@ -12421,7 +12421,7 @@
     -14.375801653790614
    ]
   },
-  "popoto_face_3x32|winter_200m_sand_profile|large_submerged": {
+  "flank_face_3x32|winter_200m_sand_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -12535,7 +12535,7 @@
     7.963428746790086
    ]
   },
-  "popoto_face_3x32|summer_60m_mud_profile|ship": {
+  "flank_face_3x32|summer_60m_mud_profile|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -12624,7 +12624,7 @@
     -93.19296420749133
    ]
   },
-  "popoto_face_3x32|summer_60m_mud_profile|xl_auv": {
+  "flank_face_3x32|summer_60m_mud_profile|xl_auv": {
    "recommended": {
     "own_depth_m": 11.0,
     "inside_platform_limit": true,
@@ -12713,7 +12713,7 @@
     -113.19296420749133
    ]
   },
-  "popoto_face_3x32|summer_60m_mud_profile|large_submerged": {
+  "flank_face_3x32|summer_60m_mud_profile|large_submerged": {
    "recommended": {
     "own_depth_m": 38.0,
     "inside_platform_limit": true,
@@ -12807,7 +12807,7 @@
     -8.360920509551152
    ]
   },
-  "popoto_face_3x32|ladder_1|ship": {
+  "flank_face_3x32|ladder_1|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -12921,7 +12921,7 @@
     8.142130145657678
    ]
   },
-  "popoto_face_3x32|ladder_1|xl_auv": {
+  "flank_face_3x32|ladder_1|xl_auv": {
    "recommended": {
     "own_depth_m": 37.0,
     "inside_platform_limit": true,
@@ -13051,7 +13051,7 @@
     -10.842528725406103
    ]
   },
-  "popoto_face_3x32|ladder_1|large_submerged": {
+  "flank_face_3x32|ladder_1|large_submerged": {
    "recommended": {
     "own_depth_m": 109.0,
     "inside_platform_limit": true,
@@ -13161,7 +13161,7 @@
     11.058697968402733
    ]
   },
-  "popoto_face_3x32|ladder_2|ship": {
+  "flank_face_3x32|ladder_2|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -13271,7 +13271,7 @@
     11.92792607871949
    ]
   },
-  "popoto_face_3x32|ladder_2|xl_auv": {
+  "flank_face_3x32|ladder_2|xl_auv": {
    "recommended": {
     "own_depth_m": 29.0,
     "inside_platform_limit": true,
@@ -13389,7 +13389,7 @@
     -5.8320221295379895
    ]
   },
-  "popoto_face_3x32|ladder_2|large_submerged": {
+  "flank_face_3x32|ladder_2|large_submerged": {
    "recommended": {
     "own_depth_m": 189.0,
     "inside_platform_limit": true,
@@ -13515,7 +13515,7 @@
     14.576418666417933
    ]
   },
-  "popoto_face_3x32|ladder_3|ship": {
+  "flank_face_3x32|ladder_3|ship": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -13625,7 +13625,7 @@
     12.043497077653587
    ]
   },
-  "popoto_face_3x32|ladder_3|xl_auv": {
+  "flank_face_3x32|ladder_3|xl_auv": {
    "recommended": {
     "own_depth_m": 53.0,
     "inside_platform_limit": true,
@@ -13751,7 +13751,7 @@
     -11.565128328258652
    ]
   },
-  "popoto_face_3x32|ladder_3|large_submerged": {
+  "flank_face_3x32|ladder_3|large_submerged": {
    "recommended": {
     "own_depth_m": 61.0,
     "inside_platform_limit": true,
@@ -13873,7 +13873,7 @@
     8.434871671741348
    ]
   },
-  "popoto_face_3x32|ladder_4|ship": {
+  "flank_face_3x32|ladder_4|ship": {
    "recommended": {
     "own_depth_m": 141.0,
     "inside_platform_limit": true,
@@ -13991,7 +13991,7 @@
     12.885010356655645
    ]
   },
-  "popoto_face_3x32|ladder_4|xl_auv": {
+  "flank_face_3x32|ladder_4|xl_auv": {
    "recommended": {
     "own_depth_m": 117.0,
     "inside_platform_limit": true,
@@ -14117,7 +14117,7 @@
     -9.186745210079676
    ]
   },
-  "popoto_face_3x32|ladder_4|large_submerged": {
+  "flank_face_3x32|ladder_4|large_submerged": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": true,
@@ -14239,7 +14239,7 @@
     10.813254789920325
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return|ship": {
+  "flank_testauv_1x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 38.0,
     "inside_platform_limit": null,
@@ -14585,7 +14585,7 @@
     25.4265352559655
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return|xl_auv": {
+  "flank_testauv_1x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 23.0,
     "inside_platform_limit": null,
@@ -14936,7 +14936,7 @@
     4.403459622798916
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return|large_submerged": {
+  "flank_testauv_1x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 23.0,
     "inside_platform_limit": null,
@@ -15274,7 +15274,7 @@
     24.403459622798923
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_testauv_1x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 38.0,
     "inside_platform_limit": null,
@@ -15616,7 +15616,7 @@
     14.242677728671836
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_testauv_1x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 83.0,
     "inside_platform_limit": null,
@@ -15958,7 +15958,7 @@
     -5.7571929201259255
    ]
   },
-  "popoto_testauv_1x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_testauv_1x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 89.0,
     "inside_platform_limit": null,
@@ -16300,7 +16300,7 @@
     14.242814913560483
    ]
   },
-  "popoto_testauv_1x32|shelf_100m_sand|ship": {
+  "flank_testauv_1x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": null,
@@ -16408,7 +16408,7 @@
     16.713045704564646
    ]
   },
-  "popoto_testauv_1x32|shelf_100m_sand|xl_auv": {
+  "flank_testauv_1x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 29.0,
     "inside_platform_limit": null,
@@ -16524,7 +16524,7 @@
     -3.783146352842026
    ]
   },
-  "popoto_testauv_1x32|shelf_100m_sand|large_submerged": {
+  "flank_testauv_1x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 33.0,
     "inside_platform_limit": null,
@@ -16648,7 +16648,7 @@
     16.216853647157976
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return|ship": {
+  "flank_static_2x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 56.0,
     "inside_platform_limit": null,
@@ -16990,7 +16990,7 @@
     23.919453564464447
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return|xl_auv": {
+  "flank_static_2x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 59.0,
     "inside_platform_limit": null,
@@ -17337,7 +17337,7 @@
     1.5014651840293922
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return|large_submerged": {
+  "flank_static_2x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 59.0,
     "inside_platform_limit": null,
@@ -17675,7 +17675,7 @@
     21.501465184029392
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_static_2x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 56.0,
     "inside_platform_limit": null,
@@ -18017,7 +18017,7 @@
     11.544476012033837
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_static_2x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 59.0,
     "inside_platform_limit": null,
@@ -18359,7 +18359,7 @@
     -8.429921303414568
    ]
   },
-  "popoto_static_2x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_static_2x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 119.0,
     "inside_platform_limit": null,
@@ -18701,7 +18701,7 @@
     11.57100624577621
    ]
   },
-  "popoto_static_2x32|shelf_100m_sand|ship": {
+  "flank_static_2x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 49.0,
     "inside_platform_limit": null,
@@ -18809,7 +18809,7 @@
     16.526619440501214
    ]
   },
-  "popoto_static_2x32|shelf_100m_sand|xl_auv": {
+  "flank_static_2x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 53.0,
     "inside_platform_limit": null,
@@ -18921,7 +18921,7 @@
     -3.0701400401065477
    ]
   },
-  "popoto_static_2x32|shelf_100m_sand|large_submerged": {
+  "flank_static_2x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": null,
@@ -19049,7 +19049,7 @@
     16.929859959893456
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return|ship": {
+  "flank_static_3x32|deep_no_bottom_return|ship": {
    "recommended": {
     "own_depth_m": 56.0,
     "inside_platform_limit": null,
@@ -19391,7 +19391,7 @@
     25.35206179921171
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return|xl_auv": {
+  "flank_static_3x32|deep_no_bottom_return|xl_auv": {
    "recommended": {
     "own_depth_m": 59.0,
     "inside_platform_limit": null,
@@ -19738,7 +19738,7 @@
     2.9340734187766557
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return|large_submerged": {
+  "flank_static_3x32|deep_no_bottom_return|large_submerged": {
    "recommended": {
     "own_depth_m": 59.0,
     "inside_platform_limit": null,
@@ -20076,7 +20076,7 @@
     22.934073418776656
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return_sea_state_5|ship": {
+  "flank_static_3x32|deep_no_bottom_return_sea_state_5|ship": {
    "recommended": {
     "own_depth_m": 56.0,
     "inside_platform_limit": null,
@@ -20418,7 +20418,7 @@
     12.919414118850701
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return_sea_state_5|xl_auv": {
+  "flank_static_3x32|deep_no_bottom_return_sea_state_5|xl_auv": {
    "recommended": {
     "own_depth_m": 149.0,
     "inside_platform_limit": null,
@@ -20760,7 +20760,7 @@
     -7.0549831965977035
    ]
   },
-  "popoto_static_3x32|deep_no_bottom_return_sea_state_5|large_submerged": {
+  "flank_static_3x32|deep_no_bottom_return_sea_state_5|large_submerged": {
    "recommended": {
     "own_depth_m": 119.0,
     "inside_platform_limit": null,
@@ -21102,7 +21102,7 @@
     12.945944352593065
    ]
   },
-  "popoto_static_3x32|shelf_100m_sand|ship": {
+  "flank_static_3x32|shelf_100m_sand|ship": {
    "recommended": {
     "own_depth_m": 49.0,
     "inside_platform_limit": null,
@@ -21210,7 +21210,7 @@
     16.67550068639934
    ]
   },
-  "popoto_static_3x32|shelf_100m_sand|xl_auv": {
+  "flank_static_3x32|shelf_100m_sand|xl_auv": {
    "recommended": {
     "own_depth_m": 53.0,
     "inside_platform_limit": null,
@@ -21322,7 +21322,7 @@
     -2.9212587942084234
    ]
   },
-  "popoto_static_3x32|shelf_100m_sand|large_submerged": {
+  "flank_static_3x32|shelf_100m_sand|large_submerged": {
    "recommended": {
     "own_depth_m": 5.0,
     "inside_platform_limit": null,

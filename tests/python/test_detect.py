@@ -691,17 +691,17 @@ def test_flagged_cells_are_grouped_by_the_detectors_rule_and_cluster_merges_only
 
 def test_the_12km_report_does_not_depend_on_the_trackers_bearing_sigma():
     """A guard test, not a test of a change: it passes on the code before it too, and fails if the report comes to
-    depend on the tracker's bearing sigma again. sonar-ym1 (the derived tracker.bearing_sigma kept): the live chain derives 1 deg for the Popoto array (the standing
+    depend on the tracker's bearing sigma again. sonar-ym1 (the derived tracker.bearing_sigma kept): the live chain derives 1 deg for the Flank array (the standing
     value; its floor, a sixteenth of a 3.57 deg beam, is 0.22 deg), while a point target's bearing at 12 km scatters by
     0.03 to 0.05 deg in simulation (sonar-2hz). Since D-157 the report's line goes through the detections a track took,
-    not its filtered positions, so a smaller sigma no longer moves the report: the popoto_12km crossing with its last
+    not its filtered positions, so a smaller sigma no longer moves the report: the flank_12km crossing with its last
     detection 50 m ahead along track (the ship side-on), through both engines' trackers at 1, 0.22 and 0.05 deg, gives
-    one report to 1e-6 m in each engine while the Kalman states differ by metres. (The live chain on popoto_12km seeds
+    one report to 1e-6 m in each engine while the Kalman states differ by metres. (The live chain on flank_12km seeds
     51-60 likewise: 0.25 and 0.05 deg give the 1 deg report to the last printed digit.)"""
     import gpusonar as gs
     from gpusonar import classify
-    from test_classify import LIVE_TRACKER_12KM, popoto_12km_noise_free
-    pings = popoto_12km_noise_free()
+    from test_classify import LIVE_TRACKER_12KM, flank_12km_noise_free
+    pings = flank_12km_noise_free()
     shift = np.array([-3.0, 3.0, 2.0, -2.0, 1.0, -50.0])          # along track (forward), m; negative: ahead
     dets = []
     for (t, d), s in zip(pings, shift):

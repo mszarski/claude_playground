@@ -20,10 +20,10 @@ from gpusonar.sonar import SonarModel
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 EXAMPLE = ROOT / "docs" / "examples" / "reference_design" / "example_static_2x24.yaml"
-STAGES = ["popoto_testauv_1x32", "popoto_static_2x32", "popoto_static_3x32", "popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32",
-          "popoto_face_3x32_ss5"]      # the last: the alternate design for sea state 5 (D-255, Q68; the shipped face with 4 s HFM at 203 dB)
+STAGES = ["flank_testauv_1x32", "flank_static_2x32", "flank_static_3x32", "flank_face_1x32", "flank_face_2x32", "flank_face_3x32",
+          "flank_face_3x32_ss5"]      # the last: the alternate design for sea state 5 (D-255, Q68; the shipped face with 4 s HFM at 203 dB)
 # The 3 x 40 face's alternates (sonar-qr88; the owner, 2026-12-03: "leave both options documented and tested"): row module long_3p6m.
-FACE_3X40 = ["popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5"]
+FACE_3X40 = ["flank_face_3x40", "flank_face_3x40_2ring", "flank_face_3x40_4ring", "flank_face_3x40_8k", "flank_face_3x40_ss5"]
 
 
 def tool(name):
@@ -53,7 +53,7 @@ def test_unconfirmed_accumulates_through_base_and_confirmed_takes_a_flag_off(tmp
     finally:
         config.remove_config_dir(tmp_path)
     # The shipped case that hid flags: a `_clocks` file listed two and its base's were lost.
-    flags = load_sonar_config("popoto_long_range_3row_clocks")["unconfirmed"]
+    flags = load_sonar_config("flank_long_range_3row_clocks")["unconfirmed"]
     assert {"receive.boards", "receive.reference", "receive.sample_rate", "receive.window", "transmit"} <= set(flags)
     assert flags == list(dict.fromkeys(flags))
     with pytest.raises(ValueError, match="list"):
@@ -70,7 +70,7 @@ def test_every_stage_sonar_states_its_own_receive_window():
         assert got == bs.window_range(spec) and got[0] == pytest.approx(0.5 * 1500.0 * spec["projector"]["waveform"]["duration_s"])   # from the blind range
         assert "receive.window" in load_sonar_config(bs.names(spec)["sonar"])["unconfirmed"]        # a choice, flagged
     # D-256: c T / 2 = 1500 x 2 / 2 m for the 2 s hyperbolic sweep (750 m with the former 1 s linear sweep)
-    assert load_sonar_config("popoto_long_range_3row")["receive"]["window"]["range"] == [1500.0, 12700.0]
+    assert load_sonar_config("flank_long_range_3row")["receive"]["window"]["range"] == [1500.0, 12700.0]
 
 
 # --- specs, validator ---------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ def test_the_ac_coupling_corner_is_hardware_description_and_a_receive_key_that_r
         assert "hardware.boards.highpass_hz" in cfg["unconfirmed"] and "receive.highpass_corner_hz" not in cfg["unconfirmed"]
     for key, value in (("highpass_corner_hz", 100.0), ("bandpass_hz", [2000.0, 20000.0])):
         with pytest.raises(ValueError, match=f"receive.{key} is not simulated"):
-            SonarModel.load("popoto_8", {"receive": {key: value}})
+            SonarModel.load("flank_8", {"receive": {key: value}})
     with pytest.raises(ValueError, match="overload.highpass_corner_hz"):
         SonarModel.load("flank_32", {"receive": {"highpass_corner_hz": 10.0}})
 
@@ -113,12 +113,12 @@ def test_row_modules_one_long_row_for_static_and_face_the_short_one_only_on_the_
     assert (mods["long_3p6m"]["array"]["count"], mods["long_3p6m"]["array"]["pitch_m"]) == (40, 0.09)          # the 3 x 40 alternate's row only
     assert {bs.load(n)["array"]["module"] for n in FACE_3X40} == {"long_3p6m"}
     used = {name: bs.load(name)["array"]["module"] for name in STAGES}
-    assert used.pop("popoto_testauv_1x32") == "testauv_short" and set(used.values()) == {"long_4p8m"}
-    static, face = SonarModel.load("popoto_static_3row"), SonarModel.load("popoto_long_range_3row")
+    assert used.pop("flank_testauv_1x32") == "testauv_short" and set(used.values()) == {"long_4p8m"}
+    static, face = SonarModel.load("flank_static_3row"), SonarModel.load("flank_long_range_3row")
     assert np.allclose(static.positions, face.positions)                                    # the same rows at the same heights
     assert static.config["platform"]["static"] is True and static.config["platform"]["span_m"] >= 4.8
     # A field given in the build wins over the module; a missing module is said so.
-    spec = load_yaml(ROOT / "configs" / "builds" / "popoto_face_1x32.yaml")
+    spec = load_yaml(ROOT / "configs" / "builds" / "flank_face_1x32.yaml")
     spec["array"]["pitch_m"] = 0.12
     assert bs.resolve_module(spec)["array"]["pitch_m"] == 0.12 and bs.resolve_module(spec)["array"]["count"] == 32
     spec["array"]["module"] = "nope"
@@ -174,7 +174,7 @@ def test_validator_says_what_is_wrong_in_the_spec_sheets_words():
 
 
 def test_status_of_a_field_flows_into_unconfirmed():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     assert bs.status(spec, "platform", "span_m") == "confirmed" and bs.status(spec, "platform", "usable_span_m") == "assumed"
     assert bs.status(spec, "hydrophone", "model") == "unknown"
     flags = bs.sonar_config(spec)["unconfirmed"]
@@ -183,20 +183,20 @@ def test_status_of_a_field_flows_into_unconfirmed():
     spec["projector"]["confirmed"] = ["position_m"]
     flags = bs.sonar_config(spec)["unconfirmed"]
     assert "receive.sample_rate" not in flags and "transmit.lever_arm" not in flags and "transmit.waveform.source_level_db_rms" in flags
-    written = bs.against_base(bs.sonar_config(spec), "popoto_long_range")
+    written = bs.against_base(bs.sonar_config(spec), "flank_long_range")
     assert "receive.sample_rate" in written["confirmed"] and "transmit" in written["confirmed"]   # the base's flags this build settles or narrows
 
 
 # --- derived numbers, performance, parts, diagrams ----------------------------------------------------
 
 def test_derived_numbers_are_arithmetic_on_the_files():
-    d = bs.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
+    d = bs.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
     assert (d["channels"], d["n_boards"], d["rows"], d["per_row"]) == (96, 12, 3, [32, 32, 32])
     assert d["rate_total_bit_s"] == 96 * 102400 * 24 and d["rate_board_bit_s"] == 8 * 102400 * 24
     # D-256: the 2 s hyperbolic sweep (1 s linear before): blind range c T / 2 = 1500 m (750), ping interval 2 r / c + T
     assert d["blind_range_m"] == 1500.0 and d["ping_interval_s"] == pytest.approx(2 * 12700 / 1500 + 2.0)
     assert d["samples_per_ping"] == int(np.ceil((d["window_s"][1] - d["window_s"][0]) * 102400)) and d["record_bytes_per_ping"] == 96 * d["samples_per_ping"] * 4
-    study = json.loads((ROOT / "docs" / "design" / "popoto_elevation_study.json").read_text())
+    study = json.loads((ROOT / "docs" / "design" / "flank_elevation_study.json").read_text())
     pj = study["projector"]
     assert d["direct"]["nearest_m"] == pytest.approx(pj["nearest_hydrophone_m"]) and d["direct"]["over_full_scale_db"] == pytest.approx(pj["over_full_scale_db"])
     assert d["elevation"]["clock_us_for_error"] == pytest.approx(study["sensitivity"]["clock_us_for_deg"]["0.05"])     # 0.87 us for 0.05 deg at 1.5 m
@@ -207,18 +207,18 @@ def test_derived_numbers_are_arithmetic_on_the_files():
     pos = d["positions"]
     assert d["cables"]["total_m"] == pytest.approx(np.abs(pos).sum() + 0.5 * 96) and d["cables"]["longest_m"] == pytest.approx(np.abs(pos).sum(axis=1).max() + 0.5)
     # The simulator's direct-sound study (tools/direct_sound_study.py) is separate code: per-hydrophone overload must agree.
-    ds = json.loads((ROOT / "docs" / "design" / "direct_sound_study.json").read_text())["popoto_long_range_3row"]["summary"]
+    ds = json.loads((ROOT / "docs" / "design" / "direct_sound_study.json").read_text())["flank_long_range_3row"]["summary"]
     assert d["direct"]["over_full_scale_db"] == pytest.approx(ds["overload_db_nearest"], abs=1e-6) and d["direct"]["over_full_scale_farthest_db"] == pytest.approx(ds["overload_db_farthest"], abs=1e-6)
     assert d["direct"]["hydrophones_overloaded"] == ds["hydrophones_overloaded"] == 96 and d["direct"]["distance_for_full_scale_m"] == pytest.approx(ds["distance_for_no_overload_m"], rel=1e-6)
     assert d["direct"]["gain_reduction_needed_db"] == pytest.approx(ds["gain_reduction_for_no_overload_db"]) and d["direct"]["min_range_memoryless_m"] == pytest.approx(1501.5, abs=0.1)   # c / 2 (T + farthest / c); 1503.2 m with the projector at [4, 0, 0] until 2026-12-03
-    one = bs.describe_shipped("popoto_testauv_1row", "popoto_testauv_1row")
+    one = bs.describe_shipped("flank_testauv_1row", "flank_testauv_1row")
     assert one["elevation"] is None and one["n_boards"] == 4 and one["blind_range_m"] == 75.0
 
 
 def test_expected_performance_is_the_studys_for_every_stage():
-    """buildspec.performance is the generator's arithmetic for any geometry; tools/popoto_elevation_study.py is separate
-    code for the Popoto stages. They must agree."""
-    study = json.loads((ROOT / "docs" / "design" / "popoto_elevation_study.json").read_text())
+    """buildspec.performance is the generator's arithmetic for any geometry; tools/flank_elevation_study.py is separate
+    code for the Flank stages. They must agree."""
+    study = json.loads((ROOT / "docs" / "design" / "flank_elevation_study.json").read_text())
     assert len(study["stages"]) == 6
     for label, st in study["stages"].items():
         d = bs.describe_shipped(st["sonar"])
@@ -234,7 +234,7 @@ def test_expected_performance_is_the_studys_for_every_stage():
 
 def test_parts_list_quotes_the_plan_and_invents_nothing():
     parts_list = tool("parts_list")
-    d = bs.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
+    d = bs.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
     rows = {r["key"]: r for r in parts_list.parts(d)}
     assert rows["boards"]["qty"] == 12 and rows["boards"]["status"] == "chosen" and rows["hydrophones"]["qty"] == 96
     # the projector is named by the owner since 2026-12-03 (one Neptune T170 ring); the amplifier is not
@@ -243,7 +243,7 @@ def test_parts_list_quotes_the_plan_and_invents_nothing():
     # 38 dB: the projector at the bottom centre of the face since 2026-12-03 (22 dB at [4, 0, 0] before)
     assert "38 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
     assert "to be supplied" in rows["navigation"]["requirement"] and "SPRINT-Nav" in rows["navigation"]["requirement"]
-    assert "pending" in rows["compute"]["requirement"] or "popoto_stage2.json" in rows["compute"]["requirement"]
+    assert "pending" in rows["compute"]["requirement"] or "flank_stage2.json" in rows["compute"]["requirement"]
     assert {r["status"] for r in rows.values()} <= {"chosen", "specified, not chosen", "unconfirmed"}
     # Every quotation is in the plan's text, word for word (needs pdftotext; the PDF is in the repository).
     import shutil
@@ -256,10 +256,10 @@ def test_parts_list_quotes_the_plan_and_invents_nothing():
                 if key == "compute" and "table" in where:
                     continue                                                            # table cells: joined here with separators
                 assert " ".join(quote.split()) in flat, (key, quote)
-    on_disk = (ROOT / "docs" / "design" / "popoto_parts.md").read_text()
+    on_disk = (ROOT / "docs" / "design" / "flank_parts.md").read_text()
     for label, _ in parts_list.stage_columns():
         assert label in on_disk
-    # Another build, another table: nothing is Popoto-specific in the function.
+    # Another build, another table: nothing is Flank-specific in the function.
     other = {r["key"]: r for r in parts_list.parts(bs.derive(bs.load(EXAMPLE)))}
     assert other["boards"]["qty"] == 8 and other["boards"]["plan"] == [] and "not measured for 2 x 24" in other["compute"]["requirement"]
 
@@ -322,7 +322,7 @@ def test_a_different_build_goes_from_its_spec_to_a_truth_check_on_both_engines(t
 # --- the 12 km design point with stacked rows ---------------------------------------------------------
 
 def _twelve_km(rows, bellhop):
-    study = tool("popoto_12km_study")
+    study = tool("flank_12km_study")
     cfg = load_scenario_config(study.SCENARIO[rows])
     truth = cfg.pop("truth")
     assert truth["ship"]["range_m"] == 12000.0 and cfg["sonar"] == study.SONAR[rows]
@@ -331,7 +331,7 @@ def _twelve_km(rows, bellhop):
         # The stand-in checks the files, the geometry and the chain at 12 km, not the channel: straight rays, no reverberation,
         # and the ship's points 12 dB stronger. As shipped (+18 dB a point, 4 m deep) the straight-ray stand-in does NOT hold the
         # ship at 12 km with stacked rows: its direct and surface-reflected paths nearly cancel (docs/DESIGN.md, the 12 km design
-        # point; docs/design/popoto_12km.json has the as-shipped rows). Bellhop's ducted field does (the test below).
+        # point; docs/design/flank_12km.json has the as-shipped rows). Bellhop's ducted field does (the test below).
         cfg = study.image_source(cfg)
         cfg.pop("reverberation", None)
         cfg["scene"][0]["target_strength_db"] += 12.0
@@ -340,7 +340,7 @@ def _twelve_km(rows, bellhop):
 
 @pytest.mark.parametrize("rows", [2, 3])
 def test_twelve_km_point_with_stacked_rows_detects_and_tracks_the_ship_on_both_engines(rows):
-    """popoto_12km_2row / _3row with their deployment files. Image-source paths: always runs."""
+    """flank_12km_2row / _3row with their deployment files. Image-source paths: always runs."""
     study, cfg = _twelve_km(rows, bellhop=False)
     got = {engine: study.measure(cfg, rows, engine=engine) for engine in ("python", "cpp")}
     for engine, m in got.items():
@@ -366,7 +366,7 @@ def test_twelve_km_section_is_in_the_design_and_reads_its_numbers_from_the_tools
     plan = tool("reference_plan")
     text = "\n".join(plan.twelve_km())
     assert "### The 12 km design point" in text and "At 12 km you get" in text and "What would close" in text
-    _, d, perf = plan.build("popoto_face_3x32")
+    _, d, perf = plan.build("flank_face_3x32")
     assert f"{plan.row_snr(perf, 'ship'):.1f} dB, {plan.margin(perf, 'ship'):+.1f} dB of margin, Pd {plan.pd_of(perf, 'ship'):.2f}" in text and f"{d['ping_interval_s']:.1f} s" in text
     assert "13 dB at the map" not in text and "THRESHOLD IS NOT THE SHIPPED DETECTOR" not in text
     assert f"| {perf['detection']['threshold_db']:.1f} dB | {plan.row_snr(perf, 'ship'):.1f} dB | {plan.margin(perf, 'ship'):+.1f} dB | {plan.pd_of(perf, 'ship'):.2f} |" in text     # needed, SNR, margin, Pd
@@ -374,7 +374,7 @@ def test_twelve_km_section_is_in_the_design_and_reads_its_numbers_from_the_tools
     depth = "\n".join(plan.depth_and_targets())
     assert f"{perf['detection']['threshold_db']:.1f} dB of each row" in depth and "THE BUDGET'S" not in depth and "13 dB at the map" not in depth
     assert "unexplained" in depth                                            # the budget against the chain, term by term (surface_image_validation.json)
-    study = json.loads((ROOT / "docs" / "design" / "popoto_elevation_study.json").read_text())
+    study = json.loads((ROOT / "docs" / "design" / "flank_elevation_study.json").read_text())
     assert f"{study['refraction_m']['0.05']['12000.0']:.0f} m" in text
     assert perf["row_snr_db"]["ship"]["12000.0"] == pytest.approx(study["link_snr_db"]["ship, +25 dB"]["12000.0"], abs=0.05)
     assert "### The 12 km design point" in (ROOT / "docs" / "DESIGN.md").read_text()
@@ -415,7 +415,7 @@ def test_the_budgets_threshold_is_the_deployed_detectors_and_no_gain_is_counted_
         assert float(eq.snr(p["reach_ship_high_m"])) == pytest.approx(det["threshold_high_db"], abs=0.01) and p["reach_ship_high_m"] < p["reach_ship_m"]
         assert bs.detection_probability(d, det["threshold_db"]) == pytest.approx(0.5, abs=2e-3) and bs.detection_probability(d, det["threshold_high_db"]) == pytest.approx(0.9, abs=2e-3)
     # the face: the same row SNR with one, two and three rows; the rows show in the threshold only
-    one, two, three = (perf[f"popoto_face_{k}x32"] for k in (1, 2, 3))
+    one, two, three = (perf[f"flank_face_{k}x32"] for k in (1, 2, 3))
     r = "12000.0"
     assert one["row_snr_db"]["ship"][r] == pytest.approx(two["row_snr_db"]["ship"][r]) == pytest.approx(three["row_snr_db"]["ship"][r])
     assert three["margin_db"]["ship"][r] - one["margin_db"]["ship"][r] == pytest.approx(three["rows_detection_gain_db"]) == pytest.approx(4.0, abs=0.2)
@@ -425,20 +425,20 @@ def test_the_budgets_threshold_is_the_deployed_detectors_and_no_gain_is_counted_
     # D-256: the 2 s pulse carries 10 log10 2 = 3.01 dB more energy at the same 197 dB, and the window opening at 1.5 km instead
     # of 0.75 km lowers the thresholds by 0.019 / 0.014 / 0.012 dB: +1.9 / +4.4 / +5.9 dB and 0.94 / 1.00 / 1.00 (1 s linear: above).
     # D-349 (2e-4 a ping): +1.82 / +4.35 / +5.81 dB and 0.93 / 1.00 / 1.00 -> +1.51 / +4.06 / +5.53 dB and 0.89 / 1.00 / 1.00.
-    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`, plus `background: smallest_of` on `popoto_face_2x32`):
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`, plus `background: smallest_of` on `flank_face_2x32`):
     # +1.36 / +3.93 / +5.41 dB and 0.86 / 1.00 / 1.00; pre-D-349 expectations hold with `bs.REPLICA_NOISE_CFAR`.
     for p, margin, pd in ((one, 1.4, 0.86), (two, 3.9, 1.0), (three, 5.4, 1.0)):
         assert p["margin_db"]["ship"][r] == pytest.approx(margin, abs=0.15) and p["detection_probability"]["ship"][r] == pytest.approx(pd, abs=0.03)
     # the short row closer than half a wavelength: 12.9 dB against sea noise, not 10 log 32 (D-103's closed form)
-    assert perf["popoto_testauv_1x32"]["gain_isotropic_noise_db"] == pytest.approx(12.9, abs=0.1)
-    assert SonarModel.load("popoto_testauv_1row") and bs.directivity_db(32, 0.15, 5000.0) == pytest.approx(10 * np.log10(32), abs=1e-9)
+    assert perf["flank_testauv_1x32"]["gain_isotropic_noise_db"] == pytest.approx(12.9, abs=0.1)
+    assert SonarModel.load("flank_testauv_1row") and bs.directivity_db(32, 0.15, 5000.0) == pytest.approx(10 * np.log10(32), abs=1e-9)
 
 
 def test_the_detectors_template_does_not_need_the_full_rate_window():
     """The template `detection` uses is complex baseband at four times the band; the thresholds are the full-rate record's."""
     from gpusonar import core, live
     from gpusonar.sonar import SonarModel
-    spec = bs.load("popoto_testauv_1x32")
+    spec = bs.load("flank_testauv_1x32")
     cfg = bs.sonar_config(spec)
     chain = dict(bs.deploy_config(spec)["chain"])
     chain.pop("sync", None)
@@ -450,7 +450,7 @@ def test_the_detectors_template_does_not_need_the_full_rate_window():
 
 
 def test_the_design_detection_probability_is_a_field_of_the_spec():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     base = bs.performance(bs.derive(spec))
     high = copy.deepcopy(spec)
     high["operation"]["detection_probability"] = 0.9
@@ -495,7 +495,7 @@ def test_enclosed_water_is_a_named_option_and_open_water_files_do_not_move():
         needs_cast = spec["array"]["rows"] > 1 and spec["sound_speed"].get("rung") not in ("profile", "pre_mission")
         assert bool(told) == needs_cast and all(i.level == "warning" and "cast" in i.message for i in told), name
         assert not [i for i in bs.validate(spec) if i.where == "operation.site_kind"], name
-    spec = bs.load("popoto_static_3x32")
+    spec = bs.load("flank_static_3x32")
     spec["operation"]["site_kind"] = "enclosed"
     spec["sound_speed"].update(rung="profile", profile={"depth": [0.0, 20.0, 60.0], "speed": [1480.0, 1495.0, 1490.0]})
     assert not [i for i in bs.validate(spec) if i.where == "operation.site_kind"]
@@ -505,12 +505,12 @@ def test_enclosed_water_is_a_named_option_and_open_water_files_do_not_move():
     spec["operation"]["chain"] = {"min_snr_db": 9.0, "cfar": {"guard_m": 30.0, "train_m": 100.0}}
     chain = bs.chain_config(spec)
     assert chain["min_snr_db"] == 9.0 and chain["cfar"] == {"guard_m": 30.0, "train_m": 100.0}
-    bad = bs.load("popoto_static_3x32")
+    bad = bs.load("flank_static_3x32")
     bad["operation"]["site_kind"] = "fjord"
     assert any(i.where == "operation.site_kind" and i.level == "error" for i in bs.validate(bad))
     # the generated chain section loads as a chain configuration
     from gpusonar.live import LiveChain
-    fjord = bs.load("popoto_testauv_1x32")
+    fjord = bs.load("flank_testauv_1x32")
     fjord["operation"]["site_kind"] = "enclosed"
     with LiveChain(dict(bs.chain_config(fjord, sync=False), engine="python", backend="host")):
         pass
@@ -533,7 +533,7 @@ def test_array_gain_against_isotropic_noise_closed_forms():
     assert isotropic_noise_gain_db(np.arange(32) * 1e-6, f, c) == pytest.approx(0.0, abs=1e-6)                                         # 32 hydrophones in one place hear one noise
     hann = np.hanning(34)[1:-1]
     assert isotropic_noise_gain_db(np.arange(32) * 0.5 * lam, f, c, weights=hann) == pytest.approx(10 * np.log10(hann.sum() ** 2 / (hann ** 2).sum()), abs=1e-9)
-    short, long_ = SonarModel.load("popoto_testauv_1row"), SonarModel.load("popoto_face_1row")
+    short, long_ = SonarModel.load("flank_testauv_1row"), SonarModel.load("flank_face_1row")
     eq_s, eq_l = SonarEquation.from_sonar(short, 50.0), SonarEquation.from_sonar(long_, 50.0)
     assert eq_l.array_gain() == pytest.approx(10 * np.log10(32), abs=1e-6) and eq_s.array_gain() == pytest.approx(bs.directivity_db(32, 0.09, 5000.0), abs=1e-9)
     assert eq_l.array_gain() - eq_s.array_gain() == pytest.approx(2.2, abs=0.1)
@@ -541,16 +541,16 @@ def test_array_gain_against_isotropic_noise_closed_forms():
 
 
 def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_engines():
-    """Q71/Q72: `popoto_face_3x32` and `popoto_face_3x32_ss5` ship `sound_speed.rung: pre_mission` (`anchor_local: true`,
+    """Q71/Q72: `flank_face_3x32` and `flank_face_3x32_ss5` ship `sound_speed.rung: pre_mission` (`anchor_local: true`,
     `anchor_decay_m: 75.0`, `sample_sigma_m_s: 0.2`) with an illustrative climatology placeholder flagged `unconfirmed`,
-    while builds on `gradient_prior` (`popoto_face_2x32`) omit `chain.elevation.profile`."""
+    while builds on `gradient_prior` (`flank_face_2x32`) omit `chain.elevation.profile`."""
     from gpusonar import live
     from gpusonar.live import LiveChain
 
-    assert "profile" not in bs.chain_config(bs.load("popoto_face_2x32"))["elevation"]
+    assert "profile" not in bs.chain_config(bs.load("flank_face_2x32"))["elevation"]
 
     ref_prof = load_yaml(ROOT / "configs" / "builds" / "profiles" / "temperate_climatology.yaml")
-    for build in ("popoto_face_3x32", "popoto_face_3x32_ss5"):
+    for build in ("flank_face_3x32", "flank_face_3x32_ss5"):
         shipped = bs.load(build)
         assert shipped["sound_speed"]["rung"] == "pre_mission"
         assert shipped["sound_speed"]["profile"] == ref_prof["profile"]
@@ -576,7 +576,7 @@ def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_
             with LiveChain(dict(dep["chain"], sync=None, engine=engine, backend="host")):
                 pass
 
-    spec = copy.deepcopy(bs.load("popoto_face_2x32"))
+    spec = copy.deepcopy(bs.load("flank_face_2x32"))
     spec["sound_speed"] = {
         "nominal_m_s": 1500.0,
         "rung": "pre_mission",
@@ -628,7 +628,7 @@ def test_pre_mission_defaults_anchor_local_to_true_while_profile_stays_false():
     from gpusonar import live
 
     prof = {"depth": [0.0, 50.0, 200.0, 1000.0], "speed": [1510.0, 1509.0, 1492.0, 1492.0]}
-    spec_pm = copy.deepcopy(bs.load("popoto_face_3x32"))
+    spec_pm = copy.deepcopy(bs.load("flank_face_3x32"))
     spec_pm["sound_speed"] = {"nominal_m_s": 1500.0, "rung": "pre_mission", "profile": prof}
     assert not [i for i in bs.validate(spec_pm) if i.level == "error"]
     deploy_pm = bs.deploy_config(spec_pm)
@@ -644,7 +644,7 @@ def test_pre_mission_defaults_anchor_local_to_true_while_profile_stays_false():
     assert live.program_options(deploy_pm_off["chain"], None, deploy_pm_off).get("elevation_profile_supplied_anchor_local", 0) == 0
 
     # `rung: profile` still defaults `anchor_local` to False unless explicitly set to True.
-    spec_cast = copy.deepcopy(bs.load("popoto_face_3x32"))
+    spec_cast = copy.deepcopy(bs.load("flank_face_3x32"))
     spec_cast["sound_speed"] = {"nominal_m_s": 1500.0, "rung": "profile", "profile": prof, "sigma_m_s": 0.5}
     deploy_cast = bs.deploy_config(spec_cast)
     assert deploy_cast["chain"]["elevation"]["profile"]["supplied"] == {"sigma_m_s": 0.5}
@@ -662,7 +662,7 @@ def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(
     `SonarModel` and `short_range_config`."""
     from gpusonar.sonar import ping_schedule, short_range_block, short_range_config
 
-    base = bs.load("popoto_face_3x32")
+    base = bs.load("flank_face_3x32")
     assert base["projector"]["blanking_after_s"] == 0.05
     assert base["short_range"] == {"enabled": False, "pulse_s": 0.25, "every": 1, "range_m": [225.0, 3000.0]}
     assert "short_range" not in bs.sonar_config(base)
@@ -711,7 +711,7 @@ def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(
     assert sr1["long_rate_fraction"] == pytest.approx(d1["ping_interval_s"] / sr1["cycle_s"]) == pytest.approx(0.8167, abs=5e-3)
 
     spec3 = copy.deepcopy(spec)
-    spec3["names"] = {"sonar": "popoto_short_test_3row", "deploy": "popoto_short_test_deploy"}
+    spec3["names"] = {"sonar": "flank_short_test_3row", "deploy": "flank_short_test_deploy"}
     spec3["short_range"]["every"] = 3
     d3 = bs.derive(spec3)
     sr3 = d3["short_range"]
@@ -776,15 +776,15 @@ LONG_RANGE_CFAR = {
 
 
 def test_q67_long_range_hull_span_cfar_default_and_short_range_unchanged():
-    """Q67, D-349, and D-360: long-range builds (`window_range[1] >= 5000 m`) emit `LONG_RANGE_CFAR` (`popoto_face_2x32` also
+    """Q67, D-349, and D-360: long-range builds (`window_range[1] >= 5000 m`) emit `LONG_RANGE_CFAR` (`flank_face_2x32` also
     sets `background: smallest_of`), while short-range static/test-AUV builds omit `cfar` unless explicitly configured."""
-    long_builds = {"popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32", "popoto_face_3x32_ss5"}
+    long_builds = {"flank_face_1x32", "flank_face_2x32", "flank_face_3x32", "flank_face_3x32_ss5"}
     for name in STAGES + FACE_3X40:
         spec = bs.load(name)
         chain = bs.chain_config(spec)
         if name in long_builds or name in FACE_3X40:
             assert bs.window_range(spec)[1] >= bs.LONG_RANGE_WINDOW_MIN_M
-            want = dict(LONG_RANGE_CFAR, background="smallest_of") if name == "popoto_face_2x32" else LONG_RANGE_CFAR
+            want = dict(LONG_RANGE_CFAR, background="smallest_of") if name == "flank_face_2x32" else LONG_RANGE_CFAR
             assert chain["cfar"] == want, name
         else:
             assert bs.window_range(spec)[1] < bs.LONG_RANGE_WINDOW_MIN_M
@@ -792,11 +792,11 @@ def test_q67_long_range_hull_span_cfar_default_and_short_range_unchanged():
     assert "cfar" not in bs.chain_config(bs.load(EXAMPLE))
 
     # Explicit `operation.chain.cfar` overrides the long-range default cleanly.
-    override = copy.deepcopy(bs.load("popoto_face_3x32"))
+    override = copy.deepcopy(bs.load("flank_face_3x32"))
     override["operation"]["chain"] = {"cfar": {"hull_span_m": 0.0}}
     assert bs.chain_config(override)["cfar"] == dict(LONG_RANGE_CFAR, hull_span_m=0.0)
     # The detector before D-349 stays selectable by explicit keys (`bs.REPLICA_NOISE_CFAR`) without leaking per-scale budgets.
-    old = copy.deepcopy(bs.load("popoto_face_3x32"))
+    old = copy.deepcopy(bs.load("flank_face_3x32"))
     old["operation"]["chain"] = {"cfar": dict(bs.REPLICA_NOISE_CFAR)}
     assert bs.REPLICA_NOISE_CFAR == {
         "noise_model": "replica",
@@ -820,7 +820,7 @@ def test_d349_the_planning_threshold_follows_the_deployed_budget_and_the_old_key
     """D-349 / D-360: the link budget's threshold is asked of the deployed detector (`buildspec.detection`), so `cal_s350e7`
     raises it on every long-range build; the explicit old keys (`bs.REPLICA_NOISE_CFAR`) give back the threshold before D-349
     bit for bit without leaking per-scale budgets."""
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     d_new = bs.derive(spec)
     assert bs.deployed_chain(d_new)["cfar"] == LONG_RANGE_CFAR
     old = copy.deepcopy(spec)
@@ -853,7 +853,7 @@ def test_sonar_vjq_navigation_lever_arms_and_mount_rpy_validate_and_flow_to_depl
         opts = live.program_options(dep["chain"], None, dep)
         assert opts["nav_lever_arm_m"] == "0,0,0" and opts["nav_mount_rpy_deg"] == "0,0,0"
 
-    surveyed = copy.deepcopy(bs.load("popoto_face_3x32"))
+    surveyed = copy.deepcopy(bs.load("flank_face_3x32"))
     surveyed["navigation"].update(
         lever_arm_m=[1.25, -0.4, 0.15],
         mount_rpy_deg=[0.1, -0.2, 90.0],
@@ -877,7 +877,7 @@ def test_sonar_vjq_navigation_lever_arms_and_mount_rpy_validate_and_flow_to_depl
     assert {"hardware.navigation.mount_rpy_deg", "hardware.navigation.sound_speed_lever_arm_m"} <= set(sonar_s["unconfirmed"])
 
     for bad_key, bad_val in (("lever_arm_m", [1.0, 2.0]), ("mount_rpy_deg", [True, 0.0, 0.0]), ("sound_speed_lever_arm_m", "0,0,0")):
-        bad = copy.deepcopy(bs.load("popoto_face_1x32"))
+        bad = copy.deepcopy(bs.load("flank_face_1x32"))
         bad["navigation"][bad_key] = bad_val
         assert any(i.level == "error" and i.where == f"navigation.{bad_key}" for i in bs.validate(bad))
 
@@ -890,7 +890,7 @@ def test_sound_speed_source_says_where_the_profile_came_from():
     """sonar-gjtk: `sound_speed.source` (measured / climatology / none) into the chain; a climatology under its floor is an
     error of the spec, a measured cast needs the spread it grows toward, `none` is the gradient prior exactly, and the
     own-ship check is on by default with `pre_mission` and a source (off when asked)."""
-    base = copy.deepcopy(bs.load("popoto_face_3x32"))
+    base = copy.deepcopy(bs.load("flank_face_3x32"))
     ss = base["sound_speed"]
     assert ss["rung"] == "pre_mission" and ss["source"] == "climatology"
     # none: the chain is the gradient prior's, the same as the rung gradient_prior with the same numbers

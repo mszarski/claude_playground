@@ -763,7 +763,7 @@ QUEUE_SECONDS = 4.0             # of stream the receiver operator holds while th
 
 def queue_frames_for(sample_rate: float, frame_samples: int, seconds: float = QUEUE_SECONDS) -> int:
     """Frames of `frame_samples` samples that hold `seconds` of a stream at `sample_rate`: the receiver operator's
-    queue (it drops the oldest frames beyond it). 640 for flank_32's 160 frames a second, 1024 for a Popoto build's
+    queue (it drops the oldest frames beyond it). 640 for flank_32's 160 frames a second, 1024 for a Flank build's
     256 (400-sample frames at 102.4 kHz); before D-187 a fixed 256 frames, 1.6 s and 1.0 s."""
     if not (sample_rate > 0 and frame_samples > 0 and seconds > 0):
         raise ValueError("queue_frames_for: sample_rate, frame_samples and seconds must be positive")
@@ -1328,7 +1328,7 @@ def _make_hsb_classes(app_base, op_base):
         """LinuxReceiverOp -> HsbFramesToPingsOp -> LiveChainOp.
 
         `queue_frames` tracks the stream's configured holding budget (default: QUEUE_SECONDS of stream, e.g. 8192 or
-        12288 frames on 8- and 12-board Popoto per-board streams), while `LinuxReceiverOp` receives
+        12288 frames on 8- and 12-board Flank per-board streams), while `LinuxReceiverOp` receives
         `pages = queue_size = min(queue_frames, HSB_MAX_PAGES)` (`<= 4096`, Sensor Bridge 2.7.0's hard limit;
         sonar-sjvq). Ends after `n_pings` pings are accounted for (reported, or dropped by the receiver), or when
         no frame has arrived for `idle_timeout` seconds (`ReceiveStop`; `stop_reason` says which).

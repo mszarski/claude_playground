@@ -15,7 +15,7 @@ first ~90 s streamed from `J1312340.hla.north.sio.gz` & `J1312340.hla.south.sio.
    - a 32-element set: the 27 North elements plus the first 5 South elements, about 2.97 km away (496 baselines);
      NOT a contiguous array: two groups far apart, so its "bearing" is not one array's,
    - 55-ch combined `HLA North + HLA South` (1,485 baselines);
-3. Matched 32-ch `gpusonar` passive simulation (`popoto_long_range` + explicit 32-el array + real CTD SSP + Wenz
+3. Matched 32-ch `gpusonar` passive simulation (`flank_long_range` + explicit 32-el array + real CTD SSP + Wenz
    noise whose wind and shipping were CHOSEN to match the real 1 kHz level, so that agreement is set, not found; the
    real spectral slope and band-centre level are not matched) + `ship_signature` + Event S5 tonals;
 4. Active 32-ch `flank_32` `calibrate_flank_beamspace` `[range, bearing]` reverberation +
@@ -272,7 +272,7 @@ def _run_matched_32ch_passive_sim(ctd: dict, cal_n, gps_mid_n: dict) -> tuple[di
 
     sim_cfg = {
         "name": "open_array_32plus_swellex96_calibrated",
-        "sonar": "popoto_long_range",
+        "sonar": "flank_long_range",
         "fidelity": "image_source",
         "sonar_overrides": {
             "array": {"layout": "explicit", "positions": el_pos},

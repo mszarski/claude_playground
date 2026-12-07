@@ -79,12 +79,12 @@ def test_every_shipped_environment_loads_and_no_scenario_takes_reverberation_fro
 
 
 SITE_SCENES = {   # a scene that simulates the water of a planning site: its typed boundaries are the rule's for that site
-    "popoto_12km": "shelf_100m_sand_12c", "popoto_12km_2row": "shelf_100m_sand_12c", "popoto_12km_3row": "shelf_100m_sand_12c",
-    "popoto_12km_two_ships": "shelf_100m_sand_12c", "popoto_env_deep_silt_1000m": "slope_1000m_silt_profile",
-    "popoto_env_winter_sand_200m": "winter_200m_sand_profile", "popoto_env_summer_mud_60m": "summer_60m_mud_profile",
-    "flank_patrol": None, "flank_target_1km": None, "flank_target_5km": None, "flank_target_10km": None, "popoto_far_mover": None,
-    "popoto_trial_100m": None, "popoto_trial_1000m": None, "popoto_trial_2000m": None,
-    "popoto_12km_deep": "deep_no_bottom_return", "popoto_12km_deep_sea_state_5": "deep_no_bottom_return_sea_state_5"}   # sonar-rctz
+    "flank_12km": "shelf_100m_sand_12c", "flank_12km_2row": "shelf_100m_sand_12c", "flank_12km_3row": "shelf_100m_sand_12c",
+    "flank_12km_two_ships": "shelf_100m_sand_12c", "flank_env_deep_silt_1000m": "slope_1000m_silt_profile",
+    "flank_env_winter_sand_200m": "winter_200m_sand_profile", "flank_env_summer_mud_60m": "summer_60m_mud_profile",
+    "flank_patrol": None, "flank_target_1km": None, "flank_target_5km": None, "flank_target_10km": None, "flank_far_mover": None,
+    "flank_trial_100m": None, "flank_trial_1000m": None, "flank_trial_2000m": None,
+    "flank_12km_deep": "deep_no_bottom_return", "flank_12km_deep_sea_state_5": "deep_no_bottom_return_sea_state_5"}   # sonar-rctz
 
 
 @pytest.mark.parametrize("name", sorted(SITE_SCENES))
@@ -122,7 +122,7 @@ def test_reverberation_site_in_a_scenario_gives_the_records_of_the_typed_items()
 
 def test_a_builds_coverage_block_carries_the_rule_and_says_what_is_not_included():
     from gpusonar import buildspec
-    spec = buildspec.load("popoto_face_1x32")
+    spec = buildspec.load("flank_face_1x32")
     block = coverage.of_build(spec, {"environment": "shelf_100m_sand"})
     rev = block["reverberation"]
     assert rev["items"] == [{"model": "lambert", "mu_db": -27.0, "boundary": "bottom"}, {"model": "chapman_harris", "wind_speed": 5.0, "boundary": "surface"}]
@@ -141,11 +141,11 @@ def test_stacked_rows_gain_nothing_against_reverberation():
     combine(SNR + G, SRR) - G (coverage.hpp reverb_rows_gain_db), the planner's rule (depthplan.plan): reverberation comes
     in by the echo's own multipath. A three-row build's deployment block states its G."""
     from gpusonar import buildspec
-    spec = buildspec.load("popoto_face_3x32")
+    spec = buildspec.load("flank_face_3x32")
     block = coverage.of_build(spec, {"environment": "shelf_100m_sand"})
     gain = buildspec.detection(buildspec.derive(spec))["rows_gain_db"]
     assert block["reverberation"]["rows_gain_db"] == pytest.approx(gain, abs=0.01) and gain > 3.0
-    assert "rows_gain_db" not in coverage.of_build(buildspec.load("popoto_face_1x32"), {"environment": "shelf_100m_sand"})["reverberation"]
+    assert "rows_gain_db" not in coverage.of_build(buildspec.load("flank_face_1x32"), {"environment": "shelf_100m_sand"})["reverberation"]
     cfg = {"budget": {"source_level_db": 197.0, "noise_spectrum_db": 51.5, "array_gain_db": 15.0, "absorption_db_per_km": 0.32},
            "bottom": SAND, "reverberation": {"items": [{"mu_db": -27.0}], "frequency_hz": 5000.0}}
     sonar = {"f_centre": 5000.0, "bandwidth": 2000.0, "pulse": 1.0, "beam_integral": 0.05}

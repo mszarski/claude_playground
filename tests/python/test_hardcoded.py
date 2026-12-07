@@ -32,9 +32,9 @@ EXE = ROOT / "build" / "bin" / "sonar_live"
 needs_exe = pytest.mark.skipif(not EXE.exists(), reason="build/bin/sonar_live not built")
 STANDING = {"range_cell_m": 2.0, "cfar_guard_m": 100.0, "cfar_train_m": 300.0, "tracker_range_sigma": 15.0,
             "tracker_bearing_sigma": 0.017453292519943295, "multipath_bearing": 0.05235987755982988, "classify_max_fit_rms": 60.0}
-FLANK_SONARS = ["flank_32", "popoto_8", "popoto_8_low", "popoto_array", "popoto_4x7", "popoto_4x8", "popoto_long_range",
-                "popoto_long_range_2row_clocks", "popoto_long_range_3row_clocks", "popoto_face_1row_clocks", "popoto_static_2row_clocks",
-                "popoto_static_3row_clocks", "popoto_testauv_1row_clocks"]
+FLANK_SONARS = ["flank_32", "flank_8", "flank_8_low", "flank_array", "flank_4x7", "flank_4x8", "flank_long_range",
+                "flank_long_range_2row_clocks", "flank_long_range_3row_clocks", "flank_face_1row_clocks", "flank_static_2row_clocks",
+                "flank_static_3row_clocks", "flank_testauv_1row_clocks"]
 # A sonar that is none of the shipped ones in any respect the chain's sizes depend on: 900-1100 Hz instead of kHz,
 # a 0.2 s pulse, eight hydrophones 0.6 m apart, 16 kHz sampling, fresh water.
 OTHER = {"array": {"count": 8, "pitch": 0.6},
@@ -233,7 +233,7 @@ def test_passive_on_stacked_rows_without_the_elevation_option_gives_the_cone_bea
     source on the reference path, because all 96 hydrophones were taken as one line."""
     cone, up = np.radians(15.0), np.radians(20.0)
     towards = (np.sin(cone), np.sqrt(1.0 - np.sin(cone) ** 2 - np.sin(up) ** 2), -np.sin(up))
-    rec = _far_source_record("popoto_static_3row", towards)
+    rec = _far_source_record("flank_static_3row", towards)
     assert rec.samples.n_channels == 96 and len(elevation.find_rows(rec)) == 3
     frames, _ = core.doa_passive(rec, first_deg=-60.0, last_deg=60.0)
     assert len(frames) == 1 and frames[0]["rows_as_snapshots"] == 3 and "sbl_fallback" not in frames[0]
@@ -242,7 +242,7 @@ def test_passive_on_stacked_rows_without_the_elevation_option_gives_the_cone_bea
     assert "rows_as_snapshots" not in with_el[0] and with_el[0]["peaks"][0][0] == frames[0]["peaks"][0][0]
     assert np.degrees(with_el[0]["elevations"][0]) == pytest.approx(20.0, abs=1.5)
     # One row of the same hydrophones: as before, no flag.
-    line, _ = core.doa_passive(_far_source_record("popoto_long_range", towards), first_deg=-60.0, last_deg=60.0)
+    line, _ = core.doa_passive(_far_source_record("flank_long_range", towards), first_deg=-60.0, last_deg=60.0)
     assert "rows_as_snapshots" not in line[0] and np.degrees(line[0]["peaks"][0][0]) == pytest.approx(15.0, abs=0.5)
 
 
@@ -348,11 +348,11 @@ def test_blocks_are_sized_from_the_channel_count_and_the_buffer_from_the_data_ra
     assert flank_stream.stream_buffer_bytes(32, 102400.0) == 8 << 20                          # half a second is 4.9 MB
     assert flank_stream.stream_buffer_bytes(96, 102400.0) == 96 * 102400 * 3 // 2            # 14.7 MB
     assert flank_stream.stream_buffer_bytes(96, 102400.0, given=1 << 20) == 1 << 20
-    three = SonarModel.load("popoto_static_3row").make_record(core.Pose())
+    three = SonarModel.load("flank_static_3row").make_record(core.Pose())
     assert core.live_stream_buffer_bytes(three) == flank_stream.stream_buffer_bytes(96, 102400.0)
     assert core.live_stream_bytes_per_second(three, 3) == 96 * 102400 * 3
     # A block that cannot go in a datagram is refused before anything is sent (it used to fail in the sending thread, unseen).
-    rec = SonarModel.load("popoto_static_3row", {"receive": {"window": {"range": [100.0, 101.0]}}}).make_record(core.Pose())
+    rec = SonarModel.load("flank_static_3row", {"receive": {"window": {"range": [100.0, 101.0]}}}).make_record(core.Pose())
     assert FlankBoardEmulator([rec], 3.0).block_samples == 42
     with pytest.raises(ValueError, match="does not fit a UDP datagram"):
         FlankBoardEmulator([rec], 3.0, block_samples=512).send(9)
@@ -389,7 +389,7 @@ def test_the_udp_source_names_its_sonar_reports_its_buffer_and_bounds_its_queue(
 # --- sync and navigation keys -------------------------------------------------------------------------------------------
 
 def test_sync_tolerance_and_search_time_are_keys():
-    rec = SonarModel.load("popoto_long_range").make_record(core.Pose())
+    rec = SonarModel.load("flank_long_range").make_record(core.Pose())
     assert sync.alignment_tolerance(rec) == 1.0 / (20.0 * 6000.0) == core.live_sync_tolerance(0.0, 6000.0)
     assert sync.alignment_tolerance(rec, {"tolerance_us": 0.87}) == pytest.approx(0.87e-6) == core.live_sync_tolerance(0.87, 6000.0)
     chain = {"sync": {"reference": {"f_start": 38e3, "f_stop": 48e3, "duration": 4e-3, "lead": 5e-3, "tail": 10e-3}, "search_time": 5e-3,
@@ -533,16 +533,16 @@ def test_program_block_queue_is_bounded_and_counts_what_it_drops(tmp_path):
 # --- tracks do not depend on depth, an elevation pick or an unproven neighbour -------------------------------------------
 
 def _twelve_km_two_rows(pings=6, former_sweep=False):
-    """popoto_12km_2row by straight rays (runs anywhere), the ship's points 4 dB up, no reverberation: at this level and
+    """flank_12km_2row by straight rays (runs anywhere), the ship's points 4 dB up, no reverberation: at this level and
     without a water depth the two rows' elevation is ambiguous on every ping, and its pick changes from ping to ping.
     `former_sweep`: the 1 s linear sweep the scene sent until D-256 (the level above was set for it)."""
     import importlib.util
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
-    spec_ = importlib.util.spec_from_file_location("popoto_12km_study", ROOT / "tools" / "popoto_12km_study.py")
+    spec_ = importlib.util.spec_from_file_location("flank_12km_study", ROOT / "tools" / "flank_12km_study.py")
     study = importlib.util.module_from_spec(spec_)
     spec_.loader.exec_module(study)
-    cfg = load_scenario_config("popoto_12km_2row")
+    cfg = load_scenario_config("flank_12km_2row")
     cfg.pop("truth", None)
     cfg = study.image_source(cfg)
     cfg.pop("reverberation", None)
@@ -561,7 +561,7 @@ def test_an_ambiguous_elevation_does_not_move_the_detection_and_the_mover_keeps_
     # threshold (9.5 dB against the ship's 21.3) and the one-detection premise of this test about the ambiguity rule no longer
     # holds: the test keeps the 1 s linear sweep its level was set for.
     recs = _twelve_km_two_rows(former_sweep=True)
-    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_face_2row.yaml")["chain"]
+    chain = load_yaml(ROOT / "configs" / "deploy" / "flank_face_2row.yaml")["chain"]
     chain.pop("sync", None)
     chain["elevation"] = dict(chain["elevation"], correct_bearing=True, water_depth=None)
     chain["elevation"].pop("sector_from_rays", None)                     # the shipped file now limits the search by rays (D-118), which removes some of the
@@ -631,7 +631,7 @@ def test_snr_db_against_the_beam_output_snr_of_a_link_budget_is_what_the_helper_
     2 m cell of mean power and the Hann window (1.8 + 7.7; this was the "unexplained" part of the chain reading
     12 dB under the budget, the rest being the source level's peak-or-rms convention), 6.6 dB with `cell_statistic: peak`."""
     from gpusonar import flank
-    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1500.0]}}})
+    sonar = SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1500.0]}}})
     was = {"cell_statistic": "mean"}             # the detector this accounting is of; the default since is `multiscale` (test_detector.py)
     cases = {"mean": was, "peak": {"cell_statistic": "peak"}, "rect": dict(was, window="rect"), "half metre": dict(was, range_cell_m=0.5)}
     read = {k: [] for k in cases}

@@ -146,7 +146,7 @@ def test_the_option_resolves_alike_in_both_engines():
 DEPLOY = pathlib.Path(__file__).resolve().parents[2] / "configs" / "deploy"
 SCENE_DEPLOY_FILES = {
     "fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_330k_3d",
-    "fls_400k", "fls_750k", "l12_5d", "p4_2v", "popoto_elevation_rehearsal",
+    "fls_400k", "fls_750k", "l12_5d", "p4_2v", "flank_elevation_rehearsal",
 }
 
 
@@ -173,8 +173,8 @@ def test_no_shipped_deployment_file_images_through_a_profile_by_default():
         o_nosync = dict(o)
         o_nosync.pop("sync", None)
         assert core.LiveChainCpp(o_nosync).imaging_profile is want_static, path.stem
-    assert with_profile == ["popoto_vehicle_3x40", "popoto_vehicle_3x40_2ring", "popoto_vehicle_3x40_4ring", "popoto_vehicle_3x40_8k",
-                            "popoto_vehicle_3x40_ss5", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"]
+    assert with_profile == ["flank_vehicle_3x40", "flank_vehicle_3x40_2ring", "flank_vehicle_3x40_4ring", "flank_vehicle_3x40_8k",
+                            "flank_vehicle_3x40_ss5", "flank_vehicle_elevation", "flank_vehicle_elevation_ss5"]
 
     # Shipped mode: "scene" file stays False on isovelocity records without a cast, and activates True once a record cast arrives.
     fls_chain = dict(load_yaml(DEPLOY / "fls_120k.yaml")["chain"], backend="host", bearings_deg=[-10.0, 20.0, 1.0])
@@ -274,19 +274,19 @@ LONG_PROFILE = {"depth": [0.0, 50.0, 100.0, 150.0, 200.0], "speed": [1520.0, 149
 
 
 def test_long_range_the_profile_puts_the_echo_back_where_the_isovelocity_twin_has_it():
-    """popoto_live_thermocline against its twin: the three-row face at 60 m in a -0.5 /s gradient, a point at its own
-    depth 800 m out at 30 degrees, through the shipped face file's chain (configs/deploy/popoto_vehicle_elevation.yaml)
+    """flank_live_thermocline against its twin: the three-row face at 60 m in a -0.5 /s gradient, a point at its own
+    depth 800 m out at 30 degrees, through the shipped face file's chain (configs/deploy/flank_vehicle_elevation.yaml)
     without the board synchronisation (the pings are simulated synchronous), the coverage picture and the elevation
     stage (which reports a range of its own, so the map's range would not show; D-353 states that interaction), the
     profile given as imaging_profile.ssp. Measured (ours): range error against the twin -3.94 m one-speed, -0.02 m
     through the profile; bearing -0.62 deg against +0.16 deg."""
     from gpusonar.config import load_yaml
-    chain = load_yaml(pathlib.Path(__file__).resolve().parents[2] / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = load_yaml(pathlib.Path(__file__).resolve().parents[2] / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"]
     chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
     chain["backend"] = "host"
     ip = {"ssp": LONG_PROFILE, "water_depth_m": 200.0}
-    twin = _run(dict(chain, imaging_profile=dict(ip, mode="off")), _scene("popoto_live_thermocline_iso"))
-    thermo = _scene("popoto_live_thermocline")
+    twin = _run(dict(chain, imaging_profile=dict(ip, mode="off")), _scene("flank_live_thermocline_iso"))
+    thermo = _scene("flank_live_thermocline")
     off = _run(dict(chain, imaging_profile=dict(ip, mode="off")), thermo)
     on = _run(dict(chain, imaging_profile=ip), thermo)
     for t, o, n in zip(twin, off, on):
@@ -299,18 +299,18 @@ def test_long_range_the_profile_puts_the_echo_back_where_the_isovelocity_twin_ha
 
 
 def test_the_climatologys_offset_and_a_shadow_zone_through_the_chain():
-    """Through the chain (Python engine; test_live_cpp.py holds the C++ one equal): popoto_live_thermocline imaged
+    """Through the chain (Python engine; test_live_cpp.py holds the C++ one equal): flank_live_thermocline imaged
     through its profile made 12 m/s too fast everywhere lands where the true profile puts it when anchored (the default)
     and 6.4 m long when not (measured: 806.42 against 800.01 m; the twin 800.00 m); and the FLS scene's window beyond
     the 183 m shadow boundary keeps a map (before: the kernel dropped those points, the map was 0 there), its points
     counted on the report line."""
     from gpusonar.config import load_yaml
-    chain = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
     chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
     chain["backend"] = "host"
     fast = {"depth": LONG_PROFILE["depth"], "speed": [v + 12.0 for v in LONG_PROFILE["speed"]]}
-    thermo = _scene("popoto_live_thermocline")
-    twin = _first_echo(_run(chain, _scene("popoto_live_thermocline_iso"))[0], 29.5, 2.0)["range_m"]
+    thermo = _scene("flank_live_thermocline")
+    twin = _first_echo(_run(chain, _scene("flank_live_thermocline_iso"))[0], 29.5, 2.0)["range_m"]
     anchored = _first_echo(_run(dict(chain, imaging_profile={"ssp": fast, "water_depth_m": 200.0}), thermo)[0], 29.5, 2.0)["range_m"]
     loose = _first_echo(_run(dict(chain, imaging_profile={"ssp": fast, "water_depth_m": 200.0, "anchor_local": False}), thermo)[0],
                         29.5, 2.0)["range_m"]
@@ -331,12 +331,12 @@ def test_with_the_elevation_stage_the_maps_range_and_bearing_are_reported():
     (the same chain, off, in isovelocity water): range -2.38 m off, +0.01 m on; bearing +0.17 deg off, +0.20 deg on
     (before this fix +0.50 deg and -2.38 m on)."""
     from gpusonar.config import load_yaml
-    chain = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
     chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage")}
     chain["backend"] = "host"
     chain["elevation"] = dict(chain["elevation"], ssp=LONG_PROFILE)
-    twin = _first_echo(_run(dict(chain, imaging_profile={"mode": "off"}), _scene("popoto_live_thermocline_iso"))[0], 29.5, 2.0)
-    thermo = _scene("popoto_live_thermocline")
+    twin = _first_echo(_run(dict(chain, imaging_profile={"mode": "off"}), _scene("flank_live_thermocline_iso"))[0], 29.5, 2.0)
+    thermo = _scene("flank_live_thermocline")
     off = _first_echo(_run(dict(chain, imaging_profile={"mode": "off"}), thermo)[0], 29.5, 2.0)
     on = _first_echo(_run(dict(chain, imaging_profile={"mode": "on", "water_depth_m": 200.0}), thermo)[0], 29.5, 2.0)
     assert off["range_m"] - twin["range_m"] < -2.0 and abs(on["range_m"] - twin["range_m"]) < 0.3
@@ -477,11 +477,11 @@ def test_cuda_resident_and_cuda_graph_imaging_profile_exact_parity(monkeypatch):
                 assert gpu_runner.cuda_graph_launches == p_idx
 
     # 2. Full LiveChain parity vs D-353 non-resident baseline across engines & cuda_graph + depth step re-capture
-    base_cfg = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    base_cfg = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
     base_cfg = {k: v for k, v in base_cfg.items() if k not in ("sync", "coverage")}
     base_cfg["elevation"] = dict(base_cfg["elevation"], ssp=LONG_PROFILE)
     base_cfg["imaging_profile"] = {"mode": "on", "water_depth_m": 200.0}
-    thermo_pings = _scene("popoto_live_thermocline")
+    thermo_pings = _scene("flank_live_thermocline")
 
     monkeypatch.setenv("GPUSONAR_LIVE_NONRESIDENT_PROFILE", "d353")
     with LiveChain(dict(base_cfg, engine="cpp", backend="cuda", cuda_graph=False, doa="map")) as ch_d353:
@@ -575,7 +575,7 @@ def test_mode_scene_python_cpp_parity_across_static_elevation_dynamic_and_disabl
                 np.testing.assert_array_equal(ch.last["power"], pwr_on)
 
     # 2. Fallback to elevation.ssp (inheriting elevation.water_depth) and no error when elevation.ssp is absent
-    long_base = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    long_base = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
     long_base = {k: v for k, v in long_base.items() if k not in ("sync", "coverage")}
     long_base["backend"] = "host"
     long_no_ssp = dict(long_base, elevation=dict(long_base["elevation"], ssp=None), imaging_profile={"mode": "scene"})
@@ -584,7 +584,7 @@ def test_mode_scene_python_cpp_parity_across_static_elevation_dynamic_and_disabl
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
     long_el_ssp = dict(long_base, elevation=dict(long_base["elevation"], ssp=LONG_PROFILE, water_depth=200.0),
                        imaging_profile={"mode": "scene"})
-    long_ping = _scene("popoto_live_thermocline")[0]
+    long_ping = _scene("flank_live_thermocline")[0]
     reps_el = {}
     for eng in ("python", "cpp"):
         with LiveChain(dict(long_el_ssp, engine=eng)) as ch:
@@ -759,7 +759,7 @@ def test_flat_isovelocity_profile_fast_path_12km_speed_and_parity():
     from gpusonar.sim import make_pose
     from gpusonar.sonar import SonarModel
 
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": {"kind": "baseband", "sample_rate": 4000.0,
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": {"kind": "baseband", "sample_rate": 4000.0,
                                                                    "window": {"range": [11300.0, 12700.0]}}})
     rec_12k = sonar.make_record(make_pose(position=(0.0, 0.0, 50.0)), environment={"sound_speed": 1500.0})
     bearings = np.radians(np.linspace(-60.0, 60.0, 241))

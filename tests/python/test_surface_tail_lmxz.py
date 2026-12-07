@@ -8,7 +8,7 @@
 2. High-frequency FLS surface-voxel pinning (`fls_330k_transit`) and stern-cluster Swerling-1 fades (`fls_170k_traffic`):
    - `time_spread.coherence_length: "dahl"` computes anisotropic horizontal and vertical spatial coherence lengths
      `(2 d*_H, 2 d*_V)` from Dahl (2004) eqs. (7)-(9) (`confirmed`, JASA 115(2), p. 592) instead of a fixed 10 m cube.
-3. Shallow 14-bounce CA-CFAR right-window self-masking (`popoto_face_2row_shallow` ping 4 < 15.0 dB):
+3. Shallow 14-bounce CA-CFAR right-window self-masking (`flank_face_2row_shallow` ping 4 < 15.0 dB):
    - `cfar.background: "smallest_of"` uses an unbiased Gamma-looks Smallest-Of split-window estimator across Python and
      C++ (Host, CUDA, Metal) so +27 dB self-clutter in the far training window no longer inflates the background.
 """
@@ -138,14 +138,14 @@ def test_max_spacing_adapts_tap_count_and_preserves_simulator_parity():
 
 @pytest.mark.parametrize("range_m, ts_db", [(6000.0, 15.0), (12000.0, 36.0)])
 def test_deep_target_rough_surface_tail_is_one_detection_with_max_spacing_or_tail_merge_and_two_targets_resolve(range_m, ts_db):
-    """Controlled deep-target case (`z_own=225 m, z_target=150 m` on `popoto_12km` in baseband with the site's default
+    """Controlled deep-target case (`z_own=225 m, z_target=150 m` on `flank_12km` in baseband with the site's default
     `wind_speed=5.0 m/s` left on):
     - Default (`taps=6`, `tail_span_m=0`) spawns the false trailing detection at ~6047.7 m / ~12029.4 m;
     - Opt-in `time_spread.max_spacing` gives 1 detection and 1 track on every ping on both engines;
     - Opt-in `cfar.tail_span_m=60.0` on the unchanged `taps=6` default records gives 1 detection and 1 track at the exact
       leading-edge range on both engines, while keeping two real targets 40 m apart resolved into 2 detections and 2 tracks."""
     def _make_cfg(positions, ts, extra_ts=None):
-        cfg = load_scenario_config("popoto_12km")
+        cfg = load_scenario_config("flank_12km")
         cfg.pop("truth", None)
         cfg.pop("reverberation", None)
         cfg.pop("environment_overrides", None)
@@ -217,7 +217,7 @@ def test_smallest_of_cfar_matches_cpp_and_device_and_recovers_self_masked_shallo
     assert float(py_bg[:, 160].mean()) == pytest.approx(1.0, abs=0.05)
 
     # Host vs CUDA parity on core.live_multiscale_detect when CUDA is present.
-    sonar = SonarModel.load("popoto_static_2row", {
+    sonar = SonarModel.load("flank_static_2row", {
         "array": {"layouts": {"two_rows": {"elements": 8, "pitch": 0.15}}},
         "receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [2800.0, 3200.0]}},
         "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 0.1}},
@@ -250,7 +250,7 @@ def test_smallest_of_cfar_matches_cpp_and_device_and_recovers_self_masked_shallo
         assert np.array_equal(h_out["flag"], d_out["flag"])
         assert len(h_out["detections"]) == len(d_out["detections"]) == 1
 
-    # Shallow multi-bounce 2-row self-masking test on 16-ch 2-row Popoto (~2 s on CPU).
+    # Shallow multi-bounce 2-row self-masking test on 16-ch 2-row Flank (~2 s on CPU).
     prov = wrap(ImageSourceProvider(1500.0, surface_z=0.0, bottom_z=100.0, bottom_coefficient=0.88, max_order=8),
                 {"surface": {"wind_speed": 5.0}, "taps": 2, "seed": 11}, frequency=5000.0)
     scene = Scene().add_points([(200.0, 2980.0, 60.0)], target_strength_db=18.0)
@@ -332,10 +332,10 @@ def test_fls_170k_traffic_passes_all_seeds_with_dahl_coherence_length():
 
 
 @pytest.mark.skipif(not RUN_HEAVY_SCENES, reason="full FLS/288-ch scene checks run on CUDA or with GPUSONAR_LMXZ_SCENES=1")
-def test_popoto_face_2row_shallow_passes_with_smallest_of_cfar():
-    """`popoto_face_2row_shallow` (third strict xfail: fourth ping drops to 14.71 dB < 15.0 dB under CA-CFAR self-masking)
+def test_flank_face_2row_shallow_passes_with_smallest_of_cfar():
+    """`flank_face_2row_shallow` (third strict xfail: fourth ping drops to 14.71 dB < 15.0 dB under CA-CFAR self-masking)
     passes every wide and bounded assertion of `test_elevation.py:652-677` on both engines with `cfar.background: "smallest_of"`."""
-    records = run_scenario("popoto_face_2row_shallow").records
+    records = run_scenario("flank_face_2row_shallow").records
     backend = "cuda" if core.cuda_available() else "host"
     chain_base = {
         "bearings_deg": [-50.0, 50.0, 0.5],
@@ -387,7 +387,7 @@ def test_measure_surface_tail_lmxz_study(tmp_path):
     xf = data["strict_xfails_check"]
     assert xf["fls_330k_transit"] == {"default_passes": False, "opt_in_dahl_passes": True}
     assert xf["fls_170k_traffic_3seeds"] == {"default_passes": False, "opt_in_dahl_passes": True}
-    assert xf["popoto_face_2row_shallow"] == {"default_passes": False, "opt_in_smallest_of_passes": True}
+    assert xf["flank_face_2row_shallow"] == {"default_passes": False, "opt_in_smallest_of_passes": True}
 
     for key in ("6km", "12km"):
         d = data["deep_target_surface_tail"][key]
@@ -434,18 +434,18 @@ def test_surface_tail_lmxz_doc_and_json_are_consistent():
     # All 3 D-351 strict xfails pass on pre-D-351 flat water, fail under shipped defaults, and pass under opt-in remedies.
     assert data["fls_scenes"]["fls_330k_transit"]["quick_4ping"]["flat"]["passes_acceptance"] is True
     assert data["fls_scenes"]["fls_170k_traffic"]["quick_5seeds"]["flat"]["passes_3seed_acceptance"] is True
-    assert data["popoto_face_2row_shallow"]["flat_mean_cfar"]["passes_acceptance"] is True
+    assert data["flank_face_2row_shallow"]["flat_mean_cfar"]["passes_acceptance"] is True
     assert data["strict_xfails_check"] == {
         "fls_330k_transit": {"default_passes": False, "opt_in_dahl_passes": True},
         "fls_170k_traffic_3seeds": {"default_passes": False, "opt_in_dahl_passes": True},
-        "popoto_face_2row_shallow": {"default_passes": False, "opt_in_smallest_of_passes": True},
+        "flank_face_2row_shallow": {"default_passes": False, "opt_in_smallest_of_passes": True},
     }
 
     # Check key measured figures quoted in SURFACE_TAIL_LMXZ.md match the JSON.
     s330_flat = data["fls_scenes"]["fls_330k_transit"]["quick_4ping"]["flat"]["targets"]["boat_under_way"]["track_speed_m_s"]
     s330_def = data["fls_scenes"]["fls_330k_transit"]["quick_4ping"]["default_10m"]["targets"]["boat_under_way"]["track_speed_m_s"]
     s330_dahl = data["fls_scenes"]["fls_330k_transit"]["quick_4ping"]["dahl"]["targets"]["boat_under_way"]["track_speed_m_s"]
-    sh_p4_so = data["popoto_face_2row_shallow"]["rough_smallest_of_cfar"]["bounded"]["pings"][-1]["strongest_snr_db"]
+    sh_p4_so = data["flank_face_2row_shallow"]["rough_smallest_of_cfar"]["bounded"]["pings"][-1]["strongest_snr_db"]
     s120_dahl = data["cross_modality"]["fls_120k_transit"]["dahl"]["targets"]["boat_under_way"]["track_speed_m_s"]
     for token in (
         f"{s330_flat:.4f}",

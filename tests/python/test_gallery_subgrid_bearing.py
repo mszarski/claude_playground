@@ -1,4 +1,4 @@
-"""tools/gallery.py subgrid_bearings: the Popoto runner's opt-in sub-grid bearing (sonar-4s2).
+"""tools/gallery.py subgrid_bearings: the Flank runner's opt-in sub-grid bearing (sonar-4s2).
 
 A hit of a few cells holds one or two rows of the 0.5 deg bearing grid, and detect.cluster's power-weighted mean over
 its flagged cells is then the grid's bearing (or the midpoint of two): up to 0.25 deg, 52 m at 12 km. The parabola
@@ -35,7 +35,7 @@ def test_the_vertex_is_zero_without_a_peak_and_clipped_to_the_cell(gallery):
 
 
 def _map(bearing_deg, step_deg=0.5):
-    """A noise-free map of one point echo through the gallery's Popoto beamformer path (farfield_beamform, Hann, power
+    """A noise-free map of one point echo through the gallery's Flank beamformer path (farfield_beamform, Hann, power
     in 2 m range cells) on a grid of `step_deg`, the point at `bearing_deg` from broadside."""
     from gpusonar import flank
     from gpusonar.sim import Scene, make_pose, simulate_ping
@@ -93,18 +93,18 @@ def test_hits_must_match_the_flagged_groups(gallery):
 
 
 def test_the_default_is_the_centroid(gallery):
-    assert gallery.POPOTO_BEARING == "centroid"
+    assert gallery.FLANK_BEARING == "centroid"
 
 
 def test_the_study_tool_estimates_from_recorded_profiles_as_the_gallery_does(gallery):
-    """tools/popoto_bearing_study.py reads the profiles classify_rules_eval --profiles recorded (in dB to 1e-3) and gives
+    """tools/flank_bearing_study.py reads the profiles classify_rules_eval --profiles recorded (in dB to 1e-3) and gives
     the bearing subgrid_bearings gives from the map, within what that rounding allows; `centroid` is cluster's own and
     `grid` the strongest flagged row's."""
     from gpusonar import detect
     spec = importlib.util.spec_from_file_location("cre_for_study", ROOT / "tools" / "classify_rules_eval.py")
     cre = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cre)
-    spec = importlib.util.spec_from_file_location("popoto_bearing_study", ROOT / "tools" / "popoto_bearing_study.py")
+    spec = importlib.util.spec_from_file_location("flank_bearing_study", ROOT / "tools" / "flank_bearing_study.py")
     study = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(study)
     power, ranges, bearings = _map(-4.62)

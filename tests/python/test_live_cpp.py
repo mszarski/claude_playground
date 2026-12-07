@@ -371,8 +371,8 @@ def test_the_chain_says_its_outlier_alpha_to_the_cpp_engine():
 def test_both_engines_grow_the_fit_limit_with_range_alike():
     """sonar-4jm, both engines: the 12 km crossing (ten pings) with its bearings alternately 0.45 deg either side (94 m
     across, fit RMS about 74 m). Under a fixed 60 m limit both classify it uncertain; with the limit grown by the
-    Popoto array's derived 0.63 deg x range (132 m at 12 km) both a mover; positions and fit agree to 1e-6."""
-    from test_classify import LIVE_TRACKER_12KM, POPOTO_FIT_RMS_BEARING
+    Flank array's derived 0.63 deg x range (132 m at 12 km) both a mover; positions and fit agree to 1e-6."""
+    from test_classify import LIVE_TRACKER_12KM, FLANK_FIT_RMS_BEARING
     from test_detect import long_range_mover
     py, cpp = detect.Tracker(**LIVE_TRACKER_12KM), core.LiveTracker(**LIVE_TRACKER_12KM)
     for k, (tp, d, _, _) in enumerate(long_range_mover(n=10)):
@@ -380,7 +380,7 @@ def test_both_engines_grow_the_fit_limit_with_range_alike():
         a = py.update(tp, [d])
         cpp.update(tp, [(d.range, d.bearing, d.snr_db, d.cells)], [d.time])
     kinds = []
-    for grow in (0.0, POPOTO_FIT_RMS_BEARING):
+    for grow in (0.0, FLANK_FIT_RMS_BEARING):
         (want,) = classify.classify_tracks(a, time=tp, max_fit_rms=60.0, max_fit_rms_bearing=grow, origin=(0.0, 0.0))
         (got,) = cpp.classify(time=tp, max_fit_rms=60.0, max_fit_rms_bearing=grow)
         assert got["kind"] == want.kind and got["fit_rms"] == pytest.approx(want.fit_rms, abs=1e-6)
@@ -1200,7 +1200,7 @@ def test_program_listens_to_an_untriggered_board_stream(tmp_path):
 def _every_option_chain(tmp_path):
     """A chain section that makes cpp_chain_options emit every key it can, each away from its default where it can be."""
     from gpusonar import buildspec as bs
-    chain = bs.chain_config(bs.load("popoto_face_1x32"))         # coverage (with the site), sync, decimate
+    chain = bs.chain_config(bs.load("flank_face_1x32"))         # coverage (with the site), sync, decimate
     chain.update(
         look="port", window="rect", backend="host", beamformer="farfield", doa="sbl", cell_statistic="multiscale", min_snr_db=10.5,
         range_cell_m=1.5, sound_speed=1490.0, dead_channels=[3, 7], range_doppler="off",
@@ -1423,9 +1423,9 @@ def test_both_engines_fit_the_measured_positions_of_a_noise_free_12km_crossing(d
     """D-157 in both engines (test_classify.test_a_noise_free_12km_crossing_is_reported_where_the_ship_is): the same
     measured rows (NaN on the missed ping), the same class, position and velocity, within 2 m of the ship at the last
     ping's transmit time (the fit through the filtered history, before D-157: 38.7 m behind)."""
-    from test_classify import LIVE_TRACKER_12KM, popoto_12km_noise_free
+    from test_classify import LIVE_TRACKER_12KM, flank_12km_noise_free
     py, cpp = detect.Tracker(**LIVE_TRACKER_12KM), core.LiveTracker(**LIVE_TRACKER_12KM)
-    for t, d in popoto_12km_noise_free(drop=drop):
+    for t, d in flank_12km_noise_free(drop=drop):
         dets = [] if d is None else [d]
         a = py.update(t, dets)
         b = cpp.update(t, [(q.range, q.bearing, q.snr_db, q.cells) for q in dets], [q.time for q in dets])
@@ -1985,7 +1985,7 @@ def test_two_row_array_without_elevation_matches_between_engines():
     principal array axis (`array_axes` / `fls.array_frame`) and aperture weights, so both engines report identical detections."""
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
-    sc = load_scenario_config("popoto_face_2row_shallow", expand=False)
+    sc = load_scenario_config("flank_face_2row_shallow", expand=False)
     sc["pings"]["count"] = 1
     sc.setdefault("sonar_overrides", {})["transmit"] = {"waveform": {"type": "lfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 0.25}}
     recs = run_scenario(sc).records
@@ -2318,10 +2318,10 @@ def _fls_chain(**kw):
 
 
 def _long_chain(elevation=False, **kw):
-    """The shipped face file's chain (configs/deploy/popoto_vehicle_elevation.yaml) without the board synchronisation (the
+    """The shipped face file's chain (configs/deploy/flank_vehicle_elevation.yaml) without the board synchronisation (the
     pings are simulated synchronous) and the coverage picture; without its elevation stage unless asked."""
     from gpusonar.config import load_yaml
-    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"]
     chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage") and (elevation or k != "elevation")}
     if elevation:
         chain["elevation"] = dict(chain["elevation"], ssp=LONG_SSP)
@@ -2334,7 +2334,7 @@ LONG_SSP = {"depth": [0.0, 50.0, 100.0, 150.0, 200.0], "speed": [1520.0, 1495.0,
 @pytest.fixture(scope="module")
 def long_thermocline():
     from gpusonar.sim import run_scenario
-    return run_scenario(str(SCENES / "popoto_live_thermocline.yaml")).records
+    return run_scenario(str(SCENES / "flank_live_thermocline.yaml")).records
 
 
 @pytest.mark.parametrize("case", ["fls", "long_range", "long_range_elevation"])
@@ -2342,7 +2342,7 @@ def test_the_imaging_profile_gives_the_same_report_in_both_engines(case, fls_the
     """With a profile (imaging_profile.ssp, auto) both engines image through the same tables (core.LiveImagingProfile in
     the Python engine, libs/live ImagingProfile in the C++ one) and give the same detections and tracks, to the tolerances
     the plain map's parity holds (0.05 m, 0.05 deg, 0.05 dB); and the profile moved the map (the reports differ from the
-    one-speed chain's). FLS: fls_120k_live_thermocline; long range: popoto_live_thermocline through the three-row face's
+    one-speed chain's). FLS: fls_120k_live_thermocline; long range: flank_live_thermocline through the three-row face's
     chain without its elevation stage, and with it (mode on with elevation.ssp: the map's range and bearing reported,
     elevation and depth from the elevation stage) (test_live_imaging_profile.py)."""
     if case == "fls":

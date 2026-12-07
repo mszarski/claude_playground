@@ -126,7 +126,7 @@ def test_page_data_of_the_eigenray_tier_is_bellhops_planar_rays(tmp_path):
         pytest.skip("Bellhop is not installed (GPUSONAR_BELLHOP)")
     from gpusonar.config import deep_merge, load_scenario_config
     from gpusonar.viz import catalogue
-    name = "popoto_trial_100m"
+    name = "flank_trial_100m"
     plan = catalogue.view_plan(load_scenario_config(name, None, expand=False), quick=True)
     result = _run(name, **deep_merge(plan["overrides"], QUICK))
     trace = tr.build_trace(result, engine="numpy", view=plan)
@@ -318,9 +318,9 @@ def test_every_scenario_yields_a_3d_page_in_quick_form(name, tmp_path):
 
 
 def test_target_motion_over_the_pings():
-    # popoto_far_mover: a target with a velocity; its positions over the pings are the traced one plus v t.
-    trace = tr.static_trace("popoto_far_mover")
-    cfg, _, scene = scene3d.resolved("popoto_far_mover")
+    # flank_far_mover: a target with a velocity; its positions over the pings are the traced one plus v t.
+    trace = tr.static_trace("flank_far_mover")
+    cfg, _, scene = scene3d.resolved("flank_far_mover")
     m = scene3d.motion(trace, cfg, scene)
     assert m["moving"] and len(m["times"]) == len(m["ping_index"]) > 1
     i = [t["label"] for t in trace["targets"]].index("small_vehicle") if any(t["label"] == "small_vehicle" for t in trace["targets"]) else 0
@@ -329,8 +329,8 @@ def test_target_motion_over_the_pings():
     assert np.linalg.norm(v) > 0.1
     assert np.allclose(pos[0], trace["targets"][i]["position"], atol=0.01)
     # short_range mode: alternating long/short intervals follow SonarModel.ping_schedule rather than uniform i * interval.
-    sr_trace = tr.static_trace("popoto_short_range_mode")
-    sr_cfg, _, sr_scene = scene3d.resolved("popoto_short_range_mode")
+    sr_trace = tr.static_trace("flank_short_range_mode")
+    sr_cfg, _, sr_scene = scene3d.resolved("flank_short_range_mode")
     sr_m = scene3d.motion(sr_trace, sr_cfg, sr_scene)
     from gpusonar.sonar import SonarModel, ping_schedule, short_range_block
     sm = SonarModel.load(sr_cfg["sonar"], sr_cfg.get("sonar_overrides"))
@@ -339,7 +339,7 @@ def test_target_motion_over_the_pings():
 
 
 def test_3d_page_carries_volumetric_beam_lobe_and_valid_js(tmp_path):
-    for name in ("popoto_12km_3row", "fls_120k_quay_multipath", "asiaex_dahl_2004"):
+    for name in ("flank_12km_3row", "fls_120k_quay_multipath", "asiaex_dahl_2004"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             trace = tr.static_trace(name)
@@ -356,7 +356,7 @@ def test_3d_page_carries_volumetric_beam_lobe_and_valid_js(tmp_path):
         assert len(b["element_down"]) == 3 and np.isclose(np.linalg.norm(b["element_down"]), 1.0, atol=1e-3)
     node = shutil.which("node")
     if node is not None:
-        html = (tmp_path / "popoto_12km_3row.html").read_text(encoding="utf-8")
+        html = (tmp_path / "flank_12km_3row.html").read_text(encoding="utf-8")
         js = html.split('<script type="module">', 1)[1].split("</script>", 1)[0]
         mjs = tmp_path / "page3d_module.mjs"
         mjs.write_text(js, encoding="utf-8")
@@ -388,7 +388,7 @@ def test_pages_load_in_a_browser_without_console_errors(tmp_path):
     trace = tr.build_trace(result, engine="numpy")
     scene3d.enrich(trace)
     page3d.write_page(trace, str(tmp_path / "sst_echo_level.html"), three="embed")
-    for name in ("flank_seamount_3d", "buried_cylinder", "fls_120k_quay_multipath", "popoto_far_mover"):
+    for name in ("flank_seamount_3d", "buried_cylinder", "fls_120k_quay_multipath", "flank_far_mover"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             t = tr.static_trace(name)

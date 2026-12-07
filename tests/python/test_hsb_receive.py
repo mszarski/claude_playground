@@ -748,7 +748,7 @@ def test_frames_from_before_the_join_or_deep_in_a_hole_are_not_restarts(numbered
 
 def test_the_receiver_queue_defaults_to_four_seconds_of_the_stream():
     """D-187 (owner's): the receiver operator's queue is 4 s of the stream whatever its rate, not a fixed 256 frames
-    (1.6 s of flank_32, 1.0 s of a Popoto build); `receive --queue` still gives a frame count."""
+    (1.6 s of flank_32, 1.0 s of a Flank build); `receive --queue` still gives a frame count."""
     import pathlib
     import sys
     assert hsb.QUEUE_SECONDS == 4.0

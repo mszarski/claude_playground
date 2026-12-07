@@ -853,8 +853,8 @@
     }
    }
   },
-  "popoto_far_mover": {
-   "scene": "popoto_far_mover",
+  "flank_far_mover": {
+   "scene": "flank_far_mover",
    "pings": 6,
    "channels": 32,
    "max_range_rate_m_s": 3.0,
@@ -1291,8 +1291,8 @@
     "source_level_db_peak": 188.0102999566398
    }
   },
-  "popoto_12km": {
-   "scene": "popoto_12km",
+  "flank_12km": {
+   "scene": "flank_12km",
    "pings": 6,
    "channels": 32,
    "max_range_rate_m_s": 3.0,
@@ -1740,13 +1740,13 @@
   "tree": "80c96bb1",
   "backend": "cuda",
   "replaced": [
-   "scenes.popoto_far_mover",
-   "scenes.popoto_12km"
+   "scenes.flank_far_mover",
+   "scenes.flank_12km"
   ],
   "not_regenerated": [],
   "commands": {
-   "scenes.popoto_far_mover": "tools/doppler_bank_eval.py popoto_far_mover --background 4",
-   "scenes.popoto_12km": "tools/doppler_bank_eval.py popoto_12km --background 4 --set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0"
+   "scenes.flank_far_mover": "tools/doppler_bank_eval.py flank_far_mover --background 4",
+   "scenes.flank_12km": "tools/doppler_bank_eval.py flank_12km --background 4 --set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0"
   },
   "kept": {
    "scenes.flank_patrol": "platform still: not stale (D-251: bit-identical)"

@@ -1,5 +1,5 @@
 {
- "popoto_face_3x32": {
+ "flank_face_3x32": {
   "d349": {
    "targets": {
     "closing": {
@@ -1161,7 +1161,7 @@
    }
   }
  },
- "popoto_face_3x32_ss5": {
+ "flank_face_3x32_ss5": {
   "d349": {
    "targets": {
     "closing": {

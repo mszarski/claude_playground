@@ -16,13 +16,13 @@ beam constructions are in `docs/PHYSICS_NOTES.md` Sec. 51 (and section 4 below).
 500 m wave-energy windows, `>= 95 %` arrival clusters within `0.1` period and `1.0 dB`; no gate threshold loosened):
 
 - **30 of 35** meet the gate directly against converged Bellhop (`tests/python/test_own_rays_vs_bellhop.py::test_gate_against_converged_bellhop`),
-  including `popoto_env_summer_mud_60m` (`+0.031 dB` target, `0.182 dB` grid p90, `96.55 %` clusters vs `52,010`-beam
+  including `flank_env_summer_mud_60m` (`+0.031 dB` target, `0.182 dB` grid p90, `96.55 %` clusters vs `52,010`-beam
   Bellhop; also `99.33 %` (`149/150`) vs the exact closed form) and `fjord_testauv_trial_1row` (`-0.055 dB` target,
   `0.235 dB` grid p90, `97.45 %` clusters once Bellhop's ladder is extended past `5,600` to converge at `11,200` beams).
 - **2 of 35** meet the `>= 95 %` cluster gate against the exact closed form (`test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form`),
-  where Bellhop's own delays or shipped beams fail the closed form: `popoto_env_deep_silt_1000m` (`ours 100.0 %` of 203
+  where Bellhop's own delays or shipped beams fail the closed form: `flank_env_deep_silt_1000m` (`ours 100.0 %` of 203
   clusters, worst delay `0.02 us`; Bellhop `75.4 %`, worst delay `19.98 us`; target `-0.011 dB` and grid p90 `0.042 dB`
-  between the two) and `popoto_12km_ocean_front` local water (`ours 99.3 %` of 561 clusters, worst delay `6.86 us`;
+  between the two) and `flank_12km_ocean_front` local water (`ours 99.3 %` of 561 clusters, worst delay `6.86 us`;
   shipped `201`-beam Bellhop `37.8 %`; against converged `8,040`–`20,100`-beam Bellhop, ours is `-0.007 dB` at the
   target and `0.041 dB` grid p90).
 - **3 of 35** over piecewise-linear relief meet the `<= 1.0 dB` water-column energy gate against converged `PyRAM`
@@ -58,10 +58,10 @@ Counted from the 35 shipped `eigenray` scenes as `sim/simulator.py` resolves the
 
 | Feature | Scenes using it | Own tracer |
 | --- | --- | --- |
-| One depth profile, level bed, fluid half-space | 25 (`popoto_12km` family 7, `flank_patrol` family 4, `flank_target_*` 3, `flank_level_nx2d`, `flank_canyon_nx2d`, `popoto_env_*` 4, `popoto_far_mover*` 2, `popoto_trial_*` 3) | built |
+| One depth profile, level bed, fluid half-space | 25 (`flank_12km` family 7, `flank_patrol` family 4, `flank_target_*` 3, `flank_level_nx2d`, `flank_canyon_nx2d`, `flank_env_*` 4, `flank_far_mover*` 2, `flank_trial_*` 3) | built |
 | Range-dependent rings (D-110: Bellhop's 'Q' field, bilinear) | 3 (`ssp_front_*` 2, `ssp_thermocline_static_trial_3row`) | built |
 | Piecewise-linear bathymetry, held flat beyond its points (the fjord beds; ridge; seamount) | 5 (`fjord_*` 3, `flank_ridge_nx2d`, `flank_seamount_3d_opening_nx2d`) | built |
-| Per-bearing sections of an ocean front and internal waves (D-308) | 1 (`popoto_12km_ocean_front`) | inherited (`BellhopProvider.sector_provider_for`) |
+| Per-bearing sections of an ocean front and internal waves (D-308) | 1 (`flank_12km_ocean_front`) | inherited (`BellhopProvider.sector_provider_for`) |
 | Layered elastic sediment (`layers` + shear half-space, `.brc`) | 1 (`flank_elastic_layered_bottom`) | built (`layered_reflection` with shear, tabulated at 9001 angles; `99.997 %` cluster match, `0.005 dB` grid p90) |
 | Per-bearing 2-D bathymetry slices from a 3-D `bathymetry` (`N x 2-D` echo paths) | 0 shipped (opt-in when `fidelity: eigenray` has top-level or `propagation.bathymetry`) | built (`BellhopProvider.sector_provider_for` + `environment.apply_to_scenario`; tested against `flank_ridge_3d` and `flank_ridge_nx2d`) |
 | Receiver grid, per-element arrivals, arrival count limits (`max_arrivals`, floor and cap) | all | inherited |
@@ -91,12 +91,12 @@ The owner, 2026-12-05: "why doesnt our tracer match bellhop always (to some tole
 be the gate, not just switching some scenarios, we are trying to make a general backend."
 
 **The reference (`docs/own_rays_vs_bellhop.json`).** Bellhop is run on a beam ladder (`1x, 4x, 10x`; `1x, 10x, 40x, 100x`
-on `popoto_12km_ocean_front`; `1x, 4x, 10x, 20x, 40x, 80x` on `fjord_testauv_trial_1row`, which converges at `11,200`
+on `flank_12km_ocean_front`; `1x, 4x, 10x, 20x, 40x, 80x` on `fjord_testauv_trial_1row`, which converges at `11,200`
 beams). Every one of the 35 scenes now has a converged Bellhop reference (`reference_converged == True` on all 35).
 
 **What resolved the final two scenes (`sonar-1b94`, third round; ours):**
 
-1. **`popoto_env_summer_mud_60m` (now passes BOTH converged Bellhop at `96.55 %` and the exact closed form at `99.33 %`).**
+1. **`flank_env_summer_mud_60m` (now passes BOTH converged Bellhop at `96.55 %` and the exact closed form at `99.33 %`).**
    Two independent causes produced the earlier `81.3 %` figure:
    - *Asymmetric cluster comparison in `_closed_form_cluster_share`*: `cl` coherently summed `arr` over `|t - tk| <= 20 us`
      while comparing against a single exact arrival's `|A|`. Sixteen of the 150 exact arrivals (`10.7 %`) had sibling
@@ -113,9 +113,9 @@ beams). Every one of the 35 scenes now has a converged Bellhop reference (`refer
      `_hat_arrivals`, each ray's asymmetric finite-element hat half-widths `(half_lo, half_hi)` map `(da_minus, da_plus)`
      to `(z - half_lo, z + half_hi)` via `sign(dz / d_alpha) = sign(q * xi * (-1)^(ns + nb))` with peak amplitude scaled
      by `0.5 * (da_minus + da_plus) / da_eff`, preserving partition of unity `sum w_i = 1` across arbitrary non-uniform
-     spacing. Result: `popoto_env_summer_mud_60m` reaches **`99.33 %` (`149/150`)** against the exact closed form (shipped
+     spacing. Result: `flank_env_summer_mud_60m` reaches **`99.33 %` (`149/150`)** against the exact closed form (shipped
      Bellhop `85.33 %`) and **`96.55 %` (`+0.031 dB` target, `0.182 dB` grid p90)** directly against converged Bellhop;
-     `popoto_env_deep_silt_1000m` reaches **`100.0 %` (`203/203`, worst delay `0.02 us`)**; `test_depth_profile_against_the_closed_form`
+     `flank_env_deep_silt_1000m` reaches **`100.0 %` (`203/203`, worst delay `0.02 us`)**; `test_depth_profile_against_the_closed_form`
      has `0` boundary-edge misses (`max delay error 2.87e-8 s`).
 2. **`fjord_static_trial_2row` (now passes against converged `PyRAM` within `0.40 dB` in every 500 m window).**
    `own_rays` and `Bellhop` agreed to `0.06 dB` in water-column energy while both stood `+1.10` to `+2.24 dB` above
@@ -133,8 +133,8 @@ beams). Every one of the 35 scenes now has a converged Bellhop reference (`refer
 
 | Verdict category | Count | Scenarios and worst numbers (`docs/own_rays_vs_bellhop.json`, C++ engine) |
 | --- | --- | --- |
-| Gate vs converged Bellhop (`test_gate_against_converged_bellhop`) | **30 / 35** | Target diff `-0.063` to `+0.031 dB` (worst `ssp_front_testauv_trial_1row` `-0.063 dB`), grid p90 `0.005` to `0.235 dB` (worst `fjord_testauv_trial_1row` `0.235 dB`), cluster share `96.55 %` to `100.00 %` (worst `popoto_env_summer_mud_60m` `96.55 %`) |
-| Gate vs exact closed form where Bellhop's delays/beams fail (`test_where_bellhop_is_wrong_...`) | **2 / 35** (+ `summer_mud_60m` passes both) | `popoto_env_deep_silt_1000m`: ours `100.0 %` (`0.02 us`), Bellhop `75.4 %` (`19.98 us`); `popoto_12km_ocean_front` local water: ours `99.3 %` (`6.86 us`), shipped 201-beam Bellhop `37.8 %` (vs converged `8,040`-beam Bellhop: target `-0.007 dB`, grid p90 `0.041 dB`) |
+| Gate vs converged Bellhop (`test_gate_against_converged_bellhop`) | **30 / 35** | Target diff `-0.063` to `+0.031 dB` (worst `ssp_front_testauv_trial_1row` `-0.063 dB`), grid p90 `0.005` to `0.235 dB` (worst `fjord_testauv_trial_1row` `0.235 dB`), cluster share `96.55 %` to `100.00 %` (worst `flank_env_summer_mud_60m` `96.55 %`) |
+| Gate vs exact closed form where Bellhop's delays/beams fail (`test_where_bellhop_is_wrong_...`) | **2 / 35** (+ `summer_mud_60m` passes both) | `flank_env_deep_silt_1000m`: ours `100.0 %` (`0.02 us`), Bellhop `75.4 %` (`19.98 us`); `flank_12km_ocean_front` local water: ours `99.3 %` (`6.86 us`), shipped 201-beam Bellhop `37.8 %` (vs converged `8,040`-beam Bellhop: target `-0.007 dB`, grid p90 `0.041 dB`) |
 | Gate vs converged `PyRAM` wave reference over relief (`test_over_relief_...`) | **3 / 35** | `flank_ridge_nx2d` `<= 0.32 dB`, `flank_seamount_3d_opening_nx2d` `<= 0.46 dB`, `fjord_static_trial_2row` `<= 0.40 dB` across all 500 m windows |
 | Outside every gate | **0 / 35** | None |
 
@@ -154,7 +154,7 @@ default for unit and oracle tests).
 `paths: bellhop`:
 
 1. Per-bearing ocean sections (`ocean_3d`, fronts and internal waves, D-308: `BellhopProvider.sector_provider_for`),
-   held by `popoto_12km_ocean_front`.
+   held by `flank_12km_ocean_front`.
 2. Per-bearing 2-D seabed slices extracted from a 3-D `bathymetry` description (`propagation.bathymetry` and
    `propagation.bathymetry_step`, default `50 m`; `environment.apply_to_scenario` forwards top-level `bathymetry`
    automatically when `fidelity: eigenray` has no explicit 2-D `propagation.environment.bathymetry`). Level 3-D beds

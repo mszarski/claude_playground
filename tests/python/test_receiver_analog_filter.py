@@ -1,4 +1,4 @@
-"""Tests for opt-in analogue front-end filter (`receive.analog_filter`), Popoto 4-6 kHz HFM
+"""Tests for opt-in analogue front-end filter (`receive.analog_filter`), Flank 4-6 kHz HFM
 group-delay / Vernier RC-tolerance sensitivity, and oscillator/IQ/DC impairments
 (`receive.impairments`) in `sim/receiver.py`."""
 
@@ -116,11 +116,11 @@ def test_real_passband_and_complex_baseband_asymmetric_highpass_filtering_agree(
     assert abs(np.angle(gain_rf / gain_bb)) < 0.01
 
 
-# --- 2. Popoto 4-6 kHz 2 s HFM sensitivity & 3-row Vernier RC tolerance ----------------------
+# --- 2. Flank 4-6 kHz 2 s HFM sensitivity & 3-row Vernier RC tolerance ----------------------
 
-def test_popoto_4_6khz_2s_hfm_sensitivity_nominal_100hz_vs_out_of_spec_3p8khz():
+def test_flank_4_6khz_2s_hfm_sensitivity_nominal_100hz_vs_out_of_spec_3p8khz():
     # 1. Shipped 100 Hz AC coupling corner: < 0.02 dB HFM loss, < 1 cm range shift, tiny Vernier bias
-    nom = rx.popoto_hfm_filter_sensitivity(
+    nom = rx.flank_hfm_filter_sensitivity(
         {"family": "butterworth", "order": 2, "btype": "highpass", "cutoff_hz": 100.0},
         rc_tolerance_frac=0.05,
     )
@@ -138,7 +138,7 @@ def test_popoto_4_6khz_2s_hfm_sensitivity_nominal_100hz_vs_out_of_spec_3p8khz():
         "cutoff_hz": 3800.0,
         "ripple_db": 1.5,
     }
-    bad = rx.popoto_hfm_filter_sensitivity(bad_cfg, rc_tolerance_frac=0.05)
+    bad = rx.flank_hfm_filter_sensitivity(bad_cfg, rc_tolerance_frac=0.05)
     assert bad["start_droop_db"] > 0.14 and bad["start_droop_db"] > 500.0 * max(nom["start_droop_db"], 1e-6)
     assert bad["mf_peak_loss_db"] > 0.15
     assert bad["range_bias_m"] > 0.08                          # > 8 cm positive range delay (~90x nominal)!
@@ -146,7 +146,7 @@ def test_popoto_4_6khz_2s_hfm_sensitivity_nominal_100hz_vs_out_of_spec_3p8khz():
     assert abs(bad["vernier_elevation_bias_deg"]) > 0.25       # > 5x the 0.05 deg sync budget!
 
     # Group-delay compensation removes the bulk range bias!
-    comp = rx.popoto_hfm_filter_sensitivity({**bad_cfg, "compensate_group_delay": True}, rc_tolerance_frac=0.05)
+    comp = rx.flank_hfm_filter_sensitivity({**bad_cfg, "compensate_group_delay": True}, rc_tolerance_frac=0.05)
     assert abs(comp["range_bias_m"]) < 0.35 * bad["range_bias_m"]
 
 
@@ -199,12 +199,12 @@ def test_phase_noise_lo_error_dc_offset_and_zero_default_drift():
     # End-to-end simulate_ping: absent or enabled=False leaves records 100% bit-identical;
     # active analog_filter + impairments + ADC executes in physical order before ADC quantisation!
     scene = Scene().add_points([[10.0, 50.0, 10.0]], target_strength_db=0.0)
-    plain = SonarModel.load("popoto_long_range_3row", {
+    plain = SonarModel.load("flank_long_range_3row", {
         "array": {"count": 4},
         "transmit": {"waveform": {"duration": 0.01}},
         "receive": {"window": {"range": [30.0, 70.0]}},
     })
-    disabled = SonarModel.load("popoto_long_range_3row", {
+    disabled = SonarModel.load("flank_long_range_3row", {
         "array": {"count": 4},
         "transmit": {"waveform": {"duration": 0.01}},
         "receive": {
@@ -220,7 +220,7 @@ def test_phase_noise_lo_error_dc_offset_and_zero_default_drift():
     assert np.array_equal(r_plain.samples.array, r_dis.samples.array)
 
     # Active DC offset + bandpass filter quantised onto exact ADC steps
-    active = SonarModel.load("popoto_long_range_3row", {
+    active = SonarModel.load("flank_long_range_3row", {
         "array": {"count": 4},
         "transmit": {"waveform": {"duration": 0.01}},
         "receive": {
@@ -240,6 +240,6 @@ def test_phase_noise_lo_error_dc_offset_and_zero_default_drift():
 
     # Invalid keys in SonarModel.load fail immediately
     with pytest.raises(ValueError, match="unknown keys"):
-        SonarModel.load("popoto_long_range_3row", {"receive": {"analog_filter": {"cutoff_hz": 100.0, "bogus": 1}}})
+        SonarModel.load("flank_long_range_3row", {"receive": {"analog_filter": {"cutoff_hz": 100.0, "bogus": 1}}})
     with pytest.raises(ValueError, match="unknown keys"):
-        SonarModel.load("popoto_long_range_3row", {"receive": {"impairments": {"bogus": 1}}})
+        SonarModel.load("flank_long_range_3row", {"receive": {"impairments": {"bogus": 1}}})

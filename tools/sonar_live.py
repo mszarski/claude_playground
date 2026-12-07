@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run the long-range array chain on a live stream, a recording or a simulation.
 
-    tools/sonar_live.py configs/deploy/popoto_vehicle.yaml             # the boards, over UDP
+    tools/sonar_live.py configs/deploy/flank_vehicle.yaml             # the boards, over UDP
     tools/sonar_live.py CONFIG --replay flight.h5                      # a recording, same chain
-    tools/sonar_live.py CONFIG --scenario popoto_12km                  # the simulator, same chain
+    tools/sonar_live.py CONFIG --scenario flank_12km                  # the simulator, same chain
     tools/sonar_live.py CONFIG --emulate flank_target_1km --port 0     # simulated pings sent as
                                                                        # board blocks over UDP
     tools/sonar_live.py CONFIG --emulate SCENARIO --per-board          # ... as one stream per capture

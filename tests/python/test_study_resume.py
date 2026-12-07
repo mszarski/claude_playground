@@ -2,7 +2,7 @@
 holds, recompute everything with `--fresh`, and say so in their help; decay_time_sensitivity's stored runs are keyed by the
 settings they ran with. The measuring step is replaced by a stub that counts its calls: nothing is simulated, and every
 file goes to pytest's temporary directory (audit A12). Also: tools/gallery.py --quick does not default to docs/figures
-(A13), and tools/popoto_truth_check.py reads the ship's track from the scenario (G5)."""
+(A13), and tools/flank_truth_check.py reads the ship's track from the scenario (G5)."""
 import importlib.util
 import json
 import pathlib
@@ -49,29 +49,29 @@ def test_decay_time_sensitivity_resumes_keys_by_settings_and_recomputes_with_fre
     store = tmp_path / "decay.json"
     stub = Counter(_measure)
     args = dict(options=["facet"], log=lambda *_: None, measure=stub)
-    res = dts.run(["popoto_12km:image"], 1, 1, store, taps=2, **args)
-    assert list(res) == ["popoto_12km, image-source paths (1 pings, 2 taps)"]
-    assert set(res["popoto_12km, image-source paths (1 pings, 2 taps)"]) == {"as shipped", "facet / seed 0"}
+    res = dts.run(["flank_12km:image"], 1, 1, store, taps=2, **args)
+    assert list(res) == ["flank_12km, image-source paths (1 pings, 2 taps)"]
+    assert set(res["flank_12km, image-source paths (1 pings, 2 taps)"]) == {"as shipped", "facet / seed 0"}
     assert len(stub.calls) == 2 and json.loads(store.read_text()) == res
     assert stub.calls[1][0][0]["time_spread"]["taps"] == 2 and stub.calls[1][0][0]["pings"]["count"] == 1
 
-    dts.run(["popoto_12km:image"], 1, 1, store, taps=2, **args)                # the same settings: nothing is recomputed
+    dts.run(["flank_12km:image"], 1, 1, store, taps=2, **args)                # the same settings: nothing is recomputed
     assert len(stub.calls) == 2
     for changed in (dict(taps=3), dict(taps=2, pings=2)):                       # another setting is another case, computed
         kw = dict(dict(taps=2, pings=1), **changed)
         before = len(stub.calls)
-        res = dts.run(["popoto_12km:image"], 1, kw["pings"], store, taps=kw["taps"], **args)
+        res = dts.run(["flank_12km:image"], 1, kw["pings"], store, taps=kw["taps"], **args)
         assert len(stub.calls) == before + 2
     assert len(res) == 3
 
     # --max-arrivals is in the key of a Bellhop case (the stub stands in for the simulation, so no Bellhop is needed)
-    a = dts.case_label("popoto_env_gravel_30m", dts.scenario("popoto_env_gravel_30m", 3), 12, 3)
-    b = dts.case_label("popoto_env_gravel_30m", dts.scenario("popoto_env_gravel_30m", 3), 8, 3)
+    a = dts.case_label("flank_env_gravel_30m", dts.scenario("flank_env_gravel_30m", 3), 12, 3)
+    b = dts.case_label("flank_env_gravel_30m", dts.scenario("flank_env_gravel_30m", 3), 8, 3)
     assert a != b and "12 strongest arrivals" in a
 
     before = len(stub.calls)
-    res = dts.run(["popoto_12km:image"], 1, 1, store, taps=2, fresh=True, **args)   # --fresh: everything again, the rest dropped
-    assert len(stub.calls) == before + 2 and list(res) == ["popoto_12km, image-source paths (1 pings, 2 taps)"]
+    res = dts.run(["flank_12km:image"], 1, 1, store, taps=2, fresh=True, **args)   # --fresh: everything again, the rest dropped
+    assert len(stub.calls) == before + 2 and list(res) == ["flank_12km, image-source paths (1 pings, 2 taps)"]
     assert json.loads(store.read_text()) == res
 
 
@@ -80,8 +80,8 @@ def test_decay_time_sensitivity_keys_reproduce_the_committed_labels():
     those settings resumes them and any other setting does not."""
     dts = tool("decay_time_sensitivity")
     stored = json.loads((ROOT / "docs" / "figures" / "decay_time_sensitivity.json").read_text())
-    assert dts.case_label("popoto_12km:image", dts.scenario("popoto_12km:image", 6), None, 6) in stored
-    for case in ("popoto_12km", "popoto_env_gravel_30m", "popoto_env_summer_mud_60m", "popoto_env_winter_sand_200m"):
+    assert dts.case_label("flank_12km:image", dts.scenario("flank_12km:image", 6), None, 6) in stored
+    for case in ("flank_12km", "flank_env_gravel_30m", "flank_env_summer_mud_60m", "flank_env_winter_sand_200m"):
         assert dts.case_label(case, dts.scenario(case, 3), 12, 3) in stored, case
 
 
@@ -127,8 +127,8 @@ def test_gallery_quick_does_not_default_to_the_committed_gallery():
 def test_truth_check_reads_the_ship_track_from_the_scenario():
     """What the script hard-coded before: the ship's five points at x 740..860 m, y 12 km, moving at -6 m/s, pings 19.9 s apart."""
     from gpusonar.config import load_scenario_config
-    tc = tool("popoto_truth_check")
-    cfg = load_scenario_config("popoto_12km")
+    tc = tool("flank_truth_check")
+    cfg = load_scenario_config("flank_12km")
     for k in range(6):
         ship = tc.ship_at(cfg, k)
         np.testing.assert_allclose(ship[:, 0], np.array([740.0, 770.0, 800.0, 830.0, 860.0]) - 6.0 * 19.9 * k)

@@ -80,7 +80,7 @@ def test_farfield_conditions_a_raw_record_like_numpy_does():
 @pytest.mark.parametrize("layout", ["dense", "sparse"])
 def test_farfield_matches_numpy_on_another_array(layout):
     """Eight elements, 20 to 35 kHz, filled or thinned to 3 m: nothing is specific to flank_32."""
-    sonar = SonarModel.load("popoto_8", {"array": {"layout_choice": layout}, "receive": {"window": {"range": [1440.0, 1560.0]}},
+    sonar = SonarModel.load("flank_8", {"array": {"layout_choice": layout}, "receive": {"window": {"range": [1440.0, 1560.0]}},
                                          "transmit": {"waveform": {"duration": 0.05}}})
     b = np.radians(-23.0)
     rec = simulate_ping(sonar, make_pose(), Scene().add_points([1500.0 * np.array([np.sin(b), np.cos(b), 0.0])]),

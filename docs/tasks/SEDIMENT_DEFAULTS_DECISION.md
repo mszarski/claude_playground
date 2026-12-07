@@ -348,12 +348,12 @@ What each scenario's bottom is (environment after expansion):
 | Bottom | Scenarios | Names |
 |---|---|---|
 | sediment tier, sediment_speed 1700 m/s only | 2 | `buried_cylinder`, `buried_objects` |
-| fluid half-space speed 1600 m/s, density 1.8, 0.5 dB/wavelength | 11 | `fjord_static_trial_2row`, `fjord_static_trial_3row`, `fjord_testauv_trial_1row`, `flank_patrol`, `flank_target_10km`, `flank_target_1km`, `flank_target_5km`, `popoto_far_mover`, `popoto_trial_1000m`, `popoto_trial_100m`, `popoto_trial_2000m` |
-| fluid half-space speed 1650 m/s, density 1.9, 0.8 dB/wavelength | 25 | `flank_sst_shallow`, `flank_sst_spread`, `fls_120k_quay_multipath`, `fls_120k_transit`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `popoto_12km`, `popoto_12km_2row`, `popoto_12km_3row`, `popoto_12km_two_ships`, `popoto_elevation_rehearsal`, `popoto_elevation_shallow`, `popoto_env_winter_sand_200m`, `popoto_face_2row_shallow`, `popoto_static_passing`, `popoto_static_trial_2row`, `popoto_static_trial_3row`, `popoto_testauv_direct_overload`, `popoto_testauv_direct_overload_fast`, `popoto_testauv_direct_overload_gain_switch`, `popoto_testauv_trial_1row`, `ssp_front_static_trial_2row`, `ssp_front_testauv_trial_1row`, `ssp_thermocline_static_trial_3row` |
-| no bottom in the environment or propagation (free field, or walls only; some carry a `seafloor` scene item, below) | 35 | `fls_120k_cluttered_seabed`, `fls_120k_rough_surface`, `fls_glints_on_sediment`, `fls_highlight_target_aspect`, `harbour_fls_750k`, `minefield_sas`, `point_grid_flank_32`, `point_grid_fls_300k`, `point_grid_fls_750k`, `point_grid_l12_5d`, `point_grid_p4_2v`, `point_grid_popoto_4x8`, `point_grid_popoto_8`, `point_grid_popoto_8_low`, `point_grid_sas_auv`, `point_grid_sas_rail`, `pool_fls_l12_5d`, `pool_fls_p4_2v`, `pool_fls_p4_2v_walls`, `pool_wires_l12_5d`, `popoto_elevation_free`, `popoto_static_free`, `rail_cylinder_glint`, `rail_objects`, `rail_points`, `rail_position_errors`, `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `sas_minsas_survey`, `seafloor_objects_fls`, `sst_echo_level`, `sst_pursuit`, `stripmap_points`, `wreck_sas` |
-| fluid half-space speed 1575 m/s, density 1.7, 1 dB/wavelength | 1 | `popoto_env_deep_silt_1000m` |
-| fluid half-space speed 1800 m/s, density 2, 0.6 dB/wavelength | 1 | `popoto_env_gravel_30m` |
-| fluid half-space speed 1500 m/s, density 1.5, 0.2 dB/wavelength | 1 | `popoto_env_summer_mud_60m` |
+| fluid half-space speed 1600 m/s, density 1.8, 0.5 dB/wavelength | 11 | `fjord_static_trial_2row`, `fjord_static_trial_3row`, `fjord_testauv_trial_1row`, `flank_patrol`, `flank_target_10km`, `flank_target_1km`, `flank_target_5km`, `flank_far_mover`, `flank_trial_1000m`, `flank_trial_100m`, `flank_trial_2000m` |
+| fluid half-space speed 1650 m/s, density 1.9, 0.8 dB/wavelength | 25 | `flank_sst_shallow`, `flank_sst_spread`, `fls_120k_quay_multipath`, `fls_120k_transit`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `flank_12km`, `flank_12km_2row`, `flank_12km_3row`, `flank_12km_two_ships`, `flank_elevation_rehearsal`, `flank_elevation_shallow`, `flank_env_winter_sand_200m`, `flank_face_2row_shallow`, `flank_static_passing`, `flank_static_trial_2row`, `flank_static_trial_3row`, `flank_testauv_direct_overload`, `flank_testauv_direct_overload_fast`, `flank_testauv_direct_overload_gain_switch`, `flank_testauv_trial_1row`, `ssp_front_static_trial_2row`, `ssp_front_testauv_trial_1row`, `ssp_thermocline_static_trial_3row` |
+| no bottom in the environment or propagation (free field, or walls only; some carry a `seafloor` scene item, below) | 35 | `fls_120k_cluttered_seabed`, `fls_120k_rough_surface`, `fls_glints_on_sediment`, `fls_highlight_target_aspect`, `harbour_fls_750k`, `minefield_sas`, `point_grid_flank_32`, `point_grid_fls_300k`, `point_grid_fls_750k`, `point_grid_l12_5d`, `point_grid_p4_2v`, `point_grid_flank_4x8`, `point_grid_flank_8`, `point_grid_flank_8_low`, `point_grid_sas_auv`, `point_grid_sas_rail`, `pool_fls_l12_5d`, `pool_fls_p4_2v`, `pool_fls_p4_2v_walls`, `pool_wires_l12_5d`, `flank_elevation_free`, `flank_static_free`, `rail_cylinder_glint`, `rail_objects`, `rail_points`, `rail_position_errors`, `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `sas_minsas_survey`, `seafloor_objects_fls`, `sst_echo_level`, `sst_pursuit`, `stripmap_points`, `wreck_sas` |
+| fluid half-space speed 1575 m/s, density 1.7, 1 dB/wavelength | 1 | `flank_env_deep_silt_1000m` |
+| fluid half-space speed 1800 m/s, density 2, 0.6 dB/wavelength | 1 | `flank_env_gravel_30m` |
+| fluid half-space speed 1500 m/s, density 1.5, 0.2 dB/wavelength | 1 | `flank_env_summer_mud_60m` |
 | named row `medium_sand` (environment.bottom) | 3 | `sas_auv_multipath`, `sas_auv_multipath_free`, `sst_sediment_reverb` |
 | fluid half-space speed 1767 m/s, density 1.845, 0.88 dB/wavelength | 1 | `sst_asiaex` |
 
@@ -361,11 +361,11 @@ Bottom reverberation items:
 
 | Item | Scenarios | Names |
 |---|---|---|
-| Lambert mu_db -27.0 | 19 | `flank_patrol`, `flank_target_10km`, `flank_target_1km`, `flank_target_5km`, `fls_120k_cluttered_seabed`, `fls_120k_rough_surface`, `fls_120k_transit`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `popoto_12km`, `popoto_12km_2row`, `popoto_12km_3row`, `popoto_12km_two_ships`, `popoto_env_winter_sand_200m`, `popoto_far_mover`, `popoto_trial_1000m`, `popoto_trial_100m`, `popoto_trial_2000m` |
+| Lambert mu_db -27.0 | 19 | `flank_patrol`, `flank_target_10km`, `flank_target_1km`, `flank_target_5km`, `fls_120k_cluttered_seabed`, `fls_120k_rough_surface`, `fls_120k_transit`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `flank_12km`, `flank_12km_2row`, `flank_12km_3row`, `flank_12km_two_ships`, `flank_env_winter_sand_200m`, `flank_far_mover`, `flank_trial_1000m`, `flank_trial_100m`, `flank_trial_2000m` |
 | fluid_sediment, six explicit parameters (rho 1.9, nu 1.1, delta 0.0147, w2 2e-05, gamma2 3.25, sigma2 0.002) | 2 | `flank_sst_shallow`, `flank_sst_spread` |
-| Lambert mu_db -30.0 | 1 | `popoto_env_deep_silt_1000m` |
-| Lambert mu_db -20.0 | 1 | `popoto_env_gravel_30m` |
-| Lambert mu_db -35.0 | 1 | `popoto_env_summer_mud_60m` |
+| Lambert mu_db -30.0 | 1 | `flank_env_deep_silt_1000m` |
+| Lambert mu_db -20.0 | 1 | `flank_env_gravel_30m` |
+| Lambert mu_db -35.0 | 1 | `flank_env_summer_mud_60m` |
 | fluid_sediment, sediment `medium_sand` | 1 | `sst_sediment_reverb` |
 
 Scene seafloor items (`type: seafloor`, 14 files): all Lambert (`lambert_mu_db`) except `fls_glints_on_sediment`,
@@ -398,7 +398,7 @@ no option moves. The full test files were not run (nothing changed); the counts 
 ### 4.3 Documents and the gallery
 
 The gallery (`docs/figures/gallery.json`, figures) quotes no row: "mud" and "silt" appear only as the names of
-the two Popoto scenes above. Documents that quote a value that would move:
+the two Flank scenes above. Documents that quote a value that would move:
 
 | Where | Quoted | 0.002 | 0.003 | Median roughness |
 |---|---|---|---|---|

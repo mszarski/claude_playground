@@ -46,31 +46,31 @@ plt.rcParams.update({"figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "sa
                      "grid.linewidth": 0.6, "axes.spines.top": False, "axes.spines.right": False,
                      "font.size": 10})
 
-DESIGN_SONARS = ["fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "popoto_array", "popoto_long_range"]
+DESIGN_SONARS = ["fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "flank_array", "flank_long_range"]
 SCENARIO_OF = {"fls_120k": "fls_120k_transit", "fls_170k": "fls_170k_transit", "fls_330k": "fls_330k_transit",
-               "sas_minsas120": "sas_minsas_survey", "popoto_array": "popoto_far_mover",
-               "popoto_long_range": "popoto_12km"}
+               "sas_minsas120": "sas_minsas_survey", "flank_array": "flank_far_mover",
+               "flank_long_range": "flank_12km"}
 # Assumptions of the link budgets (not requirements): stated in the report.
 # SAS: one resolution cell of seabed, 2.1 cm x 1.9 cm, Lambert -27 dB at 15 degrees grazing:
 # -27 + 10 log10(sin^2 15) + 10 log10(0.033 x 0.019) = -70.7 dB.
 SAS_CELL_TS = -27.0 + 10 * np.log10(np.sin(np.radians(15.0)) ** 2) + 10 * np.log10(0.021 * 0.01875)
 TARGET_STRENGTH_DB = {"fls_120k": 5.0, "fls_170k": 5.0, "fls_330k": 5.0, "sas_minsas120": float(SAS_CELL_TS),
-                      "popoto_array": 25.0, "popoto_long_range": 25.0}
+                      "flank_array": 25.0, "flank_long_range": 25.0}
 TARGET_NOTE = {"fls_120k": "small boat hull", "fls_170k": "small boat hull", "fls_330k": "small boat hull",
                "sas_minsas120": "one resolution cell of seabed (2.1 cm x 1.9 cm) at -27 dB Lambert and 15 degrees grazing; "
                                 "array gain includes the pings of the synthetic aperture at full range",
-               "popoto_array": "ship-sized target", "popoto_long_range": "ship-sized target"}
+               "flank_array": "ship-sized target", "flank_long_range": "ship-sized target"}
 WIND = 5.0
 # The reference line of Sec. 5's general budgets (imaging sonars: one cell of seabed against noise; the 27.5 kHz array):
 # a conventional figure for "visible above noise", NOT a detection threshold: no detector of the suite is behind it.
 # The long-range array's detection is not judged by it: its thresholds, margins and detection probabilities come from
-# the chain's own detector (gpusonar.buildspec.detection) and are in the Popoto sections.
+# the chain's own detector (gpusonar.buildspec.detection) and are in the Flank sections.
 REFERENCE_SNR_DB = 13.0
 
 
 def sonar_for(name: str) -> SonarModel:
-    """The sonar as its scenario uses it (the Popoto array is scaled there)."""
-    if name.startswith("popoto"):
+    """The sonar as its scenario uses it (the Flank array is scaled there)."""
+    if name.startswith("flank"):
         over = load_scenario_config(SCENARIO_OF[name])["sonar_overrides"]
         over = {k: v for k, v in over.items() if k in ("array", "transmit")}
         return SonarModel.load(name, over)
@@ -90,7 +90,7 @@ def derive(name: str) -> dict:
     length = s.n_elements * pitch
     rx = cfg["receive"]
     r_max = float(rx["window"]["range"][1])
-    if name.startswith("popoto"):
+    if name.startswith("flank"):
         r_max = float(load_scenario_config(SCENARIO_OF[name])["sonar_overrides"]["receive"]["window"]["range"][1])
     fs, bits = float(rx["sample_rate"]), int(rx.get("adc_bits", 16))
     duration = float(w["duration"])
@@ -197,36 +197,36 @@ def requirements(D: dict) -> list:
     add("SAS-3", "Seabed with a shipwreck, a cable, rocks and a cube for calibration",
         "configs/scenarios/sas_minsas_survey.yaml: scene", ", ".join(types),
         {"wreck_hull", "cable", "rocks", "calibration_cube"} <= set(types))
-    d = D["popoto_array"]
-    sc = load_scenario_config("popoto_far_mover")
+    d = D["flank_array"]
+    sc = load_scenario_config("flank_far_mover")
     ship = next(i for i in sc["scene"] if i["label"] == "ship")
     rng = float(np.hypot(*np.mean(ship["positions"], axis=0)[:2]))
-    add("POP-1", "Popoto array with ownship moving and a big moving target many km away",
-        "configs/scenarios/popoto_far_mover.yaml: platform.velocity, scene",
+    add("FLK-1", "Flank array with ownship moving and a big moving target many km away",
+        "configs/scenarios/flank_far_mover.yaml: platform.velocity, scene",
         f"ownship {np.linalg.norm(sc['platform']['velocity']):.1f} m/s; target at {rng / 1e3:.1f} km moving "
         f"{np.linalg.norm(ship['velocity']):.0f} m/s, +{d['target_strength_db']:.0f} dB",
         np.linalg.norm(sc["platform"]["velocity"]) > 0 and rng > 3000 and np.linalg.norm(ship["velocity"]) > 0)
-    counts = [SonarModel.load("popoto_array", {"array": {"count": n}}) for n in (8, 16, 32, 64)]
-    add("POP-2", "The Popoto array scales to more elements", "configs/sonars/popoto_array.yaml: array.count, receive.board_size",
+    counts = [SonarModel.load("flank_array", {"array": {"count": n}}) for n in (8, 16, 32, 64)]
+    add("FLK-2", "The Flank array scales to more elements", "configs/sonars/flank_array.yaml: array.count, receive.board_size",
         "; ".join(f"{s.n_elements} hydrophones on {len(s.boards)} boards" for s in counts),
         [s.n_elements for s in counts] == [8, 16, 32, 64] and [len(s.boards) for s in counts] == [1, 2, 4, 8])
-    d = D["popoto_long_range"]
-    study = json.loads((ROOT / "docs" / "design" / "popoto_range_study.json").read_text())
+    d = D["flank_long_range"]
+    study = json.loads((ROOT / "docs" / "design" / "flank_range_study.json").read_text())
     best = study["fixed_count"][str(d["elements"])]
     from gpusonar import buildspec as bs
-    face = {n: bs.performance(bs.derive(bs.load(n))) for n in ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32")}
+    face = {n: bs.performance(bs.derive(bs.load(n))) for n in ("flank_face_1x32", "flank_face_2x32", "flank_face_3x32")}
     at12 = "; ".join(f"{p['detection']['rows']} row{'s' if p['detection']['rows'] > 1 else ''}: needs {p['detection']['threshold_db']:.1f} dB, margin {p['margin_db']['ship']['12000.0']:+.1f} dB, "
                      f"detection probability {p['detection_probability']['ship']['12000.0']:.2f}" for p in face.values())
-    # POP-3: for large_submerged first and ship second (the owner, 2026-11-26; D-235), under the accepted scope (Q51, Q52, Q55,
+    # FLK-3: for large_submerged first and ship second (the owner, 2026-11-26; D-235), under the accepted scope (Q51, Q52, Q55,
     # Q62, Q67, Q68): single-ping Pd >= 0.5 at false_alarms_per_ping <= 1e-3 (deployed) in non-shadow waters up to sea state 3 (6.9 m/s wind)
-    # on baseline popoto_face_3x32 (2 s, 197 dB HFM + hull_span_m: 100.0) and up to sea state 5 (12.6 m/s wind) on alternate
-    # popoto_face_3x32_ss5 (4 s, 203 dB HFM); thermocline shadow zones (`summer_60m_mud_profile` ship) are outside no-dive reach.
+    # on baseline flank_face_3x32 (2 s, 197 dB HFM + hull_span_m: 100.0) and up to sea state 5 (12.6 m/s wind) on alternate
+    # flank_face_3x32_ss5 (4 s, 203 dB HFM); thermocline shadow zones (`summer_60m_mud_profile` ship) are outside no-dive reach.
     sys.path.insert(0, str(ROOT / "tools"))
     import reference_plan as rp
     X = rp.twelve_km_by_site()
     cls = list(rp.REQUIREMENT_CLASSES)
     three = face[rp.REQUIREMENT_BUILD]
-    one_row = face["popoto_face_1x32"]["margin_db"]["ship"]["12000.0"]
+    one_row = face["flank_face_1x32"]["margin_db"]["ship"]["12000.0"]
     free = X["free"] if X else {"ship": {"margin_db": three["margin_db"]["ship"]["12000.0"], "ts_low_db": None}}
     design_ok = all(free[c]["margin_db"] >= 0.0 for c in (cls if X else ["ship"])) and d["max_range_m"] >= 12000.0
     value = (f"{d['centre_frequency_khz']:.0f} kHz, {d['source_level_db']:.0f} dB, {d['elements']} hydrophones a row, {d['pulse_ms'] / 1e3:.0f} s {rp.sweep_word(bs.derive(bs.load(rp.REQUIREMENT_BUILD)))} sweep "
@@ -234,13 +234,13 @@ def requirements(D: dict) -> list:
              + (rp.requirement_scope_text() + " " if X else "")
              + (f"**Free field** (spherical spreading, no site), `{cls[0]}` and `{cls[1]}` at the low end of their assumed strengths ({free[cls[0]]['ts_low_db']:+g} and {free[cls[1]]['ts_low_db']:+g} dB, "
                 f"the budget's ship-sized target): " if X else "**Free field** (spherical spreading, no site), the ship-sized target: ")
-             + f"{face['popoto_face_1x32']['row_snr_db']['ship']['12000.0']:.1f} dB in one row at 12 km, against what the chain's own detector needs of one row for a detection probability of {face['popoto_face_1x32']['detection']['probability']:g} on one ping: {at12} "
+             + f"{face['flank_face_1x32']['row_snr_db']['ship']['12000.0']:.1f} dB in one row at 12 km, against what the chain's own detector needs of one row for a detection probability of {face['flank_face_1x32']['detection']['probability']:g} on one ping: {at12} "
              f"(study: {best['source_level_db']:.0f} dB at {best['best_frequency_hz'] / 1e3:.1f} kHz for {study['snr_db']:.1f} dB in one row); "
              + ("held by the recommended three rows" if three["margin_db"]["ship"]["12000.0"] >= 0.0 else "**not** held by the recommended three rows")
              + (f", one row alone is {-one_row:.1f} dB short." if one_row < 0.0 else ", and by one row alone."))
     if X:
         n = len(X["sites"])
-        value += (f" **At the {n} illustrative sites** of the depth plan (three rows, own depth planned; `docs/design/popoto_depth_planner.json`; ours, illustrative): "
+        value += (f" **At the {n} illustrative sites** of the depth plan (three rows, own depth planned; `docs/design/flank_depth_planner.json`; ours, illustrative): "
                   + "; ".join(f"`{c}` held at {n - len(X['failing'][c])} of {n}" + ((", not at " + ", ".join(f"`{s}` ({X['rows'][(s, c)]['margin_db']:+.1f} dB)" for s in X["failing"][c])) if X["failing"][c] else "")
                               for c in cls)
                   + ". Per site: *The 12 km design point*. " + rp.designs_text(X) + " Site data still open: " + rp.REQUIREMENT_OPEN + ".")
@@ -256,13 +256,13 @@ def requirements(D: dict) -> list:
         alt_ok = (all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values())
                   and (Dz["alternate"].get("measured") is None or bool(Dz["alternate"]["measured"].get("accepted"))))
         detect_ok = design_ok and base_ok and alt_ok and not bad
-        # D-329 (the owner, 2026-12-04): where `rp.false_alarm_builds_over()` is non-empty POP-3 is `partly met`; since D-360
-        # (`cal_s350e7` + `tail_span_m: 60.0`, 4/10 000 SS3 and 3/10 000 SS5 <= 1e-3 at 95 %), `fa_over == []` and POP-3 is `met`.
+        # D-329 (the owner, 2026-12-04): where `rp.false_alarm_builds_over()` is non-empty FLK-3 is `partly met`; since D-360
+        # (`cal_s350e7` + `tail_span_m: 60.0`, 4/10 000 SS3 and 3/10 000 SS5 <= 1e-3 at 95 %), `fa_over == []` and FLK-3 is `met`.
         fa_over = rp.false_alarm_builds_over()
         scope_ok = detect_ok and not fa_over
-        met_text = (("yes (within accepted non-shadow scope): " + rp.pop3_evidence_text(X) + " " if scope_ok else
+        met_text = (("yes (within accepted non-shadow scope): " + rp.flk3_evidence_text(X) + " " if scope_ok else
                      ("**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site** for "
-                      + ", ".join(f"`{b}`" for b in fa_over) + " (the owner, 2026-12-04): " + rp.pop3_evidence_text(X) + " "
+                      + ", ".join(f"`{b}`" for b in fa_over) + " (the owner, 2026-12-04): " + rp.flk3_evidence_text(X) + " "
                       if detect_ok else ""))
                     + (f"free field: yes, both classes (three rows; one row: {'yes' if one_row >= 0.0 else 'no'}); " if design_ok else "free field: **NO**; ")
                     + f"baseline (`{Dz['baseline']['build']}`, {Dz['baseline']['option']}, `cfar.hull_span_m: 100.0`) up to sea state {Dz['baseline']['sea_state']} ({wb:g} m/s wind) at the deep site: planner "
@@ -281,20 +281,20 @@ def requirements(D: dict) -> list:
         status = ("met" if scope_ok else "partly met") if design_ok else "not met"
     else:
         met_text, status = None, ("met" if design_ok else "not met")
-    add("POP-3", "Frequency and source level that take the Popoto array to 12 km, for " + rp.requirement_classes_text(),
-        "configs/sonars/popoto_long_range.yaml: transmit.waveform, array (sized by tools/popoto_range_study.py)", value, design_ok)
+    add("FLK-3", "Frequency and source level that take the Flank array to 12 km, for " + rp.requirement_classes_text(),
+        "configs/sonars/flank_long_range.yaml: transmit.waveform, array (sized by tools/flank_range_study.py)", value, design_ok)
     out[-1].update({"classes": cls if X else ["ship"], "status": status})
     if X:
-        out[-1]["evidence"] = rp.pop3_evidence(X)
+        out[-1]["evidence"] = rp.flk3_evidence(X)
     if met_text:
         out[-1]["met_text"] = met_text
-    envs = sorted(n for n in list_configs("scenarios") if n.startswith("popoto_env_"))
+    envs = sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_"))
     seen = set()
     for n in envs:
         e = load_scenario_config(n)["propagation"]["environment"]
         seen.add((e["depth"], e["bottom_speed"], tuple(e.get("ssp_speed") or [e["sound_speed"]])))
-    add("POP-4", "Popoto examples with different ocean characteristics, sound-speed profiles, bottom types and depths",
-        "configs/scenarios/popoto_env_summer_mud_60m.yaml: propagation.environment (and the other popoto_env_* files)", f"{len(envs)} environments: " + ", ".join(envs),
+    add("FLK-4", "Flank examples with different ocean characteristics, sound-speed profiles, bottom types and depths",
+        "configs/scenarios/flank_env_summer_mud_60m.yaml: propagation.environment (and the other flank_env_* files)", f"{len(envs)} environments: " + ", ".join(envs),
         len(envs) >= 4 and len(seen) == len(envs))
     extra = {n: {i["type"] for i in load_scenario_config(n)["scene"]}
              for n in ("fls_120k_cluttered_seabed", "fls_120k_rough_surface", "fls_170k_traffic")}
@@ -312,8 +312,8 @@ def requirements(D: dict) -> list:
         add(f"CFG-{name}", f"`{name}`: elements and array configurable",
             f"configs/sonars/{name}.yaml: array.count, array.pitch" + (", fov" if "fov" in cfg else ""),
             "overrides checked: count 2x gives 2x aperture",
-            abs(SonarModel.load(name, {"array": {"count": 2 * D[name]["elements"] if name != "popoto_array" else 16}}).n_elements
-                - (2 * D[name]["elements"] if name != "popoto_array" else 16)) == 0)
+            abs(SonarModel.load(name, {"array": {"count": 2 * D[name]["elements"] if name != "flank_array" else 16}}).n_elements
+                - (2 * D[name]["elements"] if name != "flank_array" else 16)) == 0)
     return out
 
 
@@ -328,7 +328,7 @@ def arrow(ax, a, b):
     ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=11, lw=1.2, color=MUTED, shrinkA=2, shrinkB=2))
 
 
-def live_chain_stages(deploy: str = "popoto_vehicle_elevation") -> dict:
+def live_chain_stages(deploy: str = "flank_vehicle_elevation") -> dict:
     """The live chain's stages in the order LiveChain.process runs them (python/gpusonar/live.py; libs/live the same),
     read from live.DEFAULTS and one deployment file: {"default": [...], "opt_in": [...]}, each a label.
     A stage is default when DEFAULTS or the deployment file turns it on; opt-in when it is off unless configured."""
@@ -371,15 +371,15 @@ def live_chain_stages(deploy: str = "popoto_vehicle_elevation") -> dict:
     return {"default": stages, "opt_in": opt, "deploy": deploy}
 
 
-def draw_system(path, deploy: str = "popoto_vehicle_elevation"):
+def draw_system(path, deploy: str = "flank_vehicle_elevation"):
     st = live_chain_stages(deploy)
     fig, ax = plt.subplots(figsize=(13.5, 7.0))
     ax.set_xlim(0, 14.4)
     ax.set_ylim(0, 7.0)
     ax.axis("off")
     ax.grid(False)
-    srcs = ["Simulator\n(scenarios)", "Container file\n(.h5 replay)", "WAV + sidecar\n(Popoto boards)",
-            "Ultrasound rig\n(NVIDIA reference)", "Flank / Popoto\nboard stream (UDP)"]
+    srcs = ["Simulator\n(scenarios)", "Container file\n(.h5 replay)", "WAV + sidecar\n(Flank boards)",
+            "Ultrasound rig\n(NVIDIA reference)", "Flank\nboard stream (UDP)"]
     for i, t in enumerate(srcs):
         box(ax, (0.2, 5.75 - i * 0.98), 2.0, 0.78, t, color=AQUA, fs=8.2)
         arrow(ax, (2.2, 6.14 - i * 0.98), (2.6, 3.7))
@@ -494,19 +494,19 @@ def draw_link_budgets(D, path):
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), constrained_layout=True)
     groups = [("Forward-looking sonars", ["fls_120k", "fls_170k", "fls_330k"], np.geomspace(20, 1500, 200)),
               ("SAS (one seabed resolution cell)", ["sas_minsas120"], np.geomspace(10, 400, 200)),
-              ("Popoto arrays (6-10 kHz by count; 12 km design)", ["popoto_array"], np.geomspace(500, 30000, 200))]
+              ("Flank arrays (6-10 kHz by count; 12 km design)", ["flank_array"], np.geomspace(500, 30000, 200))]
     for ax, (title, names, r) in zip(axes, groups):
-        if names == ["popoto_array"]:
-            eq = D["popoto_array"]["_eq"]
+        if names == ["flank_array"]:
+            eq = D["flank_array"]["_eq"]
             for n, col in zip((8, 16, 32, 64), (BLUE, ORANGE, AQUA, YELLOW)):
                 e = SonarEquation(eq.source_level_db, eq.center_frequency, eq.bandwidth, eq.pulse_duration, n,
                                   eq.noise_spectrum_db, target_strength_db=eq.target_strength_db,
                                   temperature=eq.temperature, salinity=eq.salinity)
                 ax.plot(r / 1e3, e.snr(r), color=col, lw=2, label=f"{n} hydrophones")
                 ax.annotate(f"{n}", (r[-1] / 1e3, e.snr(r[-1])), textcoords="offset points", xytext=(4, 0), fontsize=8, va="center")
-            lr = D["popoto_long_range"]
+            lr = D["flank_long_range"]
             ax.plot(r / 1e3, lr["_eq"].snr(r), color=INK, lw=2, ls="--",
-                    label=f"popoto_long_range: {lr['elements']} at {lr['centre_frequency_khz']:.0f} kHz, {lr['source_level_db']:.0f} dB")
+                    label=f"flank_long_range: {lr['elements']} at {lr['centre_frequency_khz']:.0f} kHz, {lr['source_level_db']:.0f} dB")
             ax.plot(12.0, lr["_eq"].snr(12000.0), "o", color=INK, ms=8, mec=SURFACE, mew=2)
             ax.annotate(f"{lr['_eq'].snr(12000.0):.0f} dB at 12 km", (12.0, lr["_eq"].snr(12000.0)), textcoords="offset points",
                         xytext=(8, 14), fontsize=8)
@@ -527,7 +527,7 @@ def draw_link_budgets(D, path):
         ax.set_ylabel("output SNR (dB)")
         ax.set_title(title, loc="left", fontsize=10)
         ax.set_ylim(-20, 90)
-        if len(names) > 1 or names == ["popoto_array"]:
+        if len(names) > 1 or names == ["flank_array"]:
             ax.legend(frameon=False, fontsize=8, loc="upper right")
     fig.savefig(path, dpi=120)
     plt.close(fig)
@@ -628,8 +628,8 @@ def draw_sas_geometry(path):
     plt.close(fig)
 
 
-def draw_popoto_geometry(path):
-    sc = load_scenario_config("popoto_far_mover")
+def draw_flank_geometry(path):
+    sc = load_scenario_config("flank_far_mover")
     ship = next(i for i in sc["scene"] if i["label"] == "ship")
     pos, v = np.mean(ship["positions"], axis=0), np.asarray(ship["velocity"], dtype=float)
     own_v = np.asarray(sc["platform"]["velocity"], dtype=float)
@@ -651,7 +651,7 @@ def draw_popoto_geometry(path):
     ax.set_ylim(-600, 7200)
     ax.set_xlabel("x, along the array (m)")
     ax.set_ylabel("y, broadside (m)")
-    ax.set_title("popoto_far_mover: plan view (ownship and target motion drawn to exaggerated length)", loc="left", fontsize=10)
+    ax.set_title("flank_far_mover: plan view (ownship and target motion drawn to exaggerated length)", loc="left", fontsize=10)
     fig.savefig(path, dpi=115)
     plt.close(fig)
 
@@ -663,12 +663,12 @@ def fmt(v, digits=1):
 
 
 STAGE_FILES = {   # sonar file -> (deployment file, simulated trials)
-    "popoto_testauv_1row": ("popoto_testauv_1row", "`popoto_testauv_trial_1row`"),
-    "popoto_static_2row": ("popoto_static_2row", "`popoto_static_trial_2row`"),
-    "popoto_static_3row": ("popoto_static_3row", "`popoto_static_trial_3row`, `popoto_static_free`, `popoto_static_passing`"),
-    "popoto_face_1row": ("popoto_face_1row", "`popoto_12km` (the same row as `popoto_long_range`)"),
-    "popoto_long_range_2row": ("popoto_face_2row", "`popoto_face_2row_shallow`, `popoto_12km_2row`"),
-    "popoto_long_range_3row": ("popoto_vehicle_elevation", "`popoto_elevation_free`, `_shallow`, `_rehearsal`, `popoto_12km_3row`"),
+    "flank_testauv_1row": ("flank_testauv_1row", "`flank_testauv_trial_1row`"),
+    "flank_static_2row": ("flank_static_2row", "`flank_static_trial_2row`"),
+    "flank_static_3row": ("flank_static_3row", "`flank_static_trial_3row`, `flank_static_free`, `flank_static_passing`"),
+    "flank_face_1row": ("flank_face_1row", "`flank_12km` (the same row as `flank_long_range`)"),
+    "flank_long_range_2row": ("flank_face_2row", "`flank_face_2row_shallow`, `flank_12km_2row`"),
+    "flank_long_range_3row": ("flank_vehicle_elevation", "`flank_elevation_free`, `_shallow`, `_rehearsal`, `flank_12km_3row`"),
 }
 
 
@@ -686,8 +686,8 @@ def _compute_options_text() -> str:
         out += (f"Measured on an {h['gpus'][0]} (`benchmarks/gpu_benchmark_all_l4.md`): the C++ chain takes {gpu['seconds']['1']:.3f}, {gpu['seconds']['2']:.3f} and {gpu['seconds']['3']:.3f} s a ping for one, two and three rows "
                 f"against {gpu['host_seconds']['1']:.2f}, {gpu['host_seconds']['2']:.2f} and {gpu['host_seconds']['3']:.2f} s on that machine's {h['host_threads']} CPU threads ({gpu['host_seconds']['1'] / gpu['seconds']['1']:.0f} times for one row), on pings of scenario size "
                 f"({gpu['samples']:,} baseband samples a channel) with ideal clocks: the benchmark leaves the board synchronisation stage out "
-                f"(with it, on the Popoto trials' pings, D-192 and D-195 in `DECISIONS.md`). " + full_rate[0].upper() + full_rate[1:] + ". ")
-    out += ("Decimate-first timings: `design/popoto_stage2.json`." if t.get("stage2") else "The decimate-first stage is being built separately: **its timing is pending** (`design/popoto_stage2.json` does not exist yet).")
+                f"(with it, on the Flank trials' pings, D-192 and D-195 in `DECISIONS.md`). " + full_rate[0].upper() + full_rate[1:] + ". ")
+    out += ("Decimate-first timings: `design/flank_stage2.json`." if t.get("stage2") else "The decimate-first stage is being built separately: **its timing is pending** (`design/flank_stage2.json` does not exist yet).")
     return out
 
 
@@ -697,28 +697,28 @@ def _face_12km():
     words = {1: "one row", 2: "two rows", 3: "three rows"}
     out, pd, snr = [], None, None
     for n in (1, 2, 3):
-        p = bs.performance(bs.derive(bs.load(f"popoto_face_{n}x32")))
+        p = bs.performance(bs.derive(bs.load(f"flank_face_{n}x32")))
         pd, snr = p["detection"]["probability"], p["row_snr_db"]["ship"]["12000.0"]
         out.append(f"{words[n]} need {p['detection']['threshold_db']:.1f} dB and have {p['margin_db']['ship']['12000.0']:+.1f} dB of margin (detection probability {p['detection_probability']['ship']['12000.0']:.2f})")
     return pd, "; ".join(out), snr
 
 
 def _coverage_reach(name: str) -> str:
-    """'X km (Y km on noise alone)': the coverage picture's reach for a class of popoto_face_1x32 from 50 m at its deployment file's site."""
+    """'X km (Y km on noise alone)': the coverage picture's reach for a class of flank_face_1x32 from 50 m at its deployment file's site."""
     import coverage_map
-    R = coverage_map.run("popoto_face_1x32", "shelf_100m_sand", 50.0)
+    R = coverage_map.run("flank_face_1x32", "shelf_100m_sand", 50.0)
     c = next(k for k in R["summary"]["classes"] if k["name"] == name)
     return f"{c['max_range_m'] / 1e3:.1f} km ({c.get('max_range_noise_only_m', c['max_range_m']) / 1e3:.1f} km on noise alone)"
 
 
 def _surface_line() -> str:
-    """One line for the trade space from the depth plan (docs/design/popoto_depth_planner.json)."""
-    path = ROOT / "docs" / "design" / "popoto_depth_planner.json"
+    """One line for the trade space from the depth plan (docs/design/flank_depth_planner.json)."""
+    path = ROOT / "docs" / "design" / "flank_depth_planner.json"
     if not path.exists():
-        return "pending (`tools/popoto_depth_planner.py --shipped`).\n"
+        return "pending (`tools/flank_depth_planner.py --shipped`).\n"
     P = json.loads(path.read_text())
     out = []
-    for name in ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32"):
+    for name in ("flank_face_1x32", "flank_face_2x32", "flank_face_3x32"):
         pl = P["builds"].get(name, {}).get("plans", {}).get("deep_no_bottom_return", {})
         if "classes" in pl:
             c = pl["classes"]["ship"]
@@ -727,12 +727,12 @@ def _surface_line() -> str:
 
 
 def stacked_rows(D) -> list:
-    """Section 3's subsection on the Popoto long-range array as a staged build with stacked rows. Every number
-    comes from tools/popoto_elevation_study.py (analysis) or tools/popoto_elevation_bench.py (the software on
+    """Section 3's subsection on the Flank long-range array as a staged build with stacked rows. Every number
+    comes from tools/flank_elevation_study.py (analysis) or tools/flank_elevation_bench.py (the software on
     simulated data), through their JSON files in docs/design/, or from the config files."""
-    S = json.loads((ROOT / "docs" / "design" / "popoto_elevation_study.json").read_text())
-    B = json.loads((ROOT / "docs" / "design" / "popoto_elevation_bench.json").read_text())
-    lr = D["popoto_long_range"]
+    S = json.loads((ROOT / "docs" / "design" / "flank_elevation_study.json").read_text())
+    B = json.loads((ROOT / "docs" / "design" / "flank_elevation_bench.json").read_text())
+    lr = D["flank_long_range"]
     two, three = S["chosen"]["two_rows"], S["chosen"]["three_rows"]
     up, mid, d = S["outer_row_m"], S["three_rows"]["best_middle_m"], S["baseline_m"]
     f_lo, f_hi = S["band_hz"]
@@ -740,11 +740,11 @@ def stacked_rows(D) -> list:
     stages = S["stages"]
     sc = B["scenarios"]
     names = list(stages)
-    face2, face3 = (next(v for v in stages.values() if v["sonar"] == n) for n in ("popoto_long_range_2row", "popoto_long_range_3row"))
-    auv = next(v for v in stages.values() if v["sonar"] == "popoto_testauv_1row")
-    static3 = next(v for v in stages.values() if v["sonar"] == "popoto_static_3row")
-    face_cfg = load_sonar_config("popoto_long_range_3row")
-    static_cfg = load_sonar_config("popoto_static_3row")
+    face2, face3 = (next(v for v in stages.values() if v["sonar"] == n) for n in ("flank_long_range_2row", "flank_long_range_3row"))
+    auv = next(v for v in stages.values() if v["sonar"] == "flank_testauv_1row")
+    static3 = next(v for v in stages.values() if v["sonar"] == "flank_static_3row")
+    face_cfg = load_sonar_config("flank_long_range_3row")
+    static_cfg = load_sonar_config("flank_static_3row")
     TS = S["trade_space"]
     keys = TS["keys"]
     g2, g3 = (S["unchanged"]["detection_gain_db"][k]["rows_added_as_power_db"] for k in ("2", "3"))
@@ -765,25 +765,25 @@ def stacked_rows(D) -> list:
         return out
 
     plat = face_cfg["platform"]
-    L = ["### The long-range Popoto array as a staged build: one row, then stacked rows (elevation and depth)\n"]
+    L = ["### The long-range Flank array as a staged build: one row, then stacked rows (elevation and depth)\n"]
     L.append("One horizontal line of hydrophones measures one angle, the angle between an arrival and the line (the cone angle). It cannot tell an\n"
              "echo from above from one from below, reports the bearing of anything off the horizontal a little wrong, and knows nothing of depth.\n"
              "More lines at other heights measure the missing angle, in the active mode (the main one) and in the passive one.\n")
     L.append("**What the owner has said, and how it is read here.**\n\n"
              "| The owner's words | Read as | Where it is |\n| --- | --- | --- |\n"
-             f"| \"I can have a vertical straight face 2m high and 9m long\" | the full vehicle offers a flat vertical face of {plat['height_m']:g} m × {plat['span_m']:g} m (stated) | `platform` in `popoto_long_range_2row/_3row.yaml` |\n"
+             f"| \"I can have a vertical straight face 2m high and 9m long\" | the full vehicle offers a flat vertical face of {plat['height_m']:g} m × {plat['span_m']:g} m (stated) | `platform` in `flank_long_range_2row/_3row.yaml` |\n"
              f"| \"Need way more margin. Projector etc, I think probably try like a 7m horizontal and the vertical spacing is maybe a 1.5\" | the rows keep inside {plat['usable_span_m']:g} m of the length and the outer rows are {plat['row_baseline_m']:g} m apart; the rest of the face is margin and room for the projector. Working values (\"probably\", \"maybe\"): both are parameters, and the cost of each is shown below | `platform.usable_span_m`, `row_baseline_m`; `--array-length`, `--baseline` of the study |\n"
              "| \"Let's eval both two and three\" | two rows and three rows are both evaluated and both shipped, on the static array and on the face | the stages below |\n"
-             "| \"No space for second row on auv but static drop in array could have two or three rows. So let's consider both\" | the test AUV carries ONE row. Stacked rows go first on a static drop-in array: a frame lowered and left in place, with two or with three rows. The owner gave no dimensions for it: all parameters | stages 2 and 3; `popoto_static_*` |\n"
+             "| \"No space for second row on auv but static drop in array could have two or three rows. So let's consider both\" | the test AUV carries ONE row. Stacked rows go first on a static drop-in array: a frame lowered and left in place, with two or with three rows. The owner gave no dimensions for it: all parameters | stages 2 and 3; `flank_static_*` |\n"
              "| \"Probably row by row\" | each board serves one row (default); four of each row per board stays an alternative | `array.interleave` |\n"
              "| \"Sure make it configurable\" (roll accuracy and its time stamp); \"good in general, sprintnav IMU and dvl\" | the vehicle's navigation is a SPRINT-Nav (inertial navigation with a Doppler velocity log). Its roll accuracy, output rate and time stamp are NOT known here and are not guessed: they are settings, with the depth error against roll accuracy tabulated below so the datasheet figure can be dropped in | `elevation.roll_sigma_deg`, `attitude_time` |\n"
              "| \"We wont have a long range SVP but we can measure auv local speed of sound and we will have some idea of water depth\"; of the isothermal assumption: \"Won't always we need to handle it\" | local sound speed and an approximate water depth come from the vehicle; the profile along the path is unknown, is not always isothermal, and is carried as an uncertainty unless something better is known | `sound_speed`, `water_depth`, `water_depth_sigma_m`, `gradient_per_s`, `gradient_sigma_per_s`, `ssp` |\n"
-             "| \"the popoto at 9m x 2 is still for active as well right\" | yes: active pinging is the main mode on the face; listening is supported with the same rows | |\n"
+             "| \"the flank at 9m x 2 is still for active as well right\" | yes: active pinging is the main mode on the face; listening is supported with the same rows | |\n"
              "| \"Does our array need to be 64? We can add just need to understand what we get\" | the number of hydrophones is open; the trade space says what each addition buys | *Trade space* |\n"
              "| (compute at the boards' full rate) \"Prepare both options\" | both decimating first and a GPU are to be prepared | *Data path and compute* |\n"
              "| \"Keep at 32, can start with a smaller array in the 7m zone. Probably makes sense to keep the one design for auv and static right? Except for elevation.\" then \"Yes treat auv special case and have static array the longer row.\" | 32 hydrophones a row, fixed. The 7 m is a zone, not a length to fill. ONE row design, the long module (32 at 0.15 m, 4.8 m), for the static array and the face; the test AUV's short row is the one exception. \"A smaller array\" on the face is fewer rows of that module: one, then two, then three | *Row modules*; `array.module` in `configs/builds/` |\n"
              "| \"What can we do about the projector? Just blank?\" | an options analysis of the projector's direct sound | *The projector's direct sound* |\n"
-             "| \"What does it look like for popoto at 12km though. Need that design\" | the 12 km design point in one place | *The 12 km design point* |\n")
+             "| \"What does it look like for flank at 12km though. Need that design\" | the 12 km design point in one place | *The 12 km design point* |\n")
     L.append("**Trade space in one table** (the face, rows within {:.0f} m, outer rows {:.2f} m apart, {:.0f}–{:.0f} kHz; noise-limited reach on the budget of Sec. 5; details further down):\n".format(
         S["array_length_m"], d, f_lo / 1e3, f_hi / 1e3))
     L.extend(trade_table())
@@ -856,11 +856,11 @@ def stacked_rows(D) -> list:
     L.append("\nBelow about 0.15 m a second row gives the sign of the elevation and little more. Up to about a wavelength there is no repeat inside the searched\n"
              "sector and two rows give one answer; wider, accuracy keeps improving in proportion and the repeats come in, which is what the third row is for.\n")
     L.append("Simulated trials of the static array (C++ chain; the Python chain is held to it by the tests):\n\n| Scenario | Truth | Reported |\n| --- | --- | --- |\n"
-             f"| `popoto_static_trial_2row`: two rows, raw 102.4 kHz, {s2['boards']} boards on their own clocks, tilted 2°, {s2['water_depth_m']:.0f} m of water, target {s2['range_m'] / 1e3:.1f} km off | depth {s2['true_depth_m']:.0f} m | boards synchronised to {s2['sync_residual_us']:.2f} µs; depth {lst(s2['depth_m'])} m, one answer with the water-depth bound |\n"
-             f"| `popoto_static_trial_3row`: three rows, {s3['boards']} boards, tilted 2°, {s3['water_depth_m']:.0f} m of water, target {s3['range_m']:.0f} m off | depth {s3['true_depth_m']:.0f} m | {s3['sync_residual_us']:.2f} µs; depth {lst(s3['depth_m'], 1)} m |\n"
+             f"| `flank_static_trial_2row`: two rows, raw 102.4 kHz, {s2['boards']} boards on their own clocks, tilted 2°, {s2['water_depth_m']:.0f} m of water, target {s2['range_m'] / 1e3:.1f} km off | depth {s2['true_depth_m']:.0f} m | boards synchronised to {s2['sync_residual_us']:.2f} µs; depth {lst(s2['depth_m'])} m, one answer with the water-depth bound |\n"
+             f"| `flank_static_trial_3row`: three rows, {s3['boards']} boards, tilted 2°, {s3['water_depth_m']:.0f} m of water, target {s3['range_m']:.0f} m off | depth {s3['true_depth_m']:.0f} m | {s3['sync_residual_us']:.2f} µs; depth {lst(s3['depth_m'], 1)} m |\n"
              f"| the same with the target at {s3far['range_m']:.0f} m | depth {s3far['true_depth_m']:.0f} m | {lst(s3far['depth_m'], 1)} m, path `{s3far['path'][0]}`: in {s3far['water_depth_m']:.0f} m of water the bounces arrive inside the pulse's range sidelobes and pull the estimate |\n"
-             f"| `popoto_static_free`: three rows, free field, targets about 400 m off | depths {lst(sfree['true_depths_m'])} m | track depth errors {lst(sfree['depth_errors_m'], 1)} m |\n"
-             f"| `popoto_static_passing`: a target crossing at {spass['true_speed_m_s']:.0f} m/s, {spass['true_depth_m']:.0f} m deep, {spass['pings']} pings | one mover | tracks: {', '.join(spass['kinds'])}; mover at {lst(spass['mover_speed_m_s'], 1)} m/s, depth {lst(spass['mover_depth_m'], 1)} m |\n"
+             f"| `flank_static_free`: three rows, free field, targets about 400 m off | depths {lst(sfree['true_depths_m'])} m | track depth errors {lst(sfree['depth_errors_m'], 1)} m |\n"
+             f"| `flank_static_passing`: a target crossing at {spass['true_speed_m_s']:.0f} m/s, {spass['true_depth_m']:.0f} m deep, {spass['pings']} pings | one mover | tracks: {', '.join(spass['kinds'])}; mover at {lst(spass['mover_speed_m_s'], 1)} m/s, depth {lst(spass['mover_depth_m'], 1)} m |\n"
              f"| listening: two noise sources (`sim/passive.py`), tilted {slis['tilt_deg']:.0f}° | elevations {lst(slis['true_elevation_deg'], 1)}° | both in {slis['frames_with_both']} of {slis['frames']} frames, elevation within {slis['worst_elevation_error_deg']:.2f}° |\n")
     L.append("What the static array cannot show: ownship's motion and the vehicle's attitude sensor. With the long row it does show the full row's beam and reach.\n")
     BC = S["baseline_comparison"]
@@ -933,7 +933,7 @@ def stacked_rows(D) -> list:
              "| A dead row | no elevation | two rows left: the two-row behaviour |\n"
              f"| Processing per ping, scenario size, C++ on {B['cpu_threads']} shared CPU threads (one row: {t['1']['seconds_per_ping']:.2f} s) | {t['2']['seconds_per_ping']:.2f} s | {t['3']['seconds_per_ping']:.2f} s |\n"
              f"| Raw data rate | {face2['data_rate_mbit_s']:.0f} Mbit/s | {face3['data_rate_mbit_s']:.0f} Mbit/s |\n"
-             f"| Simulated check | `popoto_face_2row_shallow`: target at {f2['true_depth_m']:.0f} m, 3 km: read {lst(f2['depth_m'])} m with the water-depth bound; without it {f2['candidates_without_the_bound'][0]} candidates | free field, channel and rehearsal below |\n")
+             f"| Simulated check | `flank_face_2row_shallow`: target at {f2['true_depth_m']:.0f} m, 3 km: read {lst(f2['depth_m'])} m with the water-depth bound; without it {f2['candidates_without_the_bound'][0]} candidates | free field, channel and rehearsal below |\n")
     L.append("**Recommended: three rows** as the default of the option, with two rows a sound first step (the middle row can be added later: its boards and\n"
              "cables are separate) and the right choice only where the water is shallow against the ranges of interest. Both are shipped, for the frame and for the face.\n")
     ds, snr = S["depth_sigma_m"], S["link_snr_db"]
@@ -982,13 +982,13 @@ def stacked_rows(D) -> list:
              f"The water depth the bottom fold needs is the vehicle's approximate one (`water_depth`, `water_depth_sigma_m`): its uncertainty goes, doubled, into the depth\n"
              "of bottom-bounce arrivals and into the test that marks a track below the bottom as multipath.\n")
     L.append("Measured on simulated pings of the face (C++ chain; the Python chain agrees to 0.02° and 0.3 m):\n\n| Scenario | Truth | Reported |\n| --- | --- | --- |\n"
-             f"| `popoto_elevation_free`: three rows, free field, rolled {f['roll_deg']:.0f}°, three targets near 1 km | depths 10, 60, 160 m | track depth errors {lst(f['depth_errors_m'], 1)} m |\n"
-             f"| `popoto_elevation_shallow`: 100 m of water, bounces to second order, 1 km | depth {sh['true_depth_m']:.0f} m, direct path {sh['true_elevation_deg']:+.2f}° | {lst(sh['depth_m'])} m, {lst(sh['elevation_deg'], 1)}°, path {sh['path'][0]} |\n"
-             f"| `popoto_elevation_rehearsal`: raw 102.4 kHz, {re['boards']} boards on their own clocks, rolled {re['roll_deg']:.0f}° and rolling {re['roll_rate_deg_s']}°/s, local sound speed {re['sound_speed']:.0f} m/s | targets at {re['deep_true_m']:.0f} m and {re['shallow_true_m']:.0f} m, 1 km | boards synchronised to {re['worst_residual_us']:.2f} µs; {lst(re['deep_depth_m'])} m "
+             f"| `flank_elevation_free`: three rows, free field, rolled {f['roll_deg']:.0f}°, three targets near 1 km | depths 10, 60, 160 m | track depth errors {lst(f['depth_errors_m'], 1)} m |\n"
+             f"| `flank_elevation_shallow`: 100 m of water, bounces to second order, 1 km | depth {sh['true_depth_m']:.0f} m, direct path {sh['true_elevation_deg']:+.2f}° | {lst(sh['depth_m'])} m, {lst(sh['elevation_deg'], 1)}°, path {sh['path'][0]} |\n"
+             f"| `flank_elevation_rehearsal`: raw 102.4 kHz, {re['boards']} boards on their own clocks, rolled {re['roll_deg']:.0f}° and rolling {re['roll_rate_deg_s']}°/s, local sound speed {re['sound_speed']:.0f} m/s | targets at {re['deep_true_m']:.0f} m and {re['shallow_true_m']:.0f} m, 1 km | boards synchronised to {re['worst_residual_us']:.2f} µs; {lst(re['deep_depth_m'])} m "
              f"(with the attitude of the ping instead of the arrival: {lst(re['deep_depth_with_transmit_attitude_m'])} m); the shallow one {lst(re['shallow_depth_m'], 1)} m, merged with its surface echo |\n")
     pull2 = max(abs(v - f2["true_depth_m"]) for v in f2["depth_m"])
     pull3 = max(abs(v - sh["true_depth_m"]) for v in sh["depth_m"])
-    sc2 = load_scenario_config("popoto_face_2row_shallow")
+    sc2 = load_scenario_config("flank_face_2row_shallow")
     one_leg = float(sc2["platform"]["position"][2]) * f2["true_depth_m"] / f2["range_m"]      # range excess of a surface bounce on one leg
     L.append(f"**What a channel does to the depth, and the sigma does not say.** An echo that bounced once on one leg arrives just behind the direct echo ({one_leg:.1f} m in the\n"
              f"two-row check, against a range resolution of {mp['range_resolution_m']:.3f} m) and from another elevation; it is not cleanly separated, and it pulls the angle. In the two-row check at 3 km the target at {f2['true_depth_m']:.0f} m reads\n"
@@ -1043,7 +1043,7 @@ def stacked_rows(D) -> list:
              "- **Own depth, and the surface.** None of the reach figures here contains the surface-reflected path. Against a target near the surface in water that does not duct, own depth is worth more than any row: "
              + _surface_line() +
              "- **Band.** Another band moves every row: spacing and row length scale with the wavelength, the reach with absorption and noise\n"
-             "  (`tools/popoto_range_study.py`), and the rows' repeat spacing with it.\n"
+             "  (`tools/flank_range_study.py`), and the rows' repeat spacing with it.\n"
              f"- **Cost** goes with the channel count: boards = channels / 8, one cable per hydrophone and one reference per board, {lr['raw_data_rate_mbit_s'] / lr['elements']:.2f} Mbit/s and "
              f"{lr['samples_per_ping_per_channel'] * 4 / 1e6:.1f} MB per ping per\n  channel (to {lr['max_range_m'] / 1e3:.1f} km, as recorded now), compute in proportion (measured at 32, 64 and 96 channels).\n"
              "- **Passive.** Listening gains with the row's length like the active map, and the rows give each bearing an elevation; the repeats and the roll apply unchanged.\n")
@@ -1052,7 +1052,7 @@ def stacked_rows(D) -> list:
     L.append("**Data path and compute.** Checked at the boards' rate (102.4 kHz, 24 bit) with 32, 64 and 96 channels: board blocks over UDP "
              f"({st['1']['udp_block_samples']}, {st['2']['udp_block_samples']} and {st['3']['udp_block_samples']} samples a datagram), the C++ and Python\nassemblers, Sensor Bridge frames ({st['2']['hsb_frame_bytes']:,} and {st['3']['hsb_frame_bytes']:,} bytes for 1600 samples at 64 and 96 channels), "
              "the container file and the chain carry them\nunchanged. The record format already stores every hydrophone's position and the attitude samples: no format change. "
-             f"On pings of the `popoto_12km`\nscenario's size (baseband) the C++ chain takes {t['1']['seconds_per_ping']:.2f}, {t['2']['seconds_per_ping']:.2f} and {t['3']['seconds_per_ping']:.2f} s for one, two and three rows on {B['cpu_threads']} shared CPU threads, against "
+             f"On pings of the `flank_12km`\nscenario's size (baseband) the C++ chain takes {t['1']['seconds_per_ping']:.2f}, {t['2']['seconds_per_ping']:.2f} and {t['3']['seconds_per_ping']:.2f} s for one, two and three rows on {B['cpu_threads']} shared CPU threads, against "
              f"{lr['min_ping_interval_s']:.1f} s between pings:\nreal time with room.\n"
              + (f"(Timings are from an otherwise idle machine with the earlier row heights; the work does not depend on them.) **At the boards' full rate it is not real time on such a CPU**: one full-length ping (102.4 kHz real, 0.5 to 13 km) took {full['1']['seconds_per_ping']:.0f}, {full['2']['seconds_per_ping']:.0f} and "
                 f"{full['3']['seconds_per_ping']:.0f} s (measured with\nearlier row heights; the map dominates and does not depend on them). The band is {(f_hi - f_lo) / 1e3:.0f} kHz wide, so the samples carry {102.4e3 / (2 * (f_hi - f_lo)):.0f} times "
@@ -1069,11 +1069,11 @@ def stacked_rows(D) -> list:
              "- The SPRINT-Nav: attitude accuracy, output rate, time-stamp accuracy and message format (from its datasheet and interface document). The adapter from\n"
              "  its messages to the navigation datagram is not written; DVL altitude plus depth as the water-depth source is not wired in.\n"
              "- The projector: which, its source level, its place on the face, and how fast the inputs recover from its direct sound (*The projector's direct sound*).\n"
-             f"- Board synchronisation between rows: {need['0.05']:.2f} µs for 0.05°. Not answered; whether Popoto boards can be batched at all is a question for Popoto.\n"
+             f"- Board synchronisation between rows: {need['0.05']:.2f} µs for 0.05°. Not answered; whether Flank boards can be batched at all is a question for Flank.\n"
              "- The sound-speed profile: a profile built from the vehicle's own readings, and profile families, are not built; today's chain has the gradient prior,\n"
              "  the local sound speed and a supplied profile.\n"
              "- Compute at the boards' full rate: both options (decimate first; GPU) are to be prepared; neither has been timed at the full rate on the hardware that would be used.\n"
-             "- The parts list's open questions (`design/popoto_parts.md`).\n")
+             "- The parts list's open questions (`design/flank_parts.md`).\n")
     return L
 
 
@@ -1131,7 +1131,7 @@ def write_report(D, reqs, out_md):
              f"{d['max_advance_per_ping_m']:.3f} m per ping (half the array), which at the full {d['max_range_m']:.0f} m range allows "
              f"{d['max_speed_at_max_range_m_s']:.2f} m/s. Kraken publishes 40 kHz, a 109 cm array, 3.3 cm × 3.0 cm and 2 to 6 knots for "
              "the MINSAS 120; the 330 kHz centre frequency is the owner's figure; element count, pitch and element sizes are choices made here.\n")
-    L.append("The Popoto array is shown as its scenario uses it (32 hydrophones, 6–10 kHz). `array.count` sets the size; "
+    L.append("The Flank array is shown as its scenario uses it (32 hydrophones, 6–10 kHz). `array.count` sets the size; "
              "boards of eight inputs follow.\n")
     sys.path.insert(0, str(ROOT / "tools"))
     import reference_plan
@@ -1145,7 +1145,7 @@ def write_report(D, reqs, out_md):
     L.extend(reference_plan.parts_section())
     L.append("## 4. Timing and data\n")
     L.append("| Quantity | " + " | ".join(f"`{n}`" for n in DESIGN_SONARS) + " | How it is derived |\n| --- |" + " --- |" * (len(DESIGN_SONARS) + 1))
-    for label, key, dig, how in [("Full range (m)", "max_range_m", 0, "config: `receive.window.range` (scenario window for the Popoto array)"),
+    for label, key, dig, how in [("Full range (m)", "max_range_m", 0, "config: `receive.window.range` (scenario window for the Flank array)"),
                                  ("Pulse length (ms)", "pulse_ms", 1, "config"),
                                  ("Shortest ping interval (s)", "min_ping_interval_s", 3, "2 × range / c + pulse"),
                                  ("ADC rate (kHz)", "adc_rate_khz", 1, "config: `receive.sample_rate`"),
@@ -1159,7 +1159,7 @@ def write_report(D, reqs, out_md):
     L.append("![Link budgets](design/link_budgets.png)\n")
     L.append("Output SNR = SL − 2 TL + TS − NL + array gain + 10 log10(T), with spherical spreading plus Francois–Garrison\n"
              f"absorption and the four-term ambient-noise fit at {WIND:.0f} m/s wind (`gpusonar.sonar_equation`). Noise only: these are free-field budgets with no\n"
-             "site, so there is no boundary to scatter (`SonarEquation(reverberation_db=...)`, `gpusonar.reverb_budget`, add it at a site; the Popoto builds' sites do: Sec. 3).\n")
+             "site, so there is no boundary to scatter (`SonarEquation(reverberation_db=...)`, `gpusonar.reverb_budget`, add it at a site; the Flank builds' sites do: Sec. 3).\n")
     L.append("| Quantity | " + " | ".join(f"`{n}`" for n in DESIGN_SONARS) + " |\n| --- |" + " --- |" * len(DESIGN_SONARS))
     for label, key, dig in [("Source level (dB re 1 µPa at 1 m)", "source_level_db", 0), ("Absorption (dB/km)", "absorption_db_per_km", 1),
                             ("Noise spectrum level (dB re 1 µPa²/Hz)", "noise_spectrum_db", 1), ("Target strength assumed (dB)", "target_strength_db", 0),
@@ -1183,11 +1183,11 @@ def write_report(D, reqs, out_md):
              '  cross; on `fls_120k_cross` `v5` and the narrow beams are at 222 dB, and on `fls_170k_cross` and `fls_330k_cross`\n'
              '  `v20` is at 198 dB, and the SNR on those beams moves by the same 12.04 dB (SL enters the budget once). Not redrawn\n'
              "  in the figure; a real projector's drive limit, efficiency and mutual impedance are not modelled.\n")
-    study = json.loads((ROOT / "docs" / "design" / "popoto_range_study.json").read_text())
-    cur, lr = study["current_array"], D["popoto_long_range"]
-    L.append("### Popoto array to 12 km: which frequency and how much power\n")
-    L.append("![Source level needed for 12 km against frequency](design/popoto_range_study.png)\n")
-    L.append(f"From `tools/popoto_range_study.py`: target +{study['target_strength_db']:.0f} dB, {study['pulse_s']:.0f} s pulse, "
+    study = json.loads((ROOT / "docs" / "design" / "flank_range_study.json").read_text())
+    cur, lr = study["current_array"], D["flank_long_range"]
+    L.append("### Flank array to 12 km: which frequency and how much power\n")
+    L.append("![Source level needed for 12 km against frequency](design/flank_range_study.png)\n")
+    L.append(f"From `tools/flank_range_study.py`: target +{study['target_strength_db']:.0f} dB, {study['pulse_s']:.0f} s pulse, "
              f"{study['snr_db']:.1f} dB at one row's beamformer output ({study.get('snr_is', 'given')}), ambient noise at 5 m/s wind, spherical spreading plus absorption.\n")
     L.append(f"- **The present band cannot do it.** At {cur['frequency_hz'] / 1e3:.1f} kHz absorption alone costs about "
              f"{float(acoustics.absorption(cur['frequency_hz'], 12.0, 35.0, 50.0, model='ainslie_mccolm')) * 24000.0:.0f} dB over the 24 km round trip; 12 km would need "
@@ -1200,7 +1200,7 @@ def write_report(D, reqs, out_md):
         L.append(f"| {n} hydrophones | {v['best_frequency_hz'] / 1e3:.1f} kHz | {v['array_length_m']:.1f} m | {v['source_level_db']:.0f} dB | {v['acoustic_power_w_omni']:.0f} W |")
     for a, v in study["fixed_aperture"].items():
         L.append(f"| {float(a):.1f} m aperture ({v['hydrophones']} hydrophones) | {v['best_frequency_hz'] / 1e3:.1f} kHz | {float(a):.1f} m | {v['source_level_db']:.0f} dB | {v['acoustic_power_w_omni']:.0f} W |")
-    L.append(f"\n- **Chosen (`popoto_long_range`):** {lr['elements']} hydrophones at {lr['pitch_mm'] / 10:.0f} cm ({lr['array_length_m']:.1f} m), "
+    L.append(f"\n- **Chosen (`flank_long_range`):** {lr['elements']} hydrophones at {lr['pitch_mm'] / 10:.0f} cm ({lr['array_length_m']:.1f} m), "
              f"{lr['centre_frequency_khz'] - lr['bandwidth_khz'] / 2:.0f} to {lr['centre_frequency_khz'] + lr['bandwidth_khz'] / 2:.0f} kHz, "
              f"{lr['pulse_ms'] / 1e3:.0f} s (a hyperbolic sweep since D-256; sized for the former 1 s linear sweep), {lr['source_level_db']:.0f} dB: {_face_12km()[2]:.1f} dB in one row at 12 km on the ship-sized target in free field, not at a site (the build's budget, `gpusonar.buildspec`: Ainslie-McColm absorption; "
              f"{lr['_eq'].snr(12000.0):.1f} dB with Sec. 5's Francois-Garrison). It was sized when the budget's threshold was a typed 13 dB "
@@ -1216,7 +1216,7 @@ def write_report(D, reqs, out_md):
         for b in study["bellhop"]:
             L.append(f"| {b['frequency_hz'] / 1e3:.0f} kHz | {b['one_way_loss_db']:.1f} dB | {b['spherical_one_way_loss_db']:.1f} dB | {b['source_level_db']:.0f} dB |")
         L.append("\n  That is 14 dB less loss each way, but it holds only for that depth, bottom and profile, and at those levels\n"
-                 "  reverberation, not noise, decides detection. The `popoto_env_*` scenarios (`SCENARIOS.md`) show how much the\n"
+                 "  reverberation, not noise, decides detection. The `flank_env_*` scenarios (`SCENARIOS.md`) show how much the\n"
                  "  environment moves the answer: a downward-refracting summer profile over mud loses far more than spherical spreading.\n")
     if study.get("surface"):
         sf = study["surface"]
@@ -1224,17 +1224,17 @@ def write_report(D, reqs, out_md):
                  + ", ".join(f"{-r['peak_db']:+.0f} dB with the array at {r['own_depth_m']:g} m" for r in sf["by_own_depth"])
                  + f" (flat surface, the whole band; `gpusonar.lloyd`). In ducting water the bottom's bounces replace this term. Source levels here and in every build spec are rms levels ({sf['source_level_convention'].split(':')[0]}).\n")
     L.append("- The boards sample at 102.4 kHz and need no change for this band; the hydrophones, the projector and its power\n"
-             "  amplifier do. None is chosen; the values are in `configs/sonars/popoto_long_range.yaml` under `unconfirmed`.\n")
+             "  amplifier do. None is chosen; the values are in `configs/sonars/flank_long_range.yaml` under `unconfirmed`.\n")
     L.append("- These are noise-limited figures. Reverberation, which the scenarios include, usually sets the limit at short\n"
              "  and medium range. At the builds' site (100 m over sand, its stated Lambert −27 dB bottom and Chapman-Harris at 5 m/s: the deployment files now carry it), the coverage\n"
-             f"  picture's reach for the +5 dB class of `popoto_face_1x32` from 50 m is {_coverage_reach('xl_auv')}; the +25 dB classes stay noise-limited (`gpusonar.coverage`, `reverberation`).\n- Source levels are design values, not measured; the front-end sensitivities and gains in the configs are placeholders.\n"
-             "- For the Popoto array the simulation uses Bellhop multipath, which in shallow water carries more energy to long\n"
+             f"  picture's reach for the +5 dB class of `flank_face_1x32` from 50 m is {_coverage_reach('xl_auv')}; the +25 dB classes stay noise-limited (`gpusonar.coverage`, `reverberation`).\n- Source levels are design values, not measured; the front-end sensitivities and gains in the configs are placeholders.\n"
+             "- For the Flank array the simulation uses Bellhop multipath, which in shallow water carries more energy to long\n"
              "  range than spherical spreading (see `RESULTS.md`).\n")
     L.append("## 6. Scenario geometry\n")
     for n in fls:
         L.append(f"![{SCENARIO_OF[n]}](design/geometry_{SCENARIO_OF[n]}.png)\n")
     L.append("![sas_minsas_survey](design/geometry_sas_minsas_survey.png)\n")
-    L.append("![popoto_far_mover](design/geometry_popoto_far_mover.png)\n")
+    L.append("![flank_far_mover](design/geometry_flank_far_mover.png)\n")
     L.append("Every scenario, including those not shown here, has a plan and side view drawn from its file by\n"
              "`tools/scenario_diagrams.py` in `docs/scenarios/`. Simulated images, animations, detections and tracks are in\n"
              "`SCENARIOS.md`.\n")
@@ -1254,7 +1254,7 @@ def build(write=True):
         for n in ("fls_120k", "fls_170k", "fls_330k"):
             draw_fls_geometry(n, out / f"geometry_{SCENARIO_OF[n]}.png")
         draw_sas_geometry(out / "geometry_sas_minsas_survey.png")
-        draw_popoto_geometry(out / "geometry_popoto_far_mover.png")
+        draw_flank_geometry(out / "geometry_flank_far_mover.png")
         (out / "derived.json").write_text(json.dumps(
             {"sonars": {n: {k: v for k, v in d.items() if not k.startswith("_")} for n, d in D.items()},
              "requirements": reqs}, indent=2))
@@ -1287,7 +1287,7 @@ def main(argv=None):
     for r in reqs:
         print(("FAIL " if not r["met"] else ("PART " if r.get("status") == "partly met" else "ok   ")) + r["id"] + ": " + r["value"])
     if args.check:
-        # The page's staleness is said whether or not a requirement fails (D-329: POP-3 is partly met, so the exit is 1
+        # The page's staleness is said whether or not a requirement fails (D-329: FLK-3 is partly met, so the exit is 1
         # either way and the STALE line is what tells the two apart).
         on_disk = md.read_text().split("<!-- measured -->", 1)[0] if md.exists() else ""
         stale = on_disk.strip() != text.strip()

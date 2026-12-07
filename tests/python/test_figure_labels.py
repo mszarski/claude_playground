@@ -37,14 +37,14 @@ def layouts():
 
 @pytest.fixture(scope="module")
 def primer():
-    return _load("popoto_physics_diagrams")
+    return _load("flank_physics_diagrams")
 
 
 # --- Item 1: projector label read from the build specs -------------------------------------------------------------
 
 def test_projector_label_reads_build_specs_and_source_array(layouts):
     label = layouts.projector_label([4.0, 0.0, 0.0])
-    for build, prefix in (("popoto_face_3x32", ""), ("popoto_face_3x32_ss5", "SS5 alt: ")):
+    for build, prefix in (("flank_face_3x32", ""), ("flank_face_3x32_ss5", "SS5 alt: ")):
         p = yaml.safe_load((ROOT / "configs" / "builds" / f"{build}.yaml").read_text(encoding="utf-8"))["projector"]
         level, dur = float(p["source_level_db_rms"]), float(p["waveform"]["duration_s"])
         model = f"{p['model']}, " if p.get("model") else ""
@@ -52,7 +52,7 @@ def test_projector_label_reads_build_specs_and_source_array(layouts):
     # The SS5 alternate the audit names: 203 dB rms, 4 s HFM.
     assert "203 dB rms (4 s HFM)" in label.split("SS5 alt: ", 1)[1]
     # Spacing is whatever tools/projector_candidates.py holds (being changed elsewhere): read, never hard-coded.
-    sa = layouts._source_array_for("popoto_face_3x32_ss5")
+    sa = layouts._source_array_for("flank_face_3x32_ss5")
     assert sa is not None
     assert f"{int(sa['units'])} units {float(sa['spacing_m']):.2f} m apart" in label
 
@@ -81,7 +81,7 @@ def test_timing_range_axis_reads_window_start_for_every_stage():
 
 def test_system_diagram_default_chain_is_backprojection_with_mvdr_opt_in():
     dr = _load("design_report")
-    st = dr.live_chain_stages("popoto_vehicle_elevation")
+    st = dr.live_chain_stages("flank_vehicle_elevation")
     default = " ".join(st["default"])
     assert "backprojection" in default
     assert "Elevation and depth" in default
@@ -184,7 +184,7 @@ def test_primer07_kmah_doublet_and_caustic_scaling(primer):
 
 
 def test_primer07_illustrative_floor_is_minus_19_db():
-    src = (TOOLS / "popoto_physics_diagrams.py").read_text(encoding="utf-8")
+    src = (TOOLS / "flank_physics_diagrams.py").read_text(encoding="utf-8")
     assert "iw_floor = 0.012" in src
     assert 10.0 * math.log10(0.012) == pytest.approx(-19.2, abs=0.05)
     assert "illustrative" in src.split("iw_floor = 0.012", 1)[1].splitlines()[0]

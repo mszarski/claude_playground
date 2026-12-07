@@ -165,7 +165,7 @@ def test_digital_tvg_completes_the_hardware_ramp():
 
 
 def test_remove_dc():
-    sonar = SonarModel.load("popoto_8", {"receive": {"window": {"range": [100.0, 130.0]}}})
+    sonar = SonarModel.load("flank_8", {"receive": {"window": {"range": [100.0, 130.0]}}})
     rec = simulate_ping(sonar, make_pose(), Scene(), noise_rms=1e-3, adc=False, rng=np.random.default_rng(0))
     s = rec.samples
     s.array = rec.samples.array + 0.25

@@ -15,8 +15,8 @@ from gpusonar.config import list_configs, load_sonar_config
 from gpusonar.sim import (ImageSourceProvider, Scene, make_pose, run_scenario, simulate_ping)
 from gpusonar.sonar import SonarModel
 
-ALL_SONARS = ["l12_5d", "p4_2v", "fls_300k", "sas_rail", "sas_auv", "popoto_8", "popoto_8_low",
-              "popoto_4x8", "flank_32"]
+ALL_SONARS = ["l12_5d", "p4_2v", "fls_300k", "sas_rail", "sas_auv", "flank_8", "flank_8_low",
+              "flank_4x8", "flank_32"]
 
 
 def small(name, r0, r1, **extra):
@@ -42,28 +42,28 @@ def test_every_named_sonar_is_shipped():
     shipped = set(list_configs("sonars"))
     assert set(ALL_SONARS) <= shipped                 # the nine the brief names
     # Anything beyond those is listed here on purpose, so additions are deliberate.
-    assert shipped - set(ALL_SONARS) == {"subbottom", "popoto_4x7", "fls_750k",
+    assert shipped - set(ALL_SONARS) == {"subbottom", "flank_4x7", "fls_750k",
                                          # the owner's designs (docs/DESIGN.md)
-                                         "fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "popoto_array",
-                                         "popoto_long_range",
+                                         "fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "flank_array",
+                                         "flank_long_range",
                                          # the optional stacked rows of the long-range array (elevation and depth)
-                                         "popoto_long_range_2row", "popoto_long_range_3row", "popoto_long_range_2row_clocks",
-                                         "popoto_long_range_3row_clocks",
+                                         "flank_long_range_2row", "flank_long_range_3row", "flank_long_range_2row_clocks",
+                                         "flank_long_range_3row_clocks",
                                          # the 3 x 40 alternate face and its projector and band options (D-322)
-                                         "popoto_long_range_3x40", "popoto_long_range_3x40_clocks", "popoto_long_range_3x40_2ring",
-                                         "popoto_long_range_3x40_2ring_clocks", "popoto_long_range_3x40_4ring",
-                                         "popoto_long_range_3x40_4ring_clocks", "popoto_long_range_3x40_8k",
-                                         "popoto_long_range_3x40_8k_clocks", "popoto_long_range_3x40_ss5",
-                                         "popoto_long_range_3x40_ss5_clocks",
+                                         "flank_long_range_3x40", "flank_long_range_3x40_clocks", "flank_long_range_3x40_2ring",
+                                         "flank_long_range_3x40_2ring_clocks", "flank_long_range_3x40_4ring",
+                                         "flank_long_range_3x40_4ring_clocks", "flank_long_range_3x40_8k",
+                                         "flank_long_range_3x40_8k_clocks", "flank_long_range_3x40_ss5",
+                                         "flank_long_range_3x40_ss5_clocks",
                                          # the prototype on the test AUV (one row) and the static drop-in array (two or
                                          # three rows), and their board-clock variants
-                                         "popoto_testauv_1row", "popoto_testauv_1row_clocks",
-                                         "popoto_static_2row", "popoto_static_3row", "popoto_static_2row_clocks",
-                                         "popoto_static_3row_clocks",
-                                         # the face with one row of the long module: generated from configs/builds/popoto_face_1x32.yaml
-                                         "popoto_face_1row", "popoto_face_1row_clocks",
-                                         # the sea-state-5 alternate of the full face (D-255): generated from configs/builds/popoto_face_3x32_ss5.yaml
-                                         "popoto_long_range_3row_ss5", "popoto_long_range_3row_ss5_clocks",
+                                         "flank_testauv_1row", "flank_testauv_1row_clocks",
+                                         "flank_static_2row", "flank_static_3row", "flank_static_2row_clocks",
+                                         "flank_static_3row_clocks",
+                                         # the face with one row of the long module: generated from configs/builds/flank_face_1x32.yaml
+                                         "flank_face_1row", "flank_face_1row_clocks",
+                                         # the sea-state-5 alternate of the full face (D-255): generated from configs/builds/flank_face_3x32_ss5.yaml
+                                         "flank_long_range_3row_ss5", "flank_long_range_3row_ss5_clocks",
                                          # Wave 2 & 3 additions (D-303, D-304): 400 kHz FLS, 600 kHz UHF SAS, 16x64 3-D steerable FLS
                                          "fls_400k", "sas_uhf_600k", "fls_330k_3d",
                                          # the Mills crosses of the 2-D FLS sonars (sonar-v3at): base the line-array file
@@ -89,8 +89,8 @@ def test_sonar_config_builds_a_valid_record(name):
         ("l12_5d", 128, 0.3e-3, 5.0e6, 50e6),
         ("p4_2v", 64, 0.3e-3, 2.72e6, 50e6),
         ("fls_300k", 128, 2.5e-3, 300e3, 1.25e6),
-        ("popoto_8", 8, 0.027, 27.5e3, 102400.0),
-        ("popoto_4x8", 32, 0.094, 27.5e3, 102400.0),
+        ("flank_8", 8, 0.027, 27.5e3, 102400.0),
+        ("flank_4x8", 32, 0.094, 27.5e3, 102400.0),
         ("flank_32", 32, 0.094, 8e3, 64000.0),
     ],
 )
@@ -115,12 +115,12 @@ def test_brief_specifics():
     l12 = SonarModel.load("l12_5d")
     assert [len(g) for g in l12.mux_groups] == [64, 64]
     assert 140_000 <= l12.window()[1] <= 160_000  # "about 150k samples per ping"
-    sparse = SonarModel.load("popoto_8", {"array": {"layout_choice": "sparse"}})
+    sparse = SonarModel.load("flank_8", {"array": {"layout_choice": "sparse"}})
     assert sparse.aperture == pytest.approx(3.0)
     assert len(np.unique(np.round(np.diff(np.sort(sparse.positions[:, 0])), 6))) > 1
-    low = SonarModel.load("popoto_8_low")
+    low = SonarModel.load("flank_8_low")
     assert (low.waveform_config["f_start"], low.waveform_config["f_stop"]) == (6e3, 10e3)
-    assert len(SonarModel.load("popoto_4x8").boards) == 4
+    assert len(SonarModel.load("flank_4x8").boards) == 4
 
 
 def test_mux_halves_carry_their_element_indices():
@@ -218,12 +218,12 @@ def test_flank_echo_level_follows_the_sonar_equation():
     assert 20 * np.log10(plateau) == pytest.approx(volts_db, abs=0.7)
 
 
-@pytest.mark.parametrize("name", ["flank_32", "fls_300k", "sas_auv", "popoto_8"])
+@pytest.mark.parametrize("name", ["flank_32", "fls_300k", "sas_auv", "flank_8"])
 def test_lfm_echo_delay_by_matched_filter(name):
     c = 1500.0
     sonar_full = SonarModel.load(name)
     dur = min(sonar_full.waveform_config["duration"], 0.02)
-    r0 = {"flank_32": 300.0, "fls_300k": 20.0, "sas_auv": 20.0, "popoto_8": 100.0}[name]
+    r0 = {"flank_32": 300.0, "fls_300k": 20.0, "sas_auv": 20.0, "flank_8": 100.0}[name]
     sonar = small(name, r0 - 5.0, r0 + 5.0, transmit={"waveform": {"duration": dur}},
                   receive={"kind": "baseband"})
     target = sonar.boresight * r0 + np.array([0.3, 0.0, 0.0])
@@ -337,7 +337,7 @@ def test_surface_image_arrives_inverted_at_the_image_delay():
     c = 1500.0
     # Projector co-located with the array so the two single-bounce paths coincide
     # instead of beating against each other.
-    sonar = small("popoto_8", 95.0, 110.0, transmit={"lever_arm": [0, 0, 0], "waveform": {
+    sonar = small("flank_8", 95.0, 110.0, transmit={"lever_arm": [0, 0, 0], "waveform": {
         "type": "gaussian", "f_start": 20e3, "f_stop": 35e3, "duration": 4e-4}})
     pose = make_pose(position=(0.0, 0.0, 5.0))           # 5 m below the surface
     target = np.array([0.0, 100.0, 8.0])
@@ -388,7 +388,7 @@ def test_board_clock_offset_shifts_that_boards_samples():
     c = 1500.0
     base = {"transmit": {"waveform": {"type": "gaussian", "f_start": 20e3, "f_stop": 35e3,
                                       "duration": 4e-4}}}
-    sonar = small("popoto_4x8", 95.0, 105.0, **base)
+    sonar = small("flank_4x8", 95.0, 105.0, **base)
     target = np.array([0.0, 100.0, 0.0])
     rec = simulate_ping(sonar, make_pose(), Scene().add_points([target]),
                         environment={"sound_speed": c}, absorption_model="none", adc=False)
@@ -425,7 +425,7 @@ def test_adc_quantises_and_clips():
 
 
 def test_noise_level():
-    sonar = small("popoto_8", 100.0, 400.0)
+    sonar = small("flank_8", 100.0, 400.0)
     rec = simulate_ping(sonar, make_pose(), Scene(), noise_rms=3e-4, adc=False,
                         rng=np.random.default_rng(0))
     assert rec.samples.array.std() == pytest.approx(3e-4, rel=0.01)

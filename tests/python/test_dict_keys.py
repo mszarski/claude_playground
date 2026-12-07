@@ -20,7 +20,7 @@ def record():
 @pytest.fixture(scope="module")
 def reference():
     """The shared reference signal as a sonar file describes it (mode, level and channels beside what the sync reads)."""
-    return dict(SonarModel.load("popoto_static_3row_clocks").config["receive"]["reference"])
+    return dict(SonarModel.load("flank_static_3row_clocks").config["receive"]["reference"])
 
 
 def refused(where, key, nearest):
@@ -30,7 +30,7 @@ def refused(where, key, nearest):
 
 def test_ping_assembler_refuses_unknown_decimate_and_reference_keys(record, reference):
     core.PingAssemblerCpp(record, {"stopband_db": 60.0})
-    clocks = SonarModel.load("popoto_static_3row_clocks").make_record(core.Pose())
+    clocks = SonarModel.load("flank_static_3row_clocks").make_record(core.Pose())
     core.PingAssemblerCpp(clocks, {}, reference)                    # the sonar's description of the burst: taken as it is
     with pytest.raises(ValueError, match=refused("PingAssemblerCpp: decimate.", "f_lo", "f_low")):
         core.PingAssemblerCpp(record, {"f_lo": 30e3})

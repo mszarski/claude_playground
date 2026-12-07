@@ -19,7 +19,7 @@ synthesis, and the imaging correction.
    speed; only the `eigenray` tier (Bellhop, a separate GPL-3 process) has water that changes with depth
    or range (`docs/handoff/SIMULATION.md`, the tiers row and "Range-dependent water"). No FLS or SAS
    scene uses the `eigenray` tier or carries a profile: all 42 scenes that name it are on `flank_32` or
-   a `popoto_*` sonar (`configs/scenarios/`, counted 2026-12-03).
+   a `flank_*` sonar (`configs/scenarios/`, counted 2026-12-03).
 2. **The imaging kernel uses one sound speed per ping** (`libs/recon/include/sonar/recon/backproject_kernel.hpp`,
    `g.sound_speed`). Its only refraction is a flat water-to-sediment interface (`refracted_time`, D-23).
 3. **So a thermocline's effect on FLS and SAS is neither simulated nor corrected, and has no oracle.**

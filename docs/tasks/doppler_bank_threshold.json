@@ -1,5 +1,5 @@
 {
- "sonar": "popoto_long_range",
+ "sonar": "flank_long_range",
  "pings": 40,
  "max_per_beam": 33,
  "seed": 7000,

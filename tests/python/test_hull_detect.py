@@ -38,17 +38,17 @@ NOISE = 2.0e-4
 
 @pytest.fixture(scope="module")
 def sonar():
-    return SonarModel.load("popoto_long_range", WINDOW)
+    return SonarModel.load("flank_long_range", WINDOW)
 
 
 @pytest.fixture(scope="module")
 def sonar_far():
-    return SonarModel.load("popoto_long_range", WINDOW_FAR)
+    return SonarModel.load("flank_long_range", WINDOW_FAR)
 
 
 @pytest.fixture(scope="module")
 def sonar_3row():
-    return SonarModel.load("popoto_long_range_3row", WINDOW)
+    return SonarModel.load("flank_long_range_3row", WINDOW)
 
 
 @pytest.fixture(scope="module")
@@ -372,7 +372,7 @@ def test_doppler_bank_eval_and_deep12_eval_record_all_tracks(tmp_path, monkeypat
     monkeypatch.setattr(doppler_bank_eval, "load_scenario_config", fast_free_field)
     case_json = tmp_path / "deep12_ss3_hfm2.json"
     rc = doppler_bank_eval.main([
-        "popoto_12km_deep_sea_state_5", "--pings", "3", "--background", "0",
+        "flank_12km_deep_sea_state_5", "--pings", "3", "--background", "0",
         "--engines", "cpp", "--truth-at", "reflection", "--gate-range-m", "250",
         "--off-only", "--chain-set", "cfar.hull_span_m=100.0", "--json", str(case_json),
     ])

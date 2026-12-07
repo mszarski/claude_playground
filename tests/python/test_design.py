@@ -26,9 +26,9 @@ def built():
 def test_every_requirement_is_met(built):
     _, reqs, _ = built
     assert len(reqs) >= 30
-    assert {"POP-3", "POP-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
+    assert {"FLK-3", "FLK-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
     assert [r["id"] for r in reqs if not r["met"]] == []
-    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): POP-3 false alarms are shown <= 1e-3 at 95 % across 20 000 pings, so every requirement is `met`.
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): FLK-3 false alarms are shown <= 1e-3 at 95 % across 20 000 pings, so every requirement is `met`.
     assert [r["id"] for r in design_report.check_failed(reqs)] == []
     assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == []
     for r in reqs:
@@ -55,25 +55,25 @@ def test_derived_numbers_follow_from_the_configs(built):
     assert sas["along_track_resolution_cm"] == pytest.approx(2.1)
     assert sas["range_resolution_cm"] == pytest.approx(1.875)
     assert sas["max_advance_per_ping_m"] == pytest.approx(0.544, abs=1e-4)
-    assert D["popoto_array"]["array_gain_db"] == pytest.approx(10 * np.log10(32), abs=0.02)        # against isotropic noise: 10 log N within 0.02 dB at this pitch
-    far = D["popoto_long_range"]
+    assert D["flank_array"]["array_gain_db"] == pytest.approx(10 * np.log10(32), abs=0.02)        # against isotropic noise: 10 log N within 0.02 dB at this pitch
+    far = D["flank_long_range"]
     assert far["centre_frequency_khz"] == pytest.approx(5.0) and far["elements"] == 32
     assert far["pitch_in_wavelengths_at_top_of_band"] <= 0.61               # 0.15 m at 6 kHz
     # 12 km: one row's SNR against what the chain's own detector needs of it (no typed threshold); the 27.5 kHz array is nowhere near
     from gpusonar import buildspec as bs
-    need = {n: bs.detection(bs.derive(bs.load(f"popoto_face_{n}x32")))["threshold_db"] for n in (1, 3)}
+    need = {n: bs.detection(bs.derive(bs.load(f"flank_face_{n}x32")))["threshold_db"] for n in (1, 3)}
     # D-256: the 2 s hyperbolic sweep carries 3 dB more energy than the former 1 s linear sweep, so ONE row now holds the
     # free-field point too (one row's SNR 17.9 dB here against 15.8 needed; at 1 s it was 14.9 dB, between the three rows' and one row's need)
-    assert need[3] < need[1] < far["_eq"].snr(12000.0) and D["popoto_array"]["_eq"].snr(12000.0) < 0.0
+    assert need[3] < need[1] < far["_eq"].snr(12000.0) and D["flank_array"]["_eq"].snr(12000.0) < 0.0
     assert far["array_gain_db"] == pytest.approx(bs.directivity_db(32, 0.15, 5000.0), abs=1e-9)        # from_sonar: the array's gain against isotropic noise
 
 
 def test_twelve_km_study_matches_the_sonar_equation(built):
-    """tools/popoto_range_study.py and the link budget in DESIGN.md are separate code: they must agree."""
-    spec = importlib.util.spec_from_file_location("study", ROOT / "tools" / "popoto_range_study.py")
+    """tools/flank_range_study.py and the link budget in DESIGN.md are separate code: they must agree."""
+    spec = importlib.util.spec_from_file_location("study", ROOT / "tools" / "flank_range_study.py")
     study = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(study)
-    eq = built[0]["popoto_long_range"]["_eq"]
+    eq = built[0]["flank_long_range"]["_eq"]
     need = float(study.required_source_level(eq.center_frequency, 12000.0, 32, 25.0, eq.pulse_duration, 13.0))
     assert need == pytest.approx(eq.source_level_db - (eq.snr(12000.0) - 13.0), abs=0.6)
     # Lower frequency is better down to about 4 kHz, then noise and array length turn it round.
@@ -112,23 +112,23 @@ def test_element_count_and_pitch_are_configurable(name):
     assert rec.samples.n_channels == 2 * base.n_elements
 
 
-def test_popoto_array_scales_by_one_number():
+def test_flank_array_scales_by_one_number():
     for n, boards in ((8, 1), (16, 2), (32, 4), (64, 8), (44, 6)):
-        s = SonarModel.load("popoto_array", {"array": {"count": n}})
+        s = SonarModel.load("flank_array", {"array": {"count": n}})
         assert s.n_elements == n and len(s.boards) == boards
         assert s.channel_board.tolist() == [i // 8 for i in range(n)]
         rec = s.make_record(make_pose())
         assert rec.samples.n_channels == n and len(rec.metadata.boards) == boards
     # Another band: the pitch follows by hand, the boards do not care.
-    low = SonarModel.load("popoto_array", {"array": {"count": 32, "pitch": 0.094},
+    low = SonarModel.load("flank_array", {"array": {"count": 32, "pitch": 0.094},
                                            "transmit": {"waveform": {"f_start": 6e3, "f_stop": 10e3}}})
     assert low.aperture == pytest.approx(31 * 0.094)
     # With the defaults it is the stock eight-hydrophone board.
-    assert np.allclose(SonarModel.load("popoto_array").positions, SonarModel.load("popoto_8").positions)
+    assert np.allclose(SonarModel.load("flank_array").positions, SonarModel.load("flank_8").positions)
 
 
-# --- POP-3: whom the 12 km requirement is for (the owner, 2026-11-26; D-235) -----------------------------------------
-# The owner: "Large submerged mostly but also Large Ship is what we care about". POP-3 is checked for `large_submerged`
+# --- FLK-3: whom the 12 km requirement is for (the owner, 2026-11-26; D-235) -----------------------------------------
+# The owner: "Large submerged mostly but also Large Ship is what we care about". FLK-3 is checked for `large_submerged`
 # first and `ship` second, at the free-field design point and at every illustrative site of the depth plan; the
 # requirement row may not read as a bare pass while a listed site fails.
 
@@ -136,18 +136,18 @@ import json as _json
 import re as _re
 from gpusonar import depthplan
 
-_PLAN = ROOT / "docs" / "design" / "popoto_depth_planner.json"
-_TRADE = ROOT / "docs" / "design" / "popoto_trade_study.json"
+_PLAN = ROOT / "docs" / "design" / "flank_depth_planner.json"
+_TRADE = ROOT / "docs" / "design" / "flank_trade_study.json"
 
 
-def _pop3(reqs):
-    return next(r for r in reqs if r["id"] == "POP-3")
+def _flk3(reqs):
+    return next(r for r in reqs if r["id"] == "FLK-3")
 
 
 def _sites():
-    """The trade study's illustrative sites (docs/design/popoto_trade_study.json) and the shipped face's plans for them."""
+    """The trade study's illustrative sites (docs/design/flank_trade_study.json) and the shipped face's plans for them."""
     sites = [s["name"] for s in _json.loads(_TRADE.read_text())["sites"]]
-    plans = _json.loads(_PLAN.read_text())["builds"]["popoto_face_3x32"]["plans"]
+    plans = _json.loads(_PLAN.read_text())["builds"]["flank_face_3x32"]["plans"]
     return sites, plans
 
 
@@ -166,9 +166,9 @@ def _hull_span_threshold_delta(build_name: str) -> float:
     return bs.detection(d)["threshold_db"] - bs.detection(d_pre)["threshold_db"]
 
 
-def test_pop3_names_both_classes_large_submerged_first(built):
+def test_flk3_names_both_classes_large_submerged_first(built):
     _, reqs, _ = built
-    r = _pop3(reqs)
+    r = _flk3(reqs)
     assert r["classes"] == ["large_submerged", "ship"]
     words = r["requirement"]
     assert "Large submerged mostly but also Large Ship is what we care about" in words and "2026-11-26" in words
@@ -180,13 +180,13 @@ def test_pop3_names_both_classes_large_submerged_first(built):
     assert "the worst sea state in which 12 km must hold" not in r["value"]
 
 
-def test_pop3_cell_is_not_a_bare_pass_while_a_site_fails(built):
+def test_flk3_cell_is_not_a_bare_pass_while_a_site_fails(built):
     _, reqs, text = built
-    r = _pop3(reqs)
+    r = _flk3(reqs)
     sites, plans = _sites()
     failing = sorted({s for s in sites for c in ("large_submerged", "ship") if plans[s]["classes"][c]["recommended"]["margin_db"] < 0.0})
     assert failing, "the committed plan has failing illustrative sites: this test is written for that case"
-    row = next(line for line in text.splitlines() if line.startswith("| POP-3 |"))
+    row = next(line for line in text.splitlines() if line.startswith("| FLK-3 |"))
     cell = row.rstrip(" |").rsplit(" | ", 1)[1]
     assert cell.strip() not in ("yes", "**yes**") and "not" in cell
     for s in failing:
@@ -204,7 +204,7 @@ def test_design_point_table_per_site_equals_the_planner(built):
     tx = _json.loads(_TRADE.read_text())["transmit"]
     shipped = next(o["id"] for o in tx["options"] if o["shipped"])
     assert shipped == "2 s 197 dB"
-    delta_th = _hull_span_threshold_delta("popoto_face_3x32")
+    delta_th = _hull_span_threshold_delta("flank_face_3x32")
     assert delta_th == pytest.approx(0.0, abs=1e-12)
     # The section leads with the two named classes, the primary first, and keeps xl_auv as information only.
     head = sec.strip().split("\n\n", 1)[0]
@@ -234,7 +234,7 @@ def test_design_point_table_per_site_equals_the_planner(built):
     assert lsm == sorted(lsm)
 
 
-def test_pop3_free_field_figures_equal_the_planners(built):
+def test_flk3_free_field_figures_equal_the_planners(built):
     """The design point's per-class free-field margin (buildspec.performance's ship-sized entry moved by each class's low
     target strength) equals the depth plan's own free-field margin at every site of the design point's 5 m/s wind."""
     import sys
@@ -249,10 +249,10 @@ def test_pop3_free_field_figures_equal_the_planners(built):
             assert X["free"][c]["margin_db"] == pytest.approx(plans[s]["classes"][c]["free_field_margin_db"], abs=0.01), (c, s)
 
 
-# --- POP-3 by sea state: the baseline and the alternate (the owner, 2026-11-27; D-255, Q68) ------------------------------
+# --- FLK-3 by sea state: the baseline and the alternate (the owner, 2026-11-27; D-255, Q68) ------------------------------
 # "Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and prototyping, so
 # the first design end to end can be ss3)." The baseline is the shipped face (2 s, 197 dB HFM), up to sea state 3; the
-# alternate is configs/builds/popoto_face_3x32_ss5.yaml (4 s, 203 dB HFM), at sea state 5. Every figure computed, none typed.
+# alternate is configs/builds/flank_face_3x32_ss5.yaml (4 s, 203 dB HFM), at sea state 5. Every figure computed, none typed.
 
 _D255 = "Make it sea state 5 but have that as an alternate and the baseline is sea state 3"
 
@@ -261,18 +261,18 @@ def _tx_grid():
     return _json.loads(_TRADE.read_text())["transmit"]["grid"]["results"]
 
 
-def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
+def test_flk3_states_the_baseline_and_the_alternate_by_sea_state(built):
     import sys
     sys.path.insert(0, str(ROOT / "tools"))
     import reference_plan as rp
     _, reqs, _ = built
-    r = _pop3(reqs)
+    r = _flk3(reqs)
     v = r["value"]
     assert _D255 in v and "2026-11-27" in v
     X = rp.twelve_km_by_site()
     D = X["designs"]
     assert (D["baseline"]["build"], D["baseline"]["sea_state"], D["alternate"]["build"], D["alternate"]["sea_state"]) == (
-        "popoto_face_3x32", 3, "popoto_face_3x32_ss5", 5)
+        "flank_face_3x32", 3, "flank_face_3x32_ss5", 5)
     grid = _tx_grid()
     # D-349 (2e-4 a ping): large_submerged +4.32 -> +4.04 dB, ship +6.22 -> +5.95 dB.
     # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): large_submerged +4.04 -> +3.92 dB, ship +5.95 -> +5.83 dB.
@@ -288,24 +288,24 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     assert min(D["baseline"]["next_sea_state_margins_db"].values()) < 0.0
     by_ss = v.split("**By sea state", 1)[1]
     assert by_ss.index("the **baseline**") < by_ss.index("up to sea state 3") < by_ss.index("the **alternate** for sea state 5")
-    assert "`popoto_face_3x32_ss5`" in v and "4 s 203 dB" in v and "2 x Neptune T170 (vertical stack)" in v
+    assert "`flank_face_3x32_ss5`" in v and "4 s 203 dB" in v and "2 x Neptune T170 (vertical stack)" in v
 
 
-def test_pop3_status_says_what_each_design_holds_and_does_not(built):
-    """Under the accepted non-shadow POP-3 scope, both baseline (SS3) and alternate (SS5) meet specification (`status == "met"`),
+def test_flk3_status_says_what_each_design_holds_and_does_not(built):
+    """Under the accepted non-shadow FLK-3 scope, both baseline (SS3) and alternate (SS5) meet specification (`status == "met"`),
     while the status words still name per design what is and is not held, including `summer_60m_mud_profile` thermocline shadow."""
     _, reqs, text = built
-    r = _pop3(reqs)
+    r = _flk3(reqs)
     assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
     assert m.startswith("yes (within accepted non-shadow scope): **Evidence behind \"met\"")
     assert "partly: detection yes" not in m
-    assert "`popoto_face_3x32`" in m and "`popoto_face_3x32_ss5`" in m
+    assert "`flank_face_3x32`" in m and "`flank_face_3x32_ss5`" in m
     assert "baseline" in m and "alternate" in m
     alt_part = m.split("alternate", 1)[1]
     assert "`deep_no_bottom_return_sea_state_5`" in alt_part
     assert "`summer_60m_mud_profile`" in m and "thermocline shadow outside no-dive surface-layer reach" in m and "not held by either design" in m
-    row = next(line for line in text.splitlines() if line.startswith("| POP-3 |"))
+    row = next(line for line in text.splitlines() if line.startswith("| FLK-3 |"))
     assert m in row
 
 
@@ -316,7 +316,7 @@ def test_the_design_point_table_has_the_alternates_column_at_the_sea_state_5_sit
     sec = _section(text, "The 12 km design point")
     head = next(line for line in sec.splitlines() if line.startswith("| Site | Class |"))
     assert "Alternate" in head and "4 s, 203 dB" in head
-    spec = bs.load("popoto_face_3x32_ss5")
+    spec = bs.load("flank_face_3x32_ss5")
     (site,) = [e for e in environment.load_list("illustrative") if e["name"] == "deep_no_bottom_return_sea_state_5"]
     plan = depthplan.plan(bs.derive(spec), site, bs.target_classes_of(spec, range_m=12000.0))
     for c in ("large_submerged", "ship"):
@@ -328,15 +328,15 @@ def test_the_design_point_table_has_the_alternates_column_at_the_sea_state_5_sit
     assert [x.strip() for x in other.split("|")][5] == "not planned"
 
 
-# --- POP-3 against the measurement at the deep site (docs/tasks/doppler_deep12_eval.json; sonar-rctz, Q67, Q68) ----------
+# --- FLK-3 against the measurement at the deep site (docs/tasks/doppler_deep12_eval.json; sonar-rctz, Q67, Q68) ----------
 
 def _deep12():
     return _json.loads((ROOT / "docs" / "tasks" / "doppler_deep12_eval.json").read_text())
 
 
-def test_pop3_status_says_what_was_measured_for_each_design(built):
+def test_flk3_status_says_what_was_measured_for_each_design(built):
     _, reqs, text = built
-    r = _pop3(reqs)
+    r = _flk3(reqs)
     assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
     A = _deep12()["acceptance"]
@@ -372,7 +372,7 @@ def test_pop3_status_says_what_was_measured_for_each_design(built):
 
 def test_design_point_table_shows_reach_limited_by_and_reference_design_lists_reverberation_rows_gain(built):
     """sonar-8fzu (D-236): `docs/REFERENCE_DESIGN.md` documents `operation.coverage.reverberation_rows_gain`,
-    `docs/design/popoto_depth_planner.json` carries `reach_limited_by`, and *The 12 km design point* table in
+    `docs/design/flank_depth_planner.json` carries `reach_limited_by`, and *The 12 km design point* table in
     `docs/DESIGN.md` shows `reach_limited_by` alongside `limited_by`."""
     ref_text = (ROOT / "docs" / "REFERENCE_DESIGN.md").read_text()
     assert "`operation.coverage.reverberation_rows_gain`" in ref_text
@@ -410,13 +410,13 @@ def test_design_report_check_exits_nonzero_on_partly_met_not_met_and_stale_doc(m
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text))
     assert design_report.main(["--check"]) == 0
 
-    partly = [dict(r, status="partly met") if r["id"] == "POP-3" else dict(r) for r in reqs]
-    assert [r["id"] for r in design_report.check_failed(partly)] == ["POP-3"]
+    partly = [dict(r, status="partly met") if r["id"] == "FLK-3" else dict(r) for r in reqs]
+    assert [r["id"] for r in design_report.check_failed(partly)] == ["FLK-3"]
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, partly, text))
     assert design_report.main(["--check"]) == 1
 
-    failed = [dict(r, met=False, status="not met") if r["id"] == "POP-3" else dict(r) for r in reqs]
-    assert [r["id"] for r in design_report.check_failed(failed)] == ["POP-3"]
+    failed = [dict(r, met=False, status="not met") if r["id"] == "FLK-3" else dict(r) for r in reqs]
+    assert [r["id"] for r in design_report.check_failed(failed)] == ["FLK-3"]
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, failed, text))
     assert design_report.main(["--check"]) == 1
 

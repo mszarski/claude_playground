@@ -1420,8 +1420,8 @@ angles, so only pairs of paths that meet the boundary at different angles move: 
 with a bottom-bounced leg, and the same holds for a monostatic sonar over a bottom (one path direct, the
 other bottom-bounced), so every scenario with a surface law and multipath moves, not only bistatic
 items. Measured at A3 (one ping, the surface-law items alone, no targets or noise, `mean_angle` ->
-`geometric_mean`, whole record / worst twentieth of it): `popoto_12km` -1.28 / -1.33 dB,
-`popoto_env_gravel_30m` -0.98 / -1.06, `flank_patrol` -0.91 / -1.05, `flank_sst_shallow` -0.08 / -1.43,
+`geometric_mean`, whole record / worst twentieth of it): `flank_12km` -1.28 / -1.33 dB,
+`flank_env_gravel_30m` -0.98 / -1.06, `flank_patrol` -0.91 / -1.05, `flank_sst_shallow` -0.08 / -1.43,
 `fls_120k_transit` -0.01 / -0.35, `fls_170k_traffic` -0.01 / -0.15, `fls_330k_transit` -0.00 / -0.08. Dahl (1999) eq. (13) is a published bistatic bubble term; the geometric mean is the closer of the
 two rules to it (0.3-5 dB), neither reproduces it.
 
@@ -1538,11 +1538,11 @@ the CUDA sum through `ReverbShapeKernel` and `ReverbPulseKernel`): the sequence 
 Gamma = 1 - dT/dt (TR 0702 eqs. (63)-(64), Sec. 8.3, confirmed: "a spectral line at f_S is received at
 f_R = Gamma f_S"), so a line at f should move by `2 (v . u) f / c`. The old law is exact at fc only; at f it is off by
 (f - fc) / fc of the shift. Where it bit:
-- a tone away from the band's centre: on the 4.0-6.6 kHz train of `popoto_12km_large_submerged_tone` (fc 5.3 kHz)
+- a tone away from the band's centre: on the 4.0-6.6 kHz train of `flank_12km_large_submerged_tone` (fc 5.3 kHz)
   the 6.5 kHz tone saw the still water at 5.3 / 6.5 = 0.815 of its physical ridge; the live chain's notch (branch
   `notch`) sits at the physical ridge, and the tone path's false detections on target-free pings (22 to 25 in 4 pings
   on the device) lay on the scaled ridge (`docs/tasks/DOPPLER.md` GL.8 on branch `notch`). Measured on the beamformed
-  record (the GL.8 host scene: `popoto_long_range` with that train, 1.5 m/s along the line, a Lambert bottom 50 m
+  record (the GL.8 host scene: `flank_long_range` with that train, 1.5 m/s along the line, a Lambert bottom 50 m
   below, image sources, three seeds, eight beams at 10-25 deg either side; the +-30 deg beams take in the 6.5 kHz
   grating lobe at 32.4 deg and are left out): ridge over the physical shift 0.817 under `centre`, **1.007** under
   `per_frequency` (residual rms 0.10 and 0.12 Hz).
@@ -1576,7 +1576,7 @@ either law (no shift, nothing scaled). Cost: the per-sector work is the same two
 interpolation of the pulse (16 multiply-adds a pulse sample); the old code already transformed a shifted pulse per
 sector, so nothing that was shared becomes per sector. Measured generator time on the host, one ping's items, four
 calls each on an idle core: `fls_120k_transit` C++ 1.92 -> 1.95 s (1.0 x), NumPy 2.77 -> 3.10 s (1.1 x);
-`popoto_far_mover` (image sources) C++ 3.2 -> 3.6 s (1.14 x), NumPy 5.4 -> 7.5 s (1.4 x). Inside whole scene runs on a
+`flank_far_mover` (image sources) C++ 3.2 -> 3.6 s (1.14 x), NumPy 5.4 -> 7.5 s (1.4 x). Inside whole scene runs on a
 shared machine: 0.8 to 1.5 x, `sst_pursuit` (bistatic, many components, 20 m/s) 1.44 x. On the device the scaled pulse
 is one more element-wise kernel step (16 taps and three double-precision sine-cosine pairs a pulse sample; estimate,
 not measured: milliseconds a call on an L4, beside the transforms).
@@ -2888,7 +2888,7 @@ direction the ray leaves the projector towards that element (the line from the a
 source to the element, mirrored in the horizontal once per bounce). Exact for straight rays
 and flat horizontal boundaries. A projector on a face with a half-space pattern facing out
 has zero response in the plane of the face; real baffles leak and diffract, which is not
-modelled: without a measured pattern, omnidirectional (the Popoto files) is the pessimistic
+modelled: without a measured pattern, omnidirectional (the Flank files) is the pessimistic
 choice.
 
 What runs where: analytic pulses, the C++ kernel (host or CUDA) on both engines; sampled
@@ -2953,7 +2953,7 @@ clock (same kernel, full fidelity), passed through the model, and discarded. Ech
 reverberation and noise in that interval are not simulated: they are tens of dB below any
 limit and change no state.
 
-### 22.3 What it gives for the Popoto files (as configured; several inputs unconfirmed)
+### 22.3 What it gives for the Flank files (as configured; several inputs unconfirmed)
 
 `tools/direct_sound_study.py` -> `docs/design/direct_sound_study.json`. With SL 197 dB,
 sensitivity -208 dB re 1 V/uPa, 43 dB gain, 2.61 V full scale (all flagged unconfirmed in
@@ -2980,11 +2980,11 @@ beyond the pulse itself (minimum range `c (T + r / c) / 2`: 78 m and 753 m for 0
   at the same input as at gain 1).
 - Real (passband) records only: a complex envelope cannot be clipped.
 - Before the window only the direct arrival is simulated. A strong echo or boundary return
-  before the window that overloads by itself is not seen (none does in the Popoto cases:
+  before the window that overloads by itself is not seen (none does in the Flank cases:
   the first surface return at 10 m depth is 26 dB below the direct sound at 1 m).
 - Hull-borne (structural) paths from the projector to the hydrophones, and electrical
   crosstalk from the power amplifier, are not modelled; either can exceed the water path.
-- No parameter of the Popoto board's overload behaviour is known to us. Dead times, time
+- No parameter of the Flank board's overload behaviour is known to us. Dead times, time
   constants, rails and the gain split in the scenarios, tests and study are illustrative.
 
 ---
@@ -3344,7 +3344,7 @@ wind to 15 m/s, low grazing angles: the "below about 40 degrees" we used to prin
 
 ## 24. The surface image in a link budget; own depth as a lever [OURS]
 
-`python/gpusonar/lloyd.py`, `depthplan.py`, `target_classes.py`; `tools/popoto_depth_planner.py`,
+`python/gpusonar/lloyd.py`, `depthplan.py`, `target_classes.py`; `tools/flank_depth_planner.py`,
 `tools/surface_image_validation.py`. No source beyond the repository's own functions: the image
 construction is derived in the module's docstring, the roughness factor is
 `acoustics.rough_coherent_reflection`, the bubble law `sim.surface` `apl_1994`, the bottom
@@ -3382,7 +3382,7 @@ engines, own depth 10 to 600 m, target 4 / 30 / 150 m, 12 and 3 km: within 0.8 d
 C++ chain with noise: within 0.6 dB from -15 to +12 dB. Bellhop, one way at 12 km: surface image
 only, energy within 0.6 dB (0.1 dB except in the 10 m / 4 m null, where the arrivals file's digits
 limit Bellhop); 100 m over sand, the image series within 0.1 dB in energy and 0.2 dB in two-way
-peak. The projector 1.5 m below the array (popoto_long_range) is 1.2 dB in a null.
+peak. The projector 1.5 m below the array (flank_long_range) is 1.2 dB in a null.
 
 *A finding on the way.* For the same target in free field the chain's detector reports 12.2 dB
 less than the link budget's SNR. A 0.5 m range cell recovers 3.3 dB, a rectangular aperture
@@ -4055,7 +4055,7 @@ Not in it: range dependence of the water or the bottom, a rough bottom, the caus
 
 **The observation.** The two-row face (rows 1.5 m apart, 4 to 6 kHz, range resolution c / 2B = 0.375 m) 30 m deep in
 100 m of water, a target at 3 km. For the target at 60 m the reported depth was 98, 97 and 11 m on three pings with a
-stated sigma of 11 to 15 m. Moving the target through the column (`popoto_face_2x32` rehearsal scenario, three pings
+stated sigma of 11 to 15 m. Moving the target through the column (`flank_face_2x32` rehearsal scenario, three pings
 each, C++ chain) shows what the rows read:
 
 | target depth, m | elevation read, degrees | depth reported, m |
@@ -4238,12 +4238,12 @@ tests, which at that threshold is 1.7 to 2.2 times what the flat factor counted 
 
 | build | rows | Pd 0.5, dB: before, after | Pd 0.9, dB: before, after | a detection's `snr_db` at least, dB: before, after |
 | --- | --- | --- | --- | --- |
-| `popoto_face_1x32` | 1 | 15.65, 15.77 | 17.25, 17.38 | 13.50, 13.61 |
-| `popoto_face_2x32` | 2 | 13.09, 13.24 | 14.70, 14.84 | 11.07, 11.21 |
-| `popoto_face_3x32` | 3 | 11.64, 11.78 | 13.24, 13.37 | 9.76, 9.89 |
-| `popoto_static_2x32` | 2 | 12.82, 12.96 | 14.47, 14.60 | 10.82, 10.95 |
-| `popoto_static_3x32` | 3 | 11.37, 11.52 | 13.02, 13.14 | 9.52, 9.65 |
-| `popoto_testauv_1x32` | 1 | 15.16, 15.27 | 16.85, 16.96 | 13.02, 13.12 |
+| `flank_face_1x32` | 1 | 15.65, 15.77 | 17.25, 17.38 | 13.50, 13.61 |
+| `flank_face_2x32` | 2 | 13.09, 13.24 | 14.70, 14.84 | 11.07, 11.21 |
+| `flank_face_3x32` | 3 | 11.64, 11.78 | 13.24, 13.37 | 9.76, 9.89 |
+| `flank_static_2x32` | 2 | 12.82, 12.96 | 14.47, 14.60 | 10.82, 10.95 |
+| `flank_static_3x32` | 3 | 11.37, 11.52 | 13.02, 13.14 | 9.52, 9.65 |
+| `flank_testauv_1x32` | 1 | 15.16, 15.27 | 16.85, 16.96 | 13.02, 13.12 |
 
 **What is not measured.** The default budget is one false detection in a thousand pings; counting there would take a
 hundred thousand pings. The thresholds at that budget rest on the growth law beyond the measured range (u of 22 to 28
@@ -4548,7 +4548,7 @@ the sinc of the band 1 / T holds T: 1.76 dB less on spread reverberation and not
 **Cost** (C(b)). The pair loop makes the absorption and the table lookup once a path (results within 1e-12); the
 coverage picture keeps the recommendation's own depths while the water, the profile and the sonar hold, so a refresh
 after a change of own depth computes the present depth only: 5.5 to 8 s first and 0.5 s after, against 0.7 s for every
-refresh of the picture without the term before (0.07 s after a change of depth now) (popoto_face_1x32 over the 100 m shelf, 4 cores
+refresh of the picture without the term before (0.07 s after a change of depth now) (flank_face_1x32 over the 100 m shelf, 4 cores
 shared; the first refresh with the term is still 8 to 11 times the old one; convergence costs 3 to 4 s a call in 30 to 60 m of water).
 
 **Laws.** The scattering strengths are the simulator's: `sim.simulator.reverberation_item_strength` turns a
@@ -4770,7 +4770,7 @@ Code: `libs/core/include/sonar/core/waveform.hpp` (`hfm_phase_and_freq`, `Wavefo
 - **Schema compatibility (`1.0.0 -> 1.1.0`):** `PingRecord` readers compiled against schema `1.0.0` reject HDF5 files
   whose `transmit/waveform_type == 4` (`WaveformType::Hfm`) or `minor > 0`; `1.1.0` readers accept all `1.0.0` and
   `1.1.0` records. Arbitrary sampled HFM (`{type: sampled, source: hfm}`) remains `WaveformType::Arbitrary = 3`.
-- **Blind range and single-ping range rate:** the shipped `popoto_long_range` baseline (`2.0 s`, `4–6 kHz`, `197 dB rms`,
+- **Blind range and single-ping range rate:** the shipped `flank_long_range` baseline (`2.0 s`, `4–6 kHz`, `197 dB rms`,
   `D-262`) is monostatically blind inside `c T / 2 = 1.5 km` (`0.75 km` at `1.0 s`; closed when opted into `short_range`
   `0.25 s`, `187.5 m`, `D-265`/`D-281`). Because `doppler.mode: sweep_bank` requires `WaveformType::Lfm` (where chirp
   decorrelation discriminates velocity), single-ping HFM detections carry no range-rate estimate.
@@ -4849,7 +4849,7 @@ Code: `libs/detect/src/statistic.cpp` (`topk_gamma_tail`, `topk_gamma_threshold`
 **Limits and trade-offs when opted in (`cfar.hull_span_m = 0.0` default is bit-identical off).**
 - **Point-target budget-split cost:** adding the hull scale splits `false_alarms_per_ping` across `3` scales (`sample`,
   `cell_mean`, `hull`) instead of `2`, raising single-sample point thresholds by `+0.092 dB` (`1` row) and `+0.075 dB`
-  (`3` rows; `-0.09 dB` measured margin on `point` and `crossing` in `popoto_12km_deep`).
+  (`3` rows; `-0.09 dB` measured margin on `point` and `crossing` in `flank_12km_deep`).
 - **Radial merge and velocity-gate widening:** when `hull_span_m > 0`, detections on a beam merge across `hull_span_m`
   (unless `cfar.merge_m` is explicit), tracker radial sigma widens to `hypot(range_sigma, 0.5 * hull_span_m)` (`52.2 m`
   for `100 m`), and `classify.max_fit_rms` floors at `0.75 * hull_span_m` (`75.0 m`), preventing bow-to-stern glint
@@ -4905,7 +4905,7 @@ For `x > 1`:
    `topk_gamma_tail` agrees to `1e-9`; against `200,000`-trial Monte Carlo for fractional `a` (`M = 51, K = 5`) within
    `4 %`; and on `24` simulated noise-only pings holds empirical false alarms to `2.125` vs `2.20` (`budget = 2.5`).
    Measured gains: **`+3.43 / +3.41 dB`** on `100 m` closing/oblique hulls at `4.8 km` and **`+2.63 dB`** (`+6.85 ->
-   +9.48 dB`, `0` background false alarms) on 96-channel Bellhop `popoto_12km_deep` on CUDA (`D-288`).
+   +9.48 dB`, `0` background false alarms) on 96-channel Bellhop `flank_12km_deep` on CUDA (`D-288`).
 
 ---
 
@@ -5176,22 +5176,22 @@ is exact, the anomaly relaxes monotonically to `c_bg(z)` at abyssal depths `z >>
 
 ---
 
-## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (D-301) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
+## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Flank `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (D-301) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Flank HFM / 3-row Vernier RC sensitivity]
 
 Code: `python/gpusonar/sim/receiver.py` (`apply_analog_filter`, `analog_filter_group_delay_s`,
-`popoto_hfm_filter_sensitivity`, `iq_image_rejection_db`, `apply_iq_impairments`). Tests:
+`flank_hfm_filter_sensitivity`, `iq_image_rejection_db`, `apply_iq_impairments`). Tests:
 `tests/python/test_receiver_analog_filter.py`.
 
 **Limits and hardware context first.**
 - **Default is ideal flat passband:** `receive.analog_filter` and `receive.impairments` are opt-in (`None` by default so
-  existing scenarios are bit-identical). They quantify hardware sensitivity ahead of physical Popoto board bench tests (`Q2,
+  existing scenarios are bit-identical). They quantify hardware sensitivity ahead of physical Flank board bench tests (`Q2,
   Q3, Q4, Q74`: the PMM6081 capture board specifies `10–100 kHz`, whereas the long-range flank array operates an octave lower
   at **`4–6 kHz`**).
 - **Linear time-invariant SOS + static memoryless I/Q:** `apply_analog_filter` synthesises bilinear-warped digital SOS stages
   (`scipy.signal.butter`, `cheby1`, `bessel` after `Thomson 1949`, `via secondary`); `apply_iq_impairments` models frequency-independent
   gain/phase mismatch (`frequency-selective I/Q skew` is not modelled).
 
-### 40.1 Group-delay dispersion & Popoto `4–6 kHz` HFM / 3-row Vernier RC-tolerance sensitivity
+### 40.1 Group-delay dispersion & Flank `4–6 kHz` HFM / 3-row Vernier RC-tolerance sensitivity
 
 A causal analog filter `H_c(i 2 pi f) = |H_c(f)| exp(+i psi(f))` introduces frequency-dependent group delay:
 
@@ -5199,9 +5199,9 @@ A causal analog filter `H_c(i 2 pi f) = |H_c(f)| exp(+i psi(f))` introduces freq
 tau_g(f) = -(1 / (2 pi)) d psi(f) / d f
 ```
 
-evaluated via `scipy.signal.sosfreqz` phase derivatives (`analog_filter_group_delay_s`). On Popoto's `2 s`, `4–6 kHz` HFM sweep
+evaluated via `scipy.signal.sosfreqz` phase derivatives (`analog_filter_group_delay_s`). On Flank's `2 s`, `4–6 kHz` HFM sweep
 (`f_c = 5 kHz`, `B = 2 kHz`), an aggressive AC-coupling / pre-select high-pass corner near `f_hp ~ 3.5–4.0 kHz` (if present on
-a `10–100 kHz`-rated front end) acts in two ways (`popoto_hfm_filter_sensitivity`, `ours`):
+a `10–100 kHz`-rated front end) acts in two ways (`flank_hfm_filter_sensitivity`, `ours`):
 
 1. **Amplitude droop & matched-filter range walk:** `|H_c(4 kHz)| < |H_c(6 kHz)|` attenuates the early `4 kHz` portion of the
    `2 s` sweep (`droop_4khz_db`), while non-constant `tau_g(f)` across `4–6 kHz` shifts and broadens the uncompensated matched-filter
@@ -5647,7 +5647,7 @@ autocorrelation, which is the correlation of WHITE noise after compression. The 
 band: the ambient spectrum falls across 4 to 6 kHz (the Wenz shape the simulator draws) and the beam's rejection of isotropic
 noise grows with frequency (its directivity), so the beam's noise spectrum is tilted across the band and its correlation
 reaches further along range than the replica's. A cell mean then holds fewer independent looks than planned and its tail is
-heavier. Measured on the deployed chain's own map of the deep scene's target-free pings (`popoto_face_3x32`, sea state 3,
+heavier. Measured on the deployed chain's own map of the deep scene's target-free pings (`flank_face_3x32`, sea state 3,
 three rows added; 2 pings a variant, the same seeds, the scene changed one thing at a time with the simulator's own keys;
 equivalent looks of a cell mean over its background, three rows; the replica's plan: 16.65):
 
@@ -5693,7 +5693,7 @@ map sample of the window as a draw, m = M x block cells x samples per cell = 51 
 from 6.88 to 7.00 dB on this map. On synthetic white compressed noise (`test_noise_model.py`) the replica's m runs 2.9 and
 2.4 times what was asked at 1e-2 and 1e-3 a window, m = 408 0.83 and 0.61.
 
-**The budget arithmetic for the deployed map** (`popoto_face_3x32` and `_ss5` at the deep scene's window, 11.3 to 12.7 km;
+**The budget arithmetic for the deployed map** (`flank_face_3x32` and `_ss5` at the deep scene's window, 11.3 to 12.7 km;
 the deployed chain: bearings -60 to 60 degrees every 0.5, three rows added, 2 m cells of 8 samples, hull on). The record's map
 is 699 cells x 241 bearings, 28.7 independent beams (the sector's width in sin(bearing) over a beamwidth, plus one). The
 budget 1e-3 a ping is shared by three tests, 3.3e-4 each. As the code computes it today (replica):
@@ -5889,7 +5889,7 @@ for the boundary lends its mirrored part (centre at 2 z_b - z, vertical slowness
 times the boundary's coefficient (-1 at the surface; the bottom's at the beam's grazing angle); a beam that has just
 come off it lends its mirrored part to the history before, divided by the coefficient of that reflection (both engines
 record each crossing's most recent reflection and its coefficient). Without it the beams' weights at a receiver within
-W of a boundary summed to less than one. Measured against the exact closed form: `popoto_env_gravel_30m` many-bounce
+W of a boundary summed to less than one. Measured against the exact closed form: `flank_env_gravel_30m` many-bounce
 arrivals p90 1.66 -> 0.00 dB; summer mud 2.53 -> 0.60 dB; the Lloyd mirror at receivers 0.5 to 2 m deep within 0.1 dB
 (test). The beam's taper beyond the last traced ray of a bounce history is not changed: the closed form keeps full
 amplitude to a history's edge, a beam does not (the closed-form test counts those edge arrivals apart). Over relief the
@@ -5936,7 +5936,7 @@ window; at `170 kHz` (`fls_170k_traffic`), forcing all 12 stern-propeller scatte
 turned incoherent spatial averaging into a single-draw Swerling-1 fade.
 
 **52.3 Unbiased Gamma-looks Smallest-Of CFAR against multipath self-masking (`cfar.background: "smallest_of"`;
-Trunk 1978 `via secondary` Richards 2014 Sec. 7.4, multi-look Gamma debiasing `ours`).** On `popoto_face_2row_shallow`
+Trunk 1978 `via secondary` Richards 2014 Sec. 7.4, multi-look Gamma debiasing `ours`).** On `flank_face_2row_shallow`
 (`100 m` water, `3 km` range, `14` bounce orders), late surface/bottom arrivals fill the entire far training window
 `[3015 m, 3115 m]` (`guard_m = 20 m`, `train_m = 100 m`) with `+27 dB` self-clutter while the near window
 `[2875 m, 2975 m]` holds clean ambient noise (`1x`), inflating the two-sided cell-averaging mean by `+24 dB` and
@@ -5957,13 +5957,13 @@ executed identically in Python and C++ (`DetectorCellKernel` / `DetectorHullKern
 
 ## 53. Acoustic intuition and scale regimes across long-range flank (`4–12 kHz`), SAS (`100–600 kHz`), and FLS (`120–750 kHz`) [OURS, with standard acoustic relations VIA SECONDARY]
 
-Code: `python/gpusonar/acoustics.py` (`NOMINAL_SOUND_SPEED`, `sound_speed`, `absorption_francois_garrison`), `python/gpusonar/sonar.py`, `python/gpusonar/buildspec.py`, `python/gpusonar/fls3d.py`, `python/gpusonar/recon/{fls,mills_cross,sas,volume}.py`, `libs/recon/include/sonar/recon/backproject_kernel.hpp`. Configs: `configs/builds/popoto_face_3x32.yaml` (default) and `popoto_face_3x40.yaml` (alternate, `D-322`), `configs/sonars/fls_{120k,170k,330k,330k_3d,750k}*.yaml`, `configs/sonars/sas_{auv,minsas120,uhf_600k,rail}.yaml`.
+Code: `python/gpusonar/acoustics.py` (`NOMINAL_SOUND_SPEED`, `sound_speed`, `absorption_francois_garrison`), `python/gpusonar/sonar.py`, `python/gpusonar/buildspec.py`, `python/gpusonar/fls3d.py`, `python/gpusonar/recon/{fls,mills_cross,sas,volume}.py`, `libs/recon/include/sonar/recon/backproject_kernel.hpp`. Configs: `configs/builds/flank_face_3x32.yaml` (default) and `flank_face_3x40.yaml` (alternate, `D-322`), `configs/sonars/fls_{120k,170k,330k,330k_3d,750k}*.yaml`, `configs/sonars/sas_{auv,minsas120,uhf_600k,rail}.yaml`.
 
 **Limits, approximations, and cross-modality non-equivalences first (`ours`, `docs/SYSTEM_SUMMARY.md`).**
 - **One simulator and one backprojection kernel do not mean identical physics across families (`ours`):**
-  1. *Boundary and propagation fidelity:* Long-range Popoto/flank scenes run curved waveguide eigenrays (`eigenray`, `35` scenes) or multi-bounce `image_source` with rough wind-driven sea surfaces (`D-351`); gallery stripmap SAS scenes (`sas_minsas_*`, `sas_uhf_mesh_shipwreck`, `wreck_sas`, `minefield_sas`) run `free_field` because uncompensated surface/bed bounces drop SAS image sharpness by `~3x` (`178,767 -> 63,747`, `D-201`, `docs/FUTURE_WORK.md`); FLS scenes span `image_source`, `refracted` (`D-332`), and `free_field`.
+  1. *Boundary and propagation fidelity:* Long-range flank scenes run curved waveguide eigenrays (`eigenray`, `35` scenes) or multi-bounce `image_source` with rough wind-driven sea surfaces (`D-351`); gallery stripmap SAS scenes (`sas_minsas_*`, `sas_uhf_mesh_shipwreck`, `wreck_sas`, `minefield_sas`) run `free_field` because uncompensated surface/bed bounces drop SAS image sharpness by `~3x` (`178,767 -> 63,747`, `D-201`, `docs/FUTURE_WORK.md`); FLS scenes span `image_source`, `refracted` (`D-332`), and `free_field`.
   2. *Seabed scatterer representation:* SAS scenes pin thousands of deterministic point scatterers per square metre (`type: seafloor` / `seafloor_patch`, drawn once per run in world coordinates) so multi-ping phase centres see a stationary coherent speckle field (`ours`), whereas long-range flank and FLS reverberation (`sim/reverb.py`) draws stochastic ring/annulus realizations per ping that never focus coherently across pings.
-  3. *Vertical interferometry status:* Popoto's 3-row unequal vertical Vernier interferometry (`[-0.75, -0.20, +0.75] m`) and waveguide `multipath_depth` are implemented in both live engines (`libs/live`, `python/gpusonar/elevation.py`); `sas_minsas120` and `sas_uhf_600k` model one side and one receive stave (`configs/sonars/sas_minsas120.yaml`), so vertical-baseline `InSAS` phase bathymetry below is stated as the governing physical law (`via secondary`) alongside `airborne_sar.py`'s cross-track `InSAR` baseline (`ours`), while multi-row SAS multipath/interferometric suppression remains open (`sonar-ya2c`).
+  3. *Vertical interferometry status:* Flank's 3-row unequal vertical Vernier interferometry (`[-0.75, -0.20, +0.75] m`) and waveguide `multipath_depth` are implemented in both live engines (`libs/live`, `python/gpusonar/elevation.py`); `sas_minsas120` and `sas_uhf_600k` model one side and one receive stave (`configs/sonars/sas_minsas120.yaml`), so vertical-baseline `InSAS` phase bathymetry below is stated as the governing physical law (`via secondary`) alongside `airborne_sar.py`'s cross-track `InSAR` baseline (`ours`), while multi-row SAS multipath/interferometric suppression remains open (`sonar-ya2c`).
   4. *Hardware and sea-trial status (`unconfirmed`):* Nothing in this repository has run on a vehicle, the physical boards, native Apple Silicon hardware, or the owner's own sea data (`D-313` calibrated public open datasets only).
 
 **53.1 Why $c \approx 1500\text{ m/s}$ governs every architectural choice (`ours`, standard relations `via secondary`).**
@@ -5972,29 +5972,29 @@ $$
 \frac{v}{c} = \frac{2.0}{1500} \approx 1.33 \times 10^{-3},
 $$
 which is $5 \times 10^5$ times larger than $v / c_{\text{em}} = 2.67 \times 10^{-9}$ for a $0.8\text{ m/s}$ marine surface contact on radar (and $\sim 1.5 \times 10^3$ times larger than a Mach-0.8 aircraft on airborne SAR, `ours`). Three immediate physical consequences follow:
-1. **Macroscopic flight times vs platform motion (`ours`):** Two-way round-trip travel time $\tau = 2 R / c$ reaches **`16.0 s` at `12 km`** (`popoto_face_3x32`, `18.93 s` ping interval; vehicle advances `24–32 m` and turns several degrees while a single pulse is in flight), **`0.60 s` at `450 m`** (`fls_170k`), and **`0.267 s` at `200 m`** (`sas_minsas120`, vehicle advances `0.53 m` — half the `1.09 m` receive array — during one ping's echo return). The radar "stop-and-hop" approximation fails across all three regimes whenever wavelength-scale phase is required (`Sec. 54`).
+1. **Macroscopic flight times vs platform motion (`ours`):** Two-way round-trip travel time $\tau = 2 R / c$ reaches **`16.0 s` at `12 km`** (`flank_face_3x32`, `18.93 s` ping interval; vehicle advances `24–32 m` and turns several degrees while a single pulse is in flight), **`0.60 s` at `450 m`** (`fls_170k`), and **`0.267 s` at `200 m`** (`sas_minsas120`, vehicle advances `0.53 m` — half the `1.09 m` receive array — during one ping's echo return). The radar "stop-and-hop" approximation fails across all three regimes whenever wavelength-scale phase is required (`Sec. 54`).
 2. **Centimetre-to-decimetre wavelengths and near-field Fresnel reach (`ours`, Fresnel scale `via secondary`):** Across the suite's two-decade frequency span (`4 kHz` to `750 kHz`), $\lambda = c / f$ shrinks by `187.5x` while the Rayleigh/Fresnel transition distance $R_{\text{FF}} = D^2 / (4\lambda)$ (where spherical wavefront sagitta across aperture $D$ equals $\lambda / 8$, or $\pi / 4\text{ rad}$ quadratic phase error; full Fraunhofer far field $2 D^2 / \lambda$ is `8x` farther) spans tens of metres to kilometres (`ours`, evaluated at $c = 1500\text{ m/s}$):
 
 | Modality & Shipped Sonar | Band (`f_c`) | Wavelength $\lambda = c/f_c$ | Effective Aperture $D$ | Near-Field $D^2 / (4\lambda)$ (`2 D^2 / \lambda`) | FG Absorption at `10 °C, 35 PSU, 100 m` (`dB/km`) | Two-Way Absorption over Operating Reach |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Flank / Popoto** (`popoto_face_3x32`, default) | `4–6 kHz` (`5 kHz`) | `300.0 mm` (`250 mm` @ `6 kHz`) | `4.80 m` ($32 \times 0.15\text{ m}$) | `19.2 m` (`153.6 m`; `184 m` @ `6 kHz`) | `0.24–0.42` (`0.322` @ `5 kHz`) | **`7.7 dB`** at `12 km` (`24 km` round-trip) |
-| **Flank 4-ring / 8k** (`popoto_face_3x40_8k`, `D-322`) | `7–9 kHz` (`8 kHz`) | `187.5 mm` (`125 mm` @ `12 kHz`) | `3.60 m` ($40 \times 0.09\text{ m}$) | `17.3 m` (`138.2 m`) | `0.67` @ `8 kHz` (`1.31` @ `12 kHz`) | **`16.1 dB`** at `12 km` (`31.4 dB` @ `12 kHz`) |
+| **Flank** (`flank_face_3x32`, default) | `4–6 kHz` (`5 kHz`) | `300.0 mm` (`250 mm` @ `6 kHz`) | `4.80 m` ($32 \times 0.15\text{ m}$) | `19.2 m` (`153.6 m`; `184 m` @ `6 kHz`) | `0.24–0.42` (`0.322` @ `5 kHz`) | **`7.7 dB`** at `12 km` (`24 km` round-trip) |
+| **Flank 4-ring / 8k** (`flank_face_3x40_8k`, `D-322`) | `7–9 kHz` (`8 kHz`) | `187.5 mm` (`125 mm` @ `12 kHz`) | `3.60 m` ($40 \times 0.09\text{ m}$) | `17.3 m` (`138.2 m`) | `0.67` @ `8 kHz` (`1.31` @ `12 kHz`) | **`16.1 dB`** at `12 km` (`31.4 dB` @ `12 kHz`) |
 | **Long-range FLS** (`fls_120k`, `fls_170k`) | `110–130` / `160–180 kHz` | `12.5 mm` / `8.82 mm` | `0.768 m` / `0.538 m` (`128` el) | `11.8 m` (`94.4 m`) / `8.2 m` (`65.6 m`) | `38.3` / `48.4` | **`34.5 dB`** at `450 m` (`43.6 dB` @ `170 kHz`) |
 | **Inspection FLS** (`fls_330k`, `fls_330k_3d`, `fls_750k`) | `330 kHz` / `750 kHz` | `4.55 mm` / `2.00 mm` | `0.282 m` / `0.064 m` | `4.4 m` (`34.9 m`) / `0.51 m` (`4.1 m`) | `78.7` / `221.0` | **`23.6 dB`** at `150 m` / **`22.1 dB`** at `50 m` |
 | **Stripmap SAS** (`sas_minsas120` / `sas_uhf_600k`) | `310–350` / `550–650 kHz` | `4.55 mm` / `2.50 mm` | $L_{\text{syn}} = R\lambda / D_{\text{tx}}$ (`21.6 m` @ `200 m` / `11.25 m` @ `90 m`) | $L_{\text{syn}}^2 / (4\lambda) = \mathbf{25.7\text{ km}}$ / **`12.7 km`** (entire swath is deep near-field!) | `78.7` / `158.1` | **`31.5 dB`** at `200 m` / **`28.5 dB`** at `90 m` |
 
-   Because SAS synthetic apertures ($L_{\text{syn}} \sim 11\text{–}22\text{ m}$) place the entire `10–200 m` swath orders of magnitude inside $L_{\text{syn}}^2 / (4\lambda)$, and FLS/Popoto targets routinely enter $2 D^2 / \lambda$ while the vehicle translates and rotates during $\tau$, **every shipped imaging and live chain in `gpusonar` defaults to exact spherical/retarded time-domain `backprojection`** (`libs/recon`, `beamformer: backprojection`) rather than plane-wave FFT steering (`ours`).
+   Because SAS synthetic apertures ($L_{\text{syn}} \sim 11\text{–}22\text{ m}$) place the entire `10–200 m` swath orders of magnitude inside $L_{\text{syn}}^2 / (4\lambda)$, and FLS/Flank targets routinely enter $2 D^2 / \lambda$ while the vehicle translates and rotates during $\tau$, **every shipped imaging and live chain in `gpusonar` defaults to exact spherical/retarded time-domain `backprojection`** (`libs/recon`, `beamformer: backprojection`) rather than plane-wave FFT steering (`ours`).
 
 3. **Francois–Garrison chemical relaxation regimes (`confirmed` constants via Jackson & Richardson 2007 App. B; Francois & Garrison 1982 unopened, `acoustics.absorption_francois_garrison`).** Seawater attenuation $\alpha(f) = A_1 P_1 \frac{f_1 f^2}{f_1^2 + f^2} + A_2 P_2 \frac{f_2 f^2}{f_2^2 + f^2} + A_3 P_3 f^2$ (`dB/km`) partitions underwater sonar into three distinct physical windows (`ours` numerical values at `10 °C, 35 PSU, 100 m`):
-   - **Boric acid $\text{B(OH)}_3$ relaxation ($f_1 \approx 0.9\text{–}1.2\text{ kHz}$):** Dominates near `1 kHz` (`0.060 dB/km`), setting the low-frequency floor for basin-scale propagation and `4–6 kHz` Popoto (`0.243–0.416 dB/km`, keeping `24 km` two-way absorption under `10 dB` so `12 km` detection is energetically feasible).
+   - **Boric acid $\text{B(OH)}_3$ relaxation ($f_1 \approx 0.9\text{–}1.2\text{ kHz}$):** Dominates near `1 kHz` (`0.060 dB/km`), setting the low-frequency floor for basin-scale propagation and `4–6 kHz` Flank (`0.243–0.416 dB/km`, keeping `24 km` two-way absorption under `10 dB` so `12 km` detection is energetically feasible).
    - **Magnesium sulfate $\text{MgSO}_4$ ionic dissociation ($f_2 \approx 70\text{–}100\text{ kHz}$):** Drives a `100x` jump in attenuation across `10–170 kHz` (`33.2 dB/km` at `100 kHz`, `48.4 dB/km` at `170 kHz`), capping medium-frequency obstacle-avoidance FLS and coastal SAS to `200–500 m`.
    - **Pure-water shear/bulk viscosity ($\propto f^2$ above `200 kHz`):** Takes over at `330–750 kHz` (`78.7 dB/km` at `330 kHz`, `158.1 dB/km` at `600 kHz`, `221.0 dB/km` at `750 kHz`), restricting sub-centimetre UHF SAS and hull-inspection FLS to `< 100–200 m` regardless of projector power.
 
 **53.2 The three spatial-resolution strategies (`ours`).**
 Because absorption forbids using `330 kHz` at `12 km` and hull geometry forbids carrying a `50 m` physical array on an AUV, the three sonar families solve the 3-D `(range, azimuth, elevation)` localization problem by fundamentally different wave physics:
-1. **Long-range Flank / Popoto (`4–12 kHz`): real horizontal aperture + 3-row Vernier interferometry + waveguide multipath + multi-second HFM integration (`ours`).**
-   - *Azimuth & energy:* A `4.80 m` (`32 x 0.15 m`, default `popoto_face_3x32`) or `3.60 m` (`40 x 0.09 m`, alternate `popoto_face_3x40`, `D-322`) hull-mounted stave gives `3.17°` (`5.38°` Hann) horizontal resolution and `+15.05 dB` isotropic array gain at `5 kHz`, while a `2.0–4.0 s` `4–6 kHz` HFM sweep (`BT = 4000–8000`) compresses a `3–6 km` wave packet into $\Delta R = c / (2B) = 0.375\text{ m}$ range cells with `+36.0` to `+39.0 dB` matched-filter gain (`Sec. 35`).
-   - *Elevation & depth:* A `1.50 m` vertical span (`5 \lambda`) is too short for a narrow pencil beam (`7.0°` three-row array-factor FWHM = `1,470 m` at `12 km`, `test_primer_numbers.py`). Popoto therefore combines **unequal 3-row Vernier heights** (`[-0.75, -0.20, +0.75] m`, pairwise baselines `0.55, 0.95, 1.50 m` suppressing wideband vertical aliases to `-4.20 dB` across `4–6 kHz`, though narrowband `5 kHz` repeats at `-0.38 dB` near `±37.1°`) with **Snell ray back-projection** (`elevation.py`) and **surface-bounce delay lag** $\Delta\tau \approx \frac{2 z_{\text{own}} z_t}{c R}$ (`multipath_depth.py`, `Sec. 25`).
+1. **Long-range Flank (`4–12 kHz`): real horizontal aperture + 3-row Vernier interferometry + waveguide multipath + multi-second HFM integration (`ours`).**
+   - *Azimuth & energy:* A `4.80 m` (`32 x 0.15 m`, default `flank_face_3x32`) or `3.60 m` (`40 x 0.09 m`, alternate `flank_face_3x40`, `D-322`) hull-mounted stave gives `3.17°` (`5.38°` Hann) horizontal resolution and `+15.05 dB` isotropic array gain at `5 kHz`, while a `2.0–4.0 s` `4–6 kHz` HFM sweep (`BT = 4000–8000`) compresses a `3–6 km` wave packet into $\Delta R = c / (2B) = 0.375\text{ m}$ range cells with `+36.0` to `+39.0 dB` matched-filter gain (`Sec. 35`).
+   - *Elevation & depth:* A `1.50 m` vertical span (`5 \lambda`) is too short for a narrow pencil beam (`7.0°` three-row array-factor FWHM = `1,470 m` at `12 km`, `test_primer_numbers.py`). Flank therefore combines **unequal 3-row Vernier heights** (`[-0.75, -0.20, +0.75] m`, pairwise baselines `0.55, 0.95, 1.50 m` suppressing wideband vertical aliases to `-4.20 dB` across `4–6 kHz`, though narrowband `5 kHz` repeats at `-0.38 dB` near `±37.1°`) with **Snell ray back-projection** (`elevation.py`) and **surface-bounce delay lag** $\Delta\tau \approx \frac{2 z_{\text{own}} z_t}{c R}$ (`multipath_depth.py`, `Sec. 25`).
 2. **Forward-Looking Sonar (`120–750 kHz`): physical 2-D beamforming for single-ping 3-D snapshots of moving scenes (`ours`).**
    - Forward-looking collision avoidance and harbour traffic monitoring (`fls_170k_traffic`, `fls_330k_transit`) view non-cooperative moving vessels head-on, where synthetic aperture fails because targets move unpredictably and look direction aligns with velocity ($\mathbf{v} \parallel \hat{\mathbf{u}}$ gives zero cross-range synthetic baseline).
    - A single horizontal RX line (`128` elements, `1.6°` azimuth FWHM) collapses elevation onto slant range, projecting a target at vertical offset $h$ onto a nearer ground range with foreshortening error
@@ -6133,7 +6133,7 @@ Code: `python/gpusonar/sim/{simulator,scene,mesh_targets,propagation,own_rays,re
 - *What it computes & YAML keys (`receive:`, `receiver:`):*
   1. **Wenz / component ambient noise + spatial coherence (`sim/noise.py`, `ambient.py`, `Sec. 50.3`):** Generates turbulence, shipping, wind (`sea_state` / `wind_speed_m_s`), and thermal noise shaped across frequency and correlated across the 3-D hydrophone geometry by the **isotropic spherical-wave $\text{sinc}(2 f d_{ij} / c)$ spatial coherence matrix** (Cholesky factor per frequency bin; `coherence: isotropic`).
   2. **Bottom-centre `T170` projector direct-sound overload & blanking (`sim/receiver.py`, `D-320`, `D-321`, `Sec. 22`):** Models the direct acoustic blast from the Neptune `T170` ring at `[0, 0, 1.0] m` (`0.26 m` from the bottom row, hitting `208.7 dB re 1 uPa` = **`+38.3 dB`** over `PMM6081` `37 mVpp` / `173.3 dB` full scale, `docs/design/direct_sound_study.json`), preamp saturation clipping, and exponential overload recovery (`overload_recovery_s: 0.05`, `unconfirmed`).
-  3. **Analog front-end filter dispersion, TVG, I/Q imbalance, sync bursts, and ADC quantization (`sim/receiver.py`, `D-301`, `Sec. 40`):** Applies causal `Butterworth`, `Chebyshev-I`, or `Bessel` anti-alias/bandpass phase dispersion and RC component tolerance mismatch across channels (`popoto_hfm_filter_sensitivity`), time-varying gain (`tvg`), quadrature I/Q gain/phase image-rejection error (`irr_db`), shared hardware calibration reference bursts (`sync.py` for multi-board sample-clock alignment), and `16`-bit or `24`-bit uniform ADC quantization with saturation clipping into `PingRecord` (`1.1.0`).
+  3. **Analog front-end filter dispersion, TVG, I/Q imbalance, sync bursts, and ADC quantization (`sim/receiver.py`, `D-301`, `Sec. 40`):** Applies causal `Butterworth`, `Chebyshev-I`, or `Bessel` anti-alias/bandpass phase dispersion and RC component tolerance mismatch across channels (`flank_hfm_filter_sensitivity`), time-varying gain (`tvg`), quadrature I/Q gain/phase image-rejection error (`irr_db`), shared hardware calibration reference bursts (`sync.py` for multi-board sample-clock alignment), and `16`-bit or `24`-bit uniform ADC quantization with saturation clipping into `PingRecord` (`1.1.0`).
 
 ---
 
@@ -6143,30 +6143,30 @@ Code: `python/gpusonar/{live,processing,doppler,tonal,detect,elevation,multipath
 
 **Limits and operational guardrails first (`ours`).**
 - **Strict Python / C++ dual-engine equivalence (`ours`):** Every stage of the long-range chain (`conditioning -> pulse compression -> backprojection -> multiscale CFAR -> SBL / Vernier elevation / multipath depth -> tracker -> classifier`) exists in both `python/gpusonar/live.py` and `libs/live` and must produce matching detections, sigmas, tracks, and classifications (`test_live_cpp.py`).
-- **Line-array elevation blindness and profile correction geometry (`ours`, `D-332`, `D-353`):** A single horizontal row (`1x32` flank or `1x128` FLS) has zero vertical aperture (`180°` vertical fan); `imaging_profile` traces Fermat travel times onto the horizontal array plane (`z = z_own` for level Popoto), which focuses in-plane targets exactly and corrects deeper/shallower targets partially until Stage-2 3-row Vernier elevation (`elevation.cpp`) or 2-D FLS (`fls3d.py` / Mills cross) resolves elevation.
+- **Line-array elevation blindness and profile correction geometry (`ours`, `D-332`, `D-353`):** A single horizontal row (`1x32` flank or `1x128` FLS) has zero vertical aperture (`180°` vertical fan); `imaging_profile` traces Fermat travel times onto the horizontal array plane (`z = z_own` for level Flank), which focuses in-plane targets exactly and corrects deeper/shallower targets partially until Stage-2 3-row Vernier elevation (`elevation.cpp`) or 2-D FLS (`fls3d.py` / Mills cross) resolves elevation.
 - **Climatology vs measured CTD uncertainty (`ours`, `D-324`, `Sec. 46`):** Without an in-situ CTD cast (`sound_speed.source: climatology`), sound-speed spread (`6–7 m/s` `unconfirmed`) dominates ray-curvature depth uncertainty (`median depth sigma 97.4 m` on the 12-case sweep), preventing over-confident `submarine` vs `vessel` depth calls unless resolved surface-bounce multipath (`multipath_depth`) or steep close-range elevation locks depth tightly.
 
 **56.1 Stage 1 — Packet stream assembly, clock sync, conditioning, and matched-filter pulse compression (`udp_source.cpp`, `sync.cpp`, `board_merge.cpp`, `libs/dsp`, `processing.py`, `tonal.py`).**
 1. **UDP / Holoscan Sensor Bridge assembly & navigation interpolation (`libs/live/src/udp_source.cpp`, `holoscan_ops.py`, `navadapter.py`, `ours`):** Reassembles fragmented multi-board UDP/RoCE ADC frames into `PingRecord` slabs while linearly/spherically interpolating asynchronous `SPRINT-Nav` INS (`ins_history`), DVL bottom-lock velocity/altitude, and SVS/CTD sound-speed packets across the `[t_tx, t_tx + T_record]` ping window.
-2. **Multi-board clock synchronization (`sync.cpp`, `board_merge.cpp`, `calibrate.cpp`, `ours`):** Cross-correlates the injected calibration sync burst across independent 8-channel `PMM6081` ADC boards (`12` boards on `popoto_face_3x32`, `15` on `popoto_face_3x40`), measuring sub-sample clock offset and fractional crystal drift (`ppm`) and resampling/merging boards onto one coherent phase-locked array clock, followed by per-channel gain/phase equalization and dead-channel masking.
+2. **Multi-board clock synchronization (`sync.cpp`, `board_merge.cpp`, `calibrate.cpp`, `ours`):** Cross-correlates the injected calibration sync burst across independent 8-channel `PMM6081` ADC boards (`12` boards on `flank_face_3x32`, `15` on `flank_face_3x40`), measuring sub-sample clock offset and fractional crystal drift (`ppm`) and resampling/merging boards onto one coherent phase-locked array clock, followed by per-channel gain/phase equalization and dead-channel masking.
 3. **Passband-to-baseband conditioning & tonal notch/DEMON (`libs/dsp/src/{conditioning,baseband}.cpp`, `tonal.cpp`, `ours`):** High-pass DC removal, digital quadrature downconversion ($e^{-i 2\pi f_c t}$), anti-alias decimation from `102.4 kHz` real passband to complex baseband (saving `~12x` downstream memory and FLOPs while preserving exact carrier phase `fc` for `D-06` beamforming), plus opt-in narrowband **tonal detection / notch excision** (`D-252`, preventing loud CW machinery tones from triggering chirped sidelobes) and passive **DEMON** blade-rate envelope demodulation.
 4. **Matched-filter pulse compression (`libs/dsp/src/{pulse_compression.cpp,dsp_cuda.cu,pulse_compression_metal.metal}`, `doppler_batched.cpp`, `ours`):** Overlap-save / batched FFT cross-correlation (`cuFFT` on CUDA, `vDSP` / Metal shader on Apple Silicon, pocketfft/FFTW on Host) against the Analytic `Lfm`/`Hfm` or `Arbitrary` replica (`replica_window: "none" | "hann"`), compressing pulse duration $T$ to $\Delta t = 1 / B$ with $+10\log_{10}(B T)$ coherent SNR gain (or branching into multi-velocity `doppler.mode: sweep_bank` on LFM).
 
 **56.2 Stage 2 — 48-bit retarded time-domain backprojection & uniform `imaging_profile` (`beamform*.{cpp,cu}`, `live_metal.{metal,mm}`, `imaging_profile.cpp`, `recon/profile.py`; `D-302, D-332, D-353, D-359`).**
-- *Physical phenomenon:* Focuses spherical, motion-retarded, and depth-refracted acoustic wavefronts across all `241` bearings $\times$ `5,592` fine range samples (`0.25 m` step, `4,043,016` pixels across 3 rows on `popoto_12km_deep`) without far-field or stop-and-hop approximations (`Sec. 54.2`).
+- *Physical phenomenon:* Focuses spherical, motion-retarded, and depth-refracted acoustic wavefronts across all `241` bearings $\times$ `5,592` fine range samples (`0.25 m` step, `4,043,016` pixels across 3 rows on `flank_12km_deep`) without far-field or stop-and-hop approximations (`Sec. 54.2`).
 - *How `LiveGpuMapRunner` & `imaging_profile` work across Host, CUDA, `cuda_graph: true`, and Metal (`D-359`, `ours`):*
   1. **Row-wise coherent beamforming + incoherent row sum:** Each horizontal row coherently sums its `32` (or `40`) Hann/Taylor/uniform-shaded channels using exact 3-iteration `rx_ref(tau)` and `D-06` / `ds_float` phase splitting (`recon::BpKernel` on CUDA, `live_bp_row_power_kernel` in Unified Memory on Metal), keeping complex per-row maps for Stage-2 Vernier elevation while summing $|I_{\text{row}}|^2$ across the 3 rows in device registers/memory (`live_bp_cell_reduce_kernel`) into fine power and `2 m` (`8`-sample) cell-mean maps exposed zero-copy via DMLC `DLPack` (`fine_power_dlpack()`, `kDLCPU` / `kDLCUDA` / `kDLMetal`, `D-302`).
   2. **Refracted Fermat travel-time tables (`imaging_profile: {mode: auto | on | scene | off}`, `D-353`, `D-359`):**
      - *Local sound-speed anchoring (`anchor_local: true`):* Shifts the supplied/scene depth profile $c(z)$ by $(c_{\text{svs}} - c(z_{\text{array}})) \exp(-\Delta z^2 / 2 L^2)$ (`anchor_decay_m = L`, `0` = uniform shift) so a climatology offset never scales ranges at `1 km` (`D-353`).
-     - *Fast-path & `O(n_b)` grid bounds (`D-359`):* For an isovelocity/flat profile (`max |c(z) - c_ref| == 0`), table construction short-circuits in **`< 1 ms`** (`0` ray solves); for stratified profiles, `imaging_table_spec_for_grid` exploits ray-endpoint convexity to bound `(max_r, z_min, z_max)` in **`O(n_b)`** (`294.6 -> 1.45 ms`, `203.6x`), `sim::first_arrival_tables` solves Fermat excess time $e(z_s, z, r) = \tau_{\text{curved}} - r_{\text{slant}}/c_{\text{ref}}$ and launch sine offset $\Delta\sin\theta$ in parallel across CPU cores (`0 ULP` deterministic), and `PlainCudaGraphCache` / `cached_metal_profile` caches 16 tables on device so `cuda_graph: true` replays in **`80.99 ms/ping`** on `popoto_12km_deep` (`+12.91 ms` over one-speed `68.08 ms`, `docs/benchmarks/live_imaging_profile_gpu.json`).
+     - *Fast-path & `O(n_b)` grid bounds (`D-359`):* For an isovelocity/flat profile (`max |c(z) - c_ref| == 0`), table construction short-circuits in **`< 1 ms`** (`0` ray solves); for stratified profiles, `imaging_table_spec_for_grid` exploits ray-endpoint convexity to bound `(max_r, z_min, z_max)` in **`O(n_b)`** (`294.6 -> 1.45 ms`, `203.6x`), `sim::first_arrival_tables` solves Fermat excess time $e(z_s, z, r) = \tau_{\text{curved}} - r_{\text{slant}}/c_{\text{ref}}$ and launch sine offset $\Delta\sin\theta$ in parallel across CPU cores (`0 ULP` deterministic), and `PlainCudaGraphCache` / `cached_metal_profile` caches 16 tables on device so `cuda_graph: true` replays in **`80.99 ms/ping`** on `flank_12km_deep` (`+12.91 ms` over one-speed `68.08 ms`, `docs/benchmarks/live_imaging_profile_gpu.json`).
      - *Refracted zone (`< 8.85 km`) vs shadow fallback (`> 8.85 km`):* Wherever a boundary-free refracted eigenray exists (e.g., `< 8.85 km` in the temperate thermocline), trilinear lookup of `(excess, dsin)` focuses curved wavefronts and launch directivity exactly; beyond the refracted shadow edge (`> 8.85 km`, where boundary-free rays turn above/below the voxel), `ImagingProfile` stores `(excess = 0, dsin = 0)` so shadow pixels fall back smoothly at **`0 ULP`** to the one-speed spherical map (preserving bottom/duct-bounce detections while counting `imaging_fallback_pixels` via 64-cell bitmask culling `cell_block_summary`, `D-353`, `D-359`).
 
 **56.3 Stage 3 — Multiscale constant-false-alarm-rate (`CFAR`) detection (`detect.py`, `libs/live/src/detector*.{cpp,cu}`, `live_metal.metal`; `Secs. 29, 36, 49, 52`).**
 - *Physical phenomenon:* Real targets span two orders of magnitude in spatial extent — from a compact sub-metre mine or bow glint (`0.375 m` single sample) to a `2 m` AUV (`8`-sample cell) to a `100 m` submarine or surface ship (`51` cells whose echoes break into `K = 5` discrete specular highlights) — embedded in non-stationary Wenz + coherent + reverberant background power that decays by `> 60 dB` across range.
 - *How the three-scale detector holds false alarms while preventing self-masking (`ours`):*
   1. **Three parallel physically matched scales:** Tests each fine sample (`0.25–0.375 m`), each `2 m` cell mean, and each `hull_span_m: 100.0 m` window's **top-`K = 5` disjoint sub-block maxima** (`detect::topk_gamma_tail` Lugannani–Rice saddlepoint tail, `D-288`, `Sec. 36`) against local two-sided guard/training windows (`guard_m`, `train_m`).
-  2. **Band-colored `noise_model: map` (`D-349`, `Sec. 49`) & `cal_s350e7` decoupled per-scale budgets (`D-357`):** Wenz spectral tilt and inter-element isotropic coherence reduce 3-row cell looks from white-noise `16.65` to `~13.3–13.8` (`4.6` looks/row) and expand hull draws from `283` to `408`. `noise_model: map` measures echo-free variance-equivalent looks directly on each ping's map (`map_cell_looks`) and stretches the replica correlation accordingly; opt-in per-scale budgets (`cal_s350e7`: `false_alarms_per_ping: 3.5e-5` sample, `cell_false_alarms_per_ping: 5.0e-6` cell, `hull_false_alarms_per_ping: 2.0e-6` hull, `D-357`) concentrate threshold tightening onto the heavy single-sample reverberation tail where deep-site false alarms actually arise, proving **`POP-3 <= 1.0e-3` at one-sided 95 % confidence** across `20,000` target-free deep pings (`4 / 10,000` on SS3, `3 / 10,000` on SS5) at half the link-budget cost (`-0.106 dB`) of a scalar budget cut.
-  3. **Mean vs `smallest_of` background (`D-358`, `Sec. 52.3`) and `tail_span_m` (`Sec. 52.1`):** In deep water (`R^-3` surface reverberation decay), two-sided `background: "mean"` cancels monotonic range gradients to first order with maximum statistical looks; in shallow waveguides (`popoto_face_2row_shallow`, `100 m` water, `14` bounce orders), `+27 dB` late target multipath fills the entire far training window `[3015, 3115] m` and self-masks `mean` by `+24 dB`, whereas opt-in Gamma-debiased **`background: "smallest_of"`** ($\min(Y_1, Y_2) / \mu_{\text{SO}}(a)$) selects the clean near window and restores `+44 dB` SNR (`D-358`). Behind strong primary arrivals on rough-surface streams, opt-in **`cfar.tail_span_m: 60.0`** causally absorbs weaker (`>= tail_decay_db`) diffuse surface-tail spikes on the same beam while keeping equal-strength targets `40 m` apart resolved; `range_edge_correction: pulse` (`D-280`) shifts `first`-threshold leading edges onto true `2 R / c`.
+  2. **Band-colored `noise_model: map` (`D-349`, `Sec. 49`) & `cal_s350e7` decoupled per-scale budgets (`D-357`):** Wenz spectral tilt and inter-element isotropic coherence reduce 3-row cell looks from white-noise `16.65` to `~13.3–13.8` (`4.6` looks/row) and expand hull draws from `283` to `408`. `noise_model: map` measures echo-free variance-equivalent looks directly on each ping's map (`map_cell_looks`) and stretches the replica correlation accordingly; opt-in per-scale budgets (`cal_s350e7`: `false_alarms_per_ping: 3.5e-5` sample, `cell_false_alarms_per_ping: 5.0e-6` cell, `hull_false_alarms_per_ping: 2.0e-6` hull, `D-357`) concentrate threshold tightening onto the heavy single-sample reverberation tail where deep-site false alarms actually arise, proving **`FLK-3 <= 1.0e-3` at one-sided 95 % confidence** across `20,000` target-free deep pings (`4 / 10,000` on SS3, `3 / 10,000` on SS5) at half the link-budget cost (`-0.106 dB`) of a scalar budget cut.
+  3. **Mean vs `smallest_of` background (`D-358`, `Sec. 52.3`) and `tail_span_m` (`Sec. 52.1`):** In deep water (`R^-3` surface reverberation decay), two-sided `background: "mean"` cancels monotonic range gradients to first order with maximum statistical looks; in shallow waveguides (`flank_face_2row_shallow`, `100 m` water, `14` bounce orders), `+27 dB` late target multipath fills the entire far training window `[3015, 3115] m` and self-masks `mean` by `+24 dB`, whereas opt-in Gamma-debiased **`background: "smallest_of"`** ($\min(Y_1, Y_2) / \mu_{\text{SO}}(a)$) selects the clean near window and restores `+44 dB` SNR (`D-358`). Behind strong primary arrivals on rough-surface streams, opt-in **`cfar.tail_span_m: 60.0`** causally absorbs weaker (`>= tail_decay_db`) diffuse surface-tail spikes on the same beam while keeping equal-strength targets `40 m` apart resolved; `range_edge_correction: pulse` (`D-280`) shifts `first`-threshold leading edges onto true `2 R / c`.
 
 **56.4 Stage 4 — Post-detection 3-D localization: fused `SBL` DOA, 3-row Vernier elevation, waveguide `multipath_depth`, and SSP provenance (`doa.cpp`, `elevation.cpp`, `multipath_depth.cpp`, `environment.cpp`; `Secs. 25, 46`).**
 1. **Sparse Bayesian Learning (`SBL`) super-resolution bearing (`libs/live/src/doa*.{cpp,cu}`, `D-356`, `ours`):** In a compact range gate around each CFAR cluster, transforms channel snapshots across wideband frequency bins and iterates hyperparameter evidence maximization to resolve closely spaced contacts below the `3.2°–5.4°` Rayleigh/Hann beamwidth (`doa.cpp` fuses the three per-iteration host loops into a single barrier with $N \times N$ covariance held in L1 cache and cgroup-aware thread capping, running in **`10–11 ms` per gate**, `D-356`).
@@ -6176,6 +6176,6 @@ Code: `python/gpusonar/{live,processing,doppler,tonal,detect,elevation,multipath
 
 **56.5 Stage 5 — World-frame `JPDA` tracking, `range_doppler: full`, `grating_veto`, kinematic classification, and offline `SAS` `DPCA` (`tracker.cpp`, `classify.cpp`, `motion.py`, `recon/sas.py`; `Secs. 35, 44`).**
 1. **World-frame Kalman tracking, `JPDA`, and `range_doppler: full` walk removal (`libs/live/src/tracker.cpp`, `D-283`, `D-306`, `Sec. 44`, `ours`):** Transforms sensor-frame `(R, bearing, z)` detections into world NED `(x, y, z)` using ownship pose, removing ownship radial range-Doppler bias on single-ping detections and full target + ownship HFM/LFM range-Doppler offset $\Delta R = -v_{\text{rad}} \frac{f_{\text{stop}} T}{B}$ (`range_doppler: full`) once track velocity `(vx, vy)` forms. Supports nearest-neighbor (`association: nn`) and **Joint Probabilistic Data Association (`association: jpda`)** (`jpda_pd`, `jpda_clutter_density`, exact permanent/marginal beta weights across crossing wakes/ships) with SNR-adaptive bearing variance (`bearing_sigma_snr`).
-2. **Wideband sub-band `grating_veto` (`chain.cpp`, `detect.py`, `sonar-68e`, `Sec. 44`, `ours`):** Because `d = 0.15 m` on `popoto_face_3x32` aliases above `±41.8°` at `6 kHz` (`\sin\theta_{\text{GL}} = \sin\theta_0 \mp \lambda / d`), `grating_veto` splits compressed channel data into lower (`4–5 kHz`, alias-free) and upper (`5–6 kHz`, aliased) sub-bands: a true physical contact stays at fixed bearing $\theta_0$ in both sub-bands, whereas a `6 kHz` grating ghost shifts bearing with $\lambda(f)$ and vanishes in the lower band, vetoing false alias tracks before confirmation.
+2. **Wideband sub-band `grating_veto` (`chain.cpp`, `detect.py`, `sonar-68e`, `Sec. 44`, `ours`):** Because `d = 0.15 m` on `flank_face_3x32` aliases above `±41.8°` at `6 kHz` (`\sin\theta_{\text{GL}} = \sin\theta_0 \mp \lambda / d`), `grating_veto` splits compressed channel data into lower (`4–5 kHz`, alias-free) and upper (`5–6 kHz`, aliased) sub-bands: a true physical contact stays at fixed bearing $\theta_0$ in both sub-bands, whereas a `6 kHz` grating ghost shifts bearing with $\lambda(f)$ and vanishes in the lower band, vetoing false alias tracks before confirmation.
 3. **Kinematic, depth, and spatial-extent track classification (`libs/live/src/classify.cpp`, `python/gpusonar/classify.py`, `ours`):** Combines Kalman ground speed $\|\hat{\mathbf{v}}\| \pm \sigma_v$ (`mover` vs `static` vs `uncertain`), uncertainty-gated target depth $\hat{z}_t \pm k \sigma_z$ (`surface` vs `submerged` — holding `submarine` / `vessel` calls back when climatology $\sigma_z$ straddles the surface layer, `D-324`), multi-ping range/cross-range hull span, and passive tonal/DEMON associations (`vessel`, `submarine`, `mover`, `static`, `uncertain`).
 4. **Offline `SAS` `Ceres` `DPCA` micronavigation & stripmap backprojection (`python/gpusonar/motion.py`, `libs/motion`, `recon/sas.py`, `via secondary` ASASIN Sec. II-D, `ours` solver):** For side-looking SAS (`sas_minsas120`, `sas_uhf_600k`), `phase_centre_shift` pairs overlapping ping-to-ping channel phase centres ($s = \text{round}(2 \Delta x_{\text{ping}} / d)$), `correlate_window` measures coarse quadratic-peak lag and fine carrier-phase delay $\delta\tau = -\arg(C) / (2\pi f_c)$ across `n_windows = 8` range gates (dropping off-seabed windows > `20 dB` below median energy, `min_window_energy_db: -20.0`), and `libs/motion`'s two-pass Huber-loss **Ceres** non-linear least-squares problem jointly solves per-ping sway $y_p$ and heave $z_p$ tied to DVL altitude and smoothness priors, unwrapping whole-period carrier ambiguities in pass 2 before `recon/sas.py::sas_image` focuses the diffraction-limited $\Delta x \approx D / 2$ complex stripmap (and dual-stave `InSAS` interferometric phase $\arg(I_1 I_2^*)$ where vertical staves are paired).

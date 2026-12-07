@@ -479,10 +479,10 @@ def apply_channel_factors(x: np.ndarray, errors: dict | None) -> np.ndarray:
 #   * Complex-baseband evaluation of RF transfer function H_a(i 2 pi (f_c + f_bb)) in `exp(+i w t)`
 #     convention (`ours`), preserving asymmetric low-end AC-coupling / bandpass roll-off and
 #     non-linear group-delay dispersion tau_g(f) = -d(arg H)/d(2 pi f) > 0.
-#   * Popoto PMM6081 sensitivity diagnostic (`popoto_hfm_filter_sensitivity`, `ours`): evaluates
+#   * Flank PMM6081 sensitivity diagnostic (`flank_hfm_filter_sensitivity`, `ours`): evaluates
 #     matched-filter loss, range bias, and 3-row (`up = (-0.75, -0.20, +0.75)` m) Vernier phase /
 #     elevation sensitivity against a candidate corner (note: `hardware.boards.highpass_hz: 100.0`
-#     in `configs/sonars/popoto_long_range_3row.yaml` is `unconfirmed` hardware metadata and is
+#     in `configs/sonars/flank_long_range_3row.yaml` is `unconfirmed` hardware metadata and is
 #     never hard-coded as an active default; callers pass `filter_cfg` explicitly).
 #   * Quadrature I/Q imbalance (`apply_impairments`, `iq_image_rejection_db`): widely-linear baseband
 #     model z' = K_1 z + K_2 conj(z) with closed-form image-rejection ratio
@@ -871,7 +871,7 @@ def analog_filter_metrics(cfg: dict, sample_rate: float, center_frequency: float
     }
 
 
-def popoto_hfm_filter_sensitivity(
+def flank_hfm_filter_sensitivity(
     filter_cfg: dict,
     *,
     f_start: float = 4000.0,
@@ -882,7 +882,7 @@ def popoto_hfm_filter_sensitivity(
     row_up_m: Sequence[float] = (-0.75, -0.20, 0.75),
     rc_tolerance_frac: float = 0.05,
 ) -> dict:
-    """Quantify Popoto 4-6 kHz 2 s HFM (D-256) matched-filter peak loss, 4 kHz start droop,
+    """Quantify Flank 4-6 kHz 2 s HFM (D-256) matched-filter peak loss, 4 kHz start droop,
     group-delay range bias, and 3-row (`up = (-0.75, -0.20, +0.75)` m) Vernier elevation bias
     from board-to-board RC cutoff tolerance (`ours`; board corner values passed in `filter_cfg`,
     since `hardware.boards.highpass_hz` is `unconfirmed`)."""

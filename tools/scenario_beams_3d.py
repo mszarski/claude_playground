@@ -15,7 +15,7 @@ renders a three-panel figure:
   3. 2-D azimuth x elevation beam pattern `B(az, el)` (dB) with the -3 dB contour and measured Az x El beamwidths.
 
     PYTHONPATH=python python3 tools/scenario_beams_3d.py                  # every scenario -> docs/figures/scenes/<name>_3d.png
-    PYTHONPATH=python python3 tools/scenario_beams_3d.py --only popoto_12km,flank_seamount_3d
+    PYTHONPATH=python python3 tools/scenario_beams_3d.py --only flank_12km,flank_seamount_3d
 """
 
 from __future__ import annotations

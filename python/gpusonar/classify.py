@@ -263,7 +263,7 @@ def fit_velocity(history, at: float | None = None, velocity=None, measured=None,
 
     `outlier_alpha` (sonar-ljh): through measured positions, at most one point is left out of the line, the one the
     deleted-residual test (`_outlier`) finds an outlier at this false-alarm probability per track; 0, the default (opt-in,
-    D-159), leaves every point in. A glinting echo (popoto_12km: the ship side-on at the last ping, 23 to 66 m ahead of its centre along
+    D-159), leaves every point in. A glinting echo (flank_12km: the ship side-on at the last ping, 23 to 66 m ahead of its centre along
     track) otherwise pulls the line by its leverage at the end of the track. Filtered history is never tested: its
     points are not independent. `origin` ((x, y) in the track's frame): where the sonar is, which sets the range and
     cross-range axes the test takes the residuals in (`_outlier`); (0, 0), the frame's origin, by default."""

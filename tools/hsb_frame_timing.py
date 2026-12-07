@@ -8,9 +8,9 @@
     tools/hsb_frame_timing.py --schedule threads --engine python                # what-if: the chain on a thread of its own
     tools/hsb_frame_timing.py --per-board                      # one stream per capture board, merged (sonar-bwu)
 
-The stream is a Popoto build's shortest trial (`--rows` 1, 2 or 3: 32, 64 or 96 channels at 102.4 kHz, 4 pings 3 s
+The stream is a Flank build's shortest trial (`--rows` 1, 2 or 3: 32, 64 or 96 channels at 102.4 kHz, 4 pings 3 s
 apart, boards on their own clocks), framed as `serve` frames it (`hsb.FrameStream`, 1 s lead) and received with the
-build's deployment file, as tests/python/test_hsb.py's Popoto loopback does (`POPOTO` there; the same table here).
+build's deployment file, as tests/python/test_hsb.py's Flank loopback does (`FLANK` there; the same table here).
 `--per-board`: every board's own stream instead (`serve --per-board`: frames of one board each, board k's capture started
 k x 1031 samples before the first's), received with `source.boards: {}`, so the frame path merges them; a frame then
 carries one board's channels and the frames per second are the boards' together.
@@ -46,19 +46,19 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-# rows -> (scenario, sonar it is received as or None, deployment file): tests/python/test_hsb.py POPOTO.
-POPOTO = {1: ("popoto_testauv_trial_1row", None, "popoto_testauv_1row"),
-          2: ("popoto_static_trial_3row", "popoto_static_2row_clocks", "popoto_static_2row"),
-          3: ("popoto_static_trial_3row", None, "popoto_static_3row")}
+# rows -> (scenario, sonar it is received as or None, deployment file): tests/python/test_hsb.py FLANK.
+FLANK = {1: ("flank_testauv_trial_1row", None, "flank_testauv_1row"),
+          2: ("flank_static_trial_3row", "flank_static_2row_clocks", "flank_static_2row"),
+          3: ("flank_static_trial_3row", None, "flank_static_3row")}
 LEAD = 1.0
 DEFAULT_QUEUE_S = 4.0          # hsb.QUEUE_SECONDS
 
 
-def popoto_stream(rows: int):
-    """(records, deployment dict with the trial's sonar and sound speed) as test_hsb.popoto_trial makes them."""
+def flank_stream(rows: int):
+    """(records, deployment dict with the trial's sonar and sound speed) as test_hsb.flank_trial makes them."""
     from gpusonar.config import load_scenario_config, load_yaml
     from gpusonar.sim import run_scenario
-    scenario, sonar, deploy = POPOTO[rows]
+    scenario, sonar, deploy = FLANK[rows]
     sc = load_scenario_config(scenario)
     if sonar:
         sc = dict(sc, sonar=sonar, name=f"{sc['name']}_as_{sonar}")
@@ -236,7 +236,7 @@ def threaded_schedule(frames, cfg: dict, frame_samples: int, fps: float, chain) 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rows", type=int, choices=sorted(POPOTO), default=3)
+    ap.add_argument("--rows", type=int, choices=sorted(FLANK), default=3)
     ap.add_argument("--frame-samples", type=int, default=400)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--per-board", action="store_true", help="one stream per capture board, merged by the frame path")
@@ -251,7 +251,7 @@ def main(argv=None) -> int:
                     "measured here (receiver operator, copy from the GPU, metadata, Holoscan)")
     args = ap.parse_args(argv)
     t = time.perf_counter()
-    records, cfg = popoto_stream(args.rows)
+    records, cfg = flank_stream(args.rows)
     if args.per_board:
         cfg["source"]["boards"] = dict(cfg["source"].get("boards") or {})
     frames, fps, interval = frames_of(records, args.frame_samples, args.per_board)

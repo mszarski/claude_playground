@@ -32,14 +32,14 @@ from gpusonar.sim import run_scenario  # noqa: E402
 from gpusonar.sim.bellhop import find_bellhop  # noqa: E402
 
 F_LO, F_HI = 4000.0, 6000.0
-PROJECTOR_BELOW = 1.5                                                   # popoto_long_range: transmit.lever_arm [0, 0, 1.5]
-SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}            # the popoto_12km scenario's bottom (textbook sand)
+PROJECTOR_BELOW = 1.5                                                   # flank_long_range: transmit.lever_arm [0, 0, 1.5]
+SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}            # the flank_12km scenario's bottom (textbook sand)
 
 
 def scenario(own: float, target: float, rng: float, surface: bool, bottom_z=None, spread=None, noise=False, ts=25.0, seed=3) -> dict:
     """One point target at broadside of the long-range row, straight rays; `surface` False: free field."""
-    cfg = {"name": "surface_image_check", "sonar": "popoto_long_range", "fidelity": "image_source" if surface else "free_field",
-           # D-256: popoto_long_range sends a 2 s hyperbolic sweep since; `echo` compresses with the 1 s linear sweep's replica, so the
+    cfg = {"name": "surface_image_check", "sonar": "flank_long_range", "fidelity": "image_source" if surface else "free_field",
+           # D-256: flank_long_range sends a 2 s hyperbolic sweep since; `echo` compresses with the 1 s linear sweep's replica, so the
            # check states that sweep (the model is the flat band's; the committed validation was made with it)
            "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [rng - 400.0, rng + 400.0]}},
                                "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}},
@@ -180,7 +180,7 @@ def through_chain(owns, zt=4.0, rng=12000.0, ts=55.0) -> dict:
     free-field SNR is also set against the link budget's for the same target (what the chain's detector loses to it)."""
     from gpusonar import buildspec as bs
     from gpusonar.live import LiveChain
-    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle.yaml")["chain"]
+    chain = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle.yaml")["chain"]
     chain.pop("sync", None)
 
     def snr(cfg):
@@ -192,7 +192,7 @@ def through_chain(owns, zt=4.0, rng=12000.0, ts=55.0) -> dict:
 
     free = [snr(scenario(100.0, zt, rng, False, noise=True, ts=ts, seed=s)) for s in range(3, 15)]
     free_db = float(np.mean([x for x in free if x is not None])) if any(x is not None for x in free) else None
-    d = bs.describe_shipped("popoto_long_range", "popoto_vehicle")
+    d = bs.describe_shipped("flank_long_range", "flank_vehicle")
     perf = bs.performance(d, ranges=(rng,))
     budget = perf["row_snr_db"]["ship"][str(rng)] - 25.0 + ts
     rows = []

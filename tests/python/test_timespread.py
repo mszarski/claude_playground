@@ -995,9 +995,9 @@ def _i1(x: float) -> float:
     return sum((x / 2.0) ** (2 * m + 1) / (math.factorial(m) * math.factorial(m + 1)) for m in range(40))
 
 
-def test_popoto_static_trial_2row_and_perpath_bit_exact_regression():
+def test_flank_static_trial_2row_and_perpath_bit_exact_regression():
     """sonar-95wk: simulated Host records stay bit-for-bit identical (0 ULP, SHA-256 pinned to the pre-optimization
-    record of 16-bounce 26,569-path `popoto_static_trial_2row`), and vectorized `perpath._end_on_points` +
+    record of 16-bounce 26,569-path `flank_static_trial_2row`), and vectorized `perpath._end_on_points` +
     `per_path_two_way` match the reference per-point / per-(jo, jb) loops bit-for-bit."""
     import hashlib
     from gpusonar.config import load_scenario_config
@@ -1005,7 +1005,7 @@ def test_popoto_static_trial_2row_and_perpath_bit_exact_regression():
     from gpusonar.sim.propagation import pair_eigenrays
     from gpusonar.sim.simulator import build_scene
 
-    sc = load_scenario_config("popoto_static_trial_2row")
+    sc = load_scenario_config("flank_static_trial_2row")
     sc["pings"]["count"] = 1
     sc["sonar_overrides"]["transmit"]["waveform"]["duration"] = 0.04
     arr = np.ascontiguousarray(run_scenario(sc, engine="cpp").records[0].samples.array)
@@ -1091,7 +1091,7 @@ def test_avx2_4channel_synthesis_equals_scalar_channel_by_channel_bit_for_bit():
     amp = (rng.normal(0.0, 0.5, size=7) + 1j * rng.normal(0.0, 0.5, size=7)).astype(np.complex128)
     amp[3] = 0.0 + 0.0j
     abs_tab = (3500.0, 6500.0, [1.0e-4 + 2.0e-5 * j for j in range(16)])
-    base_sonar = SonarModel.load("popoto_static_2row_clocks")
+    base_sonar = SonarModel.load("flank_static_2row_clocks")
     pose = make_pose(position=(0.0, 0.0, 18.0), velocity=(1.6, -0.2, 0.03), rpy=(0.02, -0.01, 0.1))
     picked = [0, 1, 8, 9, 16, 24, 32, 40, 48]  # 9 channels across distinct boards (two AVX2 groups + 1 scalar tail)
 

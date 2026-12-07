@@ -10,7 +10,7 @@
 # sediment as point scatterers in the scene, and with LFM pulses of three bandwidths and a
 # point target for the signal-to-reverberation ratio after pulse compression.
 name: sst_sediment_reverb
-sonar: popoto_8
+sonar: flank_8
 fidelity: free_field
 sonar_overrides:
   name: sst_sediment_reverb_sonar

@@ -1,0 +1,36 @@
+# Very shallow, 30 m, gravel: a hard, reflective bottom and many bounces.
+# Flank long-range array (32 hydrophones, 4-6 kHz, 197 dB) under way at 1.5 m/s; a
+# ship-sized mover (+25 dB) at 3 km crossing at 6 m/s. Bellhop multipath (needs
+# GPUSONAR_BELLHOP), bottom and surface reverberation, ambient noise. Six pings.
+# Isovelocity; strong bottom reverberation.
+# Bottom parameters are typical textbook values for the sediment type, not measurements;
+# the Lambert strength for it is a placeholder.
+name: flank_env_gravel_30m
+sonar: flank_long_range
+fidelity: eigenray
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [2300.0, 3700.0]}}
+environment: {base: coastal_12c, water_depth_m: 30.0, bottom: {speed: 1800.0, density: 2.0, attenuation: 0.6}, wind_speed_m_s: 5.0, shipping: 0.5, absorption: ainslie_mccolm, water_depth_known: false}
+propagation:
+  paths: own
+  max_range: 4200.0
+  range_step: 40.0
+  depth_step: 1.0
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
+platform: {position: [0, 0, 8.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
+pings: {count: 6, interval: 7.9}
+scene:
+  - type: points
+    label: ship
+    positions: [[740.0, 3000.0, 3.0], [770.0, 3000.0, 3.0], [800.0, 3000.0, 3.0], [830.0, 3000.0, 3.0], [860.0, 3000.0, 3.0]]
+    target_strength_db: 18.0
+    velocity: [-6.0, 0.0, 0.0]
+reverberation:
+  - {mu_db: -20.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # wind and shipping: the environment's
+seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as before, so that the record does not change"

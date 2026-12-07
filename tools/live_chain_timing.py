@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Where a live chain spends its time on a Popoto build's trial, per engine (sonar-drc).
+"""Where a live chain spends its time on a Flank build's trial, per engine (sonar-drc).
 
     tools/live_chain_timing.py                                  # 1, 2 and 3 rows, both engines, 3 repeats
     tools/live_chain_timing.py --rows 3 --engine cpp --omp-threads 4 --repeats 5
     tools/live_chain_timing.py --rows 2 3 --decimate                 # the 2- and 3-row trials decimated first
     tools/live_chain_timing.py --doppler --doppler-combine off max cfar --backend cuda --json FILE
     tools/live_chain_timing.py --scene flank_patrol --scene-pings 3 --doppler --doppler-combine off max cfar --sim-backend cuda
-    tools/live_chain_timing.py --scene popoto_12km_doppler --doppler-tone --sim-backend cuda --backend cuda
+    tools/live_chain_timing.py --scene flank_12km_doppler --doppler-tone --sim-backend cuda --backend cuda
 
 The pings are the ones tests/python/test_hsb.py's direct chain processes: the trial (tools/hsb_frame_timing.py
-`popoto_stream`, the test's POPOTO table) framed as `serve` frames it and assembled again, then run through the
+`flank_stream`, the test's FLANK table) framed as `serve` frames it and assembled again, then run through the
 deployment file's chain (`LiveChain`, either engine, on this host's backend: CUDA where there is a GPU). Per repeat a
 new chain takes the trial's pings in order. Measured per ping:
 - `chain_s`: `LiveChain.process`, the whole chain;
@@ -65,9 +65,9 @@ LEAD = 1.0
 
 def assembled_pings(rows: int):
     """(pings as the direct chain of the loopback test gets them, deployment dict)."""
-    from hsb_frame_timing import popoto_stream
+    from hsb_frame_timing import flank_stream
     from gpusonar.sources import hsb
-    records, cfg = popoto_stream(rows)
+    records, cfg = flank_stream(rows)
     src = cfg["source"]
     pings = hsb.records_from_frames(hsb.frames_from_records(records, FRAME, lead_seconds=LEAD), src["sonar"],
                                     src.get("sonar_overrides"), sound_speed=src["sound_speed"])

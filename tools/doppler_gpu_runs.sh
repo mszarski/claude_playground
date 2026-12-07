@@ -12,18 +12,18 @@
 #   falsealarm  tools/doppler_bank_threshold.py --at-default: the live chain's false detections at the default budget
 #               (1e-3 a ping) on the same noise-only pings of the long-range array, bank off, combine cfar and combine
 #               max at 3 m/s (17 hypotheses a beam), in that order -> doppler_bank_at_default.json
-#   timing      tools/live_chain_timing.py: a ping's cost with the sweep bank off, max and cfar (the Popoto trial pings,
-#               1 and 3 rows; flank_patrol, popoto_far_mover, popoto_12km) and with the tone path (popoto_12km_doppler;
+#   timing      tools/live_chain_timing.py: a ping's cost with the sweep bank off, max and cfar (the Flank trial pings,
+#               1 and 3 rows; flank_patrol, flank_far_mover, flank_12km) and with the tone path (flank_12km_doppler;
 #               flank_patrol_doppler_tone when the tone run left its records in the cache) -> timing_*.json
 #   ls12        (only when named) the large submerged class at 12 km: tools/doppler_tone_eval.py on
-#               popoto_12km_large_submerged_tone (tone then sweep in one ping) and on popoto_12km_large_submerged with
+#               flank_12km_large_submerged_tone (tone then sweep in one ping) and on flank_12km_large_submerged with
 #               alternating pings (12) -> ls12_tone_train.json, ls12_tone_alternate12.json; and the train scene again
 #               with the tone path's grating-lobe notch off on the same cached pings -> ls12_tone_train_lobe_off.json
 #               (before and after the notch in one job; each JSON attributes every false detection); and both scenes
 #               again on the same cached pings with the tracker taking the tone's range rate (D5, --tracker-range-rate
 #               update, no background) -> ls12_tone_train_rate.json, ls12_tone_alternate12_rate.json (the classes before
 #               and after) (GPUSONAR_DOPPLER_TIMEOUT_LS12, default 110m (80m before D5); GPUSONAR_DOPPLER_LS12_ARGS appended)
-#   hfm12       (only when named) popoto_12km_large_submerged with the plain matched filter against the sweep bank, the
+#   hfm12       (only when named) flank_12km_large_submerged with the plain matched filter against the sweep bank, the
 #               linear (the scene's own, stated in it; shipped until D-256) and the hyperbolic sweep (--set ...waveform.type=sampled, source=hfm; the bank refuses an
 #               HFM: --off-only), at 1 s and 4 s (--set ...waveform.duration=4.0), tools/doppler_bank_eval.py in this order:
 #               HFM 1 s plain, HFM 4 s plain, HFM 4 s and LFM 4 s plain at the 1 s pulse's energy (source level 190.98 dB,
@@ -34,7 +34,7 @@
 #               =only runs that alone. (GPUSONAR_DOPPLER_TIMEOUT_HFM12, default 150m;
 #               GPUSONAR_DOPPLER_HFM12_ARGS appended to each call; docs/tasks/DOPPLER.md "HFM")
 #   deep12      (only when named) the trade study's noise-limited site (issue sonar-rctz; DOPPLER.md "Deep site at 12 km"):
-#               popoto_12km_deep_sea_state_5 (the deep planning site with the apl_1994 bubble law, the three-row face at
+#               flank_12km_deep_sea_state_5 (the deep planning site with the apl_1994 bubble law, the three-row face at
 #               225 m, rows added in power: --chain-set elevation={}) at sea states 3, 4, 5 (--set environment.sea_state),
 #               tools/doppler_bank_eval.py, C++ chain (and the Python chain on the baseline's case), 6 pings and 4
 #               target-free pings a case. One call a case, each under its own limit, its JSON deep12_<case>.json written
@@ -54,7 +54,7 @@
 #               docs/tasks/deep12_round3_predictions.json). (GPUSONAR_DOPPLER_TIMEOUT_DEEP12, a case's limit, default 45m;
 #               GPUSONAR_DOPPLER_DEEP12_ARGS appended to each call)
 #               BUILDS (opt-in, issue sonar-qr88; unset: everything above, unchanged): GPUSONAR_DOPPLER_DEEP12_BUILDS, comma
-#               separated build names under configs/builds (e.g. popoto_face_3x32,popoto_face_3x40): every case is run once
+#               separated build names under configs/builds (e.g. flank_face_3x32,flank_face_3x40): every case is run once
 #               a build, the scene's sonar replaced by that build's generated sonar (--set sonar=<names.sonar>, before the
 #               sea state in the --set list), its JSON <out-dir>/builds/<build>/deep12_<case>.json (outside the deep12_*.json that
 #               tools/deep12_eval.py reads: its predictions are the shipped sonar's). `<ss>_baseline` is then the BUILD's
@@ -74,14 +74,14 @@
 #               stale part (`tools/regen_stale.py --list`: the parts, their commands, what is kept and why), simulator and
 #               chain on the device, one part at a time under its own limit into <out-dir>/regen/, uploaded after each; then
 #               writes the committed files' names into <out-dir> (doppler_bank_eval.json, doppler_d3_eval.json,
-#               doppler_large_submerged_eval.json, doppler_baseline.json, popoto_12km.json) with the stale parts replaced.
+#               doppler_large_submerged_eval.json, doppler_baseline.json, flank_12km.json) with the stale parts replaced.
 #               Parts (GPUSONAR_DOPPLER_REGEN_PARTS, comma separated; default bank,d3,ls,baseline,p12km). (A part's limit:
 #               GPUSONAR_DOPPLER_TIMEOUT_REGEN, default 60m; GPUSONAR_DOPPLER_REGEN_TREE: the tree to name, as a job's archive has no git)
 # Variables:
 #   GPUSONAR_DOPPLER_BACKEND       the chain's and the simulator's backend (default cuda; host for a check on a CPU)
-#   GPUSONAR_DOPPLER_QUICK=1       small sizes, to check the plumbing on a CPU: the tone run on popoto_12km_doppler
+#   GPUSONAR_DOPPLER_QUICK=1       small sizes, to check the plumbing on a CPU: the tone run on flank_12km_doppler
 #                                  (2 pings, 1 background ping), 3 noise pings at 1 m/s, the 1-row trial once,
-#                                  popoto_12km on 2 pings (C++ engine), the tone path on popoto_12km_doppler
+#                                  flank_12km on 2 pings (C++ engine), the tone path on flank_12km_doppler
 #   GPUSONAR_DOPPLER_FA_PINGS      noise pings a row of the false-alarm count (default 4000; see below)
 #   GPUSONAR_DOPPLER_FA_ROW_SECONDS  each row of that count stops after this long (default 780)
 #   GPUSONAR_DOPPLER_TIMEOUT_TONE, _FALSEALARM, _TIMING   time limits (timeout(1) durations; default 80m, 30m, 40m)
@@ -139,15 +139,15 @@ if [ "$quick" = "1" ]; then
   # Free field and no boundary reverberation (--set): the scenes' eigenray simulation takes more than half an hour a
   # ping on a CPU; this checks the plumbing and the outputs, it measures nothing.
   quick_set="--set fidelity=free_field --set reverberation=[]"
-  tone_scene=popoto_12km_doppler; tone_args="--pings 2 --background 1 $quick_set"
+  tone_scene=flank_12km_doppler; tone_args="--pings 2 --background 1 $quick_set"
   fa_args="--pings 3 --max-rates 1"
-  trial_args="--rows 1 --repeats 1"; scenes="popoto_12km"; scene_args="--scene-pings 2 $quick_set"; engines="cpp"
+  trial_args="--rows 1 --repeats 1"; scenes="flank_12km"; scene_args="--scene-pings 2 $quick_set"; engines="cpp"
   hfm12_args="--max-rate 0.3 --pings 1 --background 0 --engines cpp $quick_set"
   deep12_args="--max-rate 0.3 --pings 1 --background 1 --set fidelity=free_field --set reverberation=[] --set time_spread={}"
 else
   tone_scene=flank_patrol_doppler_tone; tone_args="--background 4"
   fa_args="--pings ${GPUSONAR_DOPPLER_FA_PINGS:-4000} --max-rates 3 --max-seconds ${GPUSONAR_DOPPLER_FA_ROW_SECONDS:-780}"
-  trial_args="--rows 1 3 --repeats 3"; scenes="flank_patrol popoto_far_mover popoto_12km"; scene_args="--scene-pings 3"; engines="cpp python"
+  trial_args="--rows 1 3 --repeats 3"; scenes="flank_patrol flank_far_mover flank_12km"; scene_args="--scene-pings 3"; engines="cpp python"
 fi
 
 if [[ $runs == *,tone,* ]]; then
@@ -178,17 +178,17 @@ if [[ $runs == *,timing,* ]]; then
         --json "$out/timing_trial.json" ${GPUSONAR_DOPPLER_TIMING_ARGS:-} || rc=$?
     for e in $engines; do                   # every scene with the C++ engine first, then the Python engine (records cached)
       for s in $scenes; do
-        # D-256: popoto_12km's sonar sends a 2 s hyperbolic sweep, which the bank refuses: the bank's timing states the 1 s linear sweep
+        # D-256: flank_12km's sonar sends a 2 s hyperbolic sweep, which the bank refuses: the bank's timing states the 1 s linear sweep
         lfm=""
-        [ "$s" != popoto_12km ] || lfm="--set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0"
+        [ "$s" != flank_12km ] || lfm="--set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0"
         # shellcheck disable=SC2086
         "$py" tools/live_chain_timing.py --scene "$s" $scene_args $lfm --repeats 1 --engine "$e" --doppler --doppler-combine off max cfar \
             --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/timing_${s}_$e.json" ${GPUSONAR_DOPPLER_TIMING_ARGS:-} || rc=$?
       done
     done
     # shellcheck disable=SC2086
-    "$py" tools/live_chain_timing.py --scene popoto_12km_doppler $scene_args --repeats 1 --engine $engines --doppler-tone \
-        --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/timing_popoto_12km_doppler.json" ${GPUSONAR_DOPPLER_TIMING_ARGS:-} || rc=$?
+    "$py" tools/live_chain_timing.py --scene flank_12km_doppler $scene_args --repeats 1 --engine $engines --doppler-tone \
+        --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/timing_flank_12km_doppler.json" ${GPUSONAR_DOPPLER_TIMING_ARGS:-} || rc=$?
     set +f
     cached=$(ls "$cache"/flank_patrol_doppler_tone_scene_6_* 2> /dev/null | head -1)
     set -f
@@ -214,23 +214,23 @@ if [[ $runs == *,ls12,* ]]; then
     local rc=0
     set -f
     # shellcheck disable=SC2086
-    "$py" tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
+    "$py" tools/doppler_tone_eval.py flank_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
         --background 4 --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/ls12_tone_train.json" ${GPUSONAR_DOPPLER_LS12_ARGS:-} || rc=$?
     # The same pings (the cache) with the grating-lobe notch off: the tone path as before the notch (DOPPLER.md GL).
     # shellcheck disable=SC2086
-    "$py" tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
+    "$py" tools/doppler_tone_eval.py flank_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
         --background 4 --backend "$be" --sim-backend "$be" --cache "$cache" --tone-lobe-notch off \
         --json "$out/ls12_tone_train_lobe_off.json" ${GPUSONAR_DOPPLER_LS12_ARGS:-} || rc=$?
     # shellcheck disable=SC2086
-    "$py" tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection \
+    "$py" tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection \
         --gate-range-m 100 --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/ls12_tone_alternate12.json" ${GPUSONAR_DOPPLER_LS12_ARGS:-} || rc=$?
     # D5: both scenes again on the same cached pings, the tracker taking the tone's range rate (classes before -> after).
     # shellcheck disable=SC2086
-    "$py" tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
+    "$py" tools/doppler_tone_eval.py flank_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 \
         --background 0 --tracker-range-rate update --backend "$be" --sim-backend "$be" --cache "$cache" \
         --json "$out/ls12_tone_train_rate.json" ${GPUSONAR_DOPPLER_LS12_ARGS:-} || rc=$?
     # shellcheck disable=SC2086
-    "$py" tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection \
+    "$py" tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection \
         --gate-range-m 100 --tracker-range-rate update --backend "$be" --sim-backend "$be" --cache "$cache" \
         --json "$out/ls12_tone_alternate12_rate.json" ${GPUSONAR_DOPPLER_LS12_ARGS:-} || rc=$?
     set +f
@@ -251,7 +251,7 @@ if [[ $runs == *,hfm12,* ]]; then
       local name=$1
       shift
       # shellcheck disable=SC2086
-      "$py" tools/doppler_bank_eval.py popoto_12km_large_submerged $hfm12_args --truth-at reflection --gate-range-m 250 \
+      "$py" tools/doppler_bank_eval.py flank_12km_large_submerged $hfm12_args --truth-at reflection --gate-range-m 250 \
           --backend "$be" --sim-backend "$be" --cache "$cache" --json "$out/hfm12_$name.json" "$@" ${GPUSONAR_DOPPLER_HFM12_ARGS:-} || rc=$?
     }
     # D-256's baseline transmission (hyperbolic 2 s at 197 dB, plain filter) on this scene, which keeps its 1 s linear sweep
@@ -327,7 +327,7 @@ if [[ $runs == *,deep12,* ]]; then
     local json=$1
     shift
     # shellcheck disable=SC2086
-    run deep12 "${GPUSONAR_DOPPLER_TIMEOUT_DEEP12:-45m}" "$py" tools/doppler_bank_eval.py popoto_12km_deep_sea_state_5 $deep12_args $d12_engines $d12_mode \
+    run deep12 "${GPUSONAR_DOPPLER_TIMEOUT_DEEP12:-45m}" "$py" tools/doppler_bank_eval.py flank_12km_deep_sea_state_5 $deep12_args $d12_engines $d12_mode \
         --truth-at reflection --gate-range-m 250 "${d12_chain[@]}" --backend "$be" --sim-backend "$be" --cache "$cache" \
         "$@" $d12_sets --json "$json" ${GPUSONAR_DOPPLER_DEEP12_ARGS:-}
     upload

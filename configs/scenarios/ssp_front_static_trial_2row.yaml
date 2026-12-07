@@ -1,7 +1,7 @@
 # The two-row static array against a target 2.6 km away, with a FRONT at mid-range: the water the sound crosses is not the water at the array.
-#   tools/sonar_live.py configs/deploy/popoto_static_2row.yaml --scenario ssp_front_static_trial_2row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
+#   tools/sonar_live.py configs/deploy/flank_static_2row.yaml --scenario ssp_front_static_trial_2row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
 #   tools/ssp_range_study.py                                                  (this against the same scenario with the local profile everywhere)
-# The same sonar, platform, target and window as `popoto_static_trial_2row`; the water is ILLUSTRATIVE (nobody measured it):
+# The same sonar, platform, target and window as `flank_static_trial_2row`; the water is ILLUSTRATIVE (nobody measured it):
 #   - at the array and out to 1200 m: a summer profile, a mixed layer of 1500 m/s down to 15 m, a thermocline to 1485 m/s at 35 m, isothermal
 #     water below it (0.017 /s). This is the LOCAL profile: the one a cast at the array gives, and all a chain can be told;
 #   - from 1400 m on: colder water mixed from top to bottom (1478 m/s at the surface, 0.017 /s): 22 m/s slower at the surface, 6.4 m/s slower below 35 m;
@@ -10,7 +10,7 @@
 # lying across a map. The seabed is flat. The eigenrays reflect from a flat surface.
 # Every depth, the target and the water are placeholders for a trial site that is not chosen.
 name: ssp_front_static_trial_2row
-sonar: popoto_static_2row_clocks
+sonar: flank_static_2row_clocks
 fidelity: eigenray
 sonar_overrides:
   transmit: {waveform: {duration: 1.0}}

@@ -3,7 +3,7 @@
 
     tools/multipath_depth_study.py [--quick]      # writes docs/design/multipath_depth_study.json
 
-1. Accuracy against truth. The one-row face sonar (popoto_long_range: 32 hydrophones, 4-6 kHz, 1 s) at 225 m, a point
+1. Accuracy against truth. The one-row face sonar (flank_long_range: 32 hydrophones, 4-6 kHz, 1 s) at 225 m, a point
    target at 150 m (deep) and at 40 m (shallow) at 1, 3, 6 and 12 km under a flat surface (the simulator's image-source
    paths, ambient noise), at two echo levels: the strongest arrival about 17 dB and about 26 dB over the noise at the
    matched filter's output. Per case: the share of pings that give a depth, its rms and largest error, the reported
@@ -13,12 +13,12 @@
    one delay-resolution cell in depth, r c / (4 B z_own), for own depths 50, 110, 225 and 450 m.
    With them what an unknown mean gradient leaves of the depth (the first-order rule), for two gradient sigmas.
 3. The dependence on the sound-speed profile, with our ray code (gpusonar/raytrace.py): through the four illustrative
-   stage-2 profiles (200 m of water, vehicle at 50 m, targets at 20 and 120 m; tools/popoto_stage2_study.py) and through
+   stage-2 profiles (200 m of water, vehicle at 50 m, targets at 20 and 120 m; tools/flank_stage2_study.py) and through
    one deep illustrative profile (vehicle at 225 m, targets at 40 and 150 m), the true one-way delay of the
    surface-reflected arrival behind the direct one, and the depth the flat straight-ray formula makes of it with the
    sound speed measured at the vehicle. Where a profile leaves no direct path or no surface path, it says so.
-4. Beside them: the stacked rows' depth sigma from the angle alone (docs/design/popoto_elevation_study.json: the
-   elevation sigma at 13 and 20 dB times the range) and the sound-speed ladder's depth errors (docs/design/popoto_stage2.json).
+4. Beside them: the stacked rows' depth sigma from the angle alone (docs/design/flank_elevation_study.json: the
+   elevation sigma at 13 and 20 dB times the range) and the sound-speed ladder's depth errors (docs/design/flank_stage2.json).
 """
 import argparse
 import copy
@@ -47,7 +47,7 @@ BAND, SOUND = 2000.0, 1500.0
 
 
 def scenario(own, target, rng, ts, seed, surface=True):
-    cfg = {"name": "multipath_depth_study", "sonar": "popoto_long_range", "fidelity": "image_source" if surface else "free_field",
+    cfg = {"name": "multipath_depth_study", "sonar": "flank_long_range", "fidelity": "image_source" if surface else "free_field",
            "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [max(rng - 600.0, 80.0), rng + 600.0]}}},
            "environment": {"sound_speed": SOUND, "temperature": 12.0, "salinity": 35.0},
            "platform": {"position": [0.0, 0.0, float(own)], "rpy": [0, 0, 0], "velocity": [0.0, 0.0, 0.0]},
@@ -183,15 +183,15 @@ def stacked_rows() -> dict:
     """What the repository already states for the rows' elevation depth."""
     out = {}
     try:
-        el = json.loads((ROOT / "docs" / "design" / "popoto_elevation_study.json").read_text())
+        el = json.loads((ROOT / "docs" / "design" / "flank_elevation_study.json").read_text())
         sig = el["accuracy"]["2 rows, 1.50 m apart"]["sigma_deg"]
         out["angle_sigma_deg_by_snr_db"] = sig
         out["depth_sigma_from_angle_m"] = {f"{int(r)} m": {snr: float(np.radians(v) * r) for snr, v in sig.items()} for r in RANGES}
         out["two_row_candidate_spacing_m_per_km"] = el["two_rows"]["candidate_depth_step_m_per_km"]
-        out["source"] = "docs/design/popoto_elevation_study.json (accuracy, 2 rows 1.5 m apart; the same figures for 3 rows over 1.5 m)"
+        out["source"] = "docs/design/flank_elevation_study.json (accuracy, 2 rows 1.5 m apart; the same figures for 3 rows over 1.5 m)"
     except (OSError, KeyError) as e:
         out["error"] = repr(e)
-    out["ladder"] = "docs/design/popoto_stage2.json, profile_ladder.summary: median / worst depth error of each rung at these ranges (refraction, on top of the angle's sigma)"
+    out["ladder"] = "docs/design/flank_stage2.json, profile_ladder.summary: median / worst depth error of each rung at these ranges (refraction, on top of the angle's sigma)"
     return out
 
 
@@ -201,7 +201,7 @@ def main() -> None:
     ap.add_argument("--out", default=str(OUT))
     a = ap.parse_args()
     n = 12 if a.quick else 36
-    out = {"sonar": "popoto_long_range (one row of 32, 4-6 kHz, 1 s sweep), projector 1.5 m below the array", "options": mp.options({}),
+    out = {"sonar": "flank_long_range (one row of 32, 4-6 kHz, 1 s sweep), projector 1.5 m below the array", "options": mp.options({}),
            "noise": "ambient, wind 5 m/s, shipping 0.5", "surface": "flat (image source)",
            "accuracy": accuracy(n), "limits": limits(), "profile_dependence": profile_dependence(), "stacked_rows": stacked_rows(),
            "command": "PYTHONPATH=python python3 tools/multipath_depth_study.py" + (" --quick" if a.quick else "")}

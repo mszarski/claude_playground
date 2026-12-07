@@ -94,7 +94,7 @@ BASEBAND = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"r
 
 
 def _noise(overrides, options=None, statistics=None, seed=5):
-    sonar = SonarModel.load("popoto_testauv_1row", overrides)
+    sonar = SonarModel.load("flank_testauv_1row", overrides)
     wenz = lambda f: nm.wenz_spectrum_db(f, 5.0, 0.5)                          # noqa: E731
     rec = simulate_ping(sonar, make_pose(position=(0.0, 0.0, 10.0)), Scene(), environment={"sound_speed": C}, adc=False, transmit=False,
                         noise_spectrum=wenz, noise_options=options, noise_statistics=statistics, rng=np.random.default_rng(seed))

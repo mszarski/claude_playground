@@ -1,7 +1,7 @@
 # Stage 2 trial in fjord-type water: the two-row static array against a target 2.6 km away.
-#   tools/sonar_live.py configs/deploy/popoto_static_2row.yaml --scenario fjord_static_trial_2row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
+#   tools/sonar_live.py configs/deploy/flank_static_2row.yaml --scenario fjord_static_trial_2row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
 #   tools/fjord_rehearsal.py                                                                       (this against the open-water rehearsal)
-# The same sonar, platform, target and window as `popoto_static_trial_2row`, in water of the kind the first comparison with measured
+# The same sonar, platform, target and window as `flank_static_trial_2row`, in water of the kind the first comparison with measured
 # data in this band was made in (SFI Smart Ocean dataset, 4-8 kHz, a Norwegian fjord in November; PHYSICS_NOTES Sec. 21.6, 25):
 #   - a sound-speed profile with a maximum at 19 m under a fresher surface layer (sim/basin.py `stratified_profile(90, step=5)`:
 #     ILLUSTRATIVE, of the shape of that site's two casts, not the casts);
@@ -15,7 +15,7 @@
 # nothing measured it at the source; tools/fjord_rehearsal.py runs it as a what-if.
 # Every depth, the target and the seabed are placeholders for a trial site that is not chosen.
 name: fjord_static_trial_2row
-sonar: popoto_static_2row_clocks
+sonar: flank_static_2row_clocks
 fidelity: eigenray
 sonar_overrides:
   transmit: {waveform: {duration: 1.0}}

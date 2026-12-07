@@ -53,7 +53,7 @@ SHADOW_TOLERANCE = 2e-4
 # CROSS_SLOPE_TURN_DEG somewhere along it. 10 degrees: the energy that carries beyond a few water depths in the
 # shipped eigenray waters travels below the bottom's critical angle (20 to 28 degrees for 1600 to 1700 m/s under
 # 1500 m/s), and 10 degrees is the middle of that span. 1.8 degrees: half the 3.6 degree receive beam of the two
-# long-range arrays (flank_32 at 8 kHz, popoto_long_range at 5 kHz: the arrays that use this tier). Over the
+# long-range arrays (flank_32 at 8 kHz, flank_long_range at 5 kHz: the arrays that use this tier). Over the
 # seamount of test_seamount_3d.py this flags the bearings from -16 to +2 and +10 to +30 degrees (the flanks, where
 # Bellhop3D's 3-D field is up to 3.6 dB below N x 2-D, D-149/D-197) and not -20, +6 (the summit's line) or +32.
 CROSS_SLOPE_GRAZING_DEG = 10.0

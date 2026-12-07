@@ -1,8 +1,8 @@
 {
- "popoto_face_3x32": {
-  "scene": "popoto_12km_deep_sea_state_5",
-  "build": "popoto_face_3x32",
-  "sonar": "popoto_long_range_3row",
+ "flank_face_3x32": {
+  "scene": "flank_12km_deep_sea_state_5",
+  "build": "flank_face_3x32",
+  "sonar": "flank_long_range_3row",
   "set": [
    "environment.sea_state=3"
   ],

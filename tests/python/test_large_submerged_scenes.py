@@ -1,9 +1,9 @@
 """The 12 km scenes for the class the owner set the requirement for first (2026-11-26: "Large submerged mostly but also
 Large Ship is what we care about"; D-235; docs/tasks/DOPPLER.md, "Large submerged at 12 km"):
 
-    popoto_12km_large_submerged        popoto_12km's water, array, platform and seed; three large_submerged targets
+    flank_12km_large_submerged        flank_12km's water, array, platform and seed; three large_submerged targets
                                        (closing, oblique, crossing) in place of the ship; the shipped sweep only
-    popoto_12km_large_submerged_tone   the same with a 1 s Hann tone at 6.5 kHz (0.5 kHz above the 4-6 kHz sweep, the
+    flank_12km_large_submerged_tone   the same with a 1 s Hann tone at 6.5 kHz (0.5 kHz above the 4-6 kHz sweep, the
                                        rule of flank_patrol_doppler_tone) then the sweep, in one 2 s ping
 
 - each file is its base with only what it states changed (the targets; the waveform);
@@ -29,7 +29,7 @@ from test_doppler_scenes import _thinned
 from test_sampled_engine import assert_same
 from test_yaml_numbers import numberish_strings
 
-SWEEP, TONE = "popoto_12km_large_submerged", "popoto_12km_large_submerged_tone"
+SWEEP, TONE = "flank_12km_large_submerged", "flank_12km_large_submerged_tone"
 LABELS = ("closing", "oblique", "crossing")
 needs_bellhop = pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 
@@ -53,11 +53,11 @@ def test_the_scene_loads_and_writes_its_numbers_as_numbers(name):
     _sonar(load_scenario_config(name, expand=False))
 
 
-def test_the_sweep_scene_is_popoto_12km_with_the_targets_replaced():
-    a, b = load_scenario_config(SWEEP, expand=False), load_scenario_config("popoto_12km", expand=False)
+def test_the_sweep_scene_is_flank_12km_with_the_targets_replaced():
+    a, b = load_scenario_config(SWEEP, expand=False), load_scenario_config("flank_12km", expand=False)
     for c in (a, b):
         c.pop("name"), c.pop("scene"), c.pop("environment_overrides")
-    # D-256: popoto_12km's sonar sends the 2 s hyperbolic sweep since; this scene (the bank's) keeps the 1 s linear sweep it was
+    # D-256: flank_12km's sonar sends the 2 s hyperbolic sweep since; this scene (the bank's) keeps the 1 s linear sweep it was
     # made with, stated in it: that is the one other difference
     assert a["sonar_overrides"].pop("transmit") == {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}
     assert a == b
@@ -65,8 +65,8 @@ def test_the_sweep_scene_is_popoto_12km_with_the_targets_replaced():
 
 def test_the_tone_scene_is_the_sweep_scene_with_a_tone_above_the_band():
     """Only the waveform differs; the tone sits 0.5 kHz above the sweep's top as flank_patrol_doppler_tone's does
-    (10.5 kHz over 6-10 kHz); the train keeps popoto_long_range's sweep energy, half to each segment (as
-    popoto_12km_doppler); the chain's tone keys come from the segment table."""
+    (10.5 kHz over 6-10 kHz); the train keeps flank_long_range's sweep energy, half to each segment (as
+    flank_12km_doppler); the chain's tone keys come from the segment table."""
     a, b = copy.deepcopy(load_scenario_config(TONE, expand=False)), copy.deepcopy(load_scenario_config(SWEEP, expand=False))
     wave = a["sonar_overrides"].pop("transmit")["waveform"]
     b["sonar_overrides"].pop("transmit")              # D-256: the sweep scene states its 1 s linear sweep (the train keeps that sweep's energy)

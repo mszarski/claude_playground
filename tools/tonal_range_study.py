@@ -18,7 +18,7 @@ Noise uncorrelated between hydrophones; no multipath, no directional noise, no f
 of the source. The source levels are yours to give: none is assumed.
 
 Usage: tools/tonal_range_study.py --tonal-sl 130 140 150 --broadband-sl 110 120 130 \\
-           [--sonar popoto_long_range] [--tonal-hz 4700] [--depth 0.1] [--wind 5] [--config deploy.yaml]
+           [--sonar flank_long_range] [--tonal-hz 4700] [--depth 0.1] [--wind 5] [--config deploy.yaml]
 """
 
 import argparse
@@ -37,7 +37,7 @@ from gpusonar.sonar import SonarModel  # noqa: E402
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sonar", default="popoto_long_range")
+    ap.add_argument("--sonar", default="flank_long_range")
     ap.add_argument("--tonal-sl", type=float, nargs="*", default=[], help="tonal source levels, dB re 1 uPa at 1 m")
     ap.add_argument("--tonal-hz", type=float, help="the tonal's frequency (default: the middle of the sonar's band)")
     ap.add_argument("--broadband-sl", type=float, nargs="*", default=[], help="broadband spectrum levels, dB re 1 uPa^2/Hz at 1 m")

@@ -3,7 +3,7 @@
 "runs":{
 "plain_1_2_4_8_s":{
 "command":"tools/hfm_doppler_eval.py --pulses 1 2 4 8 --pings 3 --ts-offset-db 20 --json <scratch>/hfm/plain.json",
-"base_scene":"popoto_12km_large_submerged",
+"base_scene":"flank_12km_large_submerged",
 "what":"free field, no reverberation, still platform, Wenz noise; point (+25 dB) and bow-on hull (5 x 18.01 dB) at 12 km closing along the line of sight; plain filter unless `bank`; margin = snr_db - the plan's single-sample threshold",
 "ts_offset_db":20.0,
 "pings":3,
@@ -5727,7 +5727,7 @@
 },
 "bank_1_s":{
 "command":"tools/hfm_doppler_eval.py --pulses 1 --waveforms lfm --pings 2 --ts-offset-db 20 --bank --json <scratch>/hfm/bank1.json",
-"base_scene":"popoto_12km_large_submerged",
+"base_scene":"flank_12km_large_submerged",
 "what":"free field, no reverberation, still platform, Wenz noise; point (+25 dB) and bow-on hull (5 x 18.01 dB) at 12 km closing along the line of sight; plain filter unless `bank`; margin = snr_db - the plan's single-sample threshold",
 "ts_offset_db":20.0,
 "pings":2,
@@ -6859,7 +6859,7 @@
 },
 "bank_2_4_s_cpp_one_ping":{
 "command":"tools/hfm_doppler_eval.py --pulses 2 4 --waveforms lfm --pings 1 --ts-offset-db 20 --bank --engines cpp --bank-engines cpp --json <scratch>/hfm/bank24.json",
-"base_scene":"popoto_12km_large_submerged",
+"base_scene":"flank_12km_large_submerged",
 "what":"free field, no reverberation, still platform, Wenz noise; point (+25 dB) and bow-on hull (5 x 18.01 dB) at 12 km closing along the line of sight; plain filter unless `bank`; margin = snr_db - the plan's single-sample threshold",
 "ts_offset_db":20.0,
 "pings":1,

@@ -190,7 +190,7 @@ def test_recordings_dropped_into_a_directory_are_processed_as_they_appear(tmp_pa
         audio = (rng.standard_normal((rate // 2, 8)) * 300).astype(np.int16)
         wavfile.write(tmp_path / f"rec{k}.wav", rate, audio)
         (tmp_path / f"rec{k}.yaml").write_text(yaml.safe_dump({
-            "array_id": "popoto_8", "mode": "flank", "file": f"rec{k}.wav",
+            "array_id": "flank_8", "mode": "flank", "file": f"rec{k}.wav",
             "elements": {"count": 8, "pitch": 0.027, "axis": [1, 0, 0]},
             "transmit": {"waveform": {"type": "lfm", "f_start": 20000, "f_stop": 35000, "duration": 0.01}, "lever_arm": [0.0, 0.0, 0.5]},
             "pings": {"times": [0.05, 0.25], "window": [0.0, 0.15]}, "recording_start_ns": 1_700_000_000_000_000_000 + k * 10**9,

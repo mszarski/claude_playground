@@ -1,8 +1,8 @@
 {
- "what": "tools/audit_measurements.py: the measurements behind POP-3's headline claims (sonar-esy9); ours; the deep site at 12 km (illustrative, assumed target strengths), simulator and chain on an NVIDIA L4",
+ "what": "tools/audit_measurements.py: the measurements behind FLK-3's headline claims (sonar-esy9); ours; the deep site at 12 km (illustrative, assumed target strengths), simulator and chain on an NVIDIA L4",
  "tree": "e6c8208",
  "false_alarm": {
-  "popoto_face_3x32": {
+  "flank_face_3x32": {
    "found": 49,
    "pings": 6000,
    "per_ping": 0.008166666666666666,
@@ -32,14 +32,14 @@
     "hull_span_m": 100.0,
     "hull_highlights": 5
    },
-   "scene": "popoto_12km_deep_sea_state_5",
+   "scene": "flank_12km_deep_sea_state_5",
    "set": [
     "environment.sea_state=3"
    ],
    "reported_extent_over_10_m": 31,
    "stopped_early": false
   },
-  "popoto_face_3x32_ss5": {
+  "flank_face_3x32_ss5": {
    "found": 45,
    "pings": 6000,
    "per_ping": 0.0075,
@@ -69,7 +69,7 @@
     "hull_span_m": 100.0,
     "hull_highlights": 5
    },
-   "scene": "popoto_12km_deep_sea_state_5",
+   "scene": "flank_12km_deep_sea_state_5",
    "set": [
     "environment.sea_state=5"
    ],
@@ -80,7 +80,7 @@
  "deep12": {
   "job": "6b11e23b9a452457e1863512",
   "runs": {
-   "popoto_face_3x32": {
+   "flank_face_3x32": {
     "hull": {
      "case": "ss3_baseline",
      "own_depth_m": 225.0,
@@ -441,7 +441,7 @@
      "engines_max_difference_db": null
     }
    },
-   "popoto_face_3x32_ss5": {
+   "flank_face_3x32_ss5": {
     "hull": {
      "case": "ss5_baseline",
      "own_depth_m": 225.0,
@@ -924,7 +924,7 @@
   }
  },
  "depth_12km": {
-  "popoto_face_3x32": {
+  "flank_face_3x32": {
    "engines_max_difference_m": 2.701137229937558,
    "closing": {
     "true_depth_m": 50.0,
@@ -1077,7 +1077,7 @@
     }
    }
   },
-  "popoto_face_3x32_ss5": {
+  "flank_face_3x32_ss5": {
    "engines_max_difference_m": null,
    "closing": {
     "true_depth_m": 50.0,
@@ -1233,7 +1233,7 @@
  },
  "not_run": [],
  "planner": {
-  "popoto_face_3x32": {
+  "flank_face_3x32": {
    "sea_state": 3,
    "bubble_law": "apl_1994",
    "own_depth_m": {
@@ -1253,7 +1253,7 @@
     ]
    ]
   },
-  "popoto_face_3x32_ss5": {
+  "flank_face_3x32_ss5": {
    "sea_state": 5,
    "bubble_law": "apl_1994",
    "own_depth_m": {
@@ -1276,8 +1276,8 @@
  },
  "false_alarm_runs": [
   {
-   "scene": "popoto_12km_deep_sea_state_5",
-   "sonar": "popoto_long_range_3row",
+   "scene": "flank_12km_deep_sea_state_5",
+   "sonar": "flank_long_range_3row",
    "set": [
     "environment.sea_state=3"
    ],
@@ -1320,7 +1320,7 @@
    },
    "seconds": 1805.5,
    "stopped_early": false,
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "record_span_m": [
     11300.0,
     14197.65236976274
@@ -1488,8 +1488,8 @@
    ]
   },
   {
-   "scene": "popoto_12km_deep_sea_state_5",
-   "sonar": "popoto_long_range_3row_ss5",
+   "scene": "flank_12km_deep_sea_state_5",
+   "sonar": "flank_long_range_3row_ss5",
    "set": [
     "environment.sea_state=5"
    ],
@@ -1532,7 +1532,7 @@
    },
    "seconds": 2870.4,
    "stopped_early": false,
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "record_span_m": [
     11300.0,
     15695.29225464189
@@ -1740,8 +1740,8 @@
    ]
   },
   {
-   "scene": "popoto_12km_deep_sea_state_5",
-   "sonar": "popoto_long_range_3row",
+   "scene": "flank_12km_deep_sea_state_5",
+   "sonar": "flank_long_range_3row",
    "set": [
     "environment.sea_state=3"
    ],
@@ -1784,7 +1784,7 @@
    },
    "seconds": 2101.1,
    "stopped_early": false,
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "record_span_m": [
     11300.0,
     14197.65236976274
@@ -2068,8 +2068,8 @@
    ]
   },
   {
-   "scene": "popoto_12km_deep_sea_state_5",
-   "sonar": "popoto_long_range_3row_ss5",
+   "scene": "flank_12km_deep_sea_state_5",
+   "sonar": "flank_long_range_3row_ss5",
    "set": [
     "environment.sea_state=5"
    ],
@@ -2112,7 +2112,7 @@
    },
    "seconds": 4780.2,
    "stopped_early": false,
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "record_span_m": [
     11300.0,
     15695.29225464189
@@ -2324,8 +2324,8 @@
    ]
   },
   {
-   "scene": "popoto_12km_deep_sea_state_5",
-   "sonar": "popoto_long_range_3row",
+   "scene": "flank_12km_deep_sea_state_5",
+   "sonar": "flank_long_range_3row",
    "set": [
     "environment.sea_state=3",
     "reverberation=[]"
@@ -2369,7 +2369,7 @@
    },
    "seconds": 2302.0,
    "stopped_early": false,
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "record_span_m": [
     11300.0,
     14197.65236976274
@@ -2627,7 +2627,7 @@
   {
    "job": "6b11e23b9a452457e1863512",
    "flavor": "l4x1",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "channels": 96,
    "what": "deep12, scene with its five targets",
    "simulate_s_a_ping": 1.8333333333333333,
@@ -2640,7 +2640,7 @@
   {
    "job": "6b11e23b9a452457e1863512",
    "flavor": "l4x1",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "channels": 96,
    "what": "deep12, scene with its five targets",
    "simulate_s_a_ping": 3.3333333333333335,
@@ -2654,7 +2654,7 @@
   "what": "sonar-cl0q: the false alarms at the deep site, their cause by controlled replay, and cfar.noise_model map (opt-in); ours, simulated; tree a3fd4af",
   "runs": [
    {
-    "build": "popoto_face_3x32",
+    "build": "flank_face_3x32",
     "background": "as the scene has it",
     "set": [
      "environment.sea_state=3"
@@ -2921,7 +2921,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32_ss5",
+    "build": "flank_face_3x32_ss5",
     "background": "as the scene has it",
     "set": [
      "environment.sea_state=5"
@@ -3188,7 +3188,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32_ss5",
+    "build": "flank_face_3x32_ss5",
     "background": "as the scene has it",
     "set": [
      "environment.sea_state=5"
@@ -3360,7 +3360,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32",
+    "build": "flank_face_3x32",
     "background": "white: flat spectrum, independent hydrophones (reverberation kept)",
     "set": [
      "environment.sea_state=3",
@@ -3520,7 +3520,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32",
+    "build": "flank_face_3x32",
     "background": "flat spectrum (coherence between hydrophones kept)",
     "set": [
      "environment.sea_state=3",
@@ -3679,7 +3679,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32",
+    "build": "flank_face_3x32",
     "background": "independent hydrophones (Wenz shape kept)",
     "set": [
      "environment.sea_state=3",
@@ -3838,7 +3838,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32",
+    "build": "flank_face_3x32",
     "background": "as the scene has it (map variants)",
     "set": [
      "environment.sea_state=3"
@@ -3956,7 +3956,7 @@
     }
    },
    {
-    "build": "popoto_face_3x32_ss5",
+    "build": "flank_face_3x32_ss5",
     "background": "as the scene has it, D-328's seeds",
     "set": [
      "environment.sea_state=5"
@@ -4053,7 +4053,7 @@
   "deep12": {
    "job": "6b1263a49a452457e186e6a6",
    "runs": {
-    "popoto_face_3x32": {
+    "flank_face_3x32": {
      "fix": {
       "case": "ss3_baseline",
       "own_depth_m": 225.0,
@@ -4539,7 +4539,7 @@
       "engines_max_difference_db": 1.0262688441287082e-06
      }
     },
-    "popoto_face_3x32_ss5": {
+    "flank_face_3x32_ss5": {
      "fix": {
       "case": "ss5_baseline",
       "own_depth_m": 225.0,
@@ -5038,7 +5038,7 @@
   {
    "date": "2026-12-05",
    "decision": "D-349",
-   "text": "D-349's 10 000-ping proof: docs/tasks/falsealarm_d349/ (parts, pools, jobs) and the section 'The proof of D-349' of AUDIT_MEASUREMENTS.md: 9 and 6 false detections in 10 000 target-free pings (popoto_face_3x32 at sea state 3, popoto_face_3x32_ss5 at sea state 5); POP-3's 1e-3 not shown at 95 %."
+   "text": "D-349's 10 000-ping proof: docs/tasks/falsealarm_d349/ (parts, pools, jobs) and the section 'The proof of D-349' of AUDIT_MEASUREMENTS.md: 9 and 6 false detections in 10 000 target-free pings (flank_face_3x32 at sea state 3, flank_face_3x32_ss5 at sea state 5); FLK-3's 1e-3 not shown at 95 %."
   }
  ]
 }

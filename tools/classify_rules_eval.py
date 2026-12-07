@@ -12,7 +12,7 @@ count of its hit (matched on the ping, in order, by SNR). Then the tracks are cl
     min_mover_cells {off, 3, 4, 5, 6, 8} x row_snr_db {off, 3, 6}
 
 with every other classify option the gallery's own for that scene. row_snr_db acts only where the gallery runs the row
-test (the FLS transit scenes); in the Popoto scenes its columns equal "off".
+test (the FLS transit scenes); in the Flank scenes its columns equal "off".
 
 Scoring (the gallery's own, gallery.classify_and_score through gallery.object_track; D-155): a true object is the
 scene item moved by its velocity to the time the track's state holds (its last detection's time, transmit + range / c,
@@ -20,7 +20,7 @@ D-156; the last ping for captures made before D-156), and a track's distance fro
 (gallery.TrueObject: the convex hull of an extended item's footprint, 0 inside; D-157) or, for a point object (and in a
 capture saved before D-157), from its centre; its track is the nearest confirmed track of an
 established kind (mover, static, line) within the gallery's gate for the scene, else the nearest of any kind within the gate
-(15 m in the FLS transit scenes, 200 m in the Popoto scenes; set in tools/gallery.py, not in the scene files). A
+(15 m in the FLS transit scenes, 200 m in the Flank scenes; set in tools/gallery.py, not in the scene files). A
 target is correctly classed when its track is `mover` if the object moves and `static` if not. A false mover is a
 track classed `mover` whose classified position at the last ping is no closer than the gate to every moving object
 there. Each scored track's error against that truth is kept as well (position, and where the scene gives the
@@ -33,12 +33,12 @@ the same capture: "lost" counts targets correct there and not correct with the r
 Usage:
   tools/classify_rules_eval.py [--backend cuda|host] [--scenes a,b] [--seeds 5] [--seed-step 1]
                                [--captures DIR] [--json OUT] [--table OUT] [--quick] [--commit HASH]
-                               [--profiles] [--popoto-bearing centroid|parabola]
+                               [--profiles] [--flank-bearing centroid|parabola]
   tools/classify_rules_eval.py --evaluate-only --captures DIR --json OUT     re-score saved captures, no simulation
 
 Captures are one JSON file per (scene, seed) in --captures (default build/classify_rules_eval/captures under the
 repository); one already there is reused unless --recapture. On a GPU machine: tools/gpu_job.sh with
-GPUSONAR_JOB=clseval (and GPUSONAR_ORACLES=1 for the Popoto scenes).
+GPUSONAR_JOB=clseval (and GPUSONAR_ORACLES=1 for the Flank scenes).
 """
 
 from __future__ import annotations
@@ -57,16 +57,16 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 
 # Gallery scenes with a moving object or a false mover in the committed gallery (docs/figures/gallery.json), or with
-# a moving object in the scene file (popoto_env_summer_mud_60m: no confirmed track at its own seed).
+# a moving object in the scene file (flank_env_summer_mud_60m: no confirmed track at its own seed).
 SCENES = ("fls_120k_cluttered_seabed", "fls_120k_rough_surface", "fls_170k_traffic", "fls_120k_transit",
-          "fls_170k_transit", "fls_330k_transit", "popoto_12km", "popoto_far_mover", "popoto_env_winter_sand_200m",
-          "popoto_env_gravel_30m", "popoto_env_summer_mud_60m", "popoto_env_deep_silt_1000m")
+          "fls_170k_transit", "fls_330k_transit", "flank_12km", "flank_far_mover", "flank_env_winter_sand_200m",
+          "flank_env_gravel_30m", "flank_env_summer_mud_60m", "flank_env_deep_silt_1000m")
 # flank_patrol (gallery.run_flank: a fixed flank array, the gallery's tracker on bearings from broadside, classified
 # with classify_tracks' defaults and scored with a 60 m gate) is accepted by --scenes; it is not in the default list
 # so that the pooled numbers of a default run stay comparable with earlier ones (sonar-a98).
 # Study scenes, not in the gallery: name -> the gallery runner that runs them (--scenes names them).
-# popoto_12km_two_ships: two ships at one bearing and velocity 850 m apart, the echo grouping chain-merge test (sonar-a5x).
-STUDY_SCENES = {"popoto_12km_two_ships": "run_popoto_far"}
+# flank_12km_two_ships: two ships at one bearing and velocity 850 m apart, the echo grouping chain-merge test (sonar-a5x).
+STUDY_SCENES = {"flank_12km_two_ships": "run_flank_far"}
 MIN_MOVER_CELLS = (None, 3, 4, 5, 6, 8)
 ROW_SNR_DB = (None, 3, 6)
 
@@ -217,7 +217,7 @@ def evaluate_capture(cap: dict) -> dict:
     tracks = [track_from_json(t) for t in cap["tracks"]]
     truth = truth_from_json(cap["truth"])
     mp = cap["classify_kw"].get("multipath") or {}
-    # The ownship at the last ping, where the scene's echo grouping is given it (the Popoto scenes), else the classify
+    # The ownship at the last ping, where the scene's echo grouping is given it (the Flank scenes), else the classify
     # options' own `origin` (flank_patrol: the array, fixed): tracker (y, x).
     at = mp.get("origin") if mp.get("origin") is not None else cap["classify_kw"].get("origin")
     origin = (at[1], at[0]) if at is not None else None
@@ -374,15 +374,15 @@ def cluster_profiles(detections, power, ranges, bearings, hits, half: int = PROF
 
 
 def capture(name: str, seed_offset: int, backend: str, quick: bool, profiles: bool = False,
-            popoto_bearing: str = "centroid", range_estimate: str = "first", range_doppler: str = "off") -> dict:
+            flank_bearing: str = "centroid", range_estimate: str = "first", range_doppler: str = "off") -> dict:
     """Run one gallery scene with its seed moved by `seed_offset`; return its confirmed tracks (with real cell
     counts), truth, last ping time, gate and classify options, as the gallery's classify_and_score receives them.
     `profiles` (sonar-4s2 study): also per ping the ping's time, every hit of detect.cluster with its bearing profiles
     (`cluster_profiles`; a call with `merge`, the FLS scenes: each hit's range, first_range, bearing, snr_db and cells
     only) and, for the gallery's `echo_position`, the array's origin, velocity and sound speed, with the transmit pose's
     velocity and the pulse's lfm_range_doppler_factor (`lfm_factor`) from the first echo_delay of the ping (sonar-fyj).
-    `popoto_bearing`: the gallery's POPOTO_BEARING for this run (its Popoto runner's bearing estimate; opt-in).
-    `range_estimate`: gallery.RANGE_ESTIMATE for the run (the detection range of flank_patrol and the Popoto scenes:
+    `flank_bearing`: the gallery's FLANK_BEARING for this run (its Flank runner's bearing estimate; opt-in).
+    `range_estimate`: gallery.RANGE_ESTIMATE for the run (the detection range of flank_patrol and the Flank scenes:
     "first", the leading edge, the default since sonar-ca3 / sonar-a98, or "centroid", as before). A capture saved
     without one was made with the centroid (CAPTURE_RANGE_ESTIMATE_BEFORE).
     `range_doppler`: gallery.RANGE_DOPPLER for the run (sonar-fyj; "off", the default, as before). With "full" the
@@ -466,11 +466,11 @@ def capture(name: str, seed_offset: int, backend: str, quick: bool, profiles: bo
                    kw={k: v for k, v in kw.items() if k != "range_doppler"}, target_doppler=kw.get("range_doppler"))
         return orig_score(tracks, truth, t_last, gate, **kw)
 
-    if popoto_bearing not in gallery.POPOTO_BEARINGS:
-        raise ValueError(f"popoto_bearing {popoto_bearing!r}: one of {gallery.POPOTO_BEARINGS}")
-    saved = (gallery.detect, gallery.world_tracks, gallery.classify_and_score, gallery.echo_position, gallery.POPOTO_BEARING,
+    if flank_bearing not in gallery.FLANK_BEARINGS:
+        raise ValueError(f"flank_bearing {flank_bearing!r}: one of {gallery.FLANK_BEARINGS}")
+    saved = (gallery.detect, gallery.world_tracks, gallery.classify_and_score, gallery.echo_position, gallery.FLANK_BEARING,
              gallery.RANGE_ESTIMATE, gallery.RANGE_DOPPLER, gallery.echo_delay)
-    gallery.POPOTO_BEARING = popoto_bearing
+    gallery.FLANK_BEARING = flank_bearing
     gallery.detect, gallery.world_tracks, gallery.classify_and_score = DetectProxy(), world_tracks, classify_and_score
     gallery.echo_position, gallery.echo_delay = echo_position, echo_delay
     gallery.RANGE_ESTIMATE = range_estimate
@@ -487,12 +487,12 @@ def capture(name: str, seed_offset: int, backend: str, quick: bool, profiles: bo
         plt.close(out[0])
         seconds = time.perf_counter() - t0
     finally:
-        (gallery.detect, gallery.world_tracks, gallery.classify_and_score, gallery.echo_position, gallery.POPOTO_BEARING,
+        (gallery.detect, gallery.world_tracks, gallery.classify_and_score, gallery.echo_position, gallery.FLANK_BEARING,
          gallery.RANGE_ESTIMATE, gallery.RANGE_DOPPLER, gallery.echo_delay) = saved
     if not got:
         raise RuntimeError(f"{name}: the gallery runner did not classify")
     return {"scene": name, "scene_seed": own_seed, "seed": own_seed + int(seed_offset), "seed_offset": int(seed_offset),
-            "backend": backend, "quick": bool(quick), "seconds": round(seconds, 1), "popoto_bearing": popoto_bearing,
+            "backend": backend, "quick": bool(quick), "seconds": round(seconds, 1), "flank_bearing": flank_bearing,
             "range_estimate": range_estimate,
             **({"range_doppler": range_doppler, "target_doppler": _jsonable(got.get("target_doppler"))} if range_doppler != "off" else {}),
             "tracks": [track_to_json(t) for t in got["tracks"]], "truth": truth_to_json(got["truth"]),
@@ -536,7 +536,7 @@ def main(argv=None):
     ap.add_argument("--evaluate-only", action="store_true", help="no simulation: score the captures already there")
     ap.add_argument("--quick", action="store_true", help="the gallery's thinned scenes (a CPU smoke run, not the evaluation)")
     ap.add_argument("--range-estimate", choices=("centroid", "first"), default="first",
-                    help="detection range of flank_patrol and the Popoto scenes (gallery.RANGE_ESTIMATE; default "
+                    help="detection range of flank_patrol and the Flank scenes (gallery.RANGE_ESTIMATE; default "
                          "%(default)s); a capture already in --captures made with another is refused")
     ap.add_argument("--range-doppler", choices=("off", "ownship", "full"), default="off",
                     help="LFM range-Doppler coupling correction in the tracking scenes (gallery.RANGE_DOPPLER, sonar-fyj; "
@@ -545,7 +545,7 @@ def main(argv=None):
     ap.add_argument("--table", default=None, help="write the readable table (Markdown) here")
     ap.add_argument("--profiles", action="store_true", help="also record each hit's bearing profiles and each ping's "
                     "array origin, velocity and sound speed in the captures (cluster_profiles; the sonar-4s2 study)")
-    ap.add_argument("--popoto-bearing", default="centroid", help="the gallery's Popoto bearing estimate for the "
+    ap.add_argument("--flank-bearing", default="centroid", help="the gallery's Flank bearing estimate for the "
                     "captures: centroid (default, the gallery's) or parabola (gallery.subgrid_bearings; sonar-4s2)")
     ap.add_argument("--commit", default=None, help="the tree's commit, recorded in the JSON (default: git, else $GPUSONAR_COMMIT)")
     args = ap.parse_args(argv)
@@ -559,14 +559,14 @@ def main(argv=None):
         backend = args.backend or ("cuda" if gs.cuda_available() else "host")
         cap_dir.mkdir(parents=True, exist_ok=True)
         for name in names:
-            if name.startswith("popoto_") and find_bellhop() is None:
+            if name.startswith("flank_") and find_bellhop() is None:
                 raise SystemExit(f"{name} needs Bellhop (GPUSONAR_BELLHOP)")
             for k in range(args.seeds):
                 path = cap_dir / f"{name}_k{k * args.seed_step}{'_quick' if args.quick else ''}.json"
                 if path.exists() and not args.recapture:
-                    had = json.loads(path.read_text()).get("popoto_bearing", "centroid")
-                    if had != args.popoto_bearing:
-                        raise SystemExit(f"{path}: captured with popoto_bearing {had}, not {args.popoto_bearing} (--recapture)")
+                    had = json.loads(path.read_text()).get("flank_bearing", "centroid")
+                    if had != args.flank_bearing:
+                        raise SystemExit(f"{path}: captured with flank_bearing {had}, not {args.flank_bearing} (--recapture)")
                     have = capture_range_estimate(json.loads(path.read_text()))
                     if have != args.range_estimate:
                         raise SystemExit(f"{path} was captured with range estimate {have!r}, not {args.range_estimate!r}: "
@@ -576,7 +576,7 @@ def main(argv=None):
                         raise SystemExit(f"{path} was captured with range_doppler {rd!r}, not {args.range_doppler!r}: "
                                          "use another --captures directory or --recapture")
                     continue
-                cap = capture(name, k * args.seed_step, backend, args.quick, args.profiles, args.popoto_bearing,
+                cap = capture(name, k * args.seed_step, backend, args.quick, args.profiles, args.flank_bearing,
                               args.range_estimate, args.range_doppler)
                 cap["commit"] = commit
                 path.write_text(json.dumps(cap))

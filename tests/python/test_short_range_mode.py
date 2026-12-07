@@ -22,7 +22,7 @@ from gpusonar.sim.simulator import make_pose, run_scenario, simulate_ping
 from gpusonar.sonar import SonarModel, ping_schedule, short_range_block, short_range_config, window_end_s
 
 core = gs.core
-SCENE = "popoto_short_range_mode"
+SCENE = "flank_short_range_mode"
 SHIP, NEAR, CROSSING = (400.0, 12000.0), (-150.0, 800.0), (0.0, 1300.0)    # the scene's targets at t = 0 (x, y); the ship at -6 m/s in x
 SR = {"waveform": {"duration": 0.25}, "window": {"range": [190.0, 3000.0]}, "every": 1, "interval_s": 4.3}
 
@@ -75,7 +75,7 @@ def at_range(dets, r, tol):
 
 def test_without_the_block_every_ping_is_long_and_evenly_spaced():
     assert ping_schedule(4, 19.0, None) == [("long", 0.0), ("long", 19.0), ("long", 38.0), ("long", 57.0)]
-    assert short_range_block(SonarModel.load("popoto_long_range").config) is None       # the shipped sonar has no short pings
+    assert short_range_block(SonarModel.load("flank_long_range").config) is None       # the shipped sonar has no short pings
 
 
 def test_the_schedule_alternates_and_the_short_ping_takes_its_own_interval():
@@ -162,7 +162,7 @@ def test_the_detector_is_planned_for_each_pings_own_pulse(engine):
     long ping's plan when the two maps had the same number of cells (thresholds 0.002 dB apart for these two pulses)."""
     over = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [1500.0, 1800.0]}},
             "short_range": {"waveform": {"duration": 0.25}, "window": {"range": [1500.0, 1800.0]}, "interval_s": 3.0}}
-    long = SonarModel.load("popoto_long_range", over)
+    long = SonarModel.load("flank_long_range", over)
     rng = np.random.default_rng(1)
     scene = Scene().add_points([[0.0, 1650.0, 30.0]], target_strength_db=10.0)
 
@@ -181,7 +181,7 @@ def test_the_detector_is_planned_for_each_pings_own_pulse(engine):
     short = None
     for r1 in np.arange(1797.0, 1803.0, 0.25):             # the short window whose map has the long one's number of cells
         over["short_range"]["window"]["range"][1] = float(r1)
-        cand = ping(SonarModel.from_config(short_range_config(SonarModel.load("popoto_long_range", over).config)), 1)
+        cand = ping(SonarModel.from_config(short_range_config(SonarModel.load("flank_long_range", over).config)), 1)
         if plan_and_cells([cand])[1] == cells:
             short = cand
             break
@@ -268,11 +268,11 @@ def test_the_long_targets_detections_are_the_baselines(mixed, alone_reports, rep
 # --- the stacked rows on the short pings ------------------------------------------------------------------------------
 
 def test_the_rows_elevation_on_the_short_pings_at_1km():
-    """popoto_elevation_free's three targets near 1 km (inside the 2 s pulse's blind range) with the shipped long pulse and the
-    short-range mode: the short pings give each its depth as popoto_elevation_free does with the former 1 s linear sweep (within
+    """flank_elevation_free's three targets near 1 km (inside the 2 s pulse's blind range) with the shipped long pulse and the
+    short-range mode: the short pings give each its depth as flank_elevation_free does with the former 1 s linear sweep (within
     2 m; tests/python/test_elevation.py), in both engines."""
     from test_elevation import CHAIN, QUIET
-    res = run_scenario("popoto_elevation_short_range")
+    res = run_scenario("flank_elevation_short_range")
     assert res.kinds == ["long", "short"] * 3
     chain = dict(CHAIN, elevation=dict(QUIET, roll_sigma_deg=0.2))
     targets = {(-300.0, 900.0): 10.0, (100.0, 1000.0): 60.0, (500.0, 1100.0): 160.0}
@@ -346,7 +346,7 @@ def test_short_range_source_energy_db_emulator_guard_and_coverage_refresh(mixed)
     from gpusonar import buildspec as bs
     from gpusonar import coverage
     from gpusonar.sources.flank_stream import FlankBoardEmulator
-    base = SonarModel.load("popoto_long_range").config
+    base = SonarModel.load("flank_long_range").config
     wf = dict(base["transmit"]["waveform"])
     wf.pop("source_level_db_rms", None)
     wf["source_energy_db"] = 200.0
@@ -360,7 +360,7 @@ def test_short_range_source_energy_db_emulator_guard_and_coverage_refresh(mixed)
     with pytest.raises(ValueError, match="short_range"):
         FlankBoardEmulator(mixed.records[:2], ping_interval=25.0)
 
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     derived = bs.derive(spec)
     cov_opts = {"classes": coverage.classes_of(bs.target_classes_of(spec, range_m=12000.0)),
                 "budget": coverage.budget_of(derived, 5.0),
@@ -443,7 +443,7 @@ def shelf_cross_ping():
     """Shallow 100 m sand shelf with seabed reverberation (`lambert`, -27 dB) and `image_source` multipath:
     compare `cross_ping: False` vs `cross_ping: True` on an 8-ping (4 long + 4 short) `short_range` run."""
     def build(cross: bool):
-        sc = load_scenario_config("popoto_short_range_mode", expand=False)
+        sc = load_scenario_config("flank_short_range_mode", expand=False)
         sc["fidelity"] = "image_source"
         sc["environment"] = {"base": "coastal_12c_sand", "water_depth_m": 100.0, "wind_speed_m_s": 5.0,
                              "shipping": 0.5, "absorption": "ainslie_mccolm"}

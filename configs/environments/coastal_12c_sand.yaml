@@ -1,4 +1,4 @@
-# coastal_12c over the illustrative sand half-space the Popoto and FLS scenarios use (1650 m/s, 1.9, 0.8 dB/wavelength:
+# coastal_12c over the illustrative sand half-space the Flank and FLS scenarios use (1650 m/s, 1.9, 0.8 dB/wavelength:
 # "typical textbook values for the sediment type, not measurements"; not an entry of configs/sediments.yaml).
 # Give water_depth_m in the scenario.
 name: coastal_12c_sand

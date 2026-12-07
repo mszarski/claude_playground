@@ -30,14 +30,14 @@ import bellhop_nbeams_study as study  # noqa: E402
 needs_bellhop = pytest.mark.skipif(bh.find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 
 CONVERGED_NBEAMS = {
-    "popoto_12km_ocean_front": 8040,
+    "flank_12km_ocean_front": 8040,
     "ssp_front_testauv_trial_1row": 1172,
     "fjord_testauv_trial_1row": 11200,
     "fjord_static_trial_3row": 600,
     "fjord_static_trial_2row": 42560,
     "ssp_thermocline_static_trial_3row": 5320,
-    "popoto_env_summer_mud_60m": 20804,
-    "popoto_env_winter_sand_200m": 18402,
+    "flank_env_summer_mud_60m": 20804,
+    "flank_env_winter_sand_200m": 18402,
     "flank_ridge_nx2d": 21682,
     "ssp_front_static_trial_2row": 5320,
 }

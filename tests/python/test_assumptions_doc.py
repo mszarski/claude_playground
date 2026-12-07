@@ -243,7 +243,7 @@ def test_conformance_hfm_and_hull_detector_cross_references(doc_text: str) -> No
         "layered_reflection",
         "triangle_phase_integral",
         "MeshBVH",
-        "popoto_hfm_filter_sensitivity",
+        "flank_hfm_filter_sensitivity",
         "scooter.exe",
         "bounce.exe",
         "dlpack_abi.hpp",

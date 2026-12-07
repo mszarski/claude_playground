@@ -2,7 +2,7 @@
 """The short-range mode of the long-range sonar: the options compared with numbers (docs/design/short_range_mode.md).
 
 Every number this prints is ours: the link budget and depth planner of the suite (gpusonar.buildspec, gpusonar.depthplan,
-the same functions as tools/popoto_trade_study.py and the POP-3 check), the suite's own hyperbolic sweep
+the same functions as tools/flank_trade_study.py and the FLK-3 check), the suite's own hyperbolic sweep
 (gpusonar.sim.waveform, `source: hfm`) for the cross-talk, and arithmetic for the timing. Nothing is measured on water.
 
     python3 tools/short_range_study.py                 # every section, a summary on stdout
@@ -38,10 +38,10 @@ sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "tools"))
 
 C = 1500.0                                   # m/s: the builds' nominal sound speed
-LONG = {"duration_s": 2.0, "source_level_db": 197.0}     # D-256, configs/sonars/popoto_long_range.yaml
+LONG = {"duration_s": 2.0, "source_level_db": 197.0}     # D-256, configs/sonars/flank_long_range.yaml
 SHORT = (0.1, 0.25)                          # s: the candidates of the brief (blind range 75 and 187.5 m)
 BAND = (4000.0, 6000.0)
-LONG_RANGE_M = (1500.0, 12700.0)             # the long window: from its blind range to the 12 km design range plus 700 m (popoto_12km's)
+LONG_RANGE_M = (1500.0, 12700.0)             # the long window: from its blind range to the 12 km design range plus 700 m (flank_12km's)
 SHORT_RANGE_M = 3000.0                       # the short window's far edge: twice the long mode's blind range
 HANDOVER_M = 1500.0
 RANGES = (200.0, 400.0, 700.0, 1000.0, 1500.0, 2250.0, 3000.0, 4000.0, 6000.0, 8000.0, 12000.0)
@@ -59,7 +59,7 @@ def pulses() -> dict:
 
 
 def _spec(rows: int, duration_s: float, range_m):
-    import popoto_trade_study as ts
+    import flank_trade_study as ts
     spec = ts.variant_spec(rows, 32, "2k", duration_s, LONG["source_level_db"], "hfm")
     spec["operation"]["range_m"] = [None, float(range_m)]
     return spec

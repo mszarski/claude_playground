@@ -56,7 +56,7 @@ def test_the_pattern_catches_what_pyyaml_reads_as_a_string():
 
 def test_the_repository_has_yaml_files():
     files = [p.relative_to(ROOT).as_posix() for p in yaml_files()]
-    assert len(files) > 100 and "configs/deploy/popoto_elevation_rehearsal.yaml" in files and "configs/sediments.yaml" in files
+    assert len(files) > 100 and "configs/deploy/flank_elevation_rehearsal.yaml" in files and "configs/sediments.yaml" in files
 
 
 @pytest.mark.parametrize("path", yaml_files(), ids=lambda p: p.relative_to(ROOT).as_posix())

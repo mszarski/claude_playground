@@ -18,17 +18,17 @@ from gpusonar.live import LiveChain
 from gpusonar.sim import run_scenario
 
 core = gs.core
-SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}     # the popoto_12km scenario's bottom
+SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}     # the flank_12km scenario's bottom
 KNOWN = {"gradient_sigma_per_s": 0.0}                            # the simulated water is isovelocity and taken as known: the sigma tested
                                                                  # is the fit's own (the gradient prior has its own test below)
 
 
-# D-256: popoto_long_range sends the 2 s hyperbolic sweep since. A test whose levels were tuned to the 1 s linear sweep it sent
+# D-256: flank_long_range sends the 2 s hyperbolic sweep since. A test whose levels were tuned to the 1 s linear sweep it sent
 # before (its echo energy and structure) states that sweep with `former=True`.
 FORMER_SWEEP = {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}
 
 
-def scenario(own, target, rng, ts=25.0, seed=3, sonar="popoto_long_range", half=600.0, surface=True, bottom_z=None, spread=None, scene=None,
+def scenario(own, target, rng, ts=25.0, seed=3, sonar="flank_long_range", half=600.0, surface=True, bottom_z=None, spread=None, scene=None,
              noise=True, pings=1, former=False):
     """One point target at broadside of a one-row sonar, straight rays, built here with overrides (no scenario file)."""
     cfg = {"name": "multipath_depth_test", "sonar": sonar, "fidelity": "image_source" if surface else "free_field",
@@ -121,16 +121,16 @@ def test_cpp_stage_is_the_numpy_reference(own, target, rng, ts):
 # --- depth against truth --------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("sonar, own, target, rng, ts", [
-    ("popoto_long_range", 225.0, 150.0, 12000.0, 28.0),    # the face row at its design range, a deep target
-    ("popoto_long_range", 225.0, 40.0, 12000.0, 28.0),     # ... and the shallowest it can do there
-    ("popoto_long_range", 225.0, 300.0, 6000.0, 15.0),
-    ("popoto_long_range", 225.0, 30.0, 6000.0, 15.0),
-    ("popoto_long_range", 225.0, 150.0, 3000.0, 3.0),
-    ("popoto_long_range", 100.0, 30.0, 3000.0, 3.0),
-    ("popoto_long_range", 225.0, 60.0, 1000.0, -12.0),
-    ("popoto_testauv_1row", 30.0, 60.0, 1000.0, 5.0),      # the test-AUV prototype (0.1 s pulse, to 2 km)
-    ("popoto_testauv_1row", 30.0, 15.0, 500.0, -5.0),
-    ("popoto_testauv_1row", 50.0, 120.0, 1800.0, 12.0),
+    ("flank_long_range", 225.0, 150.0, 12000.0, 28.0),    # the face row at its design range, a deep target
+    ("flank_long_range", 225.0, 40.0, 12000.0, 28.0),     # ... and the shallowest it can do there
+    ("flank_long_range", 225.0, 300.0, 6000.0, 15.0),
+    ("flank_long_range", 225.0, 30.0, 6000.0, 15.0),
+    ("flank_long_range", 225.0, 150.0, 3000.0, 3.0),
+    ("flank_long_range", 100.0, 30.0, 3000.0, 3.0),
+    ("flank_long_range", 225.0, 60.0, 1000.0, -12.0),
+    ("flank_testauv_1row", 30.0, 60.0, 1000.0, 5.0),      # the test-AUV prototype (0.1 s pulse, to 2 km)
+    ("flank_testauv_1row", 30.0, 15.0, 500.0, -5.0),
+    ("flank_testauv_1row", 50.0, 120.0, 1800.0, 12.0),
 ])
 def test_depth_of_a_point_target_under_a_flat_surface(sonar, own, target, rng, ts):
     worst = 0.0
@@ -358,14 +358,14 @@ def test_fuse_with_a_stacked_row_depth_and_pick_among_two_row_candidates():
 
 def chain_scenario(range_m, ts_db, sonar_rows=1, pings=4, former=False):
     from gpusonar.config import load_scenario_config
-    cfg = load_scenario_config({1: "popoto_12km", 2: "popoto_12km_2row"}[sonar_rows])
+    cfg = load_scenario_config({1: "flank_12km", 2: "flank_12km_2row"}[sonar_rows])
     cfg.pop("truth", None)
     cfg.pop("reverberation", None)
     cfg["fidelity"] = "image_source"
     cfg["propagation"] = {"surface_z": 0.0, "bottom_z": None, "max_order": 1,
                          # sonar-kvjc: the flat surface this case is built on, stated. Its purpose is the grouping of the
                          # resolved image arrivals (direct and surface paths) into one detection and the depth read
-                         # from their delays; the scenario it comes from (popoto_12km) states a flat surface for its
+                         # from their delays; the scenario it comes from (flank_12km) states a flat surface for its
                          # eigenrays too. With the site's wind as the default time_spread.surface, the surface paths'
                          # incoherent tail forms a second detection 40 m (6 km) / 25 m (12 km) behind, 10 to 18 dB down
                          # (measured, docs/RESULTS.md "Equivalence across families").

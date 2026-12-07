@@ -12,7 +12,7 @@ from its YAML file:
 | 3-D scene, multipath & formed-beam-sector diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, sloped 3-D formed sector corridor + target-bearing `-3 dB` lobe (`D-297`, `sonar-08sh`), 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 132 of 132** scenario files) | `tools/scenario_beams_3d.py` |
 | Result figure: the image, detections, tracks | `docs/figures/<name>.png` | `tools/gallery.py` |
 | Animation | `docs/figures/<name>.gif` | `tools/gallery.py` |
-| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 132 of 132** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA/host with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 132, and `popoto_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; all nine FLS sonars run with their tuned deployment files (`D-292`, `sonar-tpex`, `sonar-w3fq`, D-303, D-304) | `tools/scenario_view.py` |
+| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 132 of 132** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA/host with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 132, and `flank_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; all nine FLS sonars run with their tuned deployment files (`D-292`, `sonar-tpex`, `sonar-w3fq`, D-303, D-304) | `tools/scenario_view.py` |
 
 - **Mills cross (`sonar-v3at`, 2026-12-04):** every scene below that names a 2-D FLS sonar (`fls_120k`, `fls_170k`,
   `fls_300k`, `fls_330k`, `fls_400k`, `fls_750k`) now runs its Mills cross `fls_*_cross` (the same receive line with a
@@ -28,53 +28,53 @@ from its YAML file:
   `tools/gallery.py --backend cuda`.
 - Numbers below are in `docs/figures/gallery.json`, regenerated on CUDA in `D-297` (`a10g-large`, Hugging Face job
   `6b0fcd1c54072e8b7177212e`, `714.4 s` across all 26 scenes; `l4x1` unavailable in `SCHEDULING`), reproducing `D-279`'s
-  L4 run (`6b0d19b56c5d61fff190b8fd`, `627.6 s`) to every printed target, track, class and dB figure (`popoto_12km`
+  L4 run (`6b0d19b56c5d61fff190b8fd`, `627.6 s`) to every printed target, track, class and dB figure (`flank_12km`
   `centroid_error_m` `3.482 -> 3.485 m`), with `FLANK_MULTIPATH = True` and
   `RANGE_DOPPLER = "full"` on by default (`sonar-ittr`), `classify.MAX_STEP_FRACTION = 0.65` (`D-292`, `sonar-ya9s`),
   the 2 s hyperbolic long-range baseline (D-262) and D-272's default
   `exp(+i omega t)` sub-critical reflection and Bellhop `.arr` phase (`propagation.reflection_phase: exp_plus_iwt`;
   `--no-flank-multipath --range-doppler off` reproduces D-273's `bd3fa6f0`).
-  **Worse against D-273's gallery (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`), first:** `popoto_12km` the ship's track
+  **Worse against D-273's gallery (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`), first:** `flank_12km` the ship's track
   0.3 -> 2.3 m from its hull (centre 2.6 -> 3.5 m, speed 6.30 ± 0.21 m/s, 11 tracks); FLS mooring buoys shift by up to
   +0.2 m (`fls_120k_transit` 0.7 -> 0.8 m, `fls_330k_transit` 0.4 -> 0.6 m). **Better:** `flank_patrol` wreck **14.1 ->
   5.6 m** (`static`, speed **0.19 -> 0.06 m/s**) and submarine **0.9 -> 0.3 m** from outline (**3.11 -> 3.02 m/s**,
   detections 4 to 5 -> 2 to 3, confirmed tracks 5 -> 3: 1 mover, 1 static, 1 multipath, 0 uncertain);
-  `popoto_env_gravel_30m` ship **15.0 -> 8.4 m** from its hull (centre 15.0 -> 8.5 m, speed 4.71 ± 0.45 m/s);
-  `popoto_env_winter_sand_200m` ship **4.4 -> 3.6 m** from its hull (centre 7.3 -> 6.8 m, speed 6.03 ± 0.04 m/s, 32-ch peak
-  44.6 dB); `popoto_far_mover` ship **1.2 -> 0.5 m** from its hull (centre 6.8 -> 6.7 m, speed 5.96 ± 0.02 m/s). Every named
+  `flank_env_gravel_30m` ship **15.0 -> 8.4 m** from its hull (centre 15.0 -> 8.5 m, speed 4.71 ± 0.45 m/s);
+  `flank_env_winter_sand_200m` ship **4.4 -> 3.6 m** from its hull (centre 7.3 -> 6.8 m, speed 6.03 ± 0.04 m/s, 32-ch peak
+  44.6 dB); `flank_far_mover` ship **1.2 -> 0.5 m** from its hull (centre 6.8 -> 6.7 m, speed 5.96 ± 0.02 m/s). Every named
   target is tracked as before with the same class; SAS, pool, harbour, rail and buried-object scenes agree to the digits
-  quoted. Earlier: D-273 (`exp_plus_iwt` before `sonar-ittr`) vs D-262 (`4720050`, `legacy_d36`) moved `popoto_env_gravel_30m`
-  8.4 -> 15.0 m and `flank_patrol` wreck 3.4 -> 14.1 m while improving `popoto_env_winter_sand_200m` 9.3 -> 4.4 m (31.2 ->
-  44.6 dB); D-262 vs D-253 (`082dd21`, 1 s sweep) moved `popoto_env_winter_sand_200m` 2.8 -> 9.3 m and
-  `popoto_env_deep_silt_1000m` tracks 3 -> 2 (nearest track 301 -> 305 m off, 304.5 m in D-279). The gallery of D-253 (job 6b0947c46c5d61fff188c465, tree
+  quoted. Earlier: D-273 (`exp_plus_iwt` before `sonar-ittr`) vs D-262 (`4720050`, `legacy_d36`) moved `flank_env_gravel_30m`
+  8.4 -> 15.0 m and `flank_patrol` wreck 3.4 -> 14.1 m while improving `flank_env_winter_sand_200m` 9.3 -> 4.4 m (31.2 ->
+  44.6 dB); D-262 vs D-253 (`082dd21`, 1 s sweep) moved `flank_env_winter_sand_200m` 2.8 -> 9.3 m and
+  `flank_env_deep_silt_1000m` tracks 3 -> 2 (nearest track 301 -> 305 m off, 304.5 m in D-279). The gallery of D-253 (job 6b0947c46c5d61fff188c465, tree
   `81364e0`, committed whole as `082dd21`) is described in the rest of this item and the next. That run has every change to the default chain and simulator up to
   D-253, among them the detector rework (`DECISIONS.md` D-93), source levels as RMS (D-102), the
-  four changes of default of D-137 to D-140 (the 12 km and `popoto_env_*` scenarios keep arrivals
+  four changes of default of D-137 to D-140 (the 12 km and `flank_env_*` scenarios keep arrivals
   by energy; a scenario's sound speed follows its water, 1496.8 m/s where it was 1500, for
   example), the tracker's most-probable-pair association (D-141), detections at their reflection
   time (D-156), the classifier's measured-position fit and outline scoring (D-157), the SAS motion
-  fixes and scene draws (D-164, D-171), the Popoto echo placement (D-172), the leading-edge range in
-  the flank and Popoto scenes (D-178), the surface reverberation's geometric-mean rule (D-216) and
+  fixes and scene draws (D-164, D-171), the Flank echo placement (D-172), the leading-edge range in
+  the flank scenes (D-178), the surface reverberation's geometric-mean rule (D-216) and
   the reverberation's Doppler per frequency (D-251).
 - **The gallery of D-253, worse against the file before it, first** (D-251): `fls_170k_traffic` gains one mover that is
   not on a moving object (movers 3 -> 4; **explained since by D-259**, issue `sonar-4pon` closed: a
   track on the crossing boat's still wake, a false mover in 5 of 8 full-size seeds under the default
   reverberation law and 3 of 8 under `doppler: centre`, a difference that is not significant; the
   committed 0 before was a favourable draw, so this scene's false movers are a rate, not one number);
-  `popoto_env_gravel_30m` confirmed tracks 3 -> 2 (one static lost; **D-259: it was on no object**, a
+  `flank_env_gravel_30m` confirmed tracks 3 -> 2 (one static lost; **D-259: it was on no object**, a
   four-row track of 11 to 15 dB arrivals about 100 m beyond the ship). Also moved:
   `fls_120k_transit` detections a ping 6 to 9 -> 5 to 8; `fls_120k_cluttered_seabed` confirmed
   tracks 65 -> 66; `flank_patrol` 3 to 6 -> 4 to 6 detections a ping (static 2 -> 3, uncertain
-  2 -> 1; D-216's, D-259: `bistatic_rule: mean_angle` restores [6,5,5,5,3,4] and its classes exactly); `popoto_env_winter_sand_200m` multipath 3 -> 4, uncertain 1 -> 0; the Popoto peaks over
+  2 -> 1; D-216's, D-259: `bistatic_rule: mean_angle` restores [6,5,5,5,3,4] and its classes exactly); `flank_env_winter_sand_200m` multipath 3 -> 4, uncertain 1 -> 0; the Flank peaks over
   the median by up to 0.4 dB. Every named target is tracked as before with the same class; the
   pool, harbour, seafloor, SAS, rail and buried-object numbers agree to the digits quoted below.
   The file before it (the D-178 gallery, job 6b054768c97b8ed4fcd78015, tree `4a80876`, with
   `buried_objects` from job 6b08c12b54072e8b71683be9, `8391941`) predates other decisions too, so
   not every difference is D-251's. The one-detection differences held back since D-240 (issue
   `sonar-pli3`) are closed: superseded by the new realisation, not explained (D-253; for `flank_patrol`
-  corrected by D-259 as above; D-216 not verified on `fls_120k_transit` or `popoto_env_winter_sand_200m`).
+  corrected by D-259 as above; D-216 not verified on `fls_120k_transit` or `flank_env_winter_sand_200m`).
 - Before that, the D-174 gallery (job 6b05051fc97b8ed4fcd725d4, tree `77f5b98`): against it
-  the D-178 file changed only `flank_patrol` and the six Popoto scenes. Where the text below
+  the D-178 file changed only `flank_patrol` and the six Flank scenes. Where the text below
   says "before D-178" it means that file. Where a result is worse than an earlier run, or
   different in kind, the text says so (`STATUS.md`, open items 16, 43 to 45 and 87). "The older
   CPU run" is a full-size CPU run from a much older tree.
@@ -102,7 +102,7 @@ from its YAML file:
 - **FLS** uses `free_field` or `image_source`. At tens to hundreds of metres straight rays are exact to a fraction
   of a beam. Its 3-D effects are reflections off walls and tilted beds, done by image sources (D-201).
 - **SAS** uses `free_field`, with one multipath scene (`sas_auv_multipath`).
-- **Long-range flank and Popoto scenes** use `eigenray` (Bellhop, 2-D). Every shipped one has a level bed or one
+- **Long-range flank scenes** use `eigenray` (Bellhop, 2-D). Every shipped one has a level bed or one
   range profile on every bearing, where N × 2-D is exact.
 - **`eigenray3d`** (Bellhop3D) is used only by the six illustrative scenes with relief across the bearing. Where it
   matters and where it does not: "Flank array over 3-D relief".
@@ -134,10 +134,10 @@ work".
 | SAS, rail | `rail_objects` | P4-2v on the rail | pool floor, ball, pipe, brick, pebbles | free field, shadows, stop-and-go | 3 min |
 | 3D, buried | `buried_objects` | sub-bottom, 20 kHz, raster | buried cylinder and sphere, rough interface, sediment clutter | refraction at the interface | 109 s |
 | Flank array | `flank_patrol` | 32 hydrophones, 6–10 kHz | moving 56 m target, small vehicle, wreck | Bellhop multipath, bottom and surface reverberation, ambient noise, six pings, detection and tracking | 11 min |
-| Popoto array | `popoto_trial_1000m` (also 100 m, 2000 m) | 8 hydrophones, 27.5 kHz | one +10 dB target | Bellhop multipath, bottom reverberation, ambient noise | 11 s |
-| Popoto, owner's design | `popoto_far_mover` | 32 hydrophones, 6–10 kHz, 185 dB | ship-sized mover at 6 km | ownship at 1.5 m/s, Bellhop, reverberation with ownship Doppler, noise; six pings, tracking | 4 min |
-| Popoto, 12 km | `popoto_12km` | `popoto_long_range`: 32 hydrophones, 4–6 kHz, 197 dB, 2 s hyperbolic sweep (D-262) | ship-sized mover at 12 km | same; 100 m isovelocity over sand | 2 min |
-| Popoto, other oceans | `popoto_env_winter_sand_200m`, `popoto_env_summer_mud_60m`, `popoto_env_gravel_30m`, `popoto_env_deep_silt_1000m` | same | the same ship at 8, 4, 3 and 10 km | same, each with its own profile, bottom and depth | 2 min, 52 s, 2 min, 59 s |
+| Flank array | `flank_trial_1000m` (also 100 m, 2000 m) | 8 hydrophones, 27.5 kHz | one +10 dB target | Bellhop multipath, bottom reverberation, ambient noise | 11 s |
+| Flank, owner's design | `flank_far_mover` | 32 hydrophones, 6–10 kHz, 185 dB | ship-sized mover at 6 km | ownship at 1.5 m/s, Bellhop, reverberation with ownship Doppler, noise; six pings, tracking | 4 min |
+| Flank, 12 km | `flank_12km` | `flank_long_range`: 32 hydrophones, 4–6 kHz, 197 dB, 2 s hyperbolic sweep (D-262) | ship-sized mover at 12 km | same; 100 m isovelocity over sand | 2 min |
+| Flank, other oceans | `flank_env_winter_sand_200m`, `flank_env_summer_mud_60m`, `flank_env_gravel_30m`, `flank_env_deep_silt_1000m` | same | the same ship at 8, 4, 3 and 10 km | same, each with its own profile, bottom and depth | 2 min, 52 s, 2 min, 59 s |
 
 Point-target scenarios for measuring resolution (`point_grid_*`, `stripmap_points`,
 `rail_points`, `pool_wires_l12_5d`) and the long-range link-budget cases
@@ -863,15 +863,15 @@ a horizontal duct, with arrivals up to 13.9° off the bearing. Uncertain:
   3-D tier (SNR 18.3 dB at the peak; the twin's 21.2 dB is detected). The extra energy arrives spread over many
   wall paths, not in the peak.
 
-## Popoto array at long range
+## Flank array at long range
 
-### The owner's design: `popoto_far_mover`
+### The owner's design: `flank_far_mover`
 
-![popoto_far_mover geometry](scenarios/popoto_far_mover.png)
+![flank_far_mover geometry](scenarios/flank_far_mover.png)
 
-![popoto_far_mover](figures/popoto_far_mover.png)
+![flank_far_mover](figures/flank_far_mover.png)
 
-![popoto_far_mover animation](figures/popoto_far_mover.gif)
+![flank_far_mover animation](figures/flank_far_mover.gif)
 
 Ownship makes 1.5 m/s along its own 32-hydrophone array (four boards, 6–10 kHz, 185 dB,
 1 s sweep). A ship-sized target (+25 dB over five highlights) crosses at 6 m/s, 6 km off
@@ -890,15 +890,15 @@ D-178 the ship's track was 34.2 m from its hull** (36.3 m from its centre), almo
 range: the cluster's power-weighted centroid of the direct and the later, stronger surface
 and bottom arrivals. With the leading edge and `RANGE_DOPPLER = "full"` it is 0.5 m (`1.2 m` in D-273 with `RANGE_DOPPLER = "off"`, `0.9 m` under `legacy_d36`). Over ten seeds the distance to the hull is 36.9 -> 0.4 m (D-178).
 
-### 12 km: `popoto_12km`
+### 12 km: `flank_12km`
 
-![popoto_12km geometry](scenarios/popoto_12km.png)
+![flank_12km geometry](scenarios/flank_12km.png)
 
-![popoto_12km](figures/popoto_12km.png)
+![flank_12km](figures/flank_12km.png)
 
-![popoto_12km animation](figures/popoto_12km.gif)
+![flank_12km animation](figures/flank_12km.gif)
 
-**What frequency and power reach 12 km.** `tools/popoto_range_study.py` and `DESIGN.md`
+**What frequency and power reach 12 km.** `tools/flank_range_study.py` and `DESIGN.md`
 section 5: with spherical spreading, a +25 dB target, a 1 s pulse and 15.8 dB in one row at the
 beamformer output (what the chain's own detector needs of one row for a detection probability of
 0.5 on one ping, `buildspec.detection`; 17.4 dB for 0.9; the figure was a typed 13 dB before),
@@ -910,7 +910,7 @@ beamformer output (what the chain's own detector needs of one row for a detectio
   515 W of acoustic power from an omnidirectional projector; 16 need 201 dB (1030 W),
   64 need 195 dB (257 W).
 
-`popoto_long_range` was sized on the typed 13 dB with 2 dB in hand: 32 hydrophones at 15 cm (4.8 m),
+`flank_long_range` was sized on the typed 13 dB with 2 dB in hand: 32 hydrophones at 15 cm (4.8 m),
 4–6 kHz, 1 s, 197 dB (about 420 W acoustic if omnidirectional; electrical power depends on
 a projector not yet chosen). **Since D-262 it transmits a 2 s hyperbolic sweep at the same 197 dB** (plain
 filter; the owner's decision, D-256): nothing is seen inside 1.5 km (0.75 km with 1 s), and a mover's raw matched-filter
@@ -921,7 +921,7 @@ three +5.9 dB (1.00) (with the 1 s sweep -1.1 / +1.4 / +2.9 dB, 0.22 / 0.87 / 0.
 figures for a steady point echo: at the deep planning site at sea state 3, measured through the simulator and the
 chain, the three-row face with the 1 s sweep held neither the resolved `large_submerged` hull nor the moving ship
 (D-260), and with the 2 s baseline holds every target, the resolved hulls by only +1.28 / +0.73 dB on one seed,
-and not at sea state 4 (D-262; `popoto_12km_deep_sea_state_5` below). In this scenario, 100 m of isovelocity water
+and not at sea state 4 (D-262; `flank_12km_deep_sea_state_5` below). In this scenario, 100 m of isovelocity water
 over sand (the gallery of D-279, 2 s baseline under D-272's `exp_plus_iwt` with `RANGE_DOPPLER = "full"`):
 
 | Quantity | Result |
@@ -950,37 +950,37 @@ over sand (the gallery of D-279, 2 s baseline under D-272's `exp_plus_iwt` with 
   `DECISIONS.md` D-178). The gallery's 6.05 m/s, 68 m from truth, was the D-155 gallery's,
   before the measured-position fit (D-157) and the echo placement (D-172).
 
-### Other oceans: `popoto_env_*`
+### Other oceans: `flank_env_*`
 
 Same sonar, same ship, four environments. Geometry diagrams with the profile and the
-transmission loss are in `docs/scenarios/popoto_env_*.png`.
+transmission loss are in `docs/scenarios/flank_env_*.png`.
 
-![popoto_env_winter_sand_200m geometry](scenarios/popoto_env_winter_sand_200m.png)
+![flank_env_winter_sand_200m geometry](scenarios/flank_env_winter_sand_200m.png)
 
-![popoto_env_summer_mud_60m geometry](scenarios/popoto_env_summer_mud_60m.png)
+![flank_env_summer_mud_60m geometry](scenarios/flank_env_summer_mud_60m.png)
 
-![popoto_env_gravel_30m geometry](scenarios/popoto_env_gravel_30m.png)
+![flank_env_gravel_30m geometry](scenarios/flank_env_gravel_30m.png)
 
-![popoto_env_deep_silt_1000m geometry](scenarios/popoto_env_deep_silt_1000m.png)
+![flank_env_deep_silt_1000m geometry](scenarios/flank_env_deep_silt_1000m.png)
 
 The table is the gallery of D-279 (the 2 s hyperbolic baseline under `exp_plus_iwt` with `RANGE_DOPPLER = "full"`); D-273 (`RANGE_DOPPLER = "off"`), D-262 (`legacy_d36`) and D-253 (1 s linear sweep) figures in brackets.
 
 | Scenario | Water | Bottom (speed, density, loss) | Range | One-way loss: Bellhop / spherical | Ship | Peak over median, 32 hydrophones |
 | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_env_winter_sand_200m` | 200 m, speed rising with depth (1480 to 1483.4 m/s): a surface duct | sand: 1650 m/s, 1.9, 0.8 dB/λ | 8 km | 64.2 / 78.1 dB | tracked, **3.6 m from its hull** (4.4 in D-273; 9.3 in D-262; 2.8 in D-253), −5.62 m/s | 44.6 dB (31.2; 30.4) |
-| `popoto_env_summer_mud_60m` | 60 m, warm layer over a thermocline (1522 to 1490 m/s) | mud: 1500 m/s, 1.5, 0.2 dB/λ | 4 km | 88.8 / 72.2 dB | **not detected** in six pings (the same) | 12.5 dB (12.5; 12.4) |
-| `popoto_env_gravel_30m` | 30 m, isovelocity | gravel: 1800 m/s, 2.0, 0.6 dB/λ | 3 km | 52.9 / 69.8 dB | tracked, **8.4 m from its hull** (15.0 in D-273; 8.4 in D-262; 10.0 in D-253), −4.58 m/s | 31.9 dB (29.9; 31.4) |
-| `popoto_env_deep_silt_1000m` | 1000 m, thermocline over cold deep water; ownship at 50 m | silt: 1575 m/s, 1.7, 1.0 dB/λ | 10 km | 72.6 / 80.0 dB | detected 300 m long in range; not tracked at its true position (the same) | 11.9 dB (11.9; 11.9) |
+| `flank_env_winter_sand_200m` | 200 m, speed rising with depth (1480 to 1483.4 m/s): a surface duct | sand: 1650 m/s, 1.9, 0.8 dB/λ | 8 km | 64.2 / 78.1 dB | tracked, **3.6 m from its hull** (4.4 in D-273; 9.3 in D-262; 2.8 in D-253), −5.62 m/s | 44.6 dB (31.2; 30.4) |
+| `flank_env_summer_mud_60m` | 60 m, warm layer over a thermocline (1522 to 1490 m/s) | mud: 1500 m/s, 1.5, 0.2 dB/λ | 4 km | 88.8 / 72.2 dB | **not detected** in six pings (the same) | 12.5 dB (12.5; 12.4) |
+| `flank_env_gravel_30m` | 30 m, isovelocity | gravel: 1800 m/s, 2.0, 0.6 dB/λ | 3 km | 52.9 / 69.8 dB | tracked, **8.4 m from its hull** (15.0 in D-273; 8.4 in D-262; 10.0 in D-253), −4.58 m/s | 31.9 dB (29.9; 31.4) |
+| `flank_env_deep_silt_1000m` | 1000 m, thermocline over cold deep water; ownship at 50 m | silt: 1575 m/s, 1.7, 1.0 dB/λ | 10 km | 72.6 / 80.0 dB | detected 300 m long in range; not tracked at its true position (the same) | 11.9 dB (11.9; 11.9) |
 
-![popoto_env_winter_sand_200m](figures/popoto_env_winter_sand_200m.png)
+![flank_env_winter_sand_200m](figures/flank_env_winter_sand_200m.png)
 
-![popoto_env_winter_sand_200m animation](figures/popoto_env_winter_sand_200m.gif)
+![flank_env_winter_sand_200m animation](figures/flank_env_winter_sand_200m.gif)
 
-![popoto_env_summer_mud_60m](figures/popoto_env_summer_mud_60m.png)
+![flank_env_summer_mud_60m](figures/flank_env_summer_mud_60m.png)
 
-![popoto_env_gravel_30m](figures/popoto_env_gravel_30m.png)
+![flank_env_gravel_30m](figures/flank_env_gravel_30m.png)
 
-![popoto_env_deep_silt_1000m](figures/popoto_env_deep_silt_1000m.png)
+![flank_env_deep_silt_1000m](figures/flank_env_deep_silt_1000m.png)
 
 - **The ocean matters more than the 2 dB of margin.** In summer over mud the profile bends
   sound down into a bottom that absorbs it: 17 dB more loss each way than spherical
@@ -993,7 +993,7 @@ The table is the gallery of D-279 (the 2 s hyperbolic baseline under `exp_plus_i
   The nearest track reads −5.63, 0.05 m/s against a true −6, 0, 304 m from the hull (`304.5 m` in D-279, `304.3 m` in D-273, `304.6 m` in
   D-262; with the 1 s sweep −3.10, −0.35 m/s, 301 m). The two tracks there are 1 mover, 1 multipath (three with the 1 s
   sweep, 1 mover and 2 multipath); the mover, not on the ship's true position, counts as one not on a moving object,
-  the only one in the Popoto scenes. Which track it is was not examined.
+  the only one in the Flank scenes. Which track it is was not examined.
 - **In winter over sand, in D-279 under `exp_plus_iwt` with `RANGE_DOPPLER = "full"`, the ship is a mover at
   6.03 ± 0.04 m/s (true 6.0), 3.6 m from its hull and 6.8 m from its centre** (`4.4 m` and `7.3 m` in D-273), its track
   −5.62, 0.05 m/s, with 3 tracks (1 mover, 2 multipath, 0 uncertain) and 44.6 dB with 32 hydrophones. Under `legacy_d36`
@@ -1021,11 +1021,11 @@ The table is the gallery of D-279 (the 2 s hyperbolic baseline under `exp_plus_i
   volume absorption (about 0.3 dB/km at 5 kHz), which the simulation adds separately.
 - All four are range-independent: one profile and a flat bottom everywhere.
 
-## Popoto array: `popoto_trial_1000m`
+## Flank array: `flank_trial_1000m`
 
-![popoto_trial_1000m](figures/popoto_trial_1000m.png)
+![flank_trial_1000m](figures/flank_trial_1000m.png)
 
-![popoto_trial_1000m animation](figures/popoto_trial_1000m.gif)
+![flank_trial_1000m animation](figures/flank_trial_1000m.gif)
 
 Peak at 1000.1 m on the target's bearing, 30 dB over the map median, in multipath, bottom
 reverberation and ambient noise. `RESULTS.md` has the 100 m and 2000 m cases and the
@@ -1054,7 +1054,7 @@ has not been tried).
 | `sst_asiaex` | one `flank_32` hydrophone as the receiver; projector 500 m away; a 3 ms pulse at 8 kHz, 20 pings 5 s apart | TR 0702's forward-scatter example (Sec. 12.2–12.6, Figs. 3–5): direct, surface, bottom, surface-bottom and bottom-surface arrivals inside 35 ms | time spreading with wind 3 m/s and the bottom rms height 0.012 and mean-square slope 0.045 that TR 0702 prints; the one-way path is a radiating source (`sources:`, D-123; until then a −20 dB relay 0.1 m from the projector) and the receiver does not transmit. Water depth (100 m), source and receiver depths (30 m, 50 m), sound speed, ping interval, the sediment and the wind laws are **ours** (`unconfirmed`); the surface slope is the long-wave slope of Dahl 1996 eq. (A7), 0.0135 at 3 m/s (the Cox-Munk total 0.0184 before `docs/references/CONFORMANCE.md` A4: the rule-of-thumb surface tail 2.91 -> 2.14 ms). Dahl (2004) prints a 2001 ASIAEX layout (source 25 m, arrays at 26 and 52 m, 467-500 m, 105 m of water, sets 6-8 at 7 m/s); whether TR 0702's Run/Set 22 used it is not stated, and with it the five arrivals do not fit TR 0702's description (at 26 m the surface arrival overlaps the direct one and the two two-bounce arrivals overlap each other; at 52 m the bottom-surface arrival is at 37 ms, past the 35 ms of the figures), so the file keeps its own depths | the same; figure below |
 | `asiaex_dahl_2004` | one `flank_32` hydrophone at 52 m as the receiver; a one-way source at 25 m, 467 m away; 3 ms CW at 8 kHz (20 kHz by overriding the waveform), 20 pings 5 s apart | the forward-scatter geometry and sea Dahl (2004, Sec. IV.A) prints for the 2001 ASIAEX sets 6-8 (CONFORMANCE.md A7): 105 m of water, the lower array, the range of his Fig. 4 (it gives his printed 9.4-degree iso-speed grazing angle: 9.36 computed), wind 7 m/s and the measured rms wave height 0.3 m in place of the wind law's 0.262 | time spreading of the surface bounce with that height and the long-wave slope of Dahl 1996 eq. (A7) (0.0213); fully rough at 8 kHz (coherent share 3e-5). Arrivals 3.62 ms (surface) and 11.67 ms (bottom) after the direct one in constant 1525 m/s; Dahl's Fig. 3c shows the bottom arrival at about 13.7 ms in refracting water (read from figure): recorded, not fitted. **Ours** (`unconfirmed`): the constant sound speed (his profile is about 1521-1528 m/s), the sediment (medium sand; none printed), the ping interval, the source level and taper. Vertical coherence at 52 m, 20 kHz, 0.30 m: ours 0.12 against 0.69 measured (read from his Fig. 5), an expected failure | `test_asiaex_dahl_2004.py` |
 | `sst_echo_level` | `flank_32` hydrophones, omnidirectional, 1 ping, 2 kHz of band | one highlight of known target strength; a flat surface (coefficient −1) and a flat bottom (0.5), one bounce at most per leg, so six groups of eigenray pairs arrive as six separate pulses | a geometry for a calculation, not a sonar: the compressed echo against the sonar equation and TR 0702 eqs. 36–38, 66, 68. The tool also runs it free-field, and with a sampled m-sequence pulse and a moving target | `test_sst_validation.py`: 0.004 dB free field; 0.005 dB and 0.13 µs in the image medium |
-| `sst_sediment_reverb` | `popoto_8` hydrophones, omnidirectional, 20 m above a flat bed; a 2 ms tone at 20 kHz, 6 pings | a bed of `medium_sand` (`configs/sediments.yaml`) | scattering-function reverberation, direct path only, no absorption, against σ(grazing)·πcT/R³. The tool also runs the same sediment as point scatterers, and LFM pulses of three bandwidths with a point target | `test_sst_validation.py`: mean +0.27 dB, −0.17 to +0.59 dB |
+| `sst_sediment_reverb` | `flank_8` hydrophones, omnidirectional, 20 m above a flat bed; a 2 ms tone at 20 kHz, 6 pings | a bed of `medium_sand` (`configs/sediments.yaml`) | scattering-function reverberation, direct path only, no absorption, against σ(grazing)·πcT/R³. The tool also runs the same sediment as point scatterers, and LFM pulses of three bandwidths with a point target | `test_sst_validation.py`: mean +0.27 dB, −0.17 to +0.59 dB |
 
 The two worked examples are **not numerical reproductions of TR 0702's figures**: the
 report does not print the parameters, and the figures below are compared only with
@@ -1116,12 +1116,12 @@ scenes of D-231 and D-237 and the two 12 km large-submerged scenes of D-243 amon
 The third is resolved: of the 47 scenarios that typed a sound speed disagreeing with their
 temperature, 44 now take the speed the water gives (1496.8 m/s at 12 deg C and 35 PSU,
 1489.8 at 10 deg C, 1482.4 in the fresh-water tank at 20 deg C) and three keep theirs on
-purpose, each saying why in its file (`popoto_elevation_rehearsal`, `sst_pursuit`,
+purpose, each saying why in its file (`flank_elevation_rehearsal`, `sst_pursuit`,
 `sst_asiaex`). The numbers that come from `docs/figures/gallery.json`
 (the gallery sections above) are from a run made after that change, so for the gallery
 scenes among the 44 they are measured at the water's speed. **Every other number quoted
 in this file for those 44 scenarios, in the gallery sections or outside them, was
-measured at the nominal speed and has not been measured again.** The trial, 12 km and `popoto_env_*`
+measured at the nominal speed and has not been measured again.** The trial, 12 km and `flank_env_*`
 scenarios no longer state a bounce order or an arrival count (the energy rule of D-105
 decides); the other shallow scenarios still state one far below what that rule would keep
 (`STATUS.md`, open item 22).
@@ -1137,9 +1137,9 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `point_grid_sas_auv` | Point grid for the 200 kHz SAS array. | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
 | `point_grid_sas_rail` | Point grid for the P4-2v on the rail, pool water. | [Geometry](scenarios/point_grid_sas_rail.png) · [3-D](figures/scenes/point_grid_sas_rail_3d.png) · [Page](figures/scenes/point_grid_sas_rail.png) · [WebGL](figures/scenes/point_grid_sas_rail.html) |
 | `point_grid_flank_32` | Point grid for the 32-hydrophone flank array. | [Geometry](scenarios/point_grid_flank_32.png) · [3-D](figures/scenes/point_grid_flank_32_3d.png) · [Page](figures/scenes/point_grid_flank_32.png) · [WebGL](figures/scenes/point_grid_flank_32.html) |
-| `point_grid_popoto_8` | Point grid for eight Popoto hydrophones at 27.5 kHz. | [Geometry](scenarios/point_grid_popoto_8.png) · [3-D](figures/scenes/point_grid_popoto_8_3d.png) · [Page](figures/scenes/point_grid_popoto_8.png) · [WebGL](figures/scenes/point_grid_popoto_8.html) |
-| `point_grid_popoto_8_low` | The same in the board's low band. | [Geometry](scenarios/point_grid_popoto_8_low.png) · [3-D](figures/scenes/point_grid_popoto_8_low_3d.png) · [Page](figures/scenes/point_grid_popoto_8_low.png) · [WebGL](figures/scenes/point_grid_popoto_8_low.html) |
-| `point_grid_popoto_4x8` | Point grid for four Popoto boards of eight (32 hydrophones). | [Geometry](scenarios/point_grid_popoto_4x8.png) · [3-D](figures/scenes/point_grid_popoto_4x8_3d.png) · [Page](figures/scenes/point_grid_popoto_4x8.png) · [WebGL](figures/scenes/point_grid_popoto_4x8.html) |
+| `point_grid_flank_8` | Point grid for eight Flank hydrophones at 27.5 kHz. | [Geometry](scenarios/point_grid_flank_8.png) · [3-D](figures/scenes/point_grid_flank_8_3d.png) · [Page](figures/scenes/point_grid_flank_8.png) · [WebGL](figures/scenes/point_grid_flank_8.html) |
+| `point_grid_flank_8_low` | The same in the board's low band. | [Geometry](scenarios/point_grid_flank_8_low.png) · [3-D](figures/scenes/point_grid_flank_8_low_3d.png) · [Page](figures/scenes/point_grid_flank_8_low.png) · [WebGL](figures/scenes/point_grid_flank_8_low.html) |
+| `point_grid_flank_4x8` | Point grid for four Flank boards of eight (32 hydrophones). | [Geometry](scenarios/point_grid_flank_4x8.png) · [3-D](figures/scenes/point_grid_flank_4x8_3d.png) · [Page](figures/scenes/point_grid_flank_4x8.png) · [WebGL](figures/scenes/point_grid_flank_4x8.html) |
 | `pool_wires_l12_5d` | Thin wires on a frame at 0.5, 1 and 2 m: beam width and range resolution of the L12-5 probe. | [Geometry](scenarios/pool_wires_l12_5d.png) · [3-D](figures/scenes/pool_wires_l12_5d_3d.png) · [Page](figures/scenes/pool_wires_l12_5d.png) · [WebGL](figures/scenes/pool_wires_l12_5d.html) |
 | `stripmap_points` | Stripmap SAS with known navigation past three point targets, 90 pings. | [Geometry](scenarios/stripmap_points.png) · [3-D](figures/scenes/stripmap_points_3d.png) · [Page](figures/scenes/stripmap_points.png) · [WebGL](figures/scenes/stripmap_points.html) |
 | `rail_points` | Rail SAS past point targets with the P4-2v stepped along a motorised rail. | [Geometry](scenarios/rail_points.png) · [3-D](figures/scenes/rail_points_3d.png) · [Page](figures/scenes/rail_points.png) · [WebGL](figures/scenes/rail_points.html) |
@@ -1235,34 +1235,34 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `sst_echo_level` | One highlight of known strength with one bounce per leg: the compressed echo against the sonar equation. States `bottom_coefficient: 0.5`. | [Geometry](scenarios/sst_echo_level.png) · [3-D](figures/scenes/sst_echo_level_3d.png) · [Page](figures/scenes/sst_echo_level.png) · [WebGL](figures/scenes/sst_echo_level.html) |
 | `sst_sediment_reverb` | Bottom reverberation from `medium_sand` against the integral of its scattering strength. | [Geometry](scenarios/sst_sediment_reverb.png) · [3-D](figures/scenes/sst_sediment_reverb_3d.png) · [Page](figures/scenes/sst_sediment_reverb.png) · [WebGL](figures/scenes/sst_sediment_reverb.html) |
 
-### Popoto boards at 27.5 kHz, and the first long-range design
+### Flank boards at 27.5 kHz, and the first long-range design
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `popoto_trial_100m`, `popoto_trial_1000m`, `popoto_trial_2000m` | Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water. Needs Bellhop. `popoto_trial_1000m` is in the gallery. | `popoto_trial_100m`: [Geometry](scenarios/popoto_trial_100m.png) · [3-D](figures/scenes/popoto_trial_100m_3d.png) · [Page](figures/scenes/popoto_trial_100m.png) · [WebGL](figures/scenes/popoto_trial_100m.html)<br>`popoto_trial_1000m`: [Geometry](scenarios/popoto_trial_1000m.png) · [3-D](figures/scenes/popoto_trial_1000m_3d.png) · [Page](figures/scenes/popoto_trial_1000m.png) · [WebGL](figures/scenes/popoto_trial_1000m.html) · [Gallery](figures/popoto_trial_1000m.png)<br>`popoto_trial_2000m`: [Geometry](scenarios/popoto_trial_2000m.png) · [3-D](figures/scenes/popoto_trial_2000m_3d.png) · [Page](figures/scenes/popoto_trial_2000m.png) · [WebGL](figures/scenes/popoto_trial_2000m.html) |
-| `popoto_far_mover` | Gallery. 32 hydrophones in the 6 to 10 kHz band against a ship-sized mover at 6 km, ownship at 1.5 m/s. Needs Bellhop. | [Geometry](scenarios/popoto_far_mover.png) · [3-D](figures/scenes/popoto_far_mover_3d.png) · [Page](figures/scenes/popoto_far_mover.png) · [WebGL](figures/scenes/popoto_far_mover.html) · [Gallery](figures/popoto_far_mover.png) |
-| `popoto_far_mover_doppler` | `popoto_far_mover` with the train of `flank_patrol_doppler` (8 kHz Hann tone, then the 6-10 kHz sweep; half the energy each; peak 1.0 dB higher). The baseline found noise, not reverberation, behind the ship here. Measured: tone with the bank 47.9 / 51.7 dB, sweep 24.1 / 24.2 dB (`popoto_far_mover`'s 27.2 / 27.8: half the energy). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/popoto_far_mover_doppler.png) · [3-D](figures/scenes/popoto_far_mover_doppler_3d.png) · [Page](figures/scenes/popoto_far_mover_doppler.png) · [WebGL](figures/scenes/popoto_far_mover_doppler.html) |
+| `flank_trial_100m`, `flank_trial_1000m`, `flank_trial_2000m` | Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water. Needs Bellhop. `flank_trial_1000m` is in the gallery. | `flank_trial_100m`: [Geometry](scenarios/flank_trial_100m.png) · [3-D](figures/scenes/flank_trial_100m_3d.png) · [Page](figures/scenes/flank_trial_100m.png) · [WebGL](figures/scenes/flank_trial_100m.html)<br>`flank_trial_1000m`: [Geometry](scenarios/flank_trial_1000m.png) · [3-D](figures/scenes/flank_trial_1000m_3d.png) · [Page](figures/scenes/flank_trial_1000m.png) · [WebGL](figures/scenes/flank_trial_1000m.html) · [Gallery](figures/flank_trial_1000m.png)<br>`flank_trial_2000m`: [Geometry](scenarios/flank_trial_2000m.png) · [3-D](figures/scenes/flank_trial_2000m_3d.png) · [Page](figures/scenes/flank_trial_2000m.png) · [WebGL](figures/scenes/flank_trial_2000m.html) |
+| `flank_far_mover` | Gallery. 32 hydrophones in the 6 to 10 kHz band against a ship-sized mover at 6 km, ownship at 1.5 m/s. Needs Bellhop. | [Geometry](scenarios/flank_far_mover.png) · [3-D](figures/scenes/flank_far_mover_3d.png) · [Page](figures/scenes/flank_far_mover.png) · [WebGL](figures/scenes/flank_far_mover.html) · [Gallery](figures/flank_far_mover.png) |
+| `flank_far_mover_doppler` | `flank_far_mover` with the train of `flank_patrol_doppler` (8 kHz Hann tone, then the 6-10 kHz sweep; half the energy each; peak 1.0 dB higher). The baseline found noise, not reverberation, behind the ship here. Measured: tone with the bank 47.9 / 51.7 dB, sweep 24.1 / 24.2 dB (`flank_far_mover`'s 27.2 / 27.8: half the energy). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/flank_far_mover_doppler.png) · [3-D](figures/scenes/flank_far_mover_doppler_3d.png) · [Page](figures/scenes/flank_far_mover_doppler.png) · [WebGL](figures/scenes/flank_far_mover_doppler.html) |
 
-### The 12 km design (`popoto_long_range`: 4 to 6 kHz, 197 dB, a 2 s hyperbolic sweep since D-262, 32 hydrophones a row; the deep-site scenes three rows)
+### The 12 km design (`flank_long_range`: 4 to 6 kHz, 197 dB, a 2 s hyperbolic sweep since D-262, 32 hydrophones a row; the deep-site scenes three rows)
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `popoto_12km` | Gallery. A ship-sized mover (+25 dB, a placeholder) at 12 km in 100 m of isovelocity water over sand; one row. Needs Bellhop. Keeps arrivals by energy: 64, the cap (1.4 % of arrival energy left out, as a one-ping run at the tree of D-181 warns; this row said 1.5 % before; D-137). | [Geometry](scenarios/popoto_12km.png) · [3-D](figures/scenes/popoto_12km_3d.png) · [Page](figures/scenes/popoto_12km.png) · [WebGL](figures/scenes/popoto_12km.html) · [Gallery](figures/popoto_12km.png) |
-| `popoto_12km_2row` | The same with two stacked rows on the face (outer rows 1.5 m apart); the ship 4 m deep. Needs Bellhop. | [Geometry](scenarios/popoto_12km_2row.png) · [3-D](figures/scenes/popoto_12km_2row_3d.png) · [Page](figures/scenes/popoto_12km_2row.png) · [WebGL](figures/scenes/popoto_12km_2row.html) |
-| `popoto_12km_3row` | The same with three rows. Needs Bellhop. | [Geometry](scenarios/popoto_12km_3row.png) · [3-D](figures/scenes/popoto_12km_3row_3d.png) · [Page](figures/scenes/popoto_12km_3row.png) · [WebGL](figures/scenes/popoto_12km_3row.html) |
-| `popoto_12km_doppler` | `popoto_12km` with a 1 s Hann tone at 5 kHz, then the 4-6 kHz sweep (half the energy each; peak 1.0 dB higher; the ping 2 s: twice the duty the 1 s sweep was sized for, an owner question; since D-262 the baseline's own pulse is 2 s too). The ship's radial speed is small (−0.50 m/s): the Doppler path is not expected to help, and the scene is there to show it. Measured: tone with the bank 33.2 / 28.8 dB, sweep 21.2 / 21.3 dB (`popoto_12km`'s 24.0 / 24.6). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/popoto_12km_doppler.png) · [3-D](figures/scenes/popoto_12km_doppler_3d.png) · [Page](figures/scenes/popoto_12km_doppler.png) · [WebGL](figures/scenes/popoto_12km_doppler.html) |
-| `popoto_12km_deep` | The trade study's noise-limited planning site `deep_no_bottom_return` (configs/builds/environments/illustrative.yaml) by name: no bottom, isovelocity, 5 m/s, no bubble law, with the planner's water (Ainslie-McColm at 12 C and 50 m). Image-source paths: direct and rough surface image only (no Bellhop). The three-row face (`popoto_long_range_3row`) at 225 m, the own depth the depth plan recommends; `popoto_12km_large_submerged`'s three hulls, a ship at +29 degrees (range rate -3.65 m/s) and a +25 dB point moving with the platform (range rate 0). Issue `sonar-rctz`; not in the gallery. Run through the chain only as `popoto_12km_deep_sea_state_5` (next row), which states the bubble law. | [Geometry](scenarios/popoto_12km_deep.png) · [3-D](figures/scenes/popoto_12km_deep_3d.png) · [Page](figures/scenes/popoto_12km_deep.png) · [WebGL](figures/scenes/popoto_12km_deep.html) |
-| `popoto_12km_deep_sea_state_5` | The same at the planning site `deep_no_bottom_return_sea_state_5` (12.6 m/s, the apl_1994 bubble law at each surface bounce); sea states 3 and 4 by `--set environment.sea_state=N`. The check of the transmit table's noise-limited claims through the simulator and both chain engines: the baseline design (1 s, 197 dB, sea state 3, as it was then; since D-262 the 2 s hyperbolic sweep, below) and the sea-state-5 alternate (4 s, 200 dB; D-255); the `doppler` job's opt-in `deep12` sub-run (`docs/tasks/DOPPLER.md` "Deep site at 12 km"). **Measured** (D-260; NVIDIA L4, C++ chain and the Python chain on the baseline's case, one seed, 6 pings and 4 target-free pings a case; `docs/tasks/doppler_deep12_eval.json`; ours): **the baseline (1 s, 197 dB, linear, plain filter) at sea state 3 holds neither the closing nor the oblique hull nor the ship (0 of 6 pings each)**; the crossing hull 6 of 6 (+2.95 dB) and the point 6 of 6 (+3.41 dB against +2.79 predicted); the alternate (4 s, 200 dB) at sea state 5 holds neither hull with any filter (linear plain 0 / 0, with the bank 0 / 0, hyperbolic 2 / 0 of 6). The planner's margins hold for an unresolved, non-moving target: the hull's five highlights resolve in range and the detector tests 0.375 m and 2 m cells only (hull minus point -3.8 to -6.0 dB in the same case). Energy candidates measured: at sea state 3 hyperbolic 2 s at 197 dB holds every target on 6 of 6 (closing +1.28, oblique +0.73 dB, the oblique hull not tracked), hyperbolic 1 s at 200 dB and linear 2 s with the bank on 5 or 6 of 6; at sea state 4 the 2 s hyperbolic sweep does not hold the hulls; at sea state 5 only 4 s at 203 dB (oblique 4 of 6) and 8 s at 203 dB (6 of 6), no single listed projector. No false detection at the default budget on 72 target-free pings. The owner's decision that followed is D-256. **With the 2 s hyperbolic baseline from its own configuration** (D-262, job 6b0a8a7854072e8b716cb7a8): sea state 3 every target 6 of 6 (closing +1.28 dB, crossing +5.13, point +6.12, ship +6.26; the oblique hull +0.73 dB as `ss3_hfm2`: thin, one seed), sea state 4 the two hulls 0 of 6, sea state 5 nothing held; not yet merged into `doppler_deep12_eval.json` (`sonar-n8ho`). Not in the gallery. | [Geometry](scenarios/popoto_12km_deep_sea_state_5.png) · [3-D](figures/scenes/popoto_12km_deep_sea_state_5_3d.png) · [Page](figures/scenes/popoto_12km_deep_sea_state_5.png) · [WebGL](figures/scenes/popoto_12km_deep_sea_state_5.html) |
-| `popoto_12km_large_submerged` | `popoto_12km`'s water, array, platform and seed with three `large_submerged` targets (the class the owner set the 12 km requirement for first, D-235) at its low +25 dB (five +18.01 dB highlights along a 100 m hull), 50 m deep: closing at 6 m/s bow-on (range rate −5.61 m/s), oblique at 2 m/s (−0.50, 0.50 m/s from its beam's own-motion ridge) and crossing at 2 m/s (on the ridge). The 1 s linear sweep, stated in its file since D-262 (the bank's scene). **With the 2 s hyperbolic baseline set** (D-262, job 6b0a8a7954072e8b716cb7aa, 6 pings): closing 9.84 dB, oblique 10.0, crossing 12.61, all 6 of 6 and tracked as movers (not yet in a committed JSON, `sonar-n8ho`). With the 1 s sweep: Measured (`docs/tasks/DOPPLER.md` "Large submerged at 12 km", both engines, 6 pings; ours): all three detected on 6 of 6 and tracked, margins 8.0 to 11.4 dB (3 to 6 dB under the planner's point target: the hull's highlights resolved in range); `combine: cfar` +0.6 to +0.9 dB. Regenerated on an L4 under D-251 (D-260): 7.99 / 9.22 / 11.38 dB; on alternating pings the closing hull **no longer tracked at the last ping** (was `uncertain`). **Why the same sweep holds the hull here and not at the deep site** (D-260): this shelf is reverberation-limited with margin to spare (energy buys 1 to 2.4 dB for four times the energy, D-247), so the 3 to 6 dB the resolved hull loses still leaves 8 dB or more; at the deep site at sea state 3 the point has only +3.4 dB. Not in the gallery. Needs Bellhop. | [Geometry](scenarios/popoto_12km_large_submerged.png) · [3-D](figures/scenes/popoto_12km_large_submerged_3d.png) · [Page](figures/scenes/popoto_12km_large_submerged.png) · [WebGL](figures/scenes/popoto_12km_large_submerged.html) |
-| `popoto_12km_large_submerged_tone` | The same with a 1 s Hann tone at 6.5 kHz (0.5 kHz above the 4-6 kHz sweep, the rule of `flank_patrol_doppler_tone`), then the sweep, in one 2 s ping; half the energy each. Measured on one ping only (58 min a ping to simulate on the CPU): the tone gives the closing and oblique targets' range rates within 0.06 m/s, not the crossing one's (in the notch); 4 false tone detections beyond ±32° through the array's grating lobes at 6.5 kHz. On an L4 (D-243, job 6b08f68754072e8b7168e9c6, 6 pings): closing and oblique 6 of 6 with their rates, crossing 6 of 6 by the sweep only; 22 false detections on 4 target-free pings at the default budget with the tone path on, all the tone's, against 0 with it off; **D-246 corrects that reading: they are mostly an artefact of the simulator** (its boundary reverberation's Doppler was one shift at the record's centre frequency, 5.3 kHz on this train, so the 6.5 kHz tone saw still water at 0.815 of its physical ridge; D-249, fixed by D-251), not a property of the tone path. With the grating-lobe notch (merged, D-246) the same pings gave 25 at the notch's edge under the old simulator (job 6b0911926c5d61fff1888f01). **With the corrected simulator (D-252, job 6b0947c354072e8b71697a5a, 4 target-free pings): 0 false detections at the default budget with the notch, 17 without it (all on a lobe's ridge), 1 with the tone path off.** The tone path is off by default (D-244, D-252). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/popoto_12km_large_submerged_tone.png) · [3-D](figures/scenes/popoto_12km_large_submerged_tone_3d.png) · [Page](figures/scenes/popoto_12km_large_submerged_tone.png) · [WebGL](figures/scenes/popoto_12km_large_submerged_tone.html) |
-| `popoto_12km_two_ships` | `popoto_12km` with a second ship beyond the first, at one bearing and one velocity, 850 m apart in range: the test scene of echo grouping's reach (a group reaches no farther than one gate from its object, D-172). Needs Bellhop. | [Geometry](scenarios/popoto_12km_two_ships.png) · [3-D](figures/scenes/popoto_12km_two_ships_3d.png) · [Page](figures/scenes/popoto_12km_two_ships.png) · [WebGL](figures/scenes/popoto_12km_two_ships.html) |
-| `popoto_env_winter_sand_200m` | Gallery. The same ship at 8 km in winter water over sand (a surface duct). Needs Bellhop. | [Geometry](scenarios/popoto_env_winter_sand_200m.png) · [3-D](figures/scenes/popoto_env_winter_sand_200m_3d.png) · [Page](figures/scenes/popoto_env_winter_sand_200m.png) · [WebGL](figures/scenes/popoto_env_winter_sand_200m.html) · [Gallery](figures/popoto_env_winter_sand_200m.png) |
-| `popoto_env_summer_mud_60m` | Gallery. At 4 km under a summer thermocline over mud: not detected. Needs Bellhop. | [Geometry](scenarios/popoto_env_summer_mud_60m.png) · [3-D](figures/scenes/popoto_env_summer_mud_60m_3d.png) · [Page](figures/scenes/popoto_env_summer_mud_60m.png) · [WebGL](figures/scenes/popoto_env_summer_mud_60m.html) · [Gallery](figures/popoto_env_summer_mud_60m.png) |
-| `popoto_env_gravel_30m` | Gallery. At 3 km in 30 m over gravel. Needs Bellhop. Keeps arrivals by energy: 64, the cap (14 % left out; D-137). | [Geometry](scenarios/popoto_env_gravel_30m.png) · [3-D](figures/scenes/popoto_env_gravel_30m_3d.png) · [Page](figures/scenes/popoto_env_gravel_30m.png) · [WebGL](figures/scenes/popoto_env_gravel_30m.html) · [Gallery](figures/popoto_env_gravel_30m.png) |
-| `popoto_env_deep_silt_1000m` | Gallery. At 10 km in 1000 m over silt. Needs Bellhop. | [Geometry](scenarios/popoto_env_deep_silt_1000m.png) · [3-D](figures/scenes/popoto_env_deep_silt_1000m_3d.png) · [Page](figures/scenes/popoto_env_deep_silt_1000m.png) · [WebGL](figures/scenes/popoto_env_deep_silt_1000m.html) · [Gallery](figures/popoto_env_deep_silt_1000m.png) |
-| `popoto_short_range_mode` | The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 s hyperbolic sweep (blind inside 1.5 km) alternating with the same sweep cut to 0.25 s (blind inside 187.5 m), stated in `sonar_overrides.short_range`; free field and ambient noise; a ship-sized mover at 12 km, a still +10 dB object at 800 m and a +10 dB mover opening from 1300 m at 4 m/s; ten pings, long and short in turn. Measured (ours, both engines, the same report): the near object on 5 of 5 short pings and tracked; the mover one track across 1.5 km from both kinds; the ship on 5 of 5 long pings, its detections the baseline's to the printed digit; without the block the near object is in no record. `tests/python/test_short_range_mode.py`. Worse or not shown (D-265): the mode costs the long mode 18 % of its update rate; the simulator makes each ping on its own, so the short ping's echoes from beyond 3 km in the next long window are not simulated (the scene is free field; a reverberating site with the mode is not run); no device run. | [Geometry](scenarios/popoto_short_range_mode.png) · [3-D](figures/scenes/popoto_short_range_mode_3d.png) · [Page](figures/scenes/popoto_short_range_mode.png) · [WebGL](figures/scenes/popoto_short_range_mode.html) |
-| `popoto_12km_ocean_front` | 12 km across a 2.5-D North-East shelf-break thermal front (`OceanFront`) with stochastic Garrett–Munk internal waves (`InternalWaveField`, `sonar-pup`; `ours`): per-bearing `.ssp` sections routed into `BellhopProvider`. Needs Bellhop. | [Geometry](scenarios/popoto_12km_ocean_front.png) · [3-D](figures/scenes/popoto_12km_ocean_front_3d.png) · [Page](figures/scenes/popoto_12km_ocean_front.png) · [WebGL](figures/scenes/popoto_12km_ocean_front.html) |
-| `popoto_passive_moving_ships` | Passive listening (`96 ch` `popoto_long_range_3row`, `transmit: false`, D-305; `ours`): two closing ships (`4`-blade `120 RPM` freighter & `5`-blade `150 RPM` patrol vessel) with `Wales–Heitmeyer` + `Ross` cavitation spectra, `DEMON` blade-rate envelopes, and machinery harmonics. | [Geometry](scenarios/popoto_passive_moving_ships.png) · [3-D](figures/scenes/popoto_passive_moving_ships_3d.png) · [Page](figures/scenes/popoto_passive_moving_ships.png) · [WebGL](figures/scenes/popoto_passive_moving_ships.html) |
+| `flank_12km` | Gallery. A ship-sized mover (+25 dB, a placeholder) at 12 km in 100 m of isovelocity water over sand; one row. Needs Bellhop. Keeps arrivals by energy: 64, the cap (1.4 % of arrival energy left out, as a one-ping run at the tree of D-181 warns; this row said 1.5 % before; D-137). | [Geometry](scenarios/flank_12km.png) · [3-D](figures/scenes/flank_12km_3d.png) · [Page](figures/scenes/flank_12km.png) · [WebGL](figures/scenes/flank_12km.html) · [Gallery](figures/flank_12km.png) |
+| `flank_12km_2row` | The same with two stacked rows on the face (outer rows 1.5 m apart); the ship 4 m deep. Needs Bellhop. | [Geometry](scenarios/flank_12km_2row.png) · [3-D](figures/scenes/flank_12km_2row_3d.png) · [Page](figures/scenes/flank_12km_2row.png) · [WebGL](figures/scenes/flank_12km_2row.html) |
+| `flank_12km_3row` | The same with three rows. Needs Bellhop. | [Geometry](scenarios/flank_12km_3row.png) · [3-D](figures/scenes/flank_12km_3row_3d.png) · [Page](figures/scenes/flank_12km_3row.png) · [WebGL](figures/scenes/flank_12km_3row.html) |
+| `flank_12km_doppler` | `flank_12km` with a 1 s Hann tone at 5 kHz, then the 4-6 kHz sweep (half the energy each; peak 1.0 dB higher; the ping 2 s: twice the duty the 1 s sweep was sized for, an owner question; since D-262 the baseline's own pulse is 2 s too). The ship's radial speed is small (−0.50 m/s): the Doppler path is not expected to help, and the scene is there to show it. Measured: tone with the bank 33.2 / 28.8 dB, sweep 21.2 / 21.3 dB (`flank_12km`'s 24.0 / 24.6). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/flank_12km_doppler.png) · [3-D](figures/scenes/flank_12km_doppler_3d.png) · [Page](figures/scenes/flank_12km_doppler.png) · [WebGL](figures/scenes/flank_12km_doppler.html) |
+| `flank_12km_deep` | The trade study's noise-limited planning site `deep_no_bottom_return` (configs/builds/environments/illustrative.yaml) by name: no bottom, isovelocity, 5 m/s, no bubble law, with the planner's water (Ainslie-McColm at 12 C and 50 m). Image-source paths: direct and rough surface image only (no Bellhop). The three-row face (`flank_long_range_3row`) at 225 m, the own depth the depth plan recommends; `flank_12km_large_submerged`'s three hulls, a ship at +29 degrees (range rate -3.65 m/s) and a +25 dB point moving with the platform (range rate 0). Issue `sonar-rctz`; not in the gallery. Run through the chain only as `flank_12km_deep_sea_state_5` (next row), which states the bubble law. | [Geometry](scenarios/flank_12km_deep.png) · [3-D](figures/scenes/flank_12km_deep_3d.png) · [Page](figures/scenes/flank_12km_deep.png) · [WebGL](figures/scenes/flank_12km_deep.html) |
+| `flank_12km_deep_sea_state_5` | The same at the planning site `deep_no_bottom_return_sea_state_5` (12.6 m/s, the apl_1994 bubble law at each surface bounce); sea states 3 and 4 by `--set environment.sea_state=N`. The check of the transmit table's noise-limited claims through the simulator and both chain engines: the baseline design (1 s, 197 dB, sea state 3, as it was then; since D-262 the 2 s hyperbolic sweep, below) and the sea-state-5 alternate (4 s, 200 dB; D-255); the `doppler` job's opt-in `deep12` sub-run (`docs/tasks/DOPPLER.md` "Deep site at 12 km"). **Measured** (D-260; NVIDIA L4, C++ chain and the Python chain on the baseline's case, one seed, 6 pings and 4 target-free pings a case; `docs/tasks/doppler_deep12_eval.json`; ours): **the baseline (1 s, 197 dB, linear, plain filter) at sea state 3 holds neither the closing nor the oblique hull nor the ship (0 of 6 pings each)**; the crossing hull 6 of 6 (+2.95 dB) and the point 6 of 6 (+3.41 dB against +2.79 predicted); the alternate (4 s, 200 dB) at sea state 5 holds neither hull with any filter (linear plain 0 / 0, with the bank 0 / 0, hyperbolic 2 / 0 of 6). The planner's margins hold for an unresolved, non-moving target: the hull's five highlights resolve in range and the detector tests 0.375 m and 2 m cells only (hull minus point -3.8 to -6.0 dB in the same case). Energy candidates measured: at sea state 3 hyperbolic 2 s at 197 dB holds every target on 6 of 6 (closing +1.28, oblique +0.73 dB, the oblique hull not tracked), hyperbolic 1 s at 200 dB and linear 2 s with the bank on 5 or 6 of 6; at sea state 4 the 2 s hyperbolic sweep does not hold the hulls; at sea state 5 only 4 s at 203 dB (oblique 4 of 6) and 8 s at 203 dB (6 of 6), no single listed projector. No false detection at the default budget on 72 target-free pings. The owner's decision that followed is D-256. **With the 2 s hyperbolic baseline from its own configuration** (D-262, job 6b0a8a7854072e8b716cb7a8): sea state 3 every target 6 of 6 (closing +1.28 dB, crossing +5.13, point +6.12, ship +6.26; the oblique hull +0.73 dB as `ss3_hfm2`: thin, one seed), sea state 4 the two hulls 0 of 6, sea state 5 nothing held; not yet merged into `doppler_deep12_eval.json` (`sonar-n8ho`). Not in the gallery. | [Geometry](scenarios/flank_12km_deep_sea_state_5.png) · [3-D](figures/scenes/flank_12km_deep_sea_state_5_3d.png) · [Page](figures/scenes/flank_12km_deep_sea_state_5.png) · [WebGL](figures/scenes/flank_12km_deep_sea_state_5.html) |
+| `flank_12km_large_submerged` | `flank_12km`'s water, array, platform and seed with three `large_submerged` targets (the class the owner set the 12 km requirement for first, D-235) at its low +25 dB (five +18.01 dB highlights along a 100 m hull), 50 m deep: closing at 6 m/s bow-on (range rate −5.61 m/s), oblique at 2 m/s (−0.50, 0.50 m/s from its beam's own-motion ridge) and crossing at 2 m/s (on the ridge). The 1 s linear sweep, stated in its file since D-262 (the bank's scene). **With the 2 s hyperbolic baseline set** (D-262, job 6b0a8a7954072e8b716cb7aa, 6 pings): closing 9.84 dB, oblique 10.0, crossing 12.61, all 6 of 6 and tracked as movers (not yet in a committed JSON, `sonar-n8ho`). With the 1 s sweep: Measured (`docs/tasks/DOPPLER.md` "Large submerged at 12 km", both engines, 6 pings; ours): all three detected on 6 of 6 and tracked, margins 8.0 to 11.4 dB (3 to 6 dB under the planner's point target: the hull's highlights resolved in range); `combine: cfar` +0.6 to +0.9 dB. Regenerated on an L4 under D-251 (D-260): 7.99 / 9.22 / 11.38 dB; on alternating pings the closing hull **no longer tracked at the last ping** (was `uncertain`). **Why the same sweep holds the hull here and not at the deep site** (D-260): this shelf is reverberation-limited with margin to spare (energy buys 1 to 2.4 dB for four times the energy, D-247), so the 3 to 6 dB the resolved hull loses still leaves 8 dB or more; at the deep site at sea state 3 the point has only +3.4 dB. Not in the gallery. Needs Bellhop. | [Geometry](scenarios/flank_12km_large_submerged.png) · [3-D](figures/scenes/flank_12km_large_submerged_3d.png) · [Page](figures/scenes/flank_12km_large_submerged.png) · [WebGL](figures/scenes/flank_12km_large_submerged.html) |
+| `flank_12km_large_submerged_tone` | The same with a 1 s Hann tone at 6.5 kHz (0.5 kHz above the 4-6 kHz sweep, the rule of `flank_patrol_doppler_tone`), then the sweep, in one 2 s ping; half the energy each. Measured on one ping only (58 min a ping to simulate on the CPU): the tone gives the closing and oblique targets' range rates within 0.06 m/s, not the crossing one's (in the notch); 4 false tone detections beyond ±32° through the array's grating lobes at 6.5 kHz. On an L4 (D-243, job 6b08f68754072e8b7168e9c6, 6 pings): closing and oblique 6 of 6 with their rates, crossing 6 of 6 by the sweep only; 22 false detections on 4 target-free pings at the default budget with the tone path on, all the tone's, against 0 with it off; **D-246 corrects that reading: they are mostly an artefact of the simulator** (its boundary reverberation's Doppler was one shift at the record's centre frequency, 5.3 kHz on this train, so the 6.5 kHz tone saw still water at 0.815 of its physical ridge; D-249, fixed by D-251), not a property of the tone path. With the grating-lobe notch (merged, D-246) the same pings gave 25 at the notch's edge under the old simulator (job 6b0911926c5d61fff1888f01). **With the corrected simulator (D-252, job 6b0947c354072e8b71697a5a, 4 target-free pings): 0 false detections at the default budget with the notch, 17 without it (all on a lobe's ridge), 1 with the tone path off.** The tone path is off by default (D-244, D-252). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/flank_12km_large_submerged_tone.png) · [3-D](figures/scenes/flank_12km_large_submerged_tone_3d.png) · [Page](figures/scenes/flank_12km_large_submerged_tone.png) · [WebGL](figures/scenes/flank_12km_large_submerged_tone.html) |
+| `flank_12km_two_ships` | `flank_12km` with a second ship beyond the first, at one bearing and one velocity, 850 m apart in range: the test scene of echo grouping's reach (a group reaches no farther than one gate from its object, D-172). Needs Bellhop. | [Geometry](scenarios/flank_12km_two_ships.png) · [3-D](figures/scenes/flank_12km_two_ships_3d.png) · [Page](figures/scenes/flank_12km_two_ships.png) · [WebGL](figures/scenes/flank_12km_two_ships.html) |
+| `flank_env_winter_sand_200m` | Gallery. The same ship at 8 km in winter water over sand (a surface duct). Needs Bellhop. | [Geometry](scenarios/flank_env_winter_sand_200m.png) · [3-D](figures/scenes/flank_env_winter_sand_200m_3d.png) · [Page](figures/scenes/flank_env_winter_sand_200m.png) · [WebGL](figures/scenes/flank_env_winter_sand_200m.html) · [Gallery](figures/flank_env_winter_sand_200m.png) |
+| `flank_env_summer_mud_60m` | Gallery. At 4 km under a summer thermocline over mud: not detected. Needs Bellhop. | [Geometry](scenarios/flank_env_summer_mud_60m.png) · [3-D](figures/scenes/flank_env_summer_mud_60m_3d.png) · [Page](figures/scenes/flank_env_summer_mud_60m.png) · [WebGL](figures/scenes/flank_env_summer_mud_60m.html) · [Gallery](figures/flank_env_summer_mud_60m.png) |
+| `flank_env_gravel_30m` | Gallery. At 3 km in 30 m over gravel. Needs Bellhop. Keeps arrivals by energy: 64, the cap (14 % left out; D-137). | [Geometry](scenarios/flank_env_gravel_30m.png) · [3-D](figures/scenes/flank_env_gravel_30m_3d.png) · [Page](figures/scenes/flank_env_gravel_30m.png) · [WebGL](figures/scenes/flank_env_gravel_30m.html) · [Gallery](figures/flank_env_gravel_30m.png) |
+| `flank_env_deep_silt_1000m` | Gallery. At 10 km in 1000 m over silt. Needs Bellhop. | [Geometry](scenarios/flank_env_deep_silt_1000m.png) · [3-D](figures/scenes/flank_env_deep_silt_1000m_3d.png) · [Page](figures/scenes/flank_env_deep_silt_1000m.png) · [WebGL](figures/scenes/flank_env_deep_silt_1000m.html) · [Gallery](figures/flank_env_deep_silt_1000m.png) |
+| `flank_short_range_mode` | The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 s hyperbolic sweep (blind inside 1.5 km) alternating with the same sweep cut to 0.25 s (blind inside 187.5 m), stated in `sonar_overrides.short_range`; free field and ambient noise; a ship-sized mover at 12 km, a still +10 dB object at 800 m and a +10 dB mover opening from 1300 m at 4 m/s; ten pings, long and short in turn. Measured (ours, both engines, the same report): the near object on 5 of 5 short pings and tracked; the mover one track across 1.5 km from both kinds; the ship on 5 of 5 long pings, its detections the baseline's to the printed digit; without the block the near object is in no record. `tests/python/test_short_range_mode.py`. Worse or not shown (D-265): the mode costs the long mode 18 % of its update rate; the simulator makes each ping on its own, so the short ping's echoes from beyond 3 km in the next long window are not simulated (the scene is free field; a reverberating site with the mode is not run); no device run. | [Geometry](scenarios/flank_short_range_mode.png) · [3-D](figures/scenes/flank_short_range_mode_3d.png) · [Page](figures/scenes/flank_short_range_mode.png) · [WebGL](figures/scenes/flank_short_range_mode.html) |
+| `flank_12km_ocean_front` | 12 km across a 2.5-D North-East shelf-break thermal front (`OceanFront`) with stochastic Garrett–Munk internal waves (`InternalWaveField`, `sonar-pup`; `ours`): per-bearing `.ssp` sections routed into `BellhopProvider`. Needs Bellhop. | [Geometry](scenarios/flank_12km_ocean_front.png) · [3-D](figures/scenes/flank_12km_ocean_front_3d.png) · [Page](figures/scenes/flank_12km_ocean_front.png) · [WebGL](figures/scenes/flank_12km_ocean_front.html) |
+| `flank_passive_moving_ships` | Passive listening (`96 ch` `flank_long_range_3row`, `transmit: false`, D-305; `ours`): two closing ships (`4`-blade `120 RPM` freighter & `5`-blade `150 RPM` patrol vessel) with `Wales–Heitmeyer` + `Ross` cavitation spectra, `DEMON` blade-rate envelopes, and machinery harmonics. | [Geometry](scenarios/flank_passive_moving_ships.png) · [3-D](figures/scenes/flank_passive_moving_ships_3d.png) · [Page](figures/scenes/flank_passive_moving_ships.png) · [WebGL](figures/scenes/flank_passive_moving_ships.html) |
 
 ### Stacked rows: elevation and depth
 
@@ -1273,16 +1273,16 @@ chain, the depth is **dishonest in 100 m of water at 1 to 2 km** (22 of 28 depth
 95.7 +- 27.4 m and is called submerged on 4 of 4 pings; even at 1 km a 60 m target reads 70.4 +- 3.5 m), and **as
 deployed it cannot tell a submerged target from a ship at 12 km** (the gradient prior: 2400 m of sigma there). With
 the water known, from own depth 225 m in deep water, the rows tell 30 m from the surface to 2 km and 300 m to 12 km.
-`popoto_elevation_shallow`'s 50 m target at 1 km is held by its test only to within 10 m
+`flank_elevation_shallow`'s 50 m target at 1 km is held by its test only to within 10 m
 (`tests/python/test_elevation.py`). Not fixed: `sonar-4e2h`.
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `popoto_elevation_free` | Three rows on the face, rolled 3 degrees, three targets near 1 km above, level with and below the vehicle, free field: the reported depths must be the targets'. Keeps the 1 s linear sweep by stated override since D-262 (the 2 s baseline sees nothing inside 1.5 km). | [Geometry](scenarios/popoto_elevation_free.png) · [3-D](figures/scenes/popoto_elevation_free_3d.png) · [Page](figures/scenes/popoto_elevation_free.png) · [WebGL](figures/scenes/popoto_elevation_free.html) |
-| `popoto_elevation_shallow` | Three rows at 30 m in 100 m of water over sand, a target at 50 m depth 1 km away; image-source multipath to second order. The 1 s linear sweep by stated override since D-262. | [Geometry](scenarios/popoto_elevation_shallow.png) · [3-D](figures/scenes/popoto_elevation_shallow_3d.png) · [Page](figures/scenes/popoto_elevation_shallow.png) · [WebGL](figures/scenes/popoto_elevation_shallow.html) |
-| `popoto_elevation_rehearsal` | The full stacked-row system as it would run: raw 102.4 kHz samples on twelve boards with their own clocks, the vehicle rolled and rolling, a deep and a shallow target near 1 km. Chain: `configs/deploy/popoto_elevation_rehearsal.yaml`. The 1 s linear sweep by stated override since D-262. | [Geometry](scenarios/popoto_elevation_rehearsal.png) · [3-D](figures/scenes/popoto_elevation_rehearsal_3d.png) · [Page](figures/scenes/popoto_elevation_rehearsal.png) · [WebGL](figures/scenes/popoto_elevation_rehearsal.html) |
-| `popoto_face_2row_shallow` | Two rows on the face, 100 m over sand, a target at 60 m depth 3 km away. This is the geometry in which two rows cannot separate direct, surface and bottom echoes, and the depth sigma now says so (`STATUS.md`, open item 6). Without `elevation` the two engines disagree on it (C++ 2 detections, Python 1; found by D-264, not fixed, `sonar-hygi`). | [Geometry](scenarios/popoto_face_2row_shallow.png) · [3-D](figures/scenes/popoto_face_2row_shallow_3d.png) · [Page](figures/scenes/popoto_face_2row_shallow.png) · [WebGL](figures/scenes/popoto_face_2row_shallow.html) |
-| `popoto_elevation_short_range` | `popoto_elevation_free`'s three targets near 1 km with the shipped 2 s sweep and the short-range mode (the same sweep at 0.25 s in turn): the targets are inside the long pulse's blind range, the short pings give each its depth within 2 m in both engines. | [Geometry](scenarios/popoto_elevation_short_range.png) · [3-D](figures/scenes/popoto_elevation_short_range_3d.png) · [Page](figures/scenes/popoto_elevation_short_range.png) · [WebGL](figures/scenes/popoto_elevation_short_range.html) |
+| `flank_elevation_free` | Three rows on the face, rolled 3 degrees, three targets near 1 km above, level with and below the vehicle, free field: the reported depths must be the targets'. Keeps the 1 s linear sweep by stated override since D-262 (the 2 s baseline sees nothing inside 1.5 km). | [Geometry](scenarios/flank_elevation_free.png) · [3-D](figures/scenes/flank_elevation_free_3d.png) · [Page](figures/scenes/flank_elevation_free.png) · [WebGL](figures/scenes/flank_elevation_free.html) |
+| `flank_elevation_shallow` | Three rows at 30 m in 100 m of water over sand, a target at 50 m depth 1 km away; image-source multipath to second order. The 1 s linear sweep by stated override since D-262. | [Geometry](scenarios/flank_elevation_shallow.png) · [3-D](figures/scenes/flank_elevation_shallow_3d.png) · [Page](figures/scenes/flank_elevation_shallow.png) · [WebGL](figures/scenes/flank_elevation_shallow.html) |
+| `flank_elevation_rehearsal` | The full stacked-row system as it would run: raw 102.4 kHz samples on twelve boards with their own clocks, the vehicle rolled and rolling, a deep and a shallow target near 1 km. Chain: `configs/deploy/flank_elevation_rehearsal.yaml`. The 1 s linear sweep by stated override since D-262. | [Geometry](scenarios/flank_elevation_rehearsal.png) · [3-D](figures/scenes/flank_elevation_rehearsal_3d.png) · [Page](figures/scenes/flank_elevation_rehearsal.png) · [WebGL](figures/scenes/flank_elevation_rehearsal.html) |
+| `flank_face_2row_shallow` | Two rows on the face, 100 m over sand, a target at 60 m depth 3 km away. This is the geometry in which two rows cannot separate direct, surface and bottom echoes, and the depth sigma now says so (`STATUS.md`, open item 6). Without `elevation` the two engines disagree on it (C++ 2 detections, Python 1; found by D-264, not fixed, `sonar-hygi`). | [Geometry](scenarios/flank_face_2row_shallow.png) · [3-D](figures/scenes/flank_face_2row_shallow_3d.png) · [Page](figures/scenes/flank_face_2row_shallow.png) · [WebGL](figures/scenes/flank_face_2row_shallow.html) |
+| `flank_elevation_short_range` | `flank_elevation_free`'s three targets near 1 km with the shipped 2 s sweep and the short-range mode (the same sweep at 0.25 s in turn): the targets are inside the long pulse's blind range, the short pings give each its depth within 2 m in both engines. | [Geometry](scenarios/flank_elevation_short_range.png) · [3-D](figures/scenes/flank_elevation_short_range_3d.png) · [Page](figures/scenes/flank_elevation_short_range.png) · [WebGL](figures/scenes/flank_elevation_short_range.html) |
 
 ### The staged builds: trials in open water
 
@@ -1293,20 +1293,20 @@ bounce stated.
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `popoto_testauv_trial_1row` | Stage 1: the one-row prototype on the test AUV at 10 m in 30 m of water, a +10 dB target at 500 m, 15 m deep. | [Geometry](scenarios/popoto_testauv_trial_1row.png) · [3-D](figures/scenes/popoto_testauv_trial_1row_3d.png) · [Page](figures/scenes/popoto_testauv_trial_1row.png) · [WebGL](figures/scenes/popoto_testauv_trial_1row.html) |
-| `popoto_static_trial_2row` | Stage 2: the two-row static frame against a target 2.6 km away, 30 m below it. | [Geometry](scenarios/popoto_static_trial_2row.png) · [3-D](figures/scenes/popoto_static_trial_2row_3d.png) · [Page](figures/scenes/popoto_static_trial_2row.png) · [WebGL](figures/scenes/popoto_static_trial_2row.html) |
-| `popoto_static_trial_3row` | Stage 3: the three-row static frame against a target at 150 m, 8 m below it. | [Geometry](scenarios/popoto_static_trial_3row.png) · [3-D](figures/scenes/popoto_static_trial_3row_3d.png) · [Page](figures/scenes/popoto_static_trial_3row.png) · [WebGL](figures/scenes/popoto_static_trial_3row.html) |
-| `popoto_static_free` | The three-row static frame in free field, three targets about 400 m off at known depths. | [Geometry](scenarios/popoto_static_free.png) · [3-D](figures/scenes/popoto_static_free_3d.png) · [Page](figures/scenes/popoto_static_free.png) · [WebGL](figures/scenes/popoto_static_free.html) |
-| `popoto_static_passing` | A target passing the three-row frame 400 m off at 3 m/s, eight pings, 30 m of water over sand. | [Geometry](scenarios/popoto_static_passing.png) · [3-D](figures/scenes/popoto_static_passing_3d.png) · [Page](figures/scenes/popoto_static_passing.png) · [WebGL](figures/scenes/popoto_static_passing.html) |
-| `popoto_trial_sea_state_bubble` | The one-row Popoto test-AUV build in a sea of state 5 with the site's bubble law (taken by `time_spread.surface`) and a small vessel hull as a triangle mesh, the first long-range mesh target, per leg pair (`sonar-kvjc`). 2 pings. | [Geometry](scenarios/popoto_trial_sea_state_bubble.png) · [3-D](figures/scenes/popoto_trial_sea_state_bubble_3d.png) · [Page](figures/scenes/popoto_trial_sea_state_bubble.png) · [WebGL](figures/scenes/popoto_trial_sea_state_bubble.html) |
+| `flank_testauv_trial_1row` | Stage 1: the one-row prototype on the test AUV at 10 m in 30 m of water, a +10 dB target at 500 m, 15 m deep. | [Geometry](scenarios/flank_testauv_trial_1row.png) · [3-D](figures/scenes/flank_testauv_trial_1row_3d.png) · [Page](figures/scenes/flank_testauv_trial_1row.png) · [WebGL](figures/scenes/flank_testauv_trial_1row.html) |
+| `flank_static_trial_2row` | Stage 2: the two-row static frame against a target 2.6 km away, 30 m below it. | [Geometry](scenarios/flank_static_trial_2row.png) · [3-D](figures/scenes/flank_static_trial_2row_3d.png) · [Page](figures/scenes/flank_static_trial_2row.png) · [WebGL](figures/scenes/flank_static_trial_2row.html) |
+| `flank_static_trial_3row` | Stage 3: the three-row static frame against a target at 150 m, 8 m below it. | [Geometry](scenarios/flank_static_trial_3row.png) · [3-D](figures/scenes/flank_static_trial_3row_3d.png) · [Page](figures/scenes/flank_static_trial_3row.png) · [WebGL](figures/scenes/flank_static_trial_3row.html) |
+| `flank_static_free` | The three-row static frame in free field, three targets about 400 m off at known depths. | [Geometry](scenarios/flank_static_free.png) · [3-D](figures/scenes/flank_static_free_3d.png) · [Page](figures/scenes/flank_static_free.png) · [WebGL](figures/scenes/flank_static_free.html) |
+| `flank_static_passing` | A target passing the three-row frame 400 m off at 3 m/s, eight pings, 30 m of water over sand. | [Geometry](scenarios/flank_static_passing.png) · [3-D](figures/scenes/flank_static_passing_3d.png) · [Page](figures/scenes/flank_static_passing.png) · [WebGL](figures/scenes/flank_static_passing.html) |
+| `flank_trial_sea_state_bubble` | The one-row Flank test-AUV build in a sea of state 5 with the site's bubble law (taken by `time_spread.surface`) and a small vessel hull as a triangle mesh, the first long-range mesh target, per leg pair (`sonar-kvjc`). 2 pings. | [Geometry](scenarios/flank_trial_sea_state_bubble.png) · [3-D](figures/scenes/flank_trial_sea_state_bubble_3d.png) · [Page](figures/scenes/flank_trial_sea_state_bubble.png) · [WebGL](figures/scenes/flank_trial_sea_state_bubble.html) |
 
 ### The projector's direct sound and receiver overload (D-125)
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `popoto_testauv_direct_overload` | The one-row prototype with a 0.1 s pulse, targets at 150 m and 350 m, and a front end that overloads on the projector's direct sound and recovers slowly. No hardware value in it is measured. | [Geometry](scenarios/popoto_testauv_direct_overload.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload.html) |
-| `popoto_testauv_direct_overload_fast` | The same with a front end that is dead for 5 ms after it last clipped and recovers with a 2 ms time constant. | [Geometry](scenarios/popoto_testauv_direct_overload_fast.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_fast_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload_fast.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload_fast.html) |
-| `popoto_testauv_direct_overload_gain_switch` | The same with the gain held 40 dB down while the projector transmits; nothing clips. Headroom 2.8 dB since source levels are RMS. | [Geometry](scenarios/popoto_testauv_direct_overload_gain_switch.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_gain_switch_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload_gain_switch.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload_gain_switch.html) |
+| `flank_testauv_direct_overload` | The one-row prototype with a 0.1 s pulse, targets at 150 m and 350 m, and a front end that overloads on the projector's direct sound and recovers slowly. No hardware value in it is measured. | [Geometry](scenarios/flank_testauv_direct_overload.png) · [3-D](figures/scenes/flank_testauv_direct_overload_3d.png) · [Page](figures/scenes/flank_testauv_direct_overload.png) · [WebGL](figures/scenes/flank_testauv_direct_overload.html) |
+| `flank_testauv_direct_overload_fast` | The same with a front end that is dead for 5 ms after it last clipped and recovers with a 2 ms time constant. | [Geometry](scenarios/flank_testauv_direct_overload_fast.png) · [3-D](figures/scenes/flank_testauv_direct_overload_fast_3d.png) · [Page](figures/scenes/flank_testauv_direct_overload_fast.png) · [WebGL](figures/scenes/flank_testauv_direct_overload_fast.html) |
+| `flank_testauv_direct_overload_gain_switch` | The same with the gain held 40 dB down while the projector transmits; nothing clips. Headroom 2.8 dB since source levels are RMS. | [Geometry](scenarios/flank_testauv_direct_overload_gain_switch.png) · [3-D](figures/scenes/flank_testauv_direct_overload_gain_switch_3d.png) · [Page](figures/scenes/flank_testauv_direct_overload_gain_switch.png) · [WebGL](figures/scenes/flank_testauv_direct_overload_gain_switch.html) |
 
 ### Trials in fjord-type water (D-106; `tools/fjord_rehearsal.py`)
 
@@ -1317,7 +1317,7 @@ need Bellhop and keep twelve arrivals.
 
 | Scenario | What it is | Views |
 | --- | --- | --- |
-| `fjord_testauv_trial_1row` | `popoto_testauv_trial_1row` in the fjord's water: target at 500 m. | [Geometry](scenarios/fjord_testauv_trial_1row.png) · [3-D](figures/scenes/fjord_testauv_trial_1row_3d.png) · [Page](figures/scenes/fjord_testauv_trial_1row.png) · [WebGL](figures/scenes/fjord_testauv_trial_1row.html) |
+| `fjord_testauv_trial_1row` | `flank_testauv_trial_1row` in the fjord's water: target at 500 m. | [Geometry](scenarios/fjord_testauv_trial_1row.png) · [3-D](figures/scenes/fjord_testauv_trial_1row_3d.png) · [Page](figures/scenes/fjord_testauv_trial_1row.png) · [WebGL](figures/scenes/fjord_testauv_trial_1row.html) |
 | `fjord_static_trial_2row` | The two-row static frame against a target 2.6 km away; a 53 m sill blocks the direct path. | [Geometry](scenarios/fjord_static_trial_2row.png) · [3-D](figures/scenes/fjord_static_trial_2row_3d.png) · [Page](figures/scenes/fjord_static_trial_2row.png) · [WebGL](figures/scenes/fjord_static_trial_2row.html) |
 | `fjord_static_trial_3row` | The three-row static frame against a target at 150 m. | [Geometry](scenarios/fjord_static_trial_3row.png) · [3-D](figures/scenes/fjord_static_trial_3row_3d.png) · [Page](figures/scenes/fjord_static_trial_3row.png) · [WebGL](figures/scenes/fjord_static_trial_3row.html) |
 
@@ -1361,7 +1361,7 @@ after the first whole-suite run"), `docs/figures/fjord_rehearsal.md`,
   gallery, and targets in noise: no reverberation over relief at that tier (a receiver per scattering cell would be
   needed; `docs/tasks/PROPAGATION_3D.md` P5).
 - Waves that move as waves do, breaking, or a bubble layer; a wake that grows.
-- A 3-D scene for the Popoto long-range array (4 to 6 kHz, 12 km),
+- A 3-D scene for the Flank long-range array (4 to 6 kHz, 12 km),
   where the exposure is largest (`PROPAGATION_3D.md` section 3), or a moving platform over relief (a Bellhop3D run
   per source position). A short-range FLS or SAS scene beyond the three image-plane scenes: a narrow channel with
   two non-parallel banks was not added; the existing quay, pool lane and sloping-bed scenes already exercise a wall,

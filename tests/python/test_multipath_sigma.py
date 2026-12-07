@@ -189,7 +189,7 @@ def rehearsal(gen, build, tmp_path, former=True):
 
 def test_two_rows_at_three_kilometres_say_that_they_read_a_boundary(tmp_path):
     gen = generator()
-    records, chain, truth = rehearsal(gen, "popoto_face_2x32", tmp_path)
+    records, chain, truth = rehearsal(gen, "flank_face_2x32", tmp_path)
     target = truth["targets"][0]
     assert chain["elevation"]["multipath_sigma"] == {}                      # the generator switches it on
     without = dict(chain, elevation={k: v for k, v in chain["elevation"].items() if k != "multipath_sigma"})
@@ -226,7 +226,7 @@ def test_two_rows_at_three_kilometres_say_that_they_read_a_boundary(tmp_path):
 
 def test_three_rows_at_one_kilometre_resolve_the_target_and_the_term_stays_small(tmp_path):
     gen = generator()
-    records, chain, truth = rehearsal(gen, "popoto_face_3x32", tmp_path)
+    records, chain, truth = rehearsal(gen, "flank_face_3x32", tmp_path)
     target = truth["targets"][0]
     for c in (gen._check_depth(r, target, truth["water_depth"]) for r in gen._run(records, chain, "cpp")):
         assert c["honest"] and not c["multipath_limited"] and not c["ambiguous"]
@@ -240,7 +240,7 @@ def test_secondary_surface_pair_ghost_detection_widens_stacked_row_sigma_in_both
     behind the earlier in-water primary detection and widen its depth_sigma_m across the column rather than stating 7 m."""
     from gpusonar.live import LiveChain
     from gpusonar.sim import run_scenario
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     sc = bs.scenario_configs(spec)["shallow"]
     sc.pop("truth", None)
     rh = float(np.sqrt(2000.0**2 - (300.0 - 225.0) ** 2))

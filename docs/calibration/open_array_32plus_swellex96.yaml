@@ -1,5 +1,5 @@
 name: open_array_32plus_swellex96_calibrated
-sonar: popoto_long_range
+sonar: flank_long_range
 fidelity: image_source
 sonar_overrides:
   array:

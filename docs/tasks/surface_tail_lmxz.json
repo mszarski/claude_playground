@@ -14,7 +14,7 @@
       "default_passes": false,
       "opt_in_dahl_passes": true
     },
-    "popoto_face_2row_shallow": {
+    "flank_face_2row_shallow": {
       "default_passes": false,
       "opt_in_smallest_of_passes": true
     }
@@ -2122,7 +2122,7 @@
       }
     }
   },
-  "popoto_face_2row_shallow": {
+  "flank_face_2row_shallow": {
     "sim_seconds_flat": 830.1493,
     "sim_seconds_rough": 831.341,
     "flat_mean_cfar": {
@@ -2854,7 +2854,7 @@
         }
       }
     },
-    "popoto_elevation_free": {
+    "flank_elevation_free": {
       "default_track_depths_m": [
         9.9283,
         60.046,
@@ -2916,7 +2916,7 @@
       },
       "peak_over_median_db_by_hydrophone_count": null
     },
-    "popoto_far_mover": {
+    "flank_far_mover": {
       "detections_per_ping": [
         2,
         2,
@@ -2944,7 +2944,7 @@
         "32": 26.2815
       }
     },
-    "popoto_12km_3row": {
+    "flank_12km_3row": {
       "deployed_default": {
         "detections_per_ping": [
           2,

@@ -17,8 +17,8 @@ produces confident wrong offsets.
 What can be done before the data arrives: read sections 1 and 2, run the existing tests
 named there, and prepare the questions. Nothing else.
 
-This task depends in part on `sonar-o7m` (`docs/tasks/VEHICLE_ADAPTERS.md`): a live Popoto
-capture needs the board adapter. A Popoto **recording** can be processed without it, as
+This task depends in part on `sonar-o7m` (`docs/tasks/VEHICLE_ADAPTERS.md`): a live Flank
+capture needs the board adapter. A Flank **recording** can be processed without it, as
 WAV with a hand-written sidecar (section 2.2).
 
 ## 1. Goal and done-criteria
@@ -30,7 +30,7 @@ models are from it.
    log (`fls --log` or `fls --frames`) or one real SAS image (`sas --image`) calibrated,
    with the report, the overrides file and, for FLS, the misfit plot (`--plot`) kept
    outside the repository, and the numbers in section 5 recorded.
-2. **Popoto through `tools/sonar_live.py`**: at least one real Popoto recording processed
+2. **Flank through `tools/sonar_live.py`**: at least one real Flank recording processed
    by the live chain on **both engines** (`--engine python` and `--engine cpp`), the two
    report files compared, and the numbers in section 5 recorded.
 3. **What the models miss**: for each data set, a list of the discrepancies between data
@@ -87,9 +87,9 @@ models are from it.
   and 0.17 dB when first written, the move not traced: D-182); SAS densities 400 and 6000 per m²
   found as 620 and 8000. It says model error is not in those numbers because the "real"
   log came from the same simulator.
-- **Not checked**: whether `fls --log` works on records of a flank or Popoto sonar
-  (`observe_records` calls `recon.fan_image`, built for FLS). Do not use it on Popoto data
-  without first testing it on a simulated Popoto log.
+- **Not checked**: whether `fls --log` works on records of a flank sonar
+  (`observe_records` calls `recon.fan_image`, built for FLS). Do not use it on Flank data
+  without first testing it on a simulated Flank log.
 - The shipped FLS and SAS sonars (`configs/sonars/fls_*.yaml`, `sas_*.yaml`) are design
   values; their `unconfirmed` lists cover array, transmit and receive. A real log needs a
   sonar file for the sonar that recorded it, and a scenario (copy the nearest in
@@ -104,7 +104,7 @@ models are from it.
   `python/gpusonar/calibrate.py` (`estimate_channel_errors`, `store_calibration`)
   estimates a real array's channel gains, phases and positions from a known source.
 
-### 2.2 The live chain on a Popoto recording
+### 2.2 The live chain on a Flank recording
 
 - Inputs `tools/sonar_live.py` can take without new code: `--replay FILE.h5` (a container,
   e.g. a recording the chain wrote), a deployment file whose `source` is `{type: wav,
@@ -125,8 +125,8 @@ models are from it.
   would be gone before the pings that need it. A static or bench recording is not affected.
   Writing an offline stamping tool is code beyond this task's tools: ask the owner first.
 - Rehearsal of the same geometry in simulation: `tools/sonar_live.py CONFIG --scenario NAME
-  --out DIR` on a scenario copied and set to the trial (`popoto_trial_100m.yaml`,
-  `popoto_static_trial_2row.yaml` and the `fjord_*` and `popoto_env_*` scenarios are the
+  --out DIR` on a scenario copied and set to the trial (`flank_trial_100m.yaml`,
+  `flank_static_trial_2row.yaml` and the `fjord_*` and `flank_env_*` scenarios are the
   nearest shipped ones).
 - What `docs/DEPLOYMENT.md` "First time on the real hardware" asks of the first runs:
   bench recording with a known signal on every input, checked with `tools/inspect_tap.py`
@@ -139,10 +139,10 @@ models are from it.
   (`test_program_replays_a_recording_like_the_python_chain`,
   `test_cpp_chain_gives_the_python_chains_report`, `test_report_fields_match_the_python_chain`,
   `test_one_deployment_file_runs_either_engine`) and `tests/python/test_wav_watch.py`.
-- Hardware facts in config, all unconfirmed: `configs/sonars/popoto_8.yaml` (102.4 kHz,
-  24 bits, 2.61 V full scale, 43 dB gain, -208 dB re 1 V/µPa), `popoto_array.yaml`,
-  `popoto_4x7.yaml`, `popoto_long_range.yaml`; the site in
-  `configs/deploy/popoto_vehicle.yaml` `chain.coverage` is the illustrative
+- Hardware facts in config, all unconfirmed: `configs/sonars/flank_8.yaml` (102.4 kHz,
+  24 bits, 2.61 V full scale, 43 dB gain, -208 dB re 1 V/µPa), `flank_array.yaml`,
+  `flank_4x7.yaml`, `flank_long_range.yaml`; the site in
+  `configs/deploy/flank_vehicle.yaml` `chain.coverage` is the illustrative
   `shelf_100m_sand`, not a real one (STATUS question 12).
 
 ## 3. Questions for the owner (ask before any code)
@@ -150,8 +150,8 @@ models are from it.
 **The data**
 
 1. Which data sets exist or will exist: a forward-looking sonar log, a SAS image or
-   mosaic, a Popoto recording (bench, static in water, under way), a passive (no transmit)
-   Popoto recording, a sound-speed cast, a pinger sounding? Where are they, and may an
+   mosaic, a Flank recording (bench, static in water, under way), a passive (no transmit)
+   Flank recording, a sound-speed cast, a pinger sounding? Where are they, and may an
    agent read them (path on this machine, or a private location on the approved Hugging
    Face dataset)?
 2. For each: the instrument (make and model or the configs file it corresponds to), the
@@ -162,7 +162,7 @@ models are from it.
    true for the recording (absolute levels), or not (relative)? Gain changes during the
    recording?
 4. Geometry: sonar depth and attitude, water depth, bottom type, sea state or wind, sound
-   speed (a cast?), tilt of the sonar. For Popoto: the hydrophone positions and channel
+   speed (a cast?), tilt of the sonar. For Flank: the hydrophone positions and channel
    order, the board-to-channel map, which inputs carry the synchronisation reference.
 5. Timing: the transmit times (a trigger channel? a log?), and the clock of the recording
    against the navigation's.
@@ -179,7 +179,7 @@ models are from it.
    private `GPUSONAR_CONFIG_PATH` (`python/gpusonar/config.py`)?
 10. If the data contradicts a model enough to change a default (section 6): change it, add
     an opt-in alternative, or only record it?
-11. For an under-way Popoto recording: may an offline navigation stamping tool be written
+11. For an under-way Flank recording: may an offline navigation stamping tool be written
     (section 2.2), or will the owner supply recordings with the pose already in them?
 
 ## 4. Plan
@@ -193,7 +193,7 @@ models are from it.
    absolute path in a private config. Check `git status` before every commit: no data file,
    no private config, no path that reveals the owner's identity or site.
 3. **Describe the instrument and the setting in config.** A sonar file and a scenario (FLS),
-   or a WAV sidecar and a deployment file (Popoto), with each fact's source in a comment
+   or a WAV sidecar and a deployment file (Flank), with each fact's source in a comment
    and every fact not confirmed listed `unconfirmed`. Hardware facts never go into code.
 4. **Readers, only if needed.** If a vendor format has to be converted (to a container of
    ping records, to the `.npz` frames layout, or to WAV with a sidecar), write the converter
@@ -215,7 +215,7 @@ models are from it.
      and `fit.png` outside the repository until the owner agrees to publish.
    - Apply the overrides (`load_scenario_config(name, overrides)`), simulate again and
      compare: profile, and for a log with targets, their level above the background.
-7. **Popoto through the live chain.**
+7. **Flank through the live chain.**
    - Bench or static first: `tools/sonar_live.py CONFIG --out DIR --engine python`, then the
      same with `--engine cpp` into another directory; compare the two `report.jsonl` files
      line by line (detections, tracks, `sync`). Any difference is an engine-parity bug: make
@@ -246,7 +246,7 @@ held term; the residual against range (where in range the fit is worst: near fie
 first bottom return, the far end); the dry-run result on simulated data of the same setting.
 **SAS image**: scintillation index, cell area against the sonar's design cell, scatterers
 per cell, density, shadow depth, bare fraction, whether clipped.
-**Popoto recording**: sample rate and channel checks from `inspect_tap.py`; per ping
+**Flank recording**: sample rate and channel checks from `inspect_tap.py`; per ping
 `sync` (`ok`, `worst_residual_us`, `offsets_us`, `drift_ppm`); the known target's range and
 bearing errors and `snr_db` against prediction; false detections per ping; tracks and
 classes; `processing_seconds` against the ping interval; the counters `tools/sonar_live.py`

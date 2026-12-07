@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Time the long-range chain per ping on a recording: host and CUDA, bearings from the map and by SBL.
 
-    tools/live_benchmark.py recording.h5 [--config configs/deploy/popoto_vehicle.yaml]
+    tools/live_benchmark.py recording.h5 [--config configs/deploy/flank_vehicle.yaml]
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from gpusonar.live import cpp_chain_options  # noqa: E402
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("recording")
-    ap.add_argument("--config", default=str(ROOT / "configs/deploy/popoto_vehicle.yaml"))
+    ap.add_argument("--config", default=str(ROOT / "configs/deploy/flank_vehicle.yaml"))
     args = ap.parse_args(argv)
     core = gs.core
     reader = gs.RecordReader(args.recording)

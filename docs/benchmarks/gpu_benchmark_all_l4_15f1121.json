@@ -1512,7 +1512,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_elevation_free",
+      "case": "flank_elevation_free",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 5,
@@ -1568,7 +1568,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_elevation_shallow",
+      "case": "flank_elevation_shallow",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 4,
@@ -1624,7 +1624,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_12km (Bellhop)",
+      "case": "flank_12km (Bellhop)",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 6,
@@ -1691,7 +1691,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_12km (image-source stand-in)",
+      "case": "flank_12km (image-source stand-in)",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 6,
@@ -1762,7 +1762,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_far_mover (Bellhop)",
+      "case": "flank_far_mover (Bellhop)",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 6,
@@ -1829,7 +1829,7 @@
     },
     {
       "group": "scenarios",
-      "case": "popoto_far_mover (image-source stand-in)",
+      "case": "flank_far_mover (image-source stand-in)",
       "what": "run_scenario end to end: echoes, reverberation, noise, receiver",
       "sizes": {
         "pings": 6,
@@ -2618,7 +2618,7 @@
     {
       "group": "live",
       "case": "1 row: engine python, doa map, backprojection",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2656,7 +2656,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa map, backprojection",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2694,7 +2694,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa sbl, backprojection",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2732,7 +2732,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa map, farfield",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2770,7 +2770,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa map, mvdr",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2808,7 +2808,7 @@
     {
       "group": "live",
       "case": "1 row: engine python, doa map, farfield",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2846,7 +2846,7 @@
     {
       "group": "live",
       "case": "1 row: engine python, doa map, mvdr",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2884,7 +2884,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa sbl, farfield",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2922,7 +2922,7 @@
     {
       "group": "live",
       "case": "1 row: engine cpp, doa sbl, mvdr",
-      "what": "popoto_long_range with the chain of popoto_vehicle.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range with the chain of flank_vehicle.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 1,
         "pings": 5,
@@ -2960,7 +2960,7 @@
     {
       "group": "live",
       "case": "2 rows + elevation: engine python, doa map, backprojection",
-      "what": "popoto_long_range_2row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_2row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 2,
         "pings": 5,
@@ -2998,7 +2998,7 @@
     {
       "group": "live",
       "case": "2 rows + elevation: engine cpp, doa map, backprojection",
-      "what": "popoto_long_range_2row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_2row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 2,
         "pings": 5,
@@ -3036,7 +3036,7 @@
     {
       "group": "live",
       "case": "2 rows + elevation: engine cpp, doa sbl, backprojection",
-      "what": "popoto_long_range_2row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_2row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 2,
         "pings": 5,
@@ -3074,7 +3074,7 @@
     {
       "group": "live",
       "case": "2 rows + elevation: engine cpp, doa map, farfield",
-      "what": "popoto_long_range_2row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_2row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 2,
         "pings": 5,
@@ -3112,7 +3112,7 @@
     {
       "group": "live",
       "case": "2 rows + elevation: engine cpp, doa map, mvdr",
-      "what": "popoto_long_range_2row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_2row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 2,
         "pings": 5,
@@ -3150,7 +3150,7 @@
     {
       "group": "live",
       "case": "3 rows + elevation: engine python, doa map, backprojection",
-      "what": "popoto_long_range_3row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_3row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 3,
         "pings": 5,
@@ -3188,7 +3188,7 @@
     {
       "group": "live",
       "case": "3 rows + elevation: engine cpp, doa map, backprojection",
-      "what": "popoto_long_range_3row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_3row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 3,
         "pings": 5,
@@ -3226,7 +3226,7 @@
     {
       "group": "live",
       "case": "3 rows + elevation: engine cpp, doa sbl, backprojection",
-      "what": "popoto_long_range_3row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_3row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 3,
         "pings": 5,
@@ -3264,7 +3264,7 @@
     {
       "group": "live",
       "case": "3 rows + elevation: engine cpp, doa map, farfield",
-      "what": "popoto_long_range_3row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_3row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 3,
         "pings": 5,
@@ -3302,7 +3302,7 @@
     {
       "group": "live",
       "case": "3 rows + elevation: engine cpp, doa map, mvdr",
-      "what": "popoto_long_range_3row with the chain of popoto_vehicle_elevation.yaml; seconds per ping (median after the first)",
+      "what": "flank_long_range_3row with the chain of flank_vehicle_elevation.yaml; seconds per ping (median after the first)",
       "sizes": {
         "rows": 3,
         "pings": 5,
@@ -4027,7 +4027,7 @@
       }
     },
     {
-      "case": "popoto_elevation_free",
+      "case": "flank_elevation_free",
       "backend": "host",
       "total_s": 0.1980404869996164,
       "stages": {
@@ -4041,7 +4041,7 @@
       }
     },
     {
-      "case": "popoto_elevation_free",
+      "case": "flank_elevation_free",
       "backend": "cuda",
       "total_s": 0.2968171710003844,
       "stages": {
@@ -4055,7 +4055,7 @@
       }
     },
     {
-      "case": "popoto_elevation_shallow",
+      "case": "flank_elevation_shallow",
       "backend": "host",
       "total_s": 0.40162433199975567,
       "stages": {
@@ -4069,7 +4069,7 @@
       }
     },
     {
-      "case": "popoto_elevation_shallow",
+      "case": "flank_elevation_shallow",
       "backend": "cuda",
       "total_s": 0.26449995499979195,
       "stages": {
@@ -4083,7 +4083,7 @@
       }
     },
     {
-      "case": "popoto_12km (Bellhop)",
+      "case": "flank_12km (Bellhop)",
       "backend": "host",
       "total_s": 118.18464972399988,
       "stages": {
@@ -4102,7 +4102,7 @@
       }
     },
     {
-      "case": "popoto_12km (Bellhop)",
+      "case": "flank_12km (Bellhop)",
       "backend": "cuda",
       "total_s": 34.10235723000005,
       "stages": {
@@ -4121,7 +4121,7 @@
       }
     },
     {
-      "case": "popoto_12km (image-source stand-in)",
+      "case": "flank_12km (image-source stand-in)",
       "backend": "host",
       "total_s": 7.192804600999807,
       "stages": {
@@ -4140,7 +4140,7 @@
       }
     },
     {
-      "case": "popoto_12km (image-source stand-in)",
+      "case": "flank_12km (image-source stand-in)",
       "backend": "cuda",
       "total_s": 5.660527412000192,
       "stages": {
@@ -4159,7 +4159,7 @@
       }
     },
     {
-      "case": "popoto_far_mover (Bellhop)",
+      "case": "flank_far_mover (Bellhop)",
       "backend": "host",
       "total_s": 137.4986950970001,
       "stages": {
@@ -4178,7 +4178,7 @@
       }
     },
     {
-      "case": "popoto_far_mover (Bellhop)",
+      "case": "flank_far_mover (Bellhop)",
       "backend": "cuda",
       "total_s": 31.112126047999936,
       "stages": {
@@ -4197,7 +4197,7 @@
       }
     },
     {
-      "case": "popoto_far_mover (image-source stand-in)",
+      "case": "flank_far_mover (image-source stand-in)",
       "backend": "host",
       "total_s": 16.863752847999876,
       "stages": {
@@ -4216,7 +4216,7 @@
       }
     },
     {
-      "case": "popoto_far_mover (image-source stand-in)",
+      "case": "flank_far_mover (image-source stand-in)",
       "backend": "cuda",
       "total_s": 13.682785334999608,
       "stages": {

@@ -33,7 +33,7 @@ def pc():
 
 @pytest.fixture(scope="module")
 def t170(pc):
-    return pc.t170_design(bs.derive(bs.load("popoto_face_3x32")), bs.derive(bs.load("popoto_face_3x32_ss5")))
+    return pc.t170_design(bs.derive(bs.load("flank_face_3x32")), bs.derive(bs.load("flank_face_3x32_ss5")))
 
 
 def flat(rel):
@@ -101,18 +101,18 @@ def test_two_ring_entry_and_superseded_pair(pc):
 
 
 def test_builds_name_the_ring_and_keep_their_levels():
-    for name, model, level in (("popoto_face_3x32", "Neptune T170", 197.0), ("popoto_face_2x32", "Neptune T170", 197.0),
-                               ("popoto_face_1x32", "Neptune T170", 197.0), ("popoto_face_3x32_ss5", "2 x Neptune T170 (vertical stack)", 203.0)):
+    for name, model, level in (("flank_face_3x32", "Neptune T170", 197.0), ("flank_face_2x32", "Neptune T170", 197.0),
+                               ("flank_face_1x32", "Neptune T170", 197.0), ("flank_face_3x32_ss5", "2 x Neptune T170 (vertical stack)", 203.0)):
         spec = bs.load(name)
         assert spec["projector"]["model"] == model and spec["projector"]["source_level_db_rms"] == level, name
         assert "model" not in (spec["projector"].get("confirmed") or [])          # the part is named, nothing measured
         assert spec["projector"]["position_m"] == [0.0, 0.0, 1.0]                # the owner, 2026-12-03: "bottom centre of the face" (was [4.0, 0, 0])
         assert bs.derive(spec)["source_level_db"] == level
-    for sonar, model in (("popoto_long_range_3row", "Neptune T170"), ("popoto_long_range_3row_ss5", "2 x Neptune T170 (vertical stack)")):
+    for sonar, model in (("flank_long_range_3row", "Neptune T170"), ("flank_long_range_3row_ss5", "2 x Neptune T170 (vertical stack)")):
         cfg = yaml.safe_load((ROOT / "configs" / "sonars" / f"{sonar}.yaml").read_text())
         assert cfg["hardware"]["projector"]["model"] == model
         assert cfg["transmit"]["lever_arm"] == [0, 0, 1]                          # was [4, 0, 0]
-    base = yaml.safe_load((ROOT / "configs" / "sonars" / "popoto_long_range.yaml").read_text())
+    base = yaml.safe_load((ROOT / "configs" / "sonars" / "flank_long_range.yaml").read_text())
     assert base["transmit"]["waveform"]["source_level_db_rms"] == 197.0 and base["transmit"]["lever_arm"] == [0, 0, 1.5]
 
 
@@ -140,7 +140,7 @@ def test_bottom_centre_of_the_face_resolves_to_its_bottom_edge():
     """The owner, 2026-12-03: "projector is at the bottom centre of the face". z is down from the array's centre; the face
     is `platform.height_m` high about that centre, so its bottom edge is z = +height / 2, below every row (rows at z = -up)."""
     import numpy as np
-    for name in ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32", "popoto_face_3x32_ss5"):
+    for name in ("flank_face_1x32", "flank_face_2x32", "flank_face_3x32", "flank_face_3x32_ss5"):
         spec = bs.load(name)
         x, y, z = spec["projector"]["position_m"]
         assert (x, y) == (0.0, 0.0) and z == spec["platform"]["height_m"] / 2.0 == 1.0, name
@@ -150,11 +150,11 @@ def test_bottom_centre_of_the_face_resolves_to_its_bottom_edge():
         for s in ("bottom centre of the face", "OVERSTATES", "not on record", "unconfirmed"):
             assert s in text, (name, s)
     # the direct sound the files give now (point source, equal in every direction): pinned, before -> after in the report
-    d = bs.derive(bs.load("popoto_face_3x32"))["direct"]
+    d = bs.derive(bs.load("flank_face_3x32"))["direct"]
     assert d["nearest_m"] == pytest.approx(0.261, abs=1e-3) and d["level_db"] == pytest.approx(208.67, abs=0.01)
     assert d["over_full_scale_db"] == pytest.approx(38.34, abs=0.01) and d["hydrophones_overloaded"] == 96
-    d1 = bs.derive(bs.load("popoto_face_1x32"))["direct"]
+    d1 = bs.derive(bs.load("flank_face_1x32"))["direct"]
     assert d1["nearest_m"] == pytest.approx(1.003, abs=1e-3) and d1["over_full_scale_db"] == pytest.approx(26.65, abs=0.01)
-    d5 = bs.derive(bs.load("popoto_face_3x32_ss5"))["direct"]
+    d5 = bs.derive(bs.load("flank_face_3x32_ss5"))["direct"]
     assert d5["level_db"] == pytest.approx(214.67, abs=0.01) and d5["over_full_scale_db"] == pytest.approx(44.34, abs=0.01)
     assert "preamp protection" in flat("docs/handoff/HARDWARE.md")

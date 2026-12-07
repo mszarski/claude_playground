@@ -31,15 +31,15 @@ import pytest
 from gpusonar import _gpusonar as core
 from gpusonar.sim import run_scenario, simulator
 
-F0, F1, T = 4000.0, 6000.0, 2.0          # the shipped 12 km sweep (configs/sonars/popoto_long_range.yaml, D-256)
-FS = 8000.0                              # the 12 km scenes' baseband rate (configs/scenarios/popoto_12km.yaml)
+F0, F1, T = 4000.0, 6000.0, 2.0          # the shipped 12 km sweep (configs/sonars/flank_long_range.yaml, D-256)
+FS = 8000.0                              # the 12 km scenes' baseband rate (configs/scenarios/flank_12km.yaml)
 C = 1500.0
 
 
 def _scenario(waveform=None, kind="baseband", rate=FS, **extra):
     """A 12 km-like HFM echo: four hydrophones of the long-range array, one point mover at 12 km, free field, no noise."""
     cfg = {
-        "name": "t", "sonar": "popoto_long_range", "fidelity": "free_field", "seed": 5,
+        "name": "t", "sonar": "flank_long_range", "fidelity": "free_field", "seed": 5,
         "sonar_overrides": {"array": {"count": 4},
                             "receive": {"kind": kind, "sample_rate": rate, "window": {"range": [11950.0, 12050.0]}}},
         "environment": {"sound_speed": C, "temperature": 12.0, "salinity": 35.0,

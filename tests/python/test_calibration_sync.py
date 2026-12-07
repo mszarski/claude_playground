@@ -1,7 +1,7 @@
 """Milestone 10 (part): array calibration and the multi-board sync stage.
 
 Acceptance: calibration recovers injected channel errors; the sync stage recovers
-injected clock offsets and drifts on `popoto_4x8`, and the 32-channel beam pattern then
+injected clock offsets and drifts on `flank_4x8`, and the 32-channel beam pattern then
 matches a single-clock array within 1 dB.
 """
 
@@ -103,7 +103,7 @@ def four_board_ping(bearing_deg=0.0, single_clock=False, seed=0, range_m=600.0):
         over["receive"]["boards"] = [
             {"first": 8 * i, "count": 8, "clock_offset": 0.0, "clock_drift_ppm": 0.0, "reference_channel": 8 * i}
             for i in range(4)]
-    sonar = SonarModel.load("popoto_4x8", over)
+    sonar = SonarModel.load("flank_4x8", over)
     b = np.radians(bearing_deg)
     target = range_m * np.array([np.sin(b), np.cos(b), 0.0])
     truth = {}
@@ -128,8 +128,8 @@ def test_an_unknown_reference_mode_is_refused():
     """Audit A15: a misspelt `receive.reference.mode` used to add no reference, silently."""
     for mode in ("sync-chirp", None):
         with pytest.raises(ValueError, match="receive.reference.mode"):
-            SonarModel.load("popoto_4x8", {"receive": {"reference": {"mode": mode}}})
-    sonar = SonarModel.load("popoto_4x8")
+            SonarModel.load("flank_4x8", {"receive": {"reference": {"mode": mode}}})
+    sonar = SonarModel.load("flank_4x8")
     sonar.config["receive"]["reference"]["mode"] = "chirp"                     # past the loader: refused where it is used
     with pytest.raises(ValueError, match="receive.reference.mode"):
         simulate_ping(sonar, make_pose(), Scene(), environment={"sound_speed": C}, absorption_model="none", adc=False,
@@ -325,7 +325,7 @@ def test_direct_path_method_gives_offsets():
     """The transmit pulse reaching the hydrophones directly, in a window that opens at transmit."""
     over = {"receive": {"window": {"range": [0.0, 60.0]}, "reference": None},
             "transmit": {"waveform": {"duration": 0.005}, "lever_arm": [0.0, 2.0, 0.5]}}
-    sonar = SonarModel.load("popoto_4x8", over)
+    sonar = SonarModel.load("flank_4x8", over)
     truth = {}
     rec = sonar.make_record(make_pose(), environment={"sound_speed": C})
     # The direct arrival, synthesised as a "scatterer" standing at the projector would be
@@ -362,7 +362,7 @@ def four_by_seven_ping(single_clock=False, seed=0, range_m=600.0, bearing_deg=0.
         over["receive"]["boards"] = [
             {"first": 8 * i, "count": 8, "clock_offset": 0.0, "clock_drift_ppm": 0.0,
              "reference_channel": 8 * i + 7} for i in range(4)]
-    sonar = SonarModel.load("popoto_4x7", over)
+    sonar = SonarModel.load("flank_4x7", over)
     b = np.radians(bearing_deg)
     target = range_m * np.array([np.sin(b), np.cos(b), 0.0])
     truth = {}

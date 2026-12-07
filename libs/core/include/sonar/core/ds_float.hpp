@@ -3,7 +3,7 @@
 //
 // Apple GPUs lack hardware FP64, while sonar travel-time and carrier-phase equations
 // (arrival_time in synth_kernel.hpp, reference_delay in backproject_kernel.hpp) need
-// sub-nanosecond delay resolution at 16 s (12 km two-way Popoto range) and sub-millicycle
+// sub-nanosecond delay resolution at 16 s (12 km two-way Flank range) and sub-millicycle
 // phase accuracy up to 5 MHz (FLS l12_5d). Representing critical scalars as an
 // unevaluated sum `hi + lo` with Knuth two_sum and Dekker-Veltkamp FMA two_prod yields
 // 48 bits of mantissa (~7.1e-15 relative precision, ~0.11 ps at 16 s).

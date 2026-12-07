@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The echo kernel's HFM re-seed interval (sonar-td8u; default 8 on host and CUDA, 4 on Metal): time a ping, record difference and chain results.
 
-    tools/hfm_reseed_study.py --scene popoto_12km_3row --pings 4 --sim-backend cuda --intervals 4 default 16 --chain --json out.json
-    tools/hfm_reseed_study.py --scene popoto_12km --pings 2 --sim-backend host --intervals 4 default
+    tools/hfm_reseed_study.py --scene flank_12km_3row --pings 4 --sim-backend cuda --intervals 4 default 16 --chain --json out.json
+    tools/hfm_reseed_study.py --scene flank_12km --pings 2 --sim-backend host --intervals 4 default
 
 For each interval the scene (`configs/scenarios/NAME.yaml`, its own seed, `--pings` pings; the eigenray scenes need
 GPUSONAR_BELLHOP) is simulated with `synthesis.hfm_reseed_interval` set and the stage timers on. `--intervals` takes
@@ -17,9 +17,9 @@ own run-to-run rounding (atomic adds), the floor any other difference is read ag
 sonar that ships another.
 
 `--chain` runs the records of every interval through the C++ chain with the deployment file of the scene's row count
-and scores the ship as tools/popoto_12km_study.py `measure` does (the same function, given these records): pings
+and scores the ship as tools/flank_12km_study.py `measure` does (the same function, given these records): pings
 detected, SNR over the local background, detections, the ping a track is confirmed, the track's kind and speed error.
-Popoto 12 km scenes only (popoto_12km, popoto_12km_2row, popoto_12km_3row, popoto_12km_deep; on the deep scene the
+Flank 12 km scenes only (flank_12km, flank_12km_2row, flank_12km_3row, flank_12km_deep; on the deep scene the
 scored mover is the scene's first, `closing`). `--json FILE` writes everything.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ sys.path.insert(0, str(ROOT / "python"))
 
 
 def _study():
-    spec = importlib.util.spec_from_file_location("popoto_12km_study", ROOT / "tools" / "popoto_12km_study.py")
+    spec = importlib.util.spec_from_file_location("flank_12km_study", ROOT / "tools" / "flank_12km_study.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -99,7 +99,7 @@ def main(argv=None) -> int:
     ap.add_argument("--intervals", nargs="+", default=["4", "default", "16"], help="1, 2, 4, 8, 16 or default")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="change the scene (dotted key, YAML value)")
     ap.add_argument("--repeat-default", action="store_true", help="simulate interval 4 twice (run-to-run floor)")
-    ap.add_argument("--chain", action="store_true", help="the records through the chain (Popoto 12 km scenes)")
+    ap.add_argument("--chain", action="store_true", help="the records through the chain (Flank 12 km scenes)")
     ap.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
     warnings.simplefilter("ignore")
@@ -143,11 +143,11 @@ def main(argv=None) -> int:
               flush=True)
     if args.chain:
         study = _study()
-        rows = {"popoto_12km": 1, "popoto_12km_2row": 2, "popoto_12km_3row": 3, "popoto_12km_deep": 3}[args.scene]
+        rows = {"flank_12km": 1, "flank_12km_2row": 2, "flank_12km_3row": 3, "flank_12km_deep": 3}[args.scene]
         study.SIM_BACKEND = args.sim_backend
         summary["chain"] = {}
         scored = [copy.deepcopy(cfg)]
-        if args.scene == "popoto_12km_deep":
+        if args.scene == "flank_12km_deep":
             # No bottom at the deep site: the chain is told no water depth (study.water_depth reads bottom_z None). Each
             # of the scene's two movers is scored in turn (measure scores the scene's first item).
             scored[0].setdefault("propagation", {})["bottom_z"] = None

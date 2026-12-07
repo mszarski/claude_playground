@@ -263,7 +263,7 @@ CHAIN = {"bearings_deg": [-50.0, 50.0, 0.5], "range_cell_m": 2.0, "cfar": {"pfa"
 def diving_pings():
     """Four pings of a vehicle diving from 30 to 60 m in isovelocity water (the simulator's), with what navigation
     would have put into each record: the sound speed as a measurement and the samples taken on the way down."""
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
                                                        "transmit": {"waveform": {"duration": 1.0}}})
     target = [100.0, 1000.0, 45.0]
     recs = []
@@ -335,7 +335,7 @@ def test_ladder_off_changes_nothing_and_the_lower_rungs_keep_the_old_numbers(div
 
 
 def test_study_writes_the_ladder_numbers_the_plan_reads():
-    path = ROOT / "docs" / "design" / "popoto_stage2.json"
+    path = ROOT / "docs" / "design" / "flank_stage2.json"
     data = json.loads(path.read_text())
     lad = data["profile_ladder"]
     assert "illustrative" in lad["note"] and len(lad["profiles"]) >= 3

@@ -10,12 +10,12 @@
  "status": "arithmetic on configuration values; nothing here is measured on hardware",
  "builds": [
   {
-   "build": "popoto_testauv_1x32",
+   "build": "flank_testauv_1x32",
    "stage": "1: test AUV, 1 x 32",
    "title": "Test AUV, one row of 32",
-   "sonar_file": "configs/sonars/popoto_testauv_1row.yaml",
-   "clocks_file": "configs/sonars/popoto_testauv_1row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_testauv_1row.yaml",
+   "sonar_file": "configs/sonars/flank_testauv_1row.yaml",
+   "clocks_file": "configs/sonars/flank_testauv_1row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_testauv_1row.yaml",
    "row_module": "testauv_short",
    "platform": {
     "name": "test_auv",
@@ -189,12 +189,12 @@
    ]
   },
   {
-   "build": "popoto_static_2x32",
+   "build": "flank_static_2x32",
    "stage": "2: static array, 2 x 32",
    "title": "Static drop-in array, two rows of 32",
-   "sonar_file": "configs/sonars/popoto_static_2row.yaml",
-   "clocks_file": "configs/sonars/popoto_static_2row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_static_2row.yaml",
+   "sonar_file": "configs/sonars/flank_static_2row.yaml",
+   "clocks_file": "configs/sonars/flank_static_2row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_static_2row.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "static_array",
@@ -393,12 +393,12 @@
    ]
   },
   {
-   "build": "popoto_static_3x32",
+   "build": "flank_static_3x32",
    "stage": "3: static array, 3 x 32",
    "title": "Static drop-in array, three rows of 32",
-   "sonar_file": "configs/sonars/popoto_static_3row.yaml",
-   "clocks_file": "configs/sonars/popoto_static_3row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_static_3row.yaml",
+   "sonar_file": "configs/sonars/flank_static_3row.yaml",
+   "clocks_file": "configs/sonars/flank_static_3row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_static_3row.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "static_array",
@@ -603,12 +603,12 @@
    ]
   },
   {
-   "build": "popoto_face_1x32",
+   "build": "flank_face_1x32",
    "stage": "4: full face, 1 x 32",
    "title": "Full face, one row of 32",
-   "sonar_file": "configs/sonars/popoto_face_1row.yaml",
-   "clocks_file": "configs/sonars/popoto_face_1row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_face_1row.yaml",
+   "sonar_file": "configs/sonars/flank_face_1row.yaml",
+   "clocks_file": "configs/sonars/flank_face_1row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_face_1row.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "full_face",
@@ -787,12 +787,12 @@
    ]
   },
   {
-   "build": "popoto_face_2x32",
+   "build": "flank_face_2x32",
    "stage": "5: full face, 2 x 32",
    "title": "Full face, two rows of 32",
-   "sonar_file": "configs/sonars/popoto_long_range_2row.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_2row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_face_2row.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_2row.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_2row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_face_2row.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "full_face",
@@ -989,12 +989,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "stage": "6: full face, 3 x 32",
    "title": "Full face, three rows of 32 (recommended)",
-   "sonar_file": "configs/sonars/popoto_long_range_3row.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3row_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_elevation.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3row.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3row_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_elevation.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "full_face",
@@ -1197,12 +1197,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "stage": "6a: full face, 3 x 32, alternate for sea state 5",
    "title": "Full face, three rows of 32, sea-state-5 transmitter (alternate)",
-   "sonar_file": "configs/sonars/popoto_long_range_3row_ss5.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3row_ss5_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_elevation_ss5.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3row_ss5.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3row_ss5_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_elevation_ss5.yaml",
    "row_module": "long_4p8m",
    "platform": {
     "name": "full_face",
@@ -1405,12 +1405,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "stage": "6c: candidate face, 3 x 40 (not the default)",
    "title": "Candidate face, three rows of 40 at 0.09 m, one T170 ring",
-   "sonar_file": "configs/sonars/popoto_long_range_3x40.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3x40_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_3x40.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3x40.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3x40_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_3x40.yaml",
    "row_module": "long_3p6m",
    "platform": {
     "name": "full_face",
@@ -1614,12 +1614,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "stage": "6d: candidate face, 3 x 40, two rings (option)",
    "title": "Candidate face, three rows of 40 at 0.09 m, two stacked T170 rings",
-   "sonar_file": "configs/sonars/popoto_long_range_3x40_2ring.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3x40_2ring_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_3x40_2ring.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3x40_2ring.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3x40_2ring_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_3x40_2ring.yaml",
    "row_module": "long_3p6m",
    "platform": {
     "name": "full_face",
@@ -1823,12 +1823,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "stage": "6e: candidate face, 3 x 40, two rings, sea-state-5 waveform (option)",
    "title": "Candidate face, three rows of 40 at 0.09 m, two T170 rings, 4 s (sea state 5)",
-   "sonar_file": "configs/sonars/popoto_long_range_3x40_ss5.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3x40_ss5_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_3x40_ss5.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3x40_ss5.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3x40_ss5_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_3x40_ss5.yaml",
    "row_module": "long_3p6m",
    "platform": {
     "name": "full_face",
@@ -2032,12 +2032,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "stage": "6f: candidate face, 3 x 40, 8 kHz mode (opt-in)",
    "title": "Candidate face, three rows of 40 at 0.09 m, 7-9 kHz mode, one T170 ring",
-   "sonar_file": "configs/sonars/popoto_long_range_3x40_8k.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3x40_8k_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_3x40_8k.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3x40_8k.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3x40_8k_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_3x40_8k.yaml",
    "row_module": "long_3p6m",
    "platform": {
     "name": "full_face",
@@ -2241,12 +2241,12 @@
    ]
   },
   {
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "stage": "6g: candidate face, 3 x 40, four rings, 5-8 kHz (option)",
    "title": "Candidate face, three rows of 40 at 0.09 m, 5-8 kHz, four stacked T170 rings",
-   "sonar_file": "configs/sonars/popoto_long_range_3x40_4ring.yaml",
-   "clocks_file": "configs/sonars/popoto_long_range_3x40_4ring_clocks.yaml",
-   "deploy_file": "configs/deploy/popoto_vehicle_3x40_4ring.yaml",
+   "sonar_file": "configs/sonars/flank_long_range_3x40_4ring.yaml",
+   "clocks_file": "configs/sonars/flank_long_range_3x40_4ring_clocks.yaml",
+   "deploy_file": "configs/deploy/flank_vehicle_3x40_4ring.yaml",
    "row_module": "long_3p6m",
    "platform": {
     "name": "full_face",

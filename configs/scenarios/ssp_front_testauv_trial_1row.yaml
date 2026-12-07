@@ -1,7 +1,7 @@
 # The one-row prototype on the test AUV against a target at 500 m, with a FRONT between the vehicle and the target.
-#   tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml --scenario ssp_front_testauv_trial_1row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
+#   tools/sonar_live.py configs/deploy/flank_testauv_1row.yaml --scenario ssp_front_testauv_trial_1row --out DIR --engine cpp     (needs GPUSONAR_BELLHOP)
 #   tools/ssp_range_study.py                                                  (this against the same scenario with the local profile everywhere)
-# The same sonar, platform, target and window as `popoto_testauv_trial_1row`; the water is ILLUSTRATIVE (nobody measured it):
+# The same sonar, platform, target and window as `flank_testauv_trial_1row`; the water is ILLUSTRATIVE (nobody measured it):
 #   - at the vehicle and out to 200 m: a mixed layer of 1500 m/s down to 8 m, a thermocline to 1490 m/s at 16 m, isothermal water below
 #     (0.017 /s). This is the LOCAL profile: the one the vehicle's own cast gives, and all a chain can be told;
 #   - from 300 m on: colder water mixed from top to bottom (1478 m/s at the surface, 0.017 /s): 22 m/s slower at the surface, 12 m/s at the bottom;
@@ -10,7 +10,7 @@
 # over the four pings (9 m of travel) the front stays 200 to 300 m from it. The seabed is flat. The eigenrays reflect from a flat surface.
 # Every depth, the target and the water are placeholders for a trial site that is not chosen.
 name: ssp_front_testauv_trial_1row
-sonar: popoto_testauv_1row_clocks
+sonar: flank_testauv_1row_clocks
 fidelity: eigenray
 sonar_overrides:
   receive: {window: {range: [150, 900]}}

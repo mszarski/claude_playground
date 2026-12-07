@@ -1,0 +1,63 @@
+# Long-range flank array (32 hydrophones, 4-6 kHz) at 12 km across a 2.5-D shelf-break ocean front in the
+# North-East quadrant (`OceanFront`: +15 m/s surface-intensified warm water mass above 50 m in 400 m slope water) with
+# background WKB Garrett-Munk internal-wave sound-speed perturbations (`InternalWaveField`; Jensen et al. 2011 Ch. 1 & 3
+# `via secondary`; Garrett & Munk 1972, 1975 `via secondary`; Colosi & Brown 1998 `via secondary`). Bellhop runs N x 2-D
+# range-dependent `.ssp` sections per quantized azimuth sector (`azimuth_step_deg: 15.0`).
+name: flank_12km_ocean_front
+sonar: flank_long_range
+fidelity: eigenray
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [10500.0, 12800.0]}}
+environment:
+  water_depth_m: 400.0
+  bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}
+  profile:
+    depth_m: [0.0, 30.0, 100.0, 400.0]
+    speed_m_s: [1502.0, 1501.5, 1488.0, 1492.5]
+  temperature_c: 12.0
+  salinity_psu: 35.0
+  wind_speed_m_s: 5.0
+  shipping: 0.5
+  absorption: ainslie_mccolm
+  water_depth_known: false
+propagation:
+  paths: own
+  max_range: 13200.0
+  range_step: 100.0
+  depth_step: 10.0
+  n_beams: 8040
+  angles: [-30.0, 30.0]
+  wind_speed: 0.0
+  azimuth_step_deg: 15.0
+  front:
+    point: [3500.0, 3500.0]
+    normal_deg: 45.0
+    half_width_m: 400.0
+    delta_speed_m_s: 15.0
+    mixed_layer_m: 50.0
+  internal_waves:
+    gm_strength: 0.5
+    rms_speed_m_s: 0.35
+    seed: 42
+platform: {position: [0.0, 0.0, 20.0], rpy: [0.0, 0.0, 0.0], velocity: [1.5, 0.0, 0.0]}
+pings: {count: 4, interval: 19.9}
+scene:
+  - type: points
+    label: ship_across_front
+    positions: [[8150.0, 8150.0, 6.0], [8180.0, 8150.0, 6.0], [8210.0, 8150.0, 6.0]]
+    target_strength_db: 18.0
+    velocity: [-5.0, 0.0, 0.0]
+  - type: points
+    label: ship_cold_sector
+    positions: [[-4500.0, 10900.0, 6.0], [-4470.0, 10900.0, 6.0], [-4440.0, 10900.0, 6.0]]
+    target_strength_db: 18.0
+    velocity: [4.0, 0.0, 0.0]
+reverberation:
+  - {mu_db: -27.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
+seed: 58
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it), matching flank_12km"

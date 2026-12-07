@@ -457,10 +457,10 @@ def test_tool_arguments(tmp_path, pings):
         sys.path.pop(0)
     a = tool.parse(["serve", "--scenario", "flank_patrol", "--pace", "2", "--frame-samples", "800"])
     assert (a.role, a.scenario, a.ip, a.pace, a.frame_samples) == ("serve", "flank_patrol", "127.0.0.1", 2.0, 800)
-    a = tool.parse(["receive", str(ROOT / "configs/deploy/popoto_vehicle.yaml"), "--pings", "4", "--report", "r.jsonl",
+    a = tool.parse(["receive", str(ROOT / "configs/deploy/flank_vehicle.yaml"), "--pings", "4", "--report", "r.jsonl",
                     "--chain", '{"min_snr_db": 11.0}', "--engine", "cpp"])
     plan = tool.receive_plan(a)
-    assert plan["sonar"] == "popoto_long_range" and plan["chain"]["min_snr_db"] == 11.0 and plan["chain"]["engine"] == "cpp"
+    assert plan["sonar"] == "flank_long_range" and plan["chain"]["min_snr_db"] == 11.0 and plan["chain"]["engine"] == "cpp"
     assert plan["chain"]["bearings_deg"] == [-60.0, 60.0, 0.5] and plan["report"] == "r.jsonl"
     assert plan["nav"] == {"port": 5702, "lever_arm_m": [0.0, 0.0, 0.0], "mount_rpy_deg": [0.0, 0.0, 0.0]}
     assert tool.parse(["serve", "--scenario", "flank_patrol"]).hold == 0.0                  # off by default
@@ -707,7 +707,7 @@ def test_frame_receiver_estimates_and_disciplines_clock_on_whole_array_and_per_b
 def test_receive_plan_validates_source_keys_and_forwards_clock_options(monkeypatch, tmp_path):
     """sonar-pnyv (D-166): `sonar_live_hsb.py receive` validates every key of the deployment file (`source`, `output`,
     top level) before looking for the board, refuses `source.clock_ppm` alongside `source.boards`, accepts every shipped
-    Popoto deployment file, and passes `clock_ppm` and `clock` to `hsb.run_receiver`."""
+    Flank deployment file, and passes `clock_ppm` and `clock` to `hsb.run_receiver`."""
     import yaml
     sys.path.insert(0, str(ROOT / "tools"))
     try:
@@ -727,8 +727,8 @@ def test_receive_plan_validates_source_keys_and_forwards_clock_options(monkeypat
                                       "chain": CHAIN}))
     assert tool.main(["receive", str(deploy), "--quiet"]) == 0
     assert seen["clock_ppm"] == 12.5 and seen["clock"] == {"discipline": True, "window_s": 300.0}
-    # Every shipped Popoto deployment file passes receive_plan cleanly.
-    for path in sorted((ROOT / "configs" / "deploy").glob("popoto_*.yaml")):
+    # Every shipped Flank deployment file passes receive_plan cleanly.
+    for path in sorted((ROOT / "configs" / "deploy").glob("flank_*.yaml")):
         plan = tool.receive_plan(tool.parse(["receive", str(path)]))
         assert plan["sonar"]
     # Unknown and conflicting keys are refused before looking for the board.
@@ -1234,36 +1234,36 @@ def test_loopback_of_a_scenario_the_board_simulates_gives_the_direct_chains_repo
     assert len(got[-1]["tracks"]) == 2
 
 
-# --- A Popoto build's channel count and rate through Sensor Bridge (sonar-x8v) ---------------------------------------
-# Every loopback above runs flank_32: 32 channels at 64 kHz, 49 Mbit/s. The Popoto builds are 32, 64 and 96 channels
+# --- A Flank build's channel count and rate through Sensor Bridge (sonar-x8v) ---------------------------------------
+# Every loopback above runs flank_32: 32 channels at 64 kHz, 49 Mbit/s. The Flank builds are 32, 64 and 96 channels
 # at 102.4 kHz (docs/handoff/hardware_builds.json: 78.6, 157.3 and 235.9 Mbit/s of samples). The trial for each row
 # count is its build's shortest simulated one, received with its build's deployment file (chain, sync, elevation):
-#   1 row:  popoto_testauv_trial_1row (4 boards on their own clocks, 150-900 m window, 4 pings 3 s apart);
-#   2 rows: popoto_static_trial_3row's scene with the two-row sonar (popoto_static_trial_2row looks 2.45-2.75 km out,
+#   1 row:  flank_testauv_trial_1row (4 boards on their own clocks, 150-900 m window, 4 pings 3 s apart);
+#   2 rows: flank_static_trial_3row's scene with the two-row sonar (flank_static_trial_2row looks 2.45-2.75 km out,
 #           5 s apart: 21 s of stream and about 100 s of simulation on one CPU, against 11 s and 5 s; the stream's rate is
 #           the channel count's whatever the window);
-#   3 rows: popoto_static_trial_3row (12 boards on their own clocks, 90-400 m window, 4 pings 3 s apart).
+#   3 rows: flank_static_trial_3row (12 boards on their own clocks, 90-400 m window, 4 pings 3 s apart).
 # The stream is continuous (zeros between windows), so the transport carries the build's full rate all the time; what
 # a longer receive window (12.7 km: 17 s a ping) adds is chain time and memory per ping, not stream rate.
-POPOTO = {1: ("popoto_testauv_trial_1row", None, "popoto_testauv_1row"),
-          2: ("popoto_static_trial_3row", "popoto_static_2row_clocks", "popoto_static_2row"),
-          3: ("popoto_static_trial_3row", None, "popoto_static_3row")}
+FLANK = {1: ("flank_testauv_trial_1row", None, "flank_testauv_1row"),
+          2: ("flank_static_trial_3row", "flank_static_2row_clocks", "flank_static_2row"),
+          3: ("flank_static_trial_3row", None, "flank_static_3row")}
 # Seconds of stream the receiver operator holds while the chain works on a ping (`receive --queue`, in frames): the
-# tool's default was 256 frames when these were measured (1.6 s of flank_32's 160 frames a second, 1.0 s of a Popoto
+# tool's default was 256 frames when these were measured (1.6 s of flank_32's 160 frames a second, 1.0 s of a Flank
 # build's 256); since D-187 it is these 4 s of whatever stream. The queue drops the oldest frames beyond it.
-POPOTO_QUEUE_S = 4.0
-_popoto_cache = {}
+FLANK_QUEUE_S = 4.0
+_flank_cache = {}
 
 
-def popoto_trial(rows):
+def flank_trial(rows):
     """(records, deployment dict for `receive`) of a row count's trial. The deployment file is the build's with the
     trial's sonar (its boards on their own clocks), receive window and sound speed (the window's layout, D-183); a
     vehicle's navigation port and the file's outputs are left out (the stream carries no navigation; outputs are the
     test's). Simulated once per process."""
-    if rows not in _popoto_cache:
+    if rows not in _flank_cache:
         from gpusonar.config import load_scenario_config, load_yaml
         from gpusonar.sim import run_scenario
-        scenario, sonar, deploy = POPOTO[rows]
+        scenario, sonar, deploy = FLANK[rows]
         sc = load_scenario_config(scenario)
         if sonar:
             sc = dict(sc, sonar=sonar, name=f"{sc['name']}_as_{sonar}")
@@ -1274,12 +1274,12 @@ def popoto_trial(rows):
         if (cfg.get("nav") or {}).get("port"):
             cfg.pop("nav")
         cfg.pop("output", None)
-        _popoto_cache[rows] = (records, cfg)
-    records, cfg = _popoto_cache[rows]
+        _flank_cache[rows] = (records, cfg)
+    records, cfg = _flank_cache[rows]
     return [r.copy() for r in records], json.loads(json.dumps(cfg))
 
 
-def popoto_direct(records, cfg, engine, frame=FRAME, sequences=None, recording=None):
+def flank_direct(records, cfg, engine, frame=FRAME, sequences=None, recording=None):
     """The same pings framed and assembled here, without transport, straight through the deployment's chain; with
     `sequences`, only the pings of those sequence numbers (the ones a lossy loopback reported), in order. Returns
     (reports, the first of those pings' samples). With `recording`, the chain records them there as `receive` does."""
@@ -1314,11 +1314,11 @@ def stream_numbers(records, frame=FRAME, per_board=False):
 
 
 @pytest.mark.parametrize("rows", [1, 2, 3])
-def test_a_popoto_trial_is_framed_at_its_builds_rate_and_its_pings_come_back(rows):
-    """Without Sensor Bridge: the stream of a Popoto build's trial in the loopback's frames carries the build's rate,
+def test_a_flank_trial_is_framed_at_its_builds_rate_and_its_pings_come_back(rows):
+    """Without Sensor Bridge: the stream of a Flank build's trial in the loopback's frames carries the build's rate,
     and assembled again at the trial's sound speed it gives back every ping at its transmit time, quantised to the
     stream's 24 bits."""
-    records, cfg = popoto_trial(rows)
+    records, cfg = flank_trial(rows)
     builds = {pathlib.Path(b["sonar_file"]).stem: b for b in json.loads((ROOT / "docs" / "handoff" / "hardware_builds.json").read_text())["builds"]}
     build = builds[cfg["source"]["sonar"].removesuffix("_clocks")]
     n = stream_numbers(records)
@@ -1338,12 +1338,12 @@ def test_a_popoto_trial_is_framed_at_its_builds_rate_and_its_pings_come_back(row
         assert np.all(np.abs(a.samples.array - b.samples.array)[~clipped] <= 0.55 * lsb)
 
 
-def test_a_popoto_trial_per_board_frames_carry_each_boards_stream_and_assemble_back():
-    """sonar-pnyv: per-board Sensor Bridge framing across all three Popoto builds (4, 8 and 12 boards of 8 channels at
+def test_a_flank_trial_per_board_frames_carry_each_boards_stream_and_assemble_back():
+    """sonar-pnyv: per-board Sensor Bridge framing across all three Flank builds (4, 8 and 12 boards of 8 channels at
     102.4 kHz: 9728-byte frames at 1024, 2048 and 3072 frames/s on one shared data channel), and round-trip merge +
     assembly of the 1-row trial back to the whole-array pings."""
     for rows, n_boards in ((1, 4), (2, 8), (3, 12)):
-        records, cfg = popoto_trial(rows)
+        records, cfg = flank_trial(rows)
         n = stream_numbers(records, FRAME, per_board=True)
         assert n["n_boards"] == n_boards and n["frame_bytes"] == 9728 and n["frame_bytes"] % 128 == 0
         assert n["frames_per_s"] == pytest.approx(256.0 * n_boards)
@@ -1351,7 +1351,7 @@ def test_a_popoto_trial_per_board_frames_carry_each_boards_stream_and_assemble_b
                                sound_speed=cfg["source"]["sound_speed"], frame_samples=FRAME, boards={})
         assert rx.frames_per_period == n_boards
         assert hsb.queue_frames_for(n["sample_rate"], FRAME) * rx.frames_per_period == 1024 * n_boards
-    records, cfg = popoto_trial(1)
+    records, cfg = flank_trial(1)
     src = cfg["source"]
     tool = frame_timing_tool()
     frames, fps, _ = tool.frames_of(records, FRAME, per_board=True)
@@ -1365,7 +1365,7 @@ def test_a_popoto_trial_per_board_frames_carry_each_boards_stream_and_assemble_b
     assert all(np.array_equal(a.samples.array, b.samples.array) for a, b in zip(got, want))
 
 
-def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None, queue_s=POPOTO_QUEUE_S, check=True, omp=None,
+def flank_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None, queue_s=FLANK_QUEUE_S, check=True, omp=None,
                     serve_args=(), receiver_core=None, per_board=False):
     """One real-time loopback of a row count's trial: `serve --replay` of its pings, `receive` with the build's
     deployment file, the chain's OpenMP on half the usable CPUs (D-162, D-173); with `receiver_core`, `receive
@@ -1374,7 +1374,7 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
     import math
 
     import yaml
-    records, cfg = popoto_trial(rows)
+    records, cfg = flank_trial(rows)
     if per_board:
         cfg["source"] = dict(cfg["source"], boards={})
         serve_args = (*serve_args, "--per-board")
@@ -1422,7 +1422,7 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
     return board, stats, receive, report, m
 
 
-# What a Popoto-rate loopback is held to, and what it is not (D-186). Measured on Hugging Face a10g-large jobs (12-CPU
+# What a Flank-rate loopback is held to, and what it is not (D-186). Measured on Hugging Face a10g-large jobs (12-CPU
 # quota, rmem_max 212,992 B; no L4 was available), 210 real-time runs with the C++ and Python engines
 # (6b063a21d0582cfbbefd60a3, 6b0641ce1460ffe1d5e98956): frames were lost in 5 to 8 runs of 10 at 32 channels and in
 # every run at 64 and 96, with the default socket buffer, with the buffer doubled to 425,984 B (--socket-buffer
@@ -1434,10 +1434,10 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
 # time, and the reports of the pings that came through equal to the same pings straight through the chain. A run that
 # loses nothing passes; one that loses frames ends as an expected failure (xfail) with its numbers, so the loss stays
 # visible in the summary. A deployed host needs what Sensor Bridge's own setup guide asks (DEPLOYMENT.md).
-POPOTO_START_S = 0.25          # of stream after the receiver connects in which start-up loss is expected (D-187); LEAD is 1 s
+FLANK_START_S = 0.25          # of stream after the receiver connects in which start-up loss is expected (D-187); LEAD is 1 s
 
 
-def popoto_startup_loss(tmp_path, tag, start_frames):
+def flank_startup_loss(tmp_path, tag, start_frames):
     """(frame numbers that never arrived, worst receive delay in ms over the frames from `start_frames` on) of a
     loopback, from its send and arrival logs."""
     send = {row[0]: row[1] for row in json.loads((tmp_path / f"{tag}_send.json").read_text())["rows"]}
@@ -1447,7 +1447,7 @@ def popoto_startup_loss(tmp_path, tag, start_frames):
     return missing, (max(after) if after else float("nan"))
 
 
-def popoto_start_only(missing, damaged, frames_damaged, frames_per_s, start_s=POPOTO_START_S):
+def flank_start_only(missing, damaged, frames_damaged, frames_per_s, start_s=FLANK_START_S):
     """Whether a loopback's loss is start-up loss only (D-187; damaged frames: sonar-h0e, the owner's "accept it if the
     index confirms"): something was lost, every frame that never arrived (`missing`) and every damaged frame (`damaged`,
     the receiver's `damaged_frames`) lies in the first `start_s` of stream, and every damaged frame's number is known
@@ -1459,23 +1459,23 @@ def popoto_start_only(missing, damaged, frames_damaged, frames_per_s, start_s=PO
 
 
 def test_start_up_loss_is_accepted_only_where_every_index_confirms_it():
-    """sonar-h0e: popoto_start_only, the Popoto loopback's acceptance, at 256 frames a second (the first 0.25 s: frames 0
+    """sonar-h0e: flank_start_only, the Flank loopback's acceptance, at 256 frames a second (the first 0.25 s: frames 0
     to 63). A damaged frame in that window is start-up loss as a missing one is, also with no frame missing: the owner's
     rule places the loss by its index, and a frame that arrived in part lost its samples as one that never arrived."""
     fps = 256.0
-    assert popoto_start_only([1, 2], [3], 1, fps)                     # the three L4 runs of job 6b0681011460ffe1d5e9f89f
-    assert popoto_start_only([1, 2], [], 0, fps)                      # D-187's case
-    assert popoto_start_only([], [3], 1, fps)
-    assert popoto_start_only([], [63], 1, fps) and not popoto_start_only([], [64], 1, fps)
-    assert not popoto_start_only([1, 2], [500], 1, fps)               # damaged later: not start-up loss
-    assert not popoto_start_only([1, 2, 500], [], 0, fps)
-    assert not popoto_start_only([1, 2], [3], 2, fps)                 # one damaged frame's number not known
-    assert not popoto_start_only([1, 2], list(range(3, 19)), 17, fps)   # the list's 16 are all early, the 17th unknown
-    assert popoto_start_only([1, 2], list(range(3, 19)), 16, fps)
-    assert not popoto_start_only([], [], 0, fps)                      # nothing lost: lossless, not start-up loss
+    assert flank_start_only([1, 2], [3], 1, fps)                     # the three L4 runs of job 6b0681011460ffe1d5e9f89f
+    assert flank_start_only([1, 2], [], 0, fps)                      # D-187's case
+    assert flank_start_only([], [3], 1, fps)
+    assert flank_start_only([], [63], 1, fps) and not flank_start_only([], [64], 1, fps)
+    assert not flank_start_only([1, 2], [500], 1, fps)               # damaged later: not start-up loss
+    assert not flank_start_only([1, 2, 500], [], 0, fps)
+    assert not flank_start_only([1, 2], [3], 2, fps)                 # one damaged frame's number not known
+    assert not flank_start_only([1, 2], list(range(3, 19)), 17, fps)   # the list's 16 are all early, the 17th unknown
+    assert flank_start_only([1, 2], list(range(3, 19)), 16, fps)
+    assert not flank_start_only([], [], 0, fps)                      # nothing lost: lossless, not start-up loss
 
 
-POPOTO_ENGINES = [(1, "cpp"), (2, "cpp"), (3, "cpp"), (1, "python"), (2, "python"), (3, "python")]
+FLANK_ENGINES = [(1, "cpp"), (2, "cpp"), (3, "cpp"), (1, "python"), (2, "python"), (3, "python")]
 # (3, "python") was left out until D-190 (sonar-h1f). On a10g-large (D-186, jobs 6b063a21d0582cfbbefd60a3 and
 # 6b0641ce1460ffe1d5e98956) the Python engine took 2.64 s a ping after the first (median; at most 2.91) of the trial's
 # 3 s, and the receiver's queue overflowed: 368 frames lost in the median run of 10, at most 721 (RESULTS.md).
@@ -1486,22 +1486,22 @@ POPOTO_ENGINES = [(1, "cpp"), (2, "cpp"), (3, "cpp"), (1, "python"), (2, "python
 # and lost only its first 2 to 4 frames (D-187) both ways. Not re-measured on a10g-large.
 
 
-@pytest.mark.parametrize("rows,engine", POPOTO_ENGINES)
-def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_chains_reports(tmp_path, rows, engine):
-    """sonar-x8v: a Popoto build's trial through Sensor Bridge's emulator and Linux receiver at real time, at its
+@pytest.mark.parametrize("rows,engine", FLANK_ENGINES)
+def test_loopback_at_a_flank_builds_channel_count_and_rate_gives_the_direct_chains_reports(tmp_path, rows, engine):
+    """sonar-x8v: a Flank build's trial through Sensor Bridge's emulator and Linux receiver at real time, at its
     build's 32, 64 or 96 channels and 102.4 kHz, received with its deployment file: the chain keeps up, every ping is
     accounted for, any loss is the socket buffer's and counted, and the reported pings give the direct chain's reports.
     It passes with no loss, or with start-up loss only (D-187): every frame that never arrived and every frame that
     arrived damaged (sonar-h0e: its number from the receiver's `damaged_frames`, all of them known) lies in the first
-    POPOTO_START_S of stream, every ping was reported and the worst delay after that start is under 5 ms. Any other loss
+    FLANK_START_S of stream, every ping was reported and the worst delay after that start is under 5 ms. Any other loss
     makes the test an expected failure that says how many frames and which damaged (see above)."""
     reason = sensor_bridge_reason()
     if reason:
         pytest.skip(reason)
-    records, cfg = popoto_trial(rows)
+    records, cfg = flank_trial(rows)
     n = len(records)
-    _, stats, receive, report, m = popoto_loopback(tmp_path, rows, engine, tag=f"popoto{rows}", check=False)
-    print("POPOTO", json.dumps(m))
+    _, stats, receive, report, m = flank_loopback(tmp_path, rows, engine, tag=f"flank{rows}", check=False)
+    print("FLANK", json.dumps(m))
     assert receive.returncode in (0, 3), receive.stderr[-3000:]     # 3: fewer pings reported than sent, said on stderr
     assert m["chain_omp_threads"] in (m["omp"], "no OpenMP runtime")
     assert stats["stopped"] == "pings" and stats["bad_frames"] == 0
@@ -1516,14 +1516,14 @@ def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_cha
     assert max(m["chain_s"][1:]) < m["interval_s"], m["chain_s"]
     got = lines(report)
     assert len(got) == stats["reports"] and got, "no ping came through"
-    direct, _ = popoto_direct(records, cfg, engine, sequences=[r["sequence"] for r in got], recording=str(tmp_path / "direct.h5"))
+    direct, _ = flank_direct(records, cfg, engine, sequences=[r["sequence"] for r in got], recording=str(tmp_path / "direct.h5"))
     assert len(direct) == len(got)
     assert all(r["sync"]["ok"] for r in got if "sync" in r)
     assert_same_reports(got, direct)
     # What `receive` recorded is what the same chain records of the same pings without transport. (Not the assembled
-    # samples themselves: with a Popoto deployment the recording differs from them by float32 rounding, 2e-9 to 7e-9 V
+    # samples themselves: with a Flank deployment the recording differs from them by float32 rounding, 2e-9 to 7e-9 V
     # measured, transport or not.)
-    raw = list(gs.sources.make_source({"type": "container", "path": str(tmp_path / f"popoto{rows}.h5")}))
+    raw = list(gs.sources.make_source({"type": "container", "path": str(tmp_path / f"flank{rows}.h5")}))
     ref = list(gs.sources.make_source({"type": "container", "path": str(tmp_path / "direct.h5")}))
     assert len(raw) == len(ref) == len(got)
     assert all(np.array_equal(a.samples.array, b.samples.array) for a, b in zip(raw, ref))
@@ -1533,13 +1533,13 @@ def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_cha
     # sonar-h0e (the owner: "accept it if the index confirms"): a frame that arrived damaged is start-up loss too when
     # its number is in that start; on an L4 3 runs of 15 lost frames 1 and 2 and had 1 frame damaged, its number then
     # not logged (job 6b0681011460ffe1d5e9f89f). A damaged frame later, or one whose number is not known, is not.
-    missing, worst_after = popoto_startup_loss(tmp_path, f"popoto{rows}", POPOTO_START_S * m["frames_per_s"])
+    missing, worst_after = flank_startup_loss(tmp_path, f"flank{rows}", FLANK_START_S * m["frames_per_s"])
     damaged = stats["damaged_frames"]
-    print("POPOTO_START", json.dumps({"rows": rows, "engine": engine, "frames_lost": stats["frames_lost"], "missing": missing[:32],
+    print("FLANK_START", json.dumps({"rows": rows, "engine": engine, "frames_lost": stats["frames_lost"], "missing": missing[:32],
                                       "frames_damaged": stats["frames_damaged"], "damaged": damaged,
                                       "worst_ms_after_start": worst_after, "worst_ms": m["worst_ms"],
                                       "nr_throttled_delta": m["nr_throttled_delta"]}))
-    only_at_start = popoto_start_only(missing, damaged, stats["frames_damaged"], m["frames_per_s"]) \
+    only_at_start = flank_start_only(missing, damaged, stats["frames_damaged"], m["frames_per_s"]) \
         and len(missing) == stats["frames_lost"] and stats["reports"] == n
     if only_at_start and worst_after < 5.0:
         return
@@ -1561,8 +1561,8 @@ def test_the_frame_timing_harness_emulates_the_one_thread_schedule_and_its_queue
     takes 0.1 s a ping loses nothing; one whose first ping takes 6 s overflows the 4 s queue, and every frame the queue
     dropped is one the receiver counts lost (the frames before the first ping's end were all taken by then)."""
     tool = frame_timing_tool()
-    records, cfg = popoto_trial(1)
-    assert tool.POPOTO == POPOTO and tool.LEAD == LEAD
+    records, cfg = flank_trial(1)
+    assert tool.FLANK == FLANK and tool.LEAD == LEAD
     frames, fps, interval = tool.frames_of(records, FRAME)
     assert fps == pytest.approx(256.0) and interval == pytest.approx(3.0) and len(frames) == stream_numbers(records)["frames"]
     queue = hsb.queue_frames_for(stream_numbers(records)["sample_rate"], FRAME)
@@ -1592,7 +1592,7 @@ def test_frame_path_timing_study():
     import math
     tool = frame_timing_tool()
     for rows in [int(x) for x in os.environ.get("GPUSONAR_HSB_TIMING_ROWS", "3").split(",")]:
-        records, base_cfg = popoto_trial(rows)
+        records, base_cfg = flank_trial(rows)
         for per_board in (False, True):
             cfg = dict(base_cfg, source=dict(base_cfg["source"], **({"boards": {}} if per_board else {})))
             frames, fps, interval = tool.frames_of(records, FRAME, per_board=per_board)
@@ -1601,16 +1601,16 @@ def test_frame_path_timing_study():
             for engine in os.environ.get("GPUSONAR_HSB_TIMING_ENGINES", "python,cpp").split(","):
                 chain = tool.make_chain(cfg, engine)
                 try:
-                    out = tool.serial_schedule(frames, cfg, FRAME, fps, math.ceil(POPOTO_QUEUE_S * fps), chain)
+                    out = tool.serial_schedule(frames, cfg, FRAME, fps, math.ceil(FLANK_QUEUE_S * fps), chain)
                 finally:
                     chain.close()
                 print("HSB_TIMING " + json.dumps(dict(out, rows=rows, per_board=per_board, engine=engine, what="serial_schedule")), flush=True)
 
 
 @pytest.mark.skipif(os.environ.get("GPUSONAR_HSB_TIMING") != "1", reason="a measurement, run with GPUSONAR_HSB_TIMING=1")
-def test_per_board_popoto_sensor_bridge_timing_study(tmp_path):
+def test_per_board_flank_sensor_bridge_timing_study(tmp_path):
     """sonar-pnyv: per-board frames (4, 8 and 12 boards of 8 channels at 1024, 2048 and 3072 frames/s) vs whole-array
-    frames (256 frames/s) through Sensor Bridge's emulator and LinuxReceiverOp at a Popoto build's rate, isolating Sensor
+    frames (256 frames/s) through Sensor Bridge's emulator and LinuxReceiverOp at a Flank build's rate, isolating Sensor
     Bridge's own per-frame cost (HSB_TIMING {...}). Measures; asserts nothing about transport loss."""
     reason = sensor_bridge_reason()
     if reason:
@@ -1619,14 +1619,14 @@ def test_per_board_popoto_sensor_bridge_timing_study(tmp_path):
     rows_list = [int(x) for x in os.environ.get("GPUSONAR_HSB_TIMING_ROWS", "1,2,3").split(",")]
     engines = os.environ.get("GPUSONAR_HSB_TIMING_ENGINES", "cpp").split(",")
     for rows in rows_list:
-        records, base_cfg = popoto_trial(rows)
+        records, base_cfg = flank_trial(rows)
         for per_board in (False, True):
             cfg = dict(base_cfg, source=dict(base_cfg["source"], **({"boards": {}} if per_board else {})))
             frames, fps, interval = tool.frames_of(records, FRAME, per_board=per_board)
             host_fp = tool.frame_path_timing(frames, cfg, FRAME, fps, interval, repeats=1)[0]
             for engine in engines:
                 tag = f"pb_timing_{rows}_{int(per_board)}_{engine}"
-                _, _, _, _, m = popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, check=False, per_board=per_board)
+                _, _, _, _, m = flank_loopback(tmp_path, rows, engine, tag, frame=FRAME, check=False, per_board=per_board)
                 m["host_frame_path_s_per_interval"] = host_fp["seconds_a_ping_interval"]
                 m["host_frame_p50_ms"] = host_fp["all_ms"].get("p50")
                 print("HSB_TIMING " + json.dumps(dict(m, what="sensor_bridge_loopback")), flush=True)
@@ -1634,14 +1634,14 @@ def test_per_board_popoto_sensor_bridge_timing_study(tmp_path):
                     f.unlink()
 
 
-def popoto_loss_location(tmp_path, tag, rows, frame=FRAME, width=4):
-    """sonar-bep: where in a ping's cycle a Popoto-rate loopback loses frames, from the sender's and the receiver's
+def flank_loss_location(tmp_path, tag, rows, frame=FRAME, width=4):
+    """sonar-bep: where in a ping's cycle a Flank-rate loopback loses frames, from the sender's and the receiver's
     per-frame logs and the chain's run times. A frame's `phase_s` is its place in the stream after the ping's
     transmit (the window is `window_s`). For every frame number missing from the arrival log: the phase, whether the
     board sent it while the chain ran on a ping (and how long into that run), and the sender's lateness, gap and send
     time over the frames around it. Over the whole run, per second of phase: frames missing, and the worst sender
     lateness, sender gap, send-call time and receive delay."""
-    records, _ = popoto_trial(rows)
+    records, _ = flank_trial(rows)
     n = stream_numbers(records, frame)
     period = 1.0 / n["frames_per_s"]
     interval = (records[1].transmit.time_ns - records[0].transmit.time_ns) * 1e-9
@@ -1687,7 +1687,7 @@ def popoto_loss_location(tmp_path, tag, rows, frame=FRAME, width=4):
 def test_the_loss_location_places_missing_frames_in_the_pings_cycle(tmp_path):
     """Without Sensor Bridge: from made-up logs of a one-row run in which frames 300 and 301 never arrived and the
     board sent them 0.2 s into the chain's run on ping 0, the study's reading says so."""
-    records, _ = popoto_trial(1)
+    records, _ = flank_trial(1)
     period = 1.0 / stream_numbers(records)["frames_per_s"]
     t0 = 1_700_000_000_000_000_000
     wall = lambda k: t0 + int(round(k * period * 1e9))                # noqa: E731
@@ -1697,20 +1697,20 @@ def test_the_loss_location_places_missing_frames_in_the_pings_cycle(tmp_path):
     got = [[k, wall(k) + 300_000, 28, 38528] for k in range(0, 1000) if k not in (300, 301)]
     chain = [[wall(300) - 200_000_000, wall(300) + 100_000_000]]
     (tmp_path / "t_arrivals.json").write_text(json.dumps({"rows": got, "chain_wall_ns": chain}))
-    w = popoto_loss_location(tmp_path, "t", 1)
+    w = flank_loss_location(tmp_path, "t", 1)
     assert w["missing"] == 2 and [d["frame"] for d in w["detail"]] == [300, 301]
     assert w["detail"][0]["phase_s"] == pytest.approx((300 * period - LEAD) % w["interval_s"], abs=1e-4)
     assert w["detail"][0]["chain_run_and_ms_into_it"] == [0, 200.0] or w["detail"][0]["chain_run_and_ms_into_it"] == (0, 200.0)
     assert w["detail"][0]["late_ms"][4] == 9.0 and w["detail"][0]["delay_ms"][3] == pytest.approx(0.3)
     assert sum(b["missing"] for b in w["by_second_of_phase"].values()) == 2
     assert sum(b["frames"] for b in w["by_second_of_phase"].values()) == 1000
-    assert popoto_startup_loss(tmp_path, "t", 64) == ([300, 301], pytest.approx(0.3))
+    assert flank_startup_loss(tmp_path, "t", 64) == ([300, 301], pytest.approx(0.3))
     assert w["chain_s"] == [0.3] and w["interval_s"] == pytest.approx(3.0)
 
 
 @pytest.mark.skipif(os.environ.get("GPUSONAR_HSB_STUDY") != "1", reason="a measurement, run with GPUSONAR_HSB_STUDY=1")
-def test_popoto_rate_loopback_study(tmp_path):
-    """sonar-x8v: Popoto-rate loopbacks repeated, one line per run (POPOTO_STUDY {...}). Measures; asserts nothing
+def test_flank_rate_loopback_study(tmp_path):
+    """sonar-x8v: Flank-rate loopbacks repeated, one line per run (FLANK_STUDY {...}). Measures; asserts nothing
     about the transport. GPUSONAR_HSB_STUDY_RUNS (10), _ROWS ("1,2,3"), _ENGINES ("cpp"), _CONFIGS (space-separated
     frame:buffer:queue_s[:omp[:catch_up]], buffer "def" or a --socket-buffer in bytes, omp "half" or a thread count,
     catch_up "spread" or "burst"; default "400:def:4"), _BUDGET_S (seconds after which no run starts; 5400),
@@ -1731,7 +1731,7 @@ def test_popoto_rate_loopback_study(tmp_path):
           {k: pathlib.Path(f"/proc/sys/net/core/{k}").read_text().strip() for k in ("rmem_default", "rmem_max")},
           "isolated", repr(isolated.read_text().strip()) if isolated.exists() else None, "receiver_core", core, flush=True)
     for rows in rows_list:
-        popoto_trial(rows)                                             # simulated before the clock starts
+        flank_trial(rows)                                             # simulated before the clock starts
     t0 = time.time()
     for k in range(runs):
         for cfg_text in configs:
@@ -1741,19 +1741,19 @@ def test_popoto_rate_loopback_study(tmp_path):
             for rows in rows_list:
                 for engine in engines:
                     if time.time() - t0 > budget:
-                        print("POPOTO_STUDY budget reached", flush=True)
+                        print("FLANK_STUDY budget reached", flush=True)
                         return
                     tag = f"s{k}_{cfg_text.replace(':', '_')}_{rows}_{engine}"
-                    _, _, _, _, m = popoto_loopback(tmp_path, rows, engine, tag, frame=int(frame),
+                    _, _, _, _, m = flank_loopback(tmp_path, rows, engine, tag, frame=int(frame),
                                                     socket_buffer=None if buffer == "def" else int(buffer), queue_s=float(queue_s),
                                                     check=False, omp=omp, serve_args=catch, receiver_core=core)
                     m.update(run=k, config=cfg_text)
-                    print("POPOTO_STUDY " + json.dumps(m), flush=True)
+                    print("FLANK_STUDY " + json.dumps(m), flush=True)
                     try:
-                        where = popoto_loss_location(tmp_path, tag, rows, int(frame))
-                        print("POPOTO_LOSS " + json.dumps(dict(where, run=k, config=cfg_text, rows=rows, engine=engine)), flush=True)
+                        where = flank_loss_location(tmp_path, tag, rows, int(frame))
+                        print("FLANK_LOSS " + json.dumps(dict(where, run=k, config=cfg_text, rows=rows, engine=engine)), flush=True)
                     except (OSError, ValueError, KeyError, IndexError) as exc:
-                        print(f"POPOTO_LOSS failed {type(exc).__name__}: {exc}", flush=True)
+                        print(f"FLANK_LOSS failed {type(exc).__name__}: {exc}", flush=True)
                     for f in tmp_path.glob(f"{tag}*.h5"):
                         f.unlink()                                     # the disk: recordings are not needed here
 
@@ -1828,7 +1828,7 @@ def test_loopback_loss_study(pings, tmp_path):
 
 
 def test_hsb_live_app_clamps_linux_receiver_pages_at_4096_while_keeping_queue_budget(monkeypatch):
-    """sonar-sjvq: 8- and 12-board Popoto per-board streams ask for 8192 and 12288 frames of holding budget
+    """sonar-sjvq: 8- and 12-board Flank per-board streams ask for 8192 and 12288 frames of holding budget
     (4 s at 2048 and 3072 frames/s), while Sensor Bridge 2.7.0's LinuxReceiverOp refuses pages > 4096 or
     queue_size > pages. HsbLiveApp keeps queue_frames at 8192 / 12288 and clamps LinuxReceiverOp's pages and
     queue_size at HSB_MAX_PAGES (4096)."""
@@ -1887,9 +1887,9 @@ def test_hsb_live_app_clamps_linux_receiver_pages_at_4096_while_keeping_queue_bu
     cuda = types.SimpleNamespace(context=0)
 
     for sonar_name, n_boards, want_queue in (
-        ("popoto_testauv_1row", 4, 4096),
-        ("popoto_static_2row", 8, 8192),
-        ("popoto_static_3row", 12, 12288),
+        ("flank_testauv_1row", 4, 4096),
+        ("flank_static_2row", 8, 8192),
+        ("flank_static_3row", 12, 12288),
     ):
         seen_calls.clear()
         rx = hsb.FrameReceiver(sonar_name, frame_samples=FRAME, boards={})
@@ -1929,7 +1929,7 @@ def test_warm_chain_has_no_side_effects_and_min_lead_s_counts_early_transmits(tm
     rep_path = tmp_path / "warm_rep.jsonl"
     rec_path = tmp_path / "warm_rec.h5"
     for engine in ("python", "cpp"):
-        with LiveChain(dict(CHAIN, engine=engine, sync={"sonar": "popoto_4x8"}), report_path=str(rep_path), recording=str(rec_path)) as chain:
+        with LiveChain(dict(CHAIN, engine=engine, sync={"sonar": "flank_4x8"}), report_path=str(rep_path), recording=str(rec_path)) as chain:
             elapsed = hsb.warm_chain(chain, rx)
             assert elapsed > 0.0
             assert chain.pings == 0

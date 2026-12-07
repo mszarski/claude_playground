@@ -34,7 +34,7 @@ pictures include it (D-227). The rows below that said "in progress, not merged" 
 skipped, 4 xfailed; job 6b08b9f554072e8b71681cd2; as three shards 2941 passed, 114 skipped, 4 xfailed):** D-235 to
 D-240 name no matrix row and the batch did not edit this file. The `penetration: rough` cost cap (D-236,
 `roughness.max_pairs`) raises before any pairing and never truncates, so it changes no conformance item under the
-cap; the sea-state labels (D-235) and the rest of the batch (the rows' gain against reverberation, Doppler D3, POP-3,
+cap; the sea-state labels (D-235) and the rest of the batch (the rows' gain against reverberation, Doppler D3, FLK-3,
 the sharding) touch no conformance item.
 
 **State 2026-11-29, on branch `claude/post-d267-audit-fixes` (D-268 to D-273, `1c9399c0`; full GPU suite as three CUDA
@@ -195,7 +195,7 @@ suite before merge.
   check; under 0.2 dB at 3 m/s). Documents: as A1.
 
 **A3. Bistatic surface strengths: the geometric mean of the two backscattering strengths** (set S1, after A2).
-**Applied 2026-11-26: `ede3110`, D-216. Correction: "every monostatic use is unchanged / bit-identical" below is wrong:** the strength is evaluated for every pair of eigenrays, and a monostatic sonar over a bottom has pairs that meet the surface at two angles (a direct path out, a bottom-bounced path back); surface reverberation fell in every shipped scene with a surface law and multipath (`popoto_12km` -1.28 dB, `popoto_env_gravel_30m` -0.98, `flank_patrol` -0.91, `flank_sst_shallow` -0.08 overall and -1.43 in its worst twentieth, FLS scenes under 0.35 dB; one ping each). `sst_pursuit` streak 16.7 -> 15.6 dB.
+**Applied 2026-11-26: `ede3110`, D-216. Correction: "every monostatic use is unchanged / bit-identical" below is wrong:** the strength is evaluated for every pair of eigenrays, and a monostatic sonar over a bottom has pairs that meet the surface at two angles (a direct path out, a bottom-bounced path back); surface reverberation fell in every shipped scene with a surface law and multipath (`flank_12km` -1.28 dB, `flank_env_gravel_30m` -0.98, `flank_patrol` -0.91, `flank_sst_shallow` -0.08 overall and -1.43 in its worst twentieth, FLS scenes under 0.35 dB; one ping each). `sst_pursuit` streak 16.7 -> 15.6 dB.
 - Change: `surface.empirical_surface_strength` (both laws, capped and not), `kraus_surface_strength`,
   `bubble_layer_surface_strength`, `searay_bottom_strength`: sigma(g_in, g_out) = sqrt(sigma(g_in) sigma(g_out))
   instead of sigma((g_in + g_out) / 2). Equal when g_in = g_out, so every monostatic use is bit-identical.
@@ -402,7 +402,7 @@ Exposure: `tests/python/test_sediment_fit.py` (the G-9 agent's), `docs/CONFIGURA
   the cap (`cap: bubble_saturation`, an opt-in that exists) is a physical ceiling, not a measurement. My numbers do
   not argue against the owner's default.
 - Chapman-Harris at 6-10 kHz (`flank_patrol`, `flank_sst_shallow`, `flank_sst_spread`, `sst_pursuit`,
-  `popoto_far_mover`): just above 6.4 kHz (the law grows by 1.6-2.6 dB from 6.4 to 10 kHz at 5 m/s); no read model
+  `flank_far_mover`): just above 6.4 kHz (the law grows by 1.6-2.6 dB from 6.4 to 10 kHz at 5 m/s); no read model
   covers 6.4-12 kHz better. Kept; the descriptions say so.
 - Volume scattering isotropic away from backscatter (J&R (14.10) gives a pattern from heterogeneity spectra, not
   from the class parameters): no class value exists to apply. Kept; opt-in G-15 when wanted. Exposure 0.
@@ -519,8 +519,8 @@ names the commit of section 3.
 | `chapman_harris_db` formula | [McD93] eq. (27) | same | MATCHES to 1e-9 dB: `test_surface_papers_1997.py::test_chapman_harris_is_mcdaniel_eq27`, exponents 2.46 / 0.82 `::test_chapman_harris_exponents_at_30_degrees` | 18 shipped scenarios | NONE |
 | Chapman-Harris range | 400-6400 Hz, to 15 m/s, "low grazing angles" | docstring correct (G-2); REFERENCES row "unconfirmed, below about 40 degrees"; CONFIGURATION.md "below about 40 degrees", "not confirmed"; PHYSICS_NOTES 23.3 "could not be confirmed" | DIFFERS (three documents stale) | documents | FIXED HERE (487c8b8, b42e1b7) |
 | Chapman-Harris used at 110-345 kHz | nothing above 70 kHz in any source | 5 FLS scenarios | DIFFERS from its range (an extrapolation; alternatives -10 to +16 dB, A13) | `fls_120k_transit`, `fls_120k_cluttered_seabed`, `fls_170k_transit`, `fls_170k_traffic`, `fls_330k_transit`; tests `test_realistic_scenes.py` (those scenes), `test_detect.py`, `test_lfm_range_doppler.py`, `test_classify_rules_eval.py`, `test_simcal.py`, `test_taps.py`; gallery JSON | A13 kept; descriptions FIXED HERE (1936f86, 42f90fc) |
-| Chapman-Harris at 6-10 kHz | range to 6.4 kHz | 5 scenarios | DIFFERS slightly (+1.6 to +2.6 dB growth 6.4 -> 10 kHz, `slope_fls.py`) | `flank_patrol`, `flank_sst_*`, `sst_pursuit`, `popoto_far_mover` | A13 kept; descriptions FIXED HERE |
-| Chapman-Harris 4-6 kHz | inside range | 8 scenarios | MATCHES the stated range | `popoto_12km*` (4), `popoto_env_*` (4) | NONE |
+| Chapman-Harris at 6-10 kHz | range to 6.4 kHz | 5 scenarios | DIFFERS slightly (+1.6 to +2.6 dB growth 6.4 -> 10 kHz, `slope_fls.py`) | `flank_patrol`, `flank_sst_*`, `sst_pursuit`, `flank_far_mover` | A13 kept; descriptions FIXED HERE |
+| Chapman-Harris 4-6 kHz | inside range | 8 scenarios | MATCHES the stated range | `flank_12km*` (4), `flank_env_*` (4) | NONE |
 | Bubble term (eq. 10) | [D97] (17)-(19), [McD93] (9)-(12) | `bubble_backscatter` | MATCHES to 1e-9: `test_bubble_term_is_d97_eq17_and_mcdaniel_eq9`, `test_bubble_term_limits_d97_eq18_eq19` | 0 shipped | NONE |
 | Damping 2.55e-2 f_kHz^(1/3) | [D97] 2.55e-3 f_Hz^(1/3); [D96], [D99] 0.0792 at 30 kHz | same | MATCHES: 0.079234 at 30 kHz (`check1.py`); `test_damping_constant_is_d97_in_hz` | - | NONE |
 | delta_r 0.0136 | [D96], [D97], [D99], [McD93] | 0.0136 | MATCHES | - | NONE |
@@ -633,7 +633,7 @@ names the commit of section 3.
 | `flank_sst_shallow`, `flank_sst_spread` | "SST-style": TR 0702's time spreading; slope per Dahl | Cox-Munk total from 6 m/s | DIFFERS from the forward-scatter papers (x1.69) | their tests (qualitative) | A4; comments FIXED HERE |
 | Five FLS scenarios | no source above 70 kHz | Chapman-Harris | DIFFERS from the law's range; three files said so, two did not | as 2.6 | FIXED HERE (descriptions); A13 kept |
 | Buried scenes | J&R Ch. 8, 15 | unit transmission | DIFFERS (G-3) | 2 scenes | A9 |
-| `popoto_env_gravel_30m` "gravel" | no gravel geoacoustics in J&R | fluid {1800, 2.0, 0.6} | NO SOURCE READ for a gravel class bottom (the file states its values) | 1 scene | NONE |
+| `flank_env_gravel_30m` "gravel" | no gravel geoacoustics in J&R | fluid {1800, 2.0, 0.6} | NO SOURCE READ for a gravel class bottom (the file states its values) | 1 scene | NONE |
 | `rail_objects` "pebbles" | scene points with own mu_db | - | NOT CHECKED against a source (not a seabed model) | - | NONE |
 
 ### 2.15 Documents' quoted numbers

@@ -35,7 +35,7 @@ PING_INTERVAL_NS = 2_000_000_000   # pings 2 s apart: a track's points need time
 
 @pytest.fixture(scope="module")
 def sonar():
-    return SonarModel.load("popoto_long_range", WINDOW)
+    return SonarModel.load("flank_long_range", WINDOW)
 
 
 @pytest.fixture(scope="module")
@@ -502,7 +502,7 @@ def test_cell_statistic_mean_is_the_detector_as_it_was(sonar):
 def test_both_engines_give_the_same_detections_with_stacked_rows_and_the_program_takes_the_keys():
     """Three rows added in power (the single-sample statistic then has six degrees of freedom and a 9.4 dB threshold):
     the same detections, elevations and plan from both engines; and the keys reach the C++ options by their names."""
-    sonar = SonarModel.load("popoto_long_range_3row", WINDOW)
+    sonar = SonarModel.load("flank_long_range_3row", WINDOW)
     rec = simulate_ping(sonar, make_pose(position=(0.0, 0.0, 50.0)), Scene().add_points([at(1250.0, -15.0, 50.0), at(1400.0, 10.0, 80.0)], target_strength_db=0.0),
                         noise_rms=NOISE, rng=np.random.default_rng(12), **KW)
     cfg = {"cell_statistic": "multiscale", "backend": "host", "elevation": {}}
@@ -531,14 +531,14 @@ def test_a_submerged_target_with_a_resolved_surface_echo_is_one_detection_and_on
     one leg by the surface add: that arrival is 6 dB above the direct one, which the levels here keep above the threshold.)"""
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
-    cfg = load_scenario_config("popoto_12km")
+    cfg = load_scenario_config("flank_12km")
     cfg.pop("truth", None)
     cfg.pop("reverberation", None)
     cfg["fidelity"] = "image_source"
     cfg["propagation"] = {"surface_z": 0.0, "bottom_z": None, "max_order": 1,
                          # sonar-kvjc: the flat surface this case is built on, stated. Its purpose is the grouping of the
                          # resolved image arrivals (direct and surface paths) into one detection and the depth read
-                         # from their delays; the scenario it comes from (popoto_12km) states a flat surface for its
+                         # from their delays; the scenario it comes from (flank_12km) states a flat surface for its
                          # eigenrays too. With the site's wind as the default time_spread.surface, the surface paths'
                          # incoherent tail forms a second detection 40 m (6 km) / 25 m (12 km) behind, 10 to 18 dB down
                          # (measured, docs/RESULTS.md "Equivalence across families").
@@ -798,5 +798,5 @@ def test_range_estimate_centroid_given_is_the_output_from_before_d158():
     default = golden.reports()
     for engine in ("cpp", "python"):
         moved = [abs(json.loads(g)["detections"][k]["range_m"] - json.loads(w)["detections"][k]["range_m"])
-                 for g, w in zip(default["popoto"][engine], want["popoto"][engine]) for k in range(len(json.loads(w)["detections"]))]
+                 for g, w in zip(default["flank_long_range"][engine], want["flank_long_range"][engine]) for k in range(len(json.loads(w)["detections"]))]
         assert max(moved) > 0.25, engine

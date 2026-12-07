@@ -65,11 +65,11 @@ def test_flank_target_at_the_eigenray_tier(name, range_m, capsys):
         assert 15.0 < snr < spherical - 10.0
 
 
-@pytest.mark.parametrize("name, range_m", [("popoto_trial_100m", 100.0), ("popoto_trial_1000m", 1000.0),
-                                           ("popoto_trial_2000m", 2000.0)])
-def test_popoto_trial_at_the_eigenray_tier(name, range_m, capsys):
+@pytest.mark.parametrize("name, range_m", [("flank_trial_100m", 100.0), ("flank_trial_1000m", 1000.0),
+                                           ("flank_trial_2000m", 2000.0)])
+def test_flank_trial_at_the_eigenray_tier(name, range_m, capsys):
     snr, cfg = scenario_snr(name)
-    sonar = SonarModel.load("popoto_8")
+    sonar = SonarModel.load("flank_8")
     eq = SonarEquation.from_sonar(sonar, 38.0, target_strength_db=10.0, temperature=12.0, salinity=35.0,
                                   absorption_model="ainslie_mccolm")
     spherical = eq.snr(range_m)

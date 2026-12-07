@@ -14,7 +14,7 @@ RATE = 96000
 
 def _sidecar(tmp_path, **overrides):
     cfg = {
-        "array_id": "popoto_8",
+        "array_id": "flank_8",
         "mode": "flank",
         "file": "rec.wav",
         "elements": {"count": 8, "pitch": 0.027, "axis": [1, 0, 0]},

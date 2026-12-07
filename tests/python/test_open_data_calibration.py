@@ -3,14 +3,14 @@
 All fixtures are tiny synthetic files generated locally in `tmp_path` (zero network access,
 zero committed dataset binaries). Covers:
 1. Synthetic FFI `Watermark BCH1`-style 4-hydrophone `35 kHz` `.mat` impulse response
-   (`h[n_snapshots, n_delays, 4]`) -> `open_data_inspect` inspection + active Popoto chirp
+   (`h[n_snapshots, n_delays, 4]`) -> `open_data_inspect` inspection + active Flank chirp
    convolution (`synthesize_watermark_ping_records`) -> causal multipath arrival peaks and
    inter-channel delays verified after `recon.prepare`.
 2. Synthetic Penn State `AirSAS` (`sound_speed = 343.0` m/s, `10–30 kHz` LFM centered at
    `20 kHz` in air) -> `.h5` inspection + 2-point sub-wavelength SAS focusing via
    `recon.sas_image` + rough-interface `simcal.calibrate_sas_image` compatibility.
 3. Synthetic `ShipsEar` / `MBARI` / `DCLDE`-class `52,734 Hz` 4-channel `.wav` -> Nyquist check
-   against Popoto's `23 kHz` centre, YAML-1.1 sidecar number hygiene (no malformed `e3` strings),
+   against Flank's `23 kHz` centre, YAML-1.1 sidecar number hygiene (no malformed `e3` strings),
    `WavSource` loading, and `gpusonar.sim.noise_fit` (`load_recording` + `fit` + `tools/fit_noise.py`).
 4. Blueprint Subsea `.oculus` (`0x4f53`) and SoundMetrics `.aris` (`0x00534c46`) binary header
    inspection, documentation completeness, zero references to the distribution-limited report,
@@ -72,10 +72,10 @@ def _numberish_strings(value, where=""):
 
 
 # =================================================================================================
-# 1. Synthetic Watermark BCH1 4-hydrophone 35 kHz .mat -> Popoto active chirp replay
+# 1. Synthetic Watermark BCH1 4-hydrophone 35 kHz .mat -> Flank active chirp replay
 # =================================================================================================
 
-def test_watermark_bch1_4ch_mat_inspection_and_popoto_chirp_convolution(tmp_path):
+def test_watermark_bch1_4ch_mat_inspection_and_flank_chirp_convolution(tmp_path):
     odi = _load_inspect_module()
 
     # BCH1 parameters: fc = 35 kHz, B = fs_tau = 5 kHz (32.5-37.5 kHz), 4 hydrophones at 3..6 m depth.
@@ -119,10 +119,10 @@ def test_watermark_bch1_4ch_mat_inspection_and_popoto_chirp_convolution(tmp_path
     assert summary["n_snapshots"] == n_snapshots and summary["n_delays"] == n_delays
     assert summary["fc_hz"] == pytest.approx(35000.0)
     assert summary["band_hz"] == pytest.approx([32500.0, 37500.0])
-    assert summary["overlaps_popoto_18_38khz"] is True
+    assert summary["overlaps_flank_18_38khz"] is True
     assert summary["strongest_arrival_delay_ms"] == pytest.approx([b / fs_tau * 1.0e3 for b in direct_bins], abs=0.25)
 
-    # Convolve a Popoto 33-37 kHz LFM chirp with the 4-channel Watermark h(t, tau):
+    # Convolve a Flank 33-37 kHz LFM chirp with the 4-channel Watermark h(t, tau):
     records = odi.synthesize_watermark_ping_records(
         mat_path,
         n_channels=4,
@@ -357,7 +357,7 @@ def test_airsas_in_air_inspection_subwavelength_focusing_and_sas_calibration(tmp
 def test_shipsear_mbari_52k7_4ch_wav_sidecar_and_noise_fit(tmp_path, capsys):
     odi = _load_inspect_module()
 
-    fs = 52734  # ShipsEar exact sample rate (Nyquist = 26,367 Hz > Popoto 23 kHz centre)
+    fs = 52734  # ShipsEar exact sample rate (Nyquist = 26,367 Hz > Flank 23 kHz centre)
     duration_s = 1.6
     n_samples = int(round(fs * duration_s))
     rng = np.random.default_rng(42)
@@ -386,16 +386,16 @@ def test_shipsear_mbari_52k7_4ch_wav_sidecar_and_noise_fit(tmp_path, capsys):
     assert summary["sample_rate_hz"] == pytest.approx(52734.0)
     assert summary["nyquist_hz"] == pytest.approx(26367.0)
     assert summary["n_channels"] == 4
-    assert summary["covers_popoto_23khz"] is True
-    assert summary["covers_popoto_full_band_18_38khz"] is False
-    assert summary["popoto_band_overlap_hz"] == pytest.approx([18000.0, 26367.0])
+    assert summary["covers_flank_23khz"] is True
+    assert summary["covers_flank_full_band_18_38khz"] is False
+    assert summary["flank_band_overlap_hz"] == pytest.approx([18000.0, 26367.0])
 
     # Contrast: a 32 kHz (DeepShip-rate) WAV has Nyquist 16 kHz < 23 kHz:
     deepship_wav = tmp_path / "deepship_32k.wav"
     wavfile.write(str(deepship_wav), 32000, audio_i16[:32000, :1])
     low_summary = odi.inspect_path(deepship_wav)
-    assert low_summary["covers_popoto_23khz"] is False
-    assert low_summary["popoto_band_overlap_hz"] == []
+    assert low_summary["covers_flank_23khz"] is False
+    assert low_summary["flank_band_overlap_hz"] == []
 
     # Verify YAML sidecar has zero malformed `e3` string floats under plain PyYAML 1.1:
     sidecar_doc = yaml.safe_load(sidecar_path.read_text(encoding="utf-8"))

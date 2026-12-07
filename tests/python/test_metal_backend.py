@@ -1,6 +1,6 @@
 """Apple Metal 3 + Accelerate backend (`Backend.Metal`) tests:
 - runtime queries (`metal_compiled`, `metal_available`, `metal_device_count`, `metal_device_name`),
-- 48-bit `ds_float` binary32 arrival-time and carrier-phase accuracy across 12 km Popoto (`t = 16 s`),
+- 48-bit `ds_float` binary32 arrival-time and carrier-phase accuracy across 12 km Flank (`t = 16 s`),
   330 kHz SAS (`sas_minsas120`), and 5 MHz FLS (`l12_5d`),
 - a text check (no shader compiler: the `.metal` files have never been compiled) of all `.metal` shaders and
   `.mm` pipeline entry points,
@@ -150,7 +150,7 @@ def test_metal_runtime_queries_and_enum():
 @pytest.mark.parametrize(
     "label,range_m,fc_hz",
     [
-        ("popoto_12km_16s", 12_000.0, 28.0e3),
+        ("flank_12km_16s", 12_000.0, 28.0e3),
         ("sas_minsas120_330kHz", 180.0, 330.0e3),
         ("fls_l12_5d_5MHz", 35.0, 5.0e6),
         ("stress_5MHz_at_16s", 12_000.0, 5.0e6),

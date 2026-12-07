@@ -7,7 +7,7 @@ Recorded 2026-12-06 against commit `94a31c70` (`ours`, simulated, NVIDIA L4 `l4x
 | Item | Job ID | Command / Mode | Outcome & Wall Time |
 | --- | --- | --- | --- |
 | 1. Full-size CUDA gallery | `6b14a7dfdccc34da9455c85b` | `GPUSONAR_JOB=gallery GPUSONAR_ORACLES=1 GPUSONAR_CERES=1` (`tools/gallery.py --backend cuda`) | `JOB_EXIT 0`, 57 files (`gallery.json` + PNGs/GIFs/full-res), 520.2 s across all 22 scenes (was 714.4 s) |
-| 2 & 3. D-351 record evidence & 33 scene pages | `6b14a8265f905d98005d7bf6` | `tools/scenario_view.py <33 scenes> --3d --three cdn --audio none --backend cuda` + `tools/equivalence_evidence.py --full popoto_static_trial_2row sst_pursuit --per-path` | `JOB_EXIT 0`, 33 `.png` + 33 `.html` + `index.{json,html}` updated; `docs/benchmarks/equivalence_kvjc.json` (`31` table rows, `15` end-to-end record runs) |
+| 2 & 3. D-351 record evidence & 33 scene pages | `6b14a8265f905d98005d7bf6` | `tools/scenario_view.py <33 scenes> --3d --three cdn --audio none --backend cuda` + `tools/equivalence_evidence.py --full flank_static_trial_2row sst_pursuit --per-path` | `JOB_EXIT 0`, 33 `.png` + 33 `.html` + `index.{json,html}` updated; `docs/benchmarks/equivalence_kvjc.json` (`31` table rows, `15` end-to-end record runs) |
 | 4. Whole-scene Mills cross | `6b14a7e05f905d98005d7aec` | `GPUSONAR_ORACLES=1 GPUSONAR_MILLS_ALL=1 GPUSONAR_ONLY=tests/python/test_mills_cross.py` | `JOB_EXIT 0`, **`132 passed, 0 skipped, 0 failed` in `4064.91 s` (`1 h 07 min 45 s`)** |
 
 ---
@@ -40,23 +40,23 @@ Compared scene by scene against the previously committed full-size L4 gallery (D
 
 - **All 10 re-framed scenes of D-352** (`seafloor_objects_fls`, `harbour_fls_750k`, `wreck_sas`, `minefield_sas`, `sas_minsas_survey`, `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `rail_objects`, `buried_objects`): **0 metric changes above `1e-4`**, confirming D-352's z-translation invariance on the full-size CUDA images and Ceres motion estimates (`wreck_sas` sway/heave `0.0527 / 0.0443` wavelengths, `minefield_sas` `0.0224 / 0.0435` wavelengths, `buried_objects` cylinder/sphere tops `0.26 / 0.14 m`, `sas_minsas_speckle` contrast `1.2077`), while replacing the 10 stale-frame PNGs/GIFs.
 - **Pool & free-field FLS scenes** (`pool_fls_l12_5d`, `pool_fls_p4_2v`, `fls_120k_cluttered_seabed`, `fls_120k_rough_surface`): unchanged to `< 1e-5` (`fls_120k_cluttered_seabed`: `1` mover at `5.04 m/s`, `53` static, `2` line, `10` uncertain, `0` false movers).
-- **All 8 long-range Bellhop scenes** (`flank_patrol`, `popoto_far_mover`, `popoto_12km`, `popoto_env_summer_mud_60m`, `popoto_env_winter_sand_200m`, `popoto_env_gravel_30m`, `popoto_env_deep_silt_1000m`, `popoto_trial_1000m`): every detection count, track count, class, and position error is unchanged (`track_velocity` differs by at most `7e-7 m/s` from CUDA atomic-add order and D-338's HFM re-seed interval `8`). Note: `tools/gallery.py` calls `gpusonar.detect` directly with its own gallery parameters rather than loading the `configs/deploy/popoto_face_*` files updated in D-349, and the Bellhop scenes state `wind_speed: 0` on paths under `environment_overrides`.
-- **Total gallery runtime on `l4x1`:** `714.4 -> 520.2 s` (`-27.2 %`), led by D-330 and D-338 (`popoto_12km` `98.5 -> 44.3 s`, `popoto_env_gravel_30m` `68.0 -> 36.1 s`, `popoto_env_winter_sand_200m` `51.8 -> 24.3 s`, `sas_minsas_speckle` `152.8 -> 92.7 s`), while the four windy `image_source` FLS scenes grew by `+5.3` to `+11.4 s` from the surface time-spread taps.
+- **All 8 long-range Bellhop scenes** (`flank_patrol`, `flank_far_mover`, `flank_12km`, `flank_env_summer_mud_60m`, `flank_env_winter_sand_200m`, `flank_env_gravel_30m`, `flank_env_deep_silt_1000m`, `flank_trial_1000m`): every detection count, track count, class, and position error is unchanged (`track_velocity` differs by at most `7e-7 m/s` from CUDA atomic-add order and D-338's HFM re-seed interval `8`). Note: `tools/gallery.py` calls `gpusonar.detect` directly with its own gallery parameters rather than loading the `configs/deploy/flank_face_*` files updated in D-349, and the Bellhop scenes state `wind_speed: 0` on paths under `environment_overrides`.
+- **Total gallery runtime on `l4x1`:** `714.4 -> 520.2 s` (`-27.2 %`), led by D-330 and D-338 (`flank_12km` `98.5 -> 44.3 s`, `flank_env_gravel_30m` `68.0 -> 36.1 s`, `flank_env_winter_sand_200m` `51.8 -> 24.3 s`, `sas_minsas_speckle` `152.8 -> 92.7 s`), while the four windy `image_source` FLS scenes grew by `+5.3` to `+11.4 s` from the surface time-spread taps.
 
 ---
 
 ## 2. Record-Level Before -> After of D-351 (`docs/benchmarks/equivalence_kvjc.json`)
 
-Generated at commit `94a31c70` (`ours`, simulated, one ping end to end on `Backend.Host` via `tools/equivalence_evidence.py --full popoto_static_trial_2row sst_pursuit --per-path`; commit SHA stamped after extraction from the `HEAD` archive).
+Generated at commit `94a31c70` (`ours`, simulated, one ping end to end on `Backend.Host` via `tools/equivalence_evidence.py --full flank_static_trial_2row sst_pursuit --per-path`; commit SHA stamped after extraction from the `HEAD` archive).
 
 ### 2.1 `wind_on_image_source` (end-to-end record RMS, peak, and max sample change on the two extreme target-level cases)
 
 | Scenario | Target level change (all pairs, dB) | Record RMS change (dB) | Record peak change (dB) | Largest sample `|on - off| / peak_off` |
 | --- | --- | --- | --- | --- |
-| `popoto_static_trial_2row` (worst negative target level) | `-1.072` | **`-0.054`** | **`-0.463`** | **`0.339671`** (`34.0 %`) |
+| `flank_static_trial_2row` (worst negative target level) | `-1.072` | **`-0.054`** | **`-0.463`** | **`0.339671`** (`34.0 %`) |
 | `sst_pursuit` (worst positive target level) | `+0.788` | **`-0.000`** | **`+0.036`** | **`0.028059`** (`2.81 %`) |
 
-Why the whole-record RMS moves much less than the target-only path sum: both records contain Wenz ambient noise (and in `popoto_static_trial_2row`, the electrical sync chirp; in `sst_pursuit`, boundary reverberation), which dominate whole-window RMS while the target pulse window moves peak and local samples by up to `34.0 %` of peak (`-0.463 dB`).
+Why the whole-record RMS moves much less than the target-only path sum: both records contain Wenz ambient noise (and in `flank_static_trial_2row`, the electrical sync chirp; in `sst_pursuit`, boundary reverberation), which dominate whole-window RMS while the target pulse window moves peak and local samples by up to `34.0 %` of peak (`-0.463 dB`).
 
 ### 2.2 `per_path` (`sim/perpath.py` rigid-target aspect and unfolded-leg shadows across all 13 `per_path_scenes()`, worst first)
 
@@ -64,7 +64,7 @@ Why the whole-record RMS moves much less than the target-only path sum: both rec
 | --- | --- | --- | --- | --- |
 | `sas_auv_mesh_multipath` | `image_source` | **`-0.015`** | `0.000` | **`0.086958`** (`8.70 %`) |
 | `fls_120k_sea_state_mine` | `image_source` | **`-0.001`** | `0.000` | **`0.024301`** (`2.43 %`) |
-| `popoto_trial_sea_state_bubble` | `image_source` | **`-0.001`** | `0.000` | **`0.018901`** (`1.89 %`) |
+| `flank_trial_sea_state_bubble` | `image_source` | **`-0.001`** | `0.000` | **`0.018901`** (`1.89 %`) |
 | `fls_120k_transit` | `image_source` | `-0.000` | `0.000` | **`0.011506`** (`1.15 %`) |
 | `fls_120k_transit_line` | `image_source` | `-0.000` | `0.000` | **`0.011506`** (`1.15 %`) |
 | `sas_auv_multipath` | `image_source` | `-0.000` | `-0.000` | **`0.002869`** (`0.29 %`) |
@@ -84,8 +84,8 @@ Why five `per_path` scenes read exact `0.0`: `fls_120k_quay_multipath` and `pool
 
 Re-rendered on `l4x1` (`--backend cuda --3d --three cdn --audio none`, full scene density, updating `<name>.png`, `<name>.html`, `docs/figures/scenes/index.json`, and `docs/figures/scenes/index.html`):
 
-- **20 wind-surface `image_source` scenes** (the 19 target-bearing scenes of `equivalence_kvjc.json` plus `popoto_passive_moving_ships`, whose one-way surface paths also gained `time_spread.surface` in D-351):
-  `fls_120k_sea_state_mine`, `fls_120k_transit`, `fls_120k_transit_line`, `fls_170k_ship_wake_curtain`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `popoto_elevation_rehearsal`, `popoto_elevation_shallow`, `popoto_face_2row_shallow`, `popoto_passive_moving_ships`, `popoto_static_passing`, `popoto_static_trial_2row`, `popoto_static_trial_3row`, `popoto_testauv_direct_overload`, `popoto_testauv_direct_overload_fast`, `popoto_testauv_direct_overload_gain_switch`, `popoto_testauv_trial_1row`, `sas_auv_mesh_multipath`, `sst_pursuit`.
+- **20 wind-surface `image_source` scenes** (the 19 target-bearing scenes of `equivalence_kvjc.json` plus `flank_passive_moving_ships`, whose one-way surface paths also gained `time_spread.surface` in D-351):
+  `fls_120k_sea_state_mine`, `fls_120k_transit`, `fls_120k_transit_line`, `fls_170k_ship_wake_curtain`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `flank_elevation_rehearsal`, `flank_elevation_shallow`, `flank_face_2row_shallow`, `flank_passive_moving_ships`, `flank_static_passing`, `flank_static_trial_2row`, `flank_static_trial_3row`, `flank_testauv_direct_overload`, `flank_testauv_direct_overload_fast`, `flank_testauv_direct_overload_gain_switch`, `flank_testauv_trial_1row`, `sas_auv_mesh_multipath`, `sst_pursuit`.
 - **13 `refracted` scenes** (`docs/SYSTEM_SUMMARY.md` finding 12 — replacing the stale `"NumPy only"` model description in both the 2-D PNGs and the embedded 3-D HTML traces with `"NumPy and C++, D-332"`):
   `fls_120k_cross_narrow_thermocline`, `fls_120k_cross_narrow_thermocline_iso`, `fls_120k_thermocline`, `fls_120k_thermocline_iso`, `fls_120k_thermocline_line`, `fls_120k_thermocline_mesh`, `fls_120k_thermocline_mesh_iso`, `fls_120k_thermocline_obj`, `fls_120k_thermocline_obj_iso`, `fls_330k_3d_thermocline`, `fls_330k_3d_thermocline_iso`, `sas_auv_thermocline`, `sas_auv_thermocline_iso`.
 - **D-352 re-framed scenes check:** all 22 re-framed scenes of D-352 already had their geometry (`docs/scenarios/<name>.png`), static 3-D (`docs/figures/scenes/<name>_3d.png`), 2-D ray page (`.png`), and 3-D HTML (`.html`) views regenerated in commit `39eeb35d`; auditing all 132 HTML traces in `docs/figures/scenes/` confirms `0` scenes missing `time_spread` and `0` scenes carrying `"NumPy only"`.

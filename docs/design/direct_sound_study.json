@@ -1,6 +1,6 @@
 {
- "popoto_long_range_3row": {
-  "sonar": "popoto_long_range_3row",
+ "flank_long_range_3row": {
+  "sonar": "flank_long_range_3row",
   "source_level_db": 197.0,
   "sensitivity_db": -208.0,
   "gain_db": 43.0,
@@ -4114,8 +4114,8 @@
    "pulse_s": 1.0
   }
  },
- "popoto_static_3row": {
-  "sonar": "popoto_static_3row",
+ "flank_static_3row": {
+  "sonar": "flank_static_3row",
   "source_level_db": 197.0,
   "sensitivity_db": -208.0,
   "gain_db": 43.0,
@@ -8233,8 +8233,8 @@
    "pulse_s": 1.0
   }
  },
- "popoto_testauv_1row": {
-  "sonar": "popoto_testauv_1row",
+ "flank_testauv_1row": {
+  "sonar": "flank_testauv_1row",
   "source_level_db": 197.0,
   "sensitivity_db": -208.0,
   "gain_db": 43.0,

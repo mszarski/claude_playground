@@ -291,7 +291,7 @@ def test_cuda_graph_replay_and_device_dlpack_views_match_eager_cuda():
     assert graph_sess.cuda_graph_launches() == 5
 
     # Both LiveChain engines capture/replay steady-state pings identically to eager CUDA.
-    base_cfg = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle.yaml")["chain"]
+    base_cfg = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle.yaml")["chain"]
     base_cfg.pop("sync", None)
     for engine in ("cpp", "python"):
         cfg_eager = dict(base_cfg, engine=engine, backend="cuda", cuda_graph=False, doa="map", beamformer="backprojection")

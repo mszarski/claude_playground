@@ -195,7 +195,7 @@ NAV = {"water_depth": {"source": "altitude", "hold_s": 20.0, "hold_sigma_m_per_s
 
 
 def blank_record(t0, t=7.5):
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]})})
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]})})
     rec = sonar.make_record(make_pose(), time_ns=t0 + int(t * 1e9))
     return rec
 
@@ -296,7 +296,7 @@ def test_chain_fed_through_the_adapter_equals_the_chain_fed_directly(engine):
     assert worst < 1e-9
     assert all(a["time_ns"] == f["time_ns"] for a, f in zip(adapted, fixes))
 
-    sonar = SonarModel.load("popoto_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
+    sonar = SonarModel.load("flank_long_range_3row", {"receive": dict(BASEBAND, window={"range": [900.0, 1100.0]}),
                                                        "transmit": {"waveform": {"duration": 1.0}}})
     chain = {"bearings_deg": [-50.0, 50.0, 0.5], "cfar": {"pfa": 1e-6, "guard_m": 20.0, "train_m": 100.0}, "min_snr_db": 15.0,
              "backend": "host", "engine": engine, "tracker": {"range_sigma": 5.0, "confirm_hits": 2},

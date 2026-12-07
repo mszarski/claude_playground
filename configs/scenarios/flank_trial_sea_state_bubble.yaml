@@ -1,0 +1,30 @@
+# Equivalence across families (sonar-kvjc): the one-row Flank test-AUV build in a sea of state 5 with the site's
+# bubble law, against a small vessel hull given as a triangle mesh (the first long-range mesh target), on the
+# image_source tier. The fixes on by default since the owner's decision of 2026-12-04, each with its opt-out:
+# - the bubble law of the environment (bubble_model: apl_1994) at each surface bounce, taken by time_spread.surface
+#   (`time_spread.surface.bubble_loss_db: null` leaves it out);
+# - the hull evaluated per pair of first-order legs (`synthesis.per_path_targets: false` gives one straight-line aspect).
+# The coherent surface loss and its spread come from time_spread.surface (the site's wind), as before.
+# tests/python/test_equivalence_scenes.py shows each acting, both engines. Frame: z down from the sea surface; 40 m of
+# water over sand, the array still at 12 m. Small on purpose: 2 pings, 300 to 700 m.
+# Placeholders: the hull's size and reflection, the sea state, the bottom.
+name: flank_trial_sea_state_bubble
+sonar: flank_testauv_1row
+fidelity: image_source
+sonar_overrides:
+  receive: {window: {range: [300, 700]}}
+environment: {base: coastal_12c_sand, water_depth_m: 40.0, sea_state: 5, bubble_model: apl_1994, shipping: 0.5, absorption: ainslie_mccolm}
+propagation:
+  surface_z: 0.0
+  max_order: 2
+platform: {position: [0, 0, 12.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
+pings: {count: 2, interval: 3.0}
+time_spread: {surface: true, taps: 4}
+scene:
+  - {type: mesh, label: small_vessel_hull, shape: ship_hull, origin: [80.0, 480.0, 25.0], heading_deg: 20.0, length_m: 10.0,
+     beam_m: 3.0, depth_m: 2.0, n_stations: 12, n_waterlines: 6, reference: keel, reflection: 0.85, max_edge_m: 1.5,
+     sbr_bounces: 1, cast_shadow: false}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # wind and shipping: the environment's
+seed: 3303

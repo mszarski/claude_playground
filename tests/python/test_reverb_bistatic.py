@@ -216,7 +216,7 @@ def test_each_cell_takes_the_doppler_of_both_platforms():
         assert direction / np.linalg.norm(direction) == pytest.approx((point - RX) / np.linalg.norm(point - RX), abs=0.02)
 
 
-def bistatic_ping(tx=TX, rx=RX, v_tx=(0.0, 0.0, 0.0), v_rx=(0.0, 0.0, 0.0), name="popoto_8", ranges=(25.0, 230.0),
+def bistatic_ping(tx=TX, rx=RX, v_tx=(0.0, 0.0, 0.0), v_rx=(0.0, 0.0, 0.0), name="flank_8", ranges=(25.0, 230.0),
                   fs=20e3, duration=2e-3, waveform=None, scene=None, kind="baseband"):
     wf = {"type": "cw", "f_start": F, "f_stop": F, "duration": duration, "window_alpha": 0.0,
           "source_level_db_rms": None, "amplitude": 1.0}
@@ -454,7 +454,7 @@ def test_default_geometry_is_unchanged_and_new_keys_need_bistatic():
 
 def test_scenario_item_keys_reach_the_generator():
     """`geometry`, `strength_map` (a table) and `statistics` in a `reverberation` item."""
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]}, "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": F, "f_stop": F, "duration": 2e-3,
                                                           "window_alpha": 0.0, "source_level_db_rms": None,
@@ -658,7 +658,7 @@ def test_williams_jackson_1998_roughness_in_a_bistatic_fluid_sediment_item():
     want = bottom.strength(g1, g2, F, C, azimuth=az, roughness_model="williams_jackson_1998", **par)
     assert np.array_equal(law(g1, g2, az), want)
     assert np.all(want < bottom.strength(g1, g2, F, C, azimuth=az, **par))     # below small-slope here (the note Sec. 4)
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]}, "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": F, "f_stop": F, "duration": 2e-3,
                                                           "window_alpha": 0.0, "source_level_db_rms": None,
@@ -697,7 +697,7 @@ def test_williams_jackson_1998_volume_in_a_bistatic_fluid_sediment_item():
     vol = bottom.volume_strength(g1[:1], g2[:1], F, C, azimuth=np.radians([30.0, 120.0]), volume_model="williams_jackson_1998",
                                  **row, **block)
     assert abs(10 * np.log10(vol[0] / vol[1])) > 0.5                   # depends on the azimuth
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]}, "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": F, "f_stop": F, "duration": 2e-3,
                                                           "window_alpha": 0.0, "source_level_db_rms": None,

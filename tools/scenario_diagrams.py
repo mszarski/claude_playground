@@ -17,7 +17,7 @@ For each scenario this builds the scene exactly as the simulator does and draws
   traces through (no transmission loss: the tier runs no outside program).
 
     tools/scenario_diagrams.py                 # all scenarios -> docs/scenarios/<name>.png
-    tools/scenario_diagrams.py --only popoto_12km,fls_170k_traffic
+    tools/scenario_diagrams.py --only flank_12km,fls_170k_traffic
 
 Nothing here is typed in: change the YAML and the diagram follows.
 """

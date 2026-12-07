@@ -51,9 +51,9 @@ sys.path.insert(0, str(ROOT / "python"))
 
 from gpusonar.config import load_scenario_config, load_yaml  # noqa: E402
 
-SCENARIOS = {"ssp_front_static_trial_2row": {"title": "Static array, two rows: a front 1.2 to 1.4 km out, target at 2.6 km", "deploy": "popoto_static_2row", "rows": 2},
-             "ssp_thermocline_static_trial_3row": {"title": "Static array, three rows: the mixed layer deepens from 15 m to 45 m over 3 km, target at 2.6 km", "deploy": "popoto_static_3row", "rows": 3},
-             "ssp_front_testauv_trial_1row": {"title": "Test AUV, one row: a front 200 to 300 m out, target at 500 m", "deploy": "popoto_testauv_1row", "rows": 1}}
+SCENARIOS = {"ssp_front_static_trial_2row": {"title": "Static array, two rows: a front 1.2 to 1.4 km out, target at 2.6 km", "deploy": "flank_static_2row", "rows": 2},
+             "ssp_thermocline_static_trial_3row": {"title": "Static array, three rows: the mixed layer deepens from 15 m to 45 m over 3 km, target at 2.6 km", "deploy": "flank_static_3row", "rows": 3},
+             "ssp_front_testauv_trial_1row": {"title": "Test AUV, one row: a front 200 to 300 m out, target at 500 m", "deploy": "flank_testauv_1row", "rows": 1}}
 WATERS = ["changes with range", "local everywhere"]
 PASSES = ["as deployed", "local profile, multipath depth"]
 

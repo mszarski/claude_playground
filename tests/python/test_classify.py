@@ -93,7 +93,7 @@ def arrival(tid, rng_m, bearing_deg, snr, n=6, velocity=(0.0, -6.0), seed=0):
 
 
 def test_the_earliest_established_arrival_is_the_object_not_the_strongest():
-    """D-155: the strongest arrival in a shallow channel can be a later path (popoto_12km: 50-83 m beyond the true range).
+    """D-155: the strongest arrival in a shallow channel can be a later path (flank_12km: 50-83 m beyond the true range).
     Before, the strongest (2) was the object and the direct arrival (1), nearer than it, stayed a second mover."""
     out = {c.id: c for c in classify.classify_tracks([arrival(1, 6000.0, 4.0, 14.0), arrival(2, 6070.0, 4.0, 22.0),
                                                       arrival(3, 6130.0, 4.0, 12.0)], **SHIP_KW)}
@@ -153,7 +153,7 @@ def test_a_group_grows_through_any_member_not_only_the_anchor():
     """A chain within one gate of the object: the anchor (strongest, 6750 m) and the object (6000 m) within the gates of
     each other, and a short track at 5900 m, uncertain, within the gates of the object but 850 m from the anchor (the
     gate 800). The group grows from the anchor through the object to it: one object. Measured to the anchor alone, such
-    a track was left out (popoto_12km seeds 3 and 9)."""
+    a track was left out (flank_12km seeds 3 and 9)."""
     tracks = [arrival(1, 6750.0, 4.0, 22.0), arrival(2, 6000.0, 4.0, 14.0), arrival(3, 5900.0, 4.0, 13.0, n=3)]
     out = {c.id: c for c in classify.classify_tracks(tracks, **SHIP_KW)}
     assert out[2].kind == "mover" and out[2].parent is None
@@ -176,7 +176,7 @@ def test_a_chain_in_range_reaches_no_farther_than_one_gate_from_the_object():
 
 def ship_pair(gap, strong_in_b):
     """Two ships at one bearing and velocity, B `gap` m beyond A, each seen as three arrivals over 120 m (the spread of
-    the popoto_12km ship's arrivals at 12 km); A's last arrival is within one gate (800 m) of B's first when gap < 920."""
+    the flank_12km ship's arrivals at 12 km); A's last arrival is within one gate (800 m) of B's first when gap < 920."""
     snr_a, snr_b = ((22.0, 14.0, 12.0), (15.0, 13.0, 12.0)) if not strong_in_b else ((15.0, 13.0, 12.0), (13.0, 25.0, 12.0))
     a = [arrival(1 + i, 6000.0 + 60.0 * i, 4.0, s) for i, s in enumerate(snr_a)]
     b = [arrival(11 + i, 6000.0 + gap + 60.0 * i, 4.0, s) for i, s in enumerate(snr_b)]
@@ -187,7 +187,7 @@ def ship_pair(gap, strong_in_b):
 def test_two_ships_at_one_bearing_and_velocity_farther_apart_than_one_gate_are_two_objects(strong_in_b):
     """sonar-a5x. B 850 m beyond A: A's last arrival (6120 m) is within the gate of B's first (6850 m), so the group
     grown transitively took both ships as one object, A's earliest arrival, with B's three arrivals its multipath
-    (measured the same on the ten popoto_12km captures with the ship's own tracks copied 800 to 900 m beyond: one object
+    (measured the same on the ten flank_12km captures with the ship's own tracks copied 800 to 900 m beyond: one object
     on every seed). Now each is its own object with its own echoes, whichever ship holds the strongest arrival (when it
     is B's, the anchor lies beyond A's object and groups again from what is left)."""
     out = {c.id: c for c in classify.classify_tracks(ship_pair(850.0, strong_in_b), **SHIP_KW)}
@@ -316,8 +316,8 @@ LIVE_TRACKER_12KM = dict(range_sigma=15.0, bearing_sigma=float(np.radians(1.0)),
                          initial_speed_sigma=8.0, process_noise=0.05, association="likelihood")
 
 
-def popoto_12km_noise_free(drop=()):
-    """The popoto_12km geometry without noise: a ship crossing at 6 m/s 12 km away, six pings 19.9 s apart from an
+def flank_12km_noise_free(drop=()):
+    """The flank_12km geometry without noise: a ship crossing at 6 m/s 12 km away, six pings 19.9 s apart from an
     ownship making 1.5 m/s, each detection exact at transmit + R/c (R from the ownship, solved by iteration), placed
     about the first ping's position as the live chain places it. Per ping (transmit time, detection or None); the
     ship's true (across, forward) position at time T is (12000, 800 - 6 T). The tracker the live chain derives for that
@@ -339,14 +339,14 @@ def popoto_12km_noise_free(drop=()):
 
 
 def test_a_noise_free_12km_crossing_is_reported_where_the_ship_is():
-    """D-157: exact detections of the popoto_12km ship through the live chain's tracker, classified at the last ping's
+    """D-157: exact detections of the flank_12km ship through the live chain's tracker, classified at the last ping's
     transmit time: the reported position within 2 m of the ship along track and across. A track is born at zero
     velocity with a 1 deg bearing sigma (210 m at 12 km), so its filtered positions lag the ship; the fit through them
     (before D-157) put the ship 38.7 m behind along track and 1.1 m off across. The fit through the measured positions
     is exact, and its rms is zero."""
     from gpusonar import detect
     tracker = detect.Tracker(**LIVE_TRACKER_12KM)
-    for t, d in popoto_12km_noise_free():
+    for t, d in flank_12km_noise_free():
         tracks = tracker.update(t, [d])
     (tr,) = tracks
     assert len(tr.measured) == len(tr.history) == 6
@@ -365,7 +365,7 @@ def test_rows_of_misses_are_left_out_of_the_fit():
     moved by the state's velocity."""
     from gpusonar import detect
     tracker = detect.Tracker(**LIVE_TRACKER_12KM)
-    for t, d in popoto_12km_noise_free(drop=(3,)):
+    for t, d in flank_12km_noise_free(drop=(3,)):
         tracks = tracker.update(t, [] if d is None else [d])
     (tr,) = tracks
     assert np.isnan(tr.measured[3]).all() and np.isfinite(np.asarray(tr.measured)[[0, 1, 2, 4, 5]]).all()
@@ -387,7 +387,7 @@ def test_without_a_time_a_track_that_missed_its_last_ping_is_reported_at_that_pi
     row's time, not 11.9 s (71 m) behind, where it was at its last detection."""
     from gpusonar import detect
     tracker = detect.Tracker(**LIVE_TRACKER_12KM)
-    for t, d in popoto_12km_noise_free(drop=(5,)):
+    for t, d in flank_12km_noise_free(drop=(5,)):
         tracks = tracker.update(t, [] if d is None else [d])
     (tr,) = tracks
     assert np.isnan(tr.measured[-1]).all() and tr.history[-1][0] == 99.5
@@ -399,13 +399,13 @@ def test_without_a_time_a_track_that_missed_its_last_ping_is_reported_at_that_pi
 # --- sonar-ljh: one glinting measurement is left out of the line --------------------------------------------------
 
 def glinting_12km_track(glint=-50.0):
-    """The noise-free popoto_12km crossing through the live chain's tracker, its measured positions given a small fixed
+    """The noise-free flank_12km crossing through the live chain's tracker, its measured positions given a small fixed
     scatter (+-3 m along track, +-1 m in range) and the last one moved `glint` m along track (negative: ahead of the
-    ship, which runs toward -forward). The live chain measured the last ping 23 to 66 m ahead on popoto_12km seeds 51-60
+    ship, which runs toward -forward). The live chain measured the last ping 23 to 66 m ahead on flank_12km seeds 51-60
     (the ship side-on, a coherent sum of its five points; D-157, sonar-ljh)."""
     from gpusonar import detect
     tracker = detect.Tracker(**LIVE_TRACKER_12KM)
-    for t, d in popoto_12km_noise_free():
+    for t, d in flank_12km_noise_free():
         tracks = tracker.update(t, [d])
     (tr,) = tracks
     scatter = np.array([(1.0, -3.0), (-1.0, 3.0), (0.5, 2.0), (-0.5, -2.0), (1.0, 1.0), (0.0, glint)])
@@ -455,7 +455,7 @@ def test_the_outlier_test_leaves_gaussian_scatter_and_exact_lines_alone():
     assert classify._fit(exact, None, None, [p[1:] for p in exact], 0.5)[4] == 8
     from gpusonar import detect
     tracker = detect.Tracker(**LIVE_TRACKER_12KM)
-    for at, d in popoto_12km_noise_free():
+    for at, d in flank_12km_noise_free():
         tracks = tracker.update(at, [d])
     assert classify.fitted_points(tracks[0], outlier_alpha=0.01) == 6
 
@@ -524,7 +524,7 @@ def test_outlier_alpha_and_the_fit_limits_growth_are_checked():
 
 # --- sonar-4jm: the fit limit grows with range where asked ---------------------------------------------------------
 
-POPOTO_FIT_RMS_BEARING = 4.0 * (0.2993648934 / 4.8 / 16.0) / np.sqrt(2.0)   # rad: libs/live derives it for popoto_long_range
+FLANK_FIT_RMS_BEARING = 4.0 * (0.2993648934 / 4.8 / 16.0) / np.sqrt(2.0)   # rad: libs/live derives it for flank_long_range
 
 
 def crossing(rng, bearing_sigma, rng_m=20000.0, n=6):
@@ -544,7 +544,7 @@ def crossing(rng, bearing_sigma, rng_m=20000.0, n=6):
 
 def test_the_fit_limit_grows_with_range_where_asked():
     """sonar-4jm: the measured positions scatter across the line of sight by R x the bearing error, which a fit limit
-    from range resolution alone (60 m for the Popoto array) does not follow. At 20 km with 0.2 deg of bearing error
+    from range resolution alone (60 m for the Flank array) does not follow. At 20 km with 0.2 deg of bearing error
     (70 m across) the fixed limit makes uncertain 6 % of ships that are movers without any limit; with the limit grown
     by libs/live's derived 0.63 deg per metre of range (132 m at 12 km, 221 m at 20 km) it binds on none of them. At
     12 km and 0.05 to 0.2 deg (the scatter measured: 0.03-0.05 deg for a point, 0.1-0.3 deg for the ship side-on) the fixed
@@ -554,7 +554,7 @@ def test_the_fit_limit_grows_with_range_where_asked():
         rng = np.random.default_rng(1)
         return sum(classify.classify_tracks([crossing(rng, np.radians(deg), rng_m)], **kw, **more)[0].kind == "mover"
                    for _ in range(400))
-    fixed, grown, none = (movers(0.2, 20000.0, max_fit_rms=60.0), movers(0.2, 20000.0, max_fit_rms=60.0, max_fit_rms_bearing=POPOTO_FIT_RMS_BEARING),
+    fixed, grown, none = (movers(0.2, 20000.0, max_fit_rms=60.0), movers(0.2, 20000.0, max_fit_rms=60.0, max_fit_rms_bearing=FLANK_FIT_RMS_BEARING),
                           movers(0.2, 20000.0, max_fit_rms=None))
     assert grown == none and none - fixed >= 16
     for deg in (0.05, 0.1, 0.2):
@@ -570,15 +570,15 @@ def test_a_grown_fit_limit_still_refuses_positions_that_jump_about():
         tr = crossing(np.random.default_rng(3), 0.0, n=10)
         tr.measured = [tuple(np.asarray(m) + scale * j) for m, j in zip(tr.measured, jump)]
         return tr
-    (c,) = classify.classify_tracks([jumping(1.0)], max_fit_rms=60.0, max_fit_rms_bearing=POPOTO_FIT_RMS_BEARING)
+    (c,) = classify.classify_tracks([jumping(1.0)], max_fit_rms=60.0, max_fit_rms_bearing=FLANK_FIT_RMS_BEARING)
     assert c.fit_rms > 300.0 and c.kind == "uncertain"
     near = jumping(0.2)
     (fixed,) = classify.classify_tracks([near], max_fit_rms=60.0)
     assert 60.0 < fixed.fit_rms < 70.0 and fixed.kind == "uncertain"
-    assert [c.kind for c in classify.classify_tracks([near], max_fit_rms=60.0, max_fit_rms_bearing=POPOTO_FIT_RMS_BEARING,
+    assert [c.kind for c in classify.classify_tracks([near], max_fit_rms=60.0, max_fit_rms_bearing=FLANK_FIT_RMS_BEARING,
                                                       origin=(0.0, 0.0))] == ["mover"]
     # The range is from `origin`: the sonar 19 km nearer the ship, the limit is 60 m again.
-    assert [c.kind for c in classify.classify_tracks([near], max_fit_rms=60.0, max_fit_rms_bearing=POPOTO_FIT_RMS_BEARING,
+    assert [c.kind for c in classify.classify_tracks([near], max_fit_rms=60.0, max_fit_rms_bearing=FLANK_FIT_RMS_BEARING,
                                                       origin=(19000.0, 0.0))] == ["uncertain"]
 
 

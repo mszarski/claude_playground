@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Where the simulator spends a ping's wall time, stage by stage (sonar-0kor; sim/stage_timer.py).
 
-    tools/sim_stage_timing.py --scene popoto_12km_3row --pings 2 --sim-backend cuda --json out.json
-    tools/sim_stage_timing.py --scene popoto_12km_3row --pings 2 --set sonar=popoto_long_range_3x40
+    tools/sim_stage_timing.py --scene flank_12km_3row --pings 2 --sim-backend cuda --json out.json
+    tools/sim_stage_timing.py --scene flank_12km_3row --pings 2 --set sonar=flank_long_range_3x40
     tools/sim_stage_timing.py --scene fls_120k_transit --pings 3 --sim-backend host --check-off
 
 Simulates `configs/scenarios/NAME.yaml` (its own seed; `--pings` pings; the eigenray scenes need GPUSONAR_BELLHOP)

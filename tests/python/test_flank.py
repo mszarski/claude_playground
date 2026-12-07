@@ -1,7 +1,7 @@
 """Milestone 10 (part): flank-array beamforming and the sonar equation.
 
 Acceptance covered here: the far-field beamformer and backprojection agree; beam width
-and grating lobes match theory for `flank_32` and both `popoto_8` layouts; the detection
+and grating lobes match theory for `flank_32` and both `flank_8` layouts; the detection
 range in simulation matches the sonar-equation tool within 3 dB.
 """
 
@@ -105,9 +105,9 @@ def test_flank_32_beam_width_and_no_grating_lobes():
 
 
 @pytest.mark.parametrize("layout", ["dense", "sparse"])
-def test_popoto_8_layouts_match_their_predicted_patterns(layout):
+def test_flank_8_layouts_match_their_predicted_patterns(layout):
     over = {"array": {"layout_choice": layout}}
-    sonar, bearings, row = measured_pattern("popoto_8", over, 85.0, n=1701, range_m=1500.0)
+    sonar, bearings, row = measured_pattern("flank_8", over, 85.0, n=1701, range_m=1500.0)
     x = sonar.positions[:, 0]
     rep = flank.ambiguity_report(x, 20e3, 35e3)
     # Beam width: measured (wideband pulse) against the narrowband pattern at band centre.
@@ -140,7 +140,7 @@ def test_array_pattern_of_a_uniform_array_has_grating_lobes_where_expected():
 # --- transmit blanking ---------------------------------------------------------------------------
 
 def test_transmit_blanking_zeroes_the_pulse_interval():
-    sonar = SonarModel.load("popoto_8", {"receive": {"window": {"range": [0.0, 150.0]}},     # starts at transmit
+    sonar = SonarModel.load("flank_8", {"receive": {"window": {"range": [0.0, 150.0]}},     # starts at transmit
                                           "transmit": {"waveform": {"duration": 0.05}}})
     rec = simulate_ping(sonar, make_pose(), Scene(), noise_rms=1e-3, adc=False, rng=np.random.default_rng(0))
     flank.blank_transmit(rec, guard=0.01, taper=0.005)
@@ -227,7 +227,7 @@ def test_sonar_equation_reproduces_the_plans_phase_6_link_budget(range_m, source
     assert eq.absorption_db_per_m() * 1000 == pytest.approx(0.64, abs=0.06)       # plan: ~0.64 dB/km
 
 
-def test_sonar_equation_against_the_plans_popoto_estimate():
+def test_sonar_equation_against_the_plans_flank_estimate():
     """docs/plan, Phase 0: +10 dB target, 0.5 s chirp, eight elements, 190 dB source:
     about 37 dB at 1 km, 13 dB at 2 km, none by 3 km. The plan does not state the noise
     level it used; 38 dB re 1 uPa^2/Hz reproduces both figures."""
@@ -241,7 +241,7 @@ def test_sonar_equation_against_the_plans_popoto_estimate():
 
 
 def test_configs_carry_the_plans_front_end_numbers():
-    p = SonarModel.load("popoto_8").config
+    p = SonarModel.load("flank_8").config
     assert p["receive"]["gain_db"] == 43.0                      # 43 dB preamp
     assert p["receive"]["adc_full_scale"] == pytest.approx(0.0185 * 10 ** (43 / 20), rel=0.01)   # 37 mVpp at the input
     assert p["transmit"]["waveform"]["duration"] == 0.5

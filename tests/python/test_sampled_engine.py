@@ -108,10 +108,10 @@ def test_engines_agree_on_phase_codes_and_other_sources(kind, source, extra):
     if source in ("barker", "mseq"):
         n_chips = 13 if source == "barker" else 127
         wave["duration"] = n_chips / 7500.0
-    sonar = sonar_with("popoto_8", wave, 280.0, 330.0, kind)
+    sonar = sonar_with("flank_8", wave, 280.0, 330.0, kind)
     a, b = both(sonar, make_pose(velocity=(0.0, 1.0, 0.0)), _five_targets(sonar, 300.0),
                 absorption_model="francois_garrison")
-    assert_same(a.samples.array, b.samples.array, f"popoto_8 {source} ({kind})")
+    assert_same(a.samples.array, b.samples.array, f"flank_8 {source} ({kind})")
 
 
 @pytest.mark.parametrize("kind", ["baseband", "real"])

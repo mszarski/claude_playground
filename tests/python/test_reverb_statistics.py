@@ -135,7 +135,7 @@ def test_texture_is_the_same_on_both_engines():
     assert out[0][1] == out[1][1]
 
 
-def empty_ping(ranges=(25.0, 230.0), fs=20e3, waveform=None, name="popoto_8"):
+def empty_ping(ranges=(25.0, 230.0), fs=20e3, waveform=None, name="flank_8"):
     wf = {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3, "duration": 2e-3, "window_alpha": 0.0,
           "source_level_db_rms": None, "amplitude": 1.0}
     wf.update(waveform or {})
@@ -505,7 +505,7 @@ def test_a_scenario_item_takes_the_density(monkeypatch):
     """simulate_ping's `reverberation` item hands `statistics` with a density to the generator as it is."""
     monkeypatch.setattr(reverb, "CellTexture", Recorded)
     Recorded.made.clear()
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [60.0, 200.0]}, "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3,
                                                           "duration": 2e-3, "window_alpha": 0.0,
@@ -699,7 +699,7 @@ def test_band_taper_leaves_the_band_alone():
 def test_band_taper_is_the_same_on_both_engines():
     out = []
     for engine in ("cpp", "numpy"):
-        sonar = SonarModel.load("popoto_8", {
+        sonar = SonarModel.load("flank_8", {
             "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]},
                         "sensitivity_db": None},
             "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3,

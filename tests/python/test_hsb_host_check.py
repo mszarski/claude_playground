@@ -1,4 +1,4 @@
-"""tools/hsb_host_check.py (sonar-02c): the read-only check of a host for Sensor Bridge's socket receiver at a Popoto
+"""tools/hsb_host_check.py (sonar-02c): the read-only check of a host for Sensor Bridge's socket receiver at a Flank
 build's rate. The logic is tested on injected readings (a container like the ones used so far, a host set up as Sensor
 Bridge's guide asks); one test runs the tool on this machine and checks only its exit status and JSON."""
 import json
@@ -86,13 +86,13 @@ def test_a_host_set_up_as_the_guide_asks_is_ready_and_gets_the_studys_command():
     assert core["found"]["in_process_affinity"] is False and core["found"]["in_cgroup_cpuset"] is True
     study = next(c for c in report["commands"] if "GPUSONAR_HSB_STUDY=1" in c)
     assert 'GPUSONAR_HSB_STUDY_CONFIGS="400:def:4 400:31326208:4"' in study and "GPUSONAR_HSB_STUDY_RECEIVER_CORE=2" in study
-    assert "-k test_popoto_rate_loopback_study" in study
+    assert "-k test_flank_rate_loopback_study" in study
     assert not any("HSB_EMULATOR_UDP_SOCKET" in c for c in report["commands"])   # raw sockets open here
     assert "Ready to measure." in hc.render(report)
     # Every test the commands name exists.
     src = (ROOT / "tests" / "python" / "test_hsb.py").read_text()
-    assert "def test_popoto_rate_loopback_study" in src and "GPUSONAR_HSB_STUDY_RECEIVER_CORE" in src
-    assert "def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_chains_reports" in src
+    assert "def test_flank_rate_loopback_study" in src and "GPUSONAR_HSB_STUDY_RECEIVER_CORE" in src
+    assert "def test_loopback_at_a_flank_builds_channel_count_and_rate_gives_the_direct_chains_reports" in src
 
 
 def test_a_receiver_core_that_is_not_isolated_is_not_as_asked():
@@ -120,7 +120,7 @@ def test_unread_readings_are_unknown_and_not_ready():
 
 
 def test_seconds_of_stream_follow_the_builds_files():
-    """The stream a Popoto build sends through the loopback, from hardware_builds.json and the frame format: samples
+    """The stream a Flank build sends through the loopback, from hardware_builds.json and the frame format: samples
     plus one frame header a frame (the identity test_hsb.py holds for the trials), and what a buffer holds of it."""
     got = {r["channels"]: r for r in rates()}
     assert sorted(got) == sorted({b["channels"] for b in BUILDS}) == [32, 64, 96, 120]          # 120: the 3 x 40 alternate (D-322)

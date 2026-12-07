@@ -588,7 +588,7 @@ def test_fitted_noise_through_run_scenario(tmp_path, field):
     _, model = field
     path = str(tmp_path / "m.h5")
     model.save(path)
-    cfg = {"sonar": "popoto_8", "sonar_overrides": {"receive": {"kind": "real", "sample_rate": FS, "window": {"range": [200.0, 800.0]}}},
+    cfg = {"sonar": "flank_8", "sonar_overrides": {"receive": {"kind": "real", "sample_rate": FS, "window": {"range": [200.0, 800.0]}}},
            "scene": [], "platform": {"position": [0.0, 0.0, 10.0]}, "pings": {"count": 1},
            "receiver": {"adc": False, "ambient_noise": {"model": "fitted", "file": path, "gain_db": 0.0, "allow_uncovered": True}}}
     rec = run_scenario(cfg).records[0]

@@ -16,7 +16,7 @@ targets:
   - name: ship
     title: "Near-surface ship (the 12 km design's ship-sized reference)"
     target_strength_db: 25.0         # ASSUMED: the +25 dB "ship-sized target" the 12 km link budget has used from the start (docs/DESIGN.md Sec. 5)
-    depth_m: [2.0, 6.0]              # ASSUMED: around the 4 m of the popoto_12km scenario's ship; the echo may come from anywhere on the wetted hull
+    depth_m: [2.0, 6.0]              # ASSUMED: around the 4 m of the flank_12km scenario's ship; the echo may come from anywhere on the wetted hull
     speed_m_s: [0.0, 6.0]            # the scenario's ship crosses at 6 m/s
     status: assumed
     note: "the budget's reference figure, not a measurement of any ship"

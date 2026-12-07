@@ -171,7 +171,7 @@ def test_an_established_track_is_scored_before_a_nearer_uncertain_one():
 # --- D-157: an extended object is scored from its outline --------------------------------------------------------
 
 SHIP = {"position": [800.0, 12000.0, 4.0], "velocity": [-6.0, 0.0, 0.0],
-        "footprint": [[740.0, 12000.0], [860.0, 12000.0]]}           # popoto_12km's five points, 120 m along x
+        "footprint": [[740.0, 12000.0], [860.0, 12000.0]]}           # flank_12km's five points, 120 m along x
 
 
 def _ship_track(i, dx, dy, vx=-6.0, n=6, dt=19.9):
@@ -238,14 +238,14 @@ def test_the_gate_and_false_movers_use_the_outline():
 
 
 def test_footprints_of_the_scene_items():
-    """gallery.item_footprint: the convex hull of several points (popoto_12km's ship: the segment from 740 to 860 m),
+    """gallery.item_footprint: the convex hull of several points (flank_12km's ship: the segment from 740 to 860 m),
     the plan of a hull or boat (length along the heading, the beam across), the rectangle of a small box; a sphere and
     a single point have none. The footprints go through the capture's JSON."""
     import sys
     sys.path.insert(0, str(ROOT / "tools"))
     import gallery
     from gpusonar.config import load_scenario_config
-    ship = gallery.scene_truth(load_scenario_config("popoto_12km"))["ship"]
+    ship = gallery.scene_truth(load_scenario_config("flank_12km"))["ship"]
     assert np.allclose(ship.footprint, [[740.0, 12000.0], [860.0, 12000.0]]) and np.allclose(ship[0], [800.0, 12000.0, 4.0])
     hull = gallery.item_footprint({"type": "hull", "origin": [230.0, 60.0, 0.0], "length": 12.0, "beam": 3.5, "heading_deg": -90.0})
     assert np.ptp(hull[:, 1]) == pytest.approx(12.0) and np.ptp(hull[:, 0]) == pytest.approx(3.5, abs=1e-3)

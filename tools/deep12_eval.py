@@ -10,10 +10,10 @@ set); ss<n>_<lfm|hfm><seconds>[p<level>][_cfar] states its transmission whole (`
 linear case stays linear whatever the shipped sonar sends. The former baseline (1 s linear, shipped until D-256) is
 `ss3_lfm1`, kept as a named comparison (`former_baseline`).
 
-For each case (sea state x transmission x filter) and each target of popoto_12km_deep_sea_state_5, beside what the chain
+For each case (sea state x transmission x filter) and each target of flank_12km_deep_sea_state_5, beside what the chain
 measured (tools/doppler_bank_eval.py: detected pings, the mean margin over the detected pings, tracked and its class at the
 last ping; the false detections on the target-free pings at the default budget), the planner's prediction for the SAME site,
-sea state, class, geometry and energy, from the trade study's own functions (tools/popoto_trade_study.py: `variant_spec`,
+sea state, class, geometry and energy, from the trade study's own functions (tools/flank_trade_study.py: `variant_spec`,
 `predict_point`, `sweep_mismatch_loss_db`, `tx_sites`; nothing typed):
 
 - `planner_margin_db`: the planner's margin for this target where it is (its own depth, the scene's 225 m, its range at the
@@ -24,7 +24,7 @@ sea state, class, geometry and energy, from the trade study's own functions (too
   single-sample threshold the chain used (from the measurement's JSON), for an echo with no radial speed;
 - `predicted_mover_db`: that less the plain filter's closed-form PEAK loss at the target's mean true range rate (linear
   sweep: `sweep_mismatch_loss_db`; hyperbolic: gpusonar.doppler.hfm_doppler); for the bank, the zero-speed one;
-- `table_db`: the trade study's own cell (docs/design/popoto_trade_study.json, `--transmit`: worst over the class's depths
+- `table_db`: the trade study's own cell (docs/design/flank_trade_study.json, `--transmit`: worst over the class's depths
   at its recommended own depth, low target strength) where the grid has the option, and its plain-filter mover columns;
 - `difference_db`: measured less predicted (`predicted_mover_db`), on the pings detected;
 - `predicted_one_highlight_db`: `predicted_mover_db` less 10 log10(highlights): what ONE of a hull's equal highlights should
@@ -50,10 +50,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "tools"))
 
-SCENE = "popoto_12km_deep_sea_state_5"
+SCENE = "flank_12km_deep_sea_state_5"
 CLASS_OF = {"closing": "large_submerged", "oblique": "large_submerged", "crossing": "large_submerged", "point": "large_submerged", "ship": "ship"}
 WAVES = {"lfm1": ("lfm", 1.0, 197.0), "hfm1": ("hfm", 1.0, 197.0), "lfm4p200": ("lfm", 4.0, 200.0), "hfm4p200": ("hfm", 4.0, 200.0)}
-SHIPPED = ("hfm", 2.0, 197.0)       # configs/sonars/popoto_long_range.yaml since D-256 (tests/python/test_hfm_baseline.py holds the two together)
+SHIPPED = ("hfm", 2.0, 197.0)       # configs/sonars/flank_long_range.yaml since D-256 (tests/python/test_hfm_baseline.py holds the two together)
 WF = "sonar_overrides.transmit.waveform"
 DESIGN = {"baseline": "baseline (shipped since D-256: hyperbolic 2 s, 197 dB, plain filter)",
           "lfm1": "former baseline (1 s, 197 dB, linear; shipped until D-256)", "lfm4p200": "sea-state-5 alternate (4 s, 200 dB), linear",
@@ -89,11 +89,11 @@ _CACHE: dict = {}
 
 def _study():
     if "T" not in _CACHE:
-        import popoto_trade_study as T
+        import flank_trade_study as T
         from gpusonar import environment
         _CACHE["T"] = T
         _CACHE["envs"] = T.tx_sites(environment.load_list("illustrative"))
-        _CACHE["grid"] = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]["grid"]["results"]
+        _CACHE["grid"] = json.loads((ROOT / "docs" / "design" / "flank_trade_study.json").read_text())["transmit"]["grid"]["results"]
     return _CACHE["T"], _CACHE["envs"], _CACHE["grid"]
 
 
@@ -201,7 +201,7 @@ def prediction(case: str) -> dict:
     T, envs, grid = _study()
     k = parse_case(case)
     P = predict(case, threshold_db=9.45373)                 # the chain's single-sample threshold in this window (detector_scales)
-    tx = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]
+    tx = json.loads((ROOT / "docs" / "design" / "flank_trade_study.json").read_text())["transmit"]
     opt = next((o for o in tx["options"] if o["id"] == P["option"]), None)
     c = 1500.0
     point = P["targets"]["point"]["predicted_chain_margin_db"]

@@ -50,7 +50,7 @@ PYTHONPATH=python python3 tools/gpu_benchmark_all.py --only live,detect --backen
 
 ## 3. Live-chain stage ablation (ideal clocks): `live_chain_ablation_l4_*.json` (`tools/live_chain_ablation.py`)
 
-Measures per-ping `processing_seconds` (median after ping 0 across `--repeats` interleaved passes) on `1`, `2`, and `3` stacked rows (`popoto_vehicle.yaml` / `popoto_vehicle_elevation.yaml` without `sync`), toggling deployment stages (`multiscale` vs `mean`, `coverage`, `elevation`, gradient terms) one at a time.
+Measures per-ping `processing_seconds` (median after ping 0 across `--repeats` interleaved passes) on `1`, `2`, and `3` stacked rows (`flank_vehicle.yaml` / `flank_vehicle_elevation.yaml` without `sync`), toggling deployment stages (`multiscale` vs `mean`, `coverage`, `elevation`, gradient terms) one at a time.
 
 ```bash
 # GPU job mode: GPUSONAR_JOB=liveablate
@@ -58,13 +58,13 @@ PYTHONPATH=python python3 tools/live_chain_ablation.py --backend cuda --json liv
 ```
 
 - Committed files: `live_chain_ablation_l4_{e8d30de,1368f3d,b54b4d1,3d666df,b2a918e}.json`. The authoritative deployed figure (`12.73 / 25.92 / 37.52 ms/ping` for `1 / 2 / 3` rows on L4 with `--fmad=false`) is `live_chain_ablation_l4_b2a918e.json` (`D-150`, job `6b0119eeefaf5e14f4b457ca`).
-- Full-rate `102.4 kHz` (`0.5–13 km`) vs decimate-first GPU timing (`0.48 / 1.03 / 1.49 s` for `1 / 2 / 3` rows) is written to `docs/design/popoto_stage2.json` by `tools/popoto_elevation_bench.py --full-rate --backend cuda` (`GPUSONAR_JOB=elevbench`, `D-136`).
+- Full-rate `102.4 kHz` (`0.5–13 km`) vs decimate-first GPU timing (`0.48 / 1.03 / 1.49 s` for `1 / 2 / 3` rows) is written to `docs/design/flank_stage2.json` by `tools/flank_elevation_bench.py --full-rate --backend cuda` (`GPUSONAR_JOB=elevbench`, `D-136`).
 
 ---
 
 ## 4. Live-chain timing with board `sync` & GPU Doppler `sweep_bank` (`tools/live_chain_timing.py`)
 
-Measures real deployment chain latency including multi-board clock synchronisation (`sync_s` / `stage_s` + `chain_s`) on `102.4 kHz` Popoto trial streams (`D-191..D-195`), and measures the GPU Doppler `sweep_bank` (`off -> max -> cfar`) and `doppler.tone` paths (`D-241`, `D-242`, `D-287`).
+Measures real deployment chain latency including multi-board clock synchronisation (`sync_s` / `stage_s` + `chain_s`) on `102.4 kHz` Flank trial streams (`D-191..D-195`), and measures the GPU Doppler `sweep_bank` (`off -> max -> cfar`) and `doppler.tone` paths (`D-241`, `D-242`, `D-287`).
 
 ```bash
 # 1, 2 and 3 rows with multi-board clock sync (4 OpenMP threads, C++ & Python engines; D-192, D-195)
@@ -83,7 +83,7 @@ OMP_NUM_THREADS=4 PYTHONPATH=python python3 tools/live_chain_timing.py \
 
 ## 5. Holoscan Sensor Bridge frame-path & loopback timing (`tools/hsb_frame_timing.py`, `tests/python/test_hsb.py`)
 
-Profiles `FrameReceiver.take` and `HsbLiveApp`'s single-thread greedy schedule at Popoto `102.4 kHz` rates (`32 / 64 / 96` channels whole-array, or `--per-board` for `4 / 8 / 12` independent 8-channel board streams) without needing physical NIC hardware (`D-186..D-190`, `D-285`), and runs live UDP-patched Sensor Bridge loopback studies when `GPUSONAR_HSB=1` is built.
+Profiles `FrameReceiver.take` and `HsbLiveApp`'s single-thread greedy schedule at Flank `102.4 kHz` rates (`32 / 64 / 96` channels whole-array, or `--per-board` for `4 / 8 / 12` independent 8-channel board streams) without needing physical NIC hardware (`D-186..D-190`, `D-285`), and runs live UDP-patched Sensor Bridge loopback studies when `GPUSONAR_HSB=1` is built.
 
 ```bash
 # Pure-host frame-path & serial-schedule backlog timing (no Holoscan/GPU required)
@@ -94,14 +94,14 @@ PYTHONPATH=python python3 tools/hsb_frame_timing.py --rows 3 --per-board --sched
 GPUSONAR_HSB_TIMING=1 PYTHONPATH=python python3 -m pytest tests/python/test_hsb.py -k timing -s -q
 GPUSONAR_HSB_STUDY=1  PYTHONPATH=python python3 -m pytest tests/python/test_hsb.py -k study  -s -q
 # Host sysctl / socket-buffer readiness check before bare-metal NIC/RoCE runs (D-189):
-python3 tools/hsb_host_check.py --build popoto_face_3x32
+python3 tools/hsb_host_check.py --build flank_face_3x32
 ```
 
 ---
 
 ## 6. 12 km Deep-Site Sea-State & Sparse-Hull Evaluations (`tools/deep12_eval.py`, `tools/doppler_bank_eval.py`)
 
-Evaluates the `3 x 32` Popoto face at `12 km` across Sea States 3, 4, and 5 (`popoto_12km_deep` and `popoto_12km_deep_sea_state_5`, `apl_1994` bubble loss) against `tools/popoto_trade_study.py`'s analytical point-target predictions (`docs/tasks/doppler_deep12_eval.json`, `D-260`, `D-262`, `D-275`), and evaluates opt-in `cfar.hull_span_m: 100.0` (`D-288`, job `6b0ea55a6c5d61fff19305f5`).
+Evaluates the `3 x 32` Flank face at `12 km` across Sea States 3, 4, and 5 (`flank_12km_deep` and `flank_12km_deep_sea_state_5`, `apl_1994` bubble loss) against `tools/flank_trade_study.py`'s analytical point-target predictions (`docs/tasks/doppler_deep12_eval.json`, `D-260`, `D-262`, `D-275`), and evaluates opt-in `cfar.hull_span_m: 100.0` (`D-288`, job `6b0ea55a6c5d61fff19305f5`).
 
 ```bash
 # Analytical point-target prediction only (instant on CPU):
@@ -112,7 +112,7 @@ PYTHONPATH=python python3 tools/deep12_eval.py --predict ss3_baseline
 PYTHONPATH=python python3 tools/deep12_eval.py /work/doppler --json docs/tasks/doppler_deep12_eval.json
 
 # Compare default detector vs opt-in sparse multi-highlight hull detector (D-288):
-PYTHONPATH=python python3 tools/doppler_bank_eval.py popoto_12km_deep --off-only --background 4 --sim-backend cuda --backend cuda \
+PYTHONPATH=python python3 tools/doppler_bank_eval.py flank_12km_deep --off-only --background 4 --sim-backend cuda --backend cuda \
   --chain-set cfar.hull_span_m=100.0 --truth-at reflection --gate-range-m 100 --json hull_deep12.json
 ```
 

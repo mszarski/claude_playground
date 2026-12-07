@@ -9,7 +9,7 @@ when it has a sound-speed profile. `plan` returns, per target class: the margin 
 worst margin over the class's depths at the range of interest (or, when no own depth holds the class there, the own
 depth that maximises the detection reach: `OWN_DEPTH_RULE`, `choose_own_depth`), the band of own depths that hold it, the
 reach against own depth, the target depths left uncovered at one own depth, how many own depths cover all of them, and
-the band of own depths that holds two classes at once. tools/popoto_depth_planner.py is the command
+the band of own depths that holds two classes at once. tools/flank_depth_planner.py is the command
 (`--by-depth CLASS` prints the reach-against-own-depth table and the chosen depth; `by_own_depth` is the same in Python).
 
 An environment is a mapping (`ENVIRONMENT_FIELDS`); a build spec carries a list of them under `environments:` (or the
@@ -46,7 +46,7 @@ OWN_DEPTH_RULE = ("The recommended own depth is the one with the largest margin 
                   "shallower own depth; no crossing between grid ranges is interpolated (the brief carrying the owner's 'option 1, "
                   "continuous coverage' decision, 2026-12-04: 'then margin at the range of interest, then shallower'). The farthest grid range held at all, gaps allowed "
                   "(farthest_range_held_m, a single-lobe figure that depends on the grid; D-294's 'reach'), is reported beside it and "
-                  "decides nothing. tools/popoto_trade_study.py --plan-by reach uses the same rule. The margin-planned and "
+                  "decides nothing. tools/flank_trade_study.py --plan-by reach uses the same rule. The margin-planned and "
                   "reach-planned depths are both kept in the plan (margin_planned, reach_planned). Ours (the owner chose continuous "
                   "coverage, 2026-12-04).")
 
@@ -87,7 +87,7 @@ def best_by_margin(m, i_r: int) -> int:
 
 def best_by_reach(m, rr, i_r: int) -> int:
     """Index of the own depth with the largest detection reach by `reach_key` (the first, i.e. shallowest, on a full tie).
-    `m` is [own depth, range]. tools/popoto_trade_study.py --plan-by reach uses this."""
+    `m` is [own depth, range]. tools/flank_trade_study.py --plan-by reach uses this."""
     m = np.asarray(m, dtype=float)
     return max(range(m.shape[0]), key=lambda j: reach_key(m[j], rr, i_r))
 
@@ -133,7 +133,7 @@ ROWS_GAIN_WHAT = {
     "incoherent": "rows gain against reverberation what the build's detector gains from them against noise (buildspec.detection "
                   "rows_gain_db): the rows' reverberation taken to be independent looks, as the noise is; the most the chain's power sum of "
                   "the rows' maps can gain (ours)",
-    "number": "rows gain the stated dB against reverberation (an input: e.g. a measurement; docs/design/popoto_trade_study.md Sec. 5 "
+    "number": "rows gain the stated dB against reverberation (an input: e.g. a measurement; docs/design/flank_trade_study.md Sec. 5 "
               "measured 2.47 dB for 2 rows and 3.38 dB for 3 on the shelf, ours, one site, 3 pings)",
 }
 
@@ -145,7 +145,7 @@ def rows_gain_against_reverberation(setting, det: dict, where: str = "reverberat
     - None or "none" (the default): 0 dB (bound A).
     - "incoherent": `det["rows_gain_db"]`, the build's detector's own gain from its rows against noise: the rows'
       reverberation as independent looks, as the noise is (the worth of `rows` effective looks to this detector; 3.99 dB
-      for three rows of 32, 2.54 for two). Not 10 log10(rows) (bound B of docs/design/popoto_trade_study.md): adding the
+      for three rows of 32, 2.54 for two). Not 10 log10(rows) (bound B of docs/design/flank_trade_study.md): adding the
       rows' maps in power gains less than that even against noise.
     - a number (dB, >= 0): used as given.
 
@@ -315,19 +315,32 @@ def _cover(held: np.ndarray, own: np.ndarray, most: int = 6) -> list:
     return steps
 
 
+_PLAN_CACHE: dict = {}
+
+
+def _env_phys_key(env: dict) -> str:
+    import json
+    return json.dumps({k: v for k, v in env.items() if k not in ("name", "title")}, sort_keys=True, default=str)
+
+
 def reverberation_of(d: dict, env: dict, own, rr, absorption_db_per_m: float, cache: dict | None = None):
     """(levels [own, range] re the source level, dB, or None; note): the site's reverberation at the delay of a target at each
     range, by the coverage picture's term (C++, libs/live coverage.hpp) with the boundaries' scattering from the ONE rule
     (gpusonar.environment.boundary_scattering) and a beam of one row of the build (unweighted, broadside)."""
     from . import reverb_budget
     psi = reverb_budget.line_beam_integral(d["per_row"][0], d["pitch_m"], d["centre_hz"], d["sound_speed"])
-    key = ("reverb", env.get("name"), tuple(d["band_hz"]), float(psi), float(d["projector_m"][2]), np.asarray(own, float).tobytes(), np.asarray(rr, float).tobytes())
-    if cache is not None and key in cache:
-        return cache[key]
+    use_cache = _PLAN_CACHE if cache is None else cache
+    if cache is not None:
+        key = ("reverb", env.get("name"), tuple(d["band_hz"]), float(psi), float(d["projector_m"][2]), np.asarray(own, float).tobytes(), np.asarray(rr, float).tobytes())
+    else:
+        key = ("reverb", _env_phys_key(env), tuple(d["band_hz"]), float(psi), float(d["projector_m"][2]), float(absorption_db_per_m), np.asarray(own, float).tobytes(), np.asarray(rr, float).tobytes())
+    if key in use_cache:
+        return use_cache[key]
     term = reverb_budget.site_term(env, d["band_hz"], d["sound_speed"], psi, absorption_db_per_m, f"environment {env.get('name')!r}")
     got = (reverb_budget.site_levels_db(term, own, rr, float(d["projector_m"][2]), d["sound_speed"]), term["note"])
-    if cache is not None:
-        cache[key] = got
+    if cache is None and len(_PLAN_CACHE) >= 32:
+        _PLAN_CACHE.pop(next(iter(_PLAN_CACHE)))
+    use_cache[key] = got
     return got
 
 
@@ -381,14 +394,19 @@ def plan(d: dict, env: dict, classes: list, range_of_interest: float = 12000.0, 
         all_target_depths = np.unique(np.round(np.r_[np.geomspace(1.0, deepest, 14 if heavy else 48), [z for c in classes for z in c["depth_m"] if z <= deepest],
                                                      [0.5 * (c["depth_m"][0] + min(c["depth_m"][1], deepest)) for c in classes if c["depth_m"][0] <= deepest]], 2))
     zt = np.asarray(all_target_depths, dtype=float)
-    key = (env.get("name"), float(d["projector_m"][2]), f_lo, f_hi, own.tobytes(), zt.tobytes(), rr.tobytes())
-    if cache is not None and key in cache:
-        fac = cache[key]                                                          # the factor does not depend on the rows
+    use_cache = _PLAN_CACHE if cache is None else cache
+    if cache is not None:
+        key = (env.get("name"), float(d["projector_m"][2]), f_lo, f_hi, own.tobytes(), zt.tobytes(), rr.tobytes())
+    else:
+        key = (_env_phys_key(env), ranged, float(d["projector_m"][2]), f_lo, f_hi, float(eq.absorption_db_per_m()), own.tobytes(), zt.tobytes(), rr.tobytes())
+    if key in use_cache:
+        fac = use_cache[key]                                                      # the factor does not depend on the rows
     else:
         fac = factor(env, f_lo, f_hi, own, zt, rr, float(d["projector_m"][2]), eq.absorption_db_per_m())
         fac = {k: (np.maximum(v, NO_PATH_DB) if isinstance(v, np.ndarray) else v) for k, v in fac.items()}
-        if cache is not None:
-            cache[key] = fac
+        if cache is None and len(_PLAN_CACHE) >= 32:
+            _PLAN_CACHE.pop(next(iter(_PLAN_CACHE)))
+        use_cache[key] = fac
     free = np.asarray(eq.snr(rr)) - threshold_db                                  # margin of a 0 dB target in free field: one row's SNR over the detector's need
     f3 = fac[statistic]
     rl, note = reverberation_of(d, env, own, rr, eq.absorption_db_per_m(), cache) if reverberation else (None, "not included: the plan was asked without it")

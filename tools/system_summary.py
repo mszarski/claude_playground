@@ -595,7 +595,7 @@ FINDINGS = [
      "warn when env has water_depth_m and the tier is free_field", "done (sonar-kvjc): WARNED (E63)"),
     ("environment.bubble_model is never read by the simulator",
      ["E15", "E16", "E55"],
-     "the planners apply the bubble loss; the simulator applies one only when the scene repeats it by hand under time_spread.surface.bubble_loss_db (popoto_12km_deep_sea_state_5 does; E55); a site with bubble_model and no such line simulates no bubble loss without a word",
+     "the planners apply the bubble loss; the simulator applies one only when the scene repeats it by hand under time_spread.surface.bubble_loss_db (flank_12km_deep_sea_state_5 does; E55); a site with bubble_model and no such line simulates no bubble loss without a word",
      "fill time_spread.surface.bubble_loss_db from environment.bubble_model in apply_to_scenario when time_spread.surface is set, and warn when it is not",
      "done (sonar-kvjc): taken from the environment with time_spread.surface (E59), WARNED without it (E60); no shipped scene moves"),
     ("Environment dict bottoms lose shear and layers under eigenray / eigenray3d",

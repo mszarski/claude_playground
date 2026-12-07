@@ -65,7 +65,7 @@
   }
  },
  "builds": {
-  "popoto_face_3x32": {
+  "flank_face_3x32": {
    "pre_d349": {
     "threshold_db": 11.8413,
     "sample_threshold_db": 9.9446,
@@ -121,7 +121,7 @@
     "margin_delta_vs_d349_db": -0.1056
    }
   },
-  "popoto_face_3x32_ss5": {
+  "flank_face_3x32_ss5": {
    "pre_d349": {
     "threshold_db": 11.8155,
     "sample_threshold_db": 9.921,
@@ -177,7 +177,7 @@
     "margin_delta_vs_d349_db": -0.1063
    }
   },
-  "popoto_face_2x32": {
+  "flank_face_2x32": {
    "pre_d349": {
     "threshold_db": 13.2982,
     "sample_threshold_db": 11.2708,
@@ -233,7 +233,7 @@
     "margin_delta_vs_d349_db": -0.1138
    }
   },
-  "popoto_face_1x32": {
+  "flank_face_1x32": {
    "pre_d349": {
     "threshold_db": 15.8335,
     "sample_threshold_db": 13.6767,

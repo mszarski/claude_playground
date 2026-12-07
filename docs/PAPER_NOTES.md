@@ -23,7 +23,7 @@ x along-track, y cross-track, z down.
 | Item | Paper says | Our implementation |
 | --- | --- | --- |
 | Config-driven chain | One config file holds all processing parameters; guarantees reproducibility. | YAML config, loaded and validated in Python, resolved config copied into the processing log and every output file. |
-| Data readers | "All data readers are derived from a base class and implement the necessary methods to read data and navigation." | `Source` base class producing ping records; subclasses for our container, Popoto/generic .wav, the simulator and the Holoscan sources. |
+| Data readers | "All data readers are derived from a base class and implement the necessary methods to read data and navigation." | `Source` base class producing ping records; subclasses for our container, Flank/generic .wav, the simulator and the Holoscan sources. |
 | Outputs | Image products (GeoTIFF; multi-layer GeoTIFF for 3D), debug products, processing log with "performance metrics, processing path choices, and data issues". | GeoTIFF writer, per-stage debug dumps, JSON-lines processing log with timings, choices and validator warnings. |
 
 ### Sec. II-A: forward model, Eq. 1

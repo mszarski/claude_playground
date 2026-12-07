@@ -935,7 +935,7 @@
     "range_doppler": "full",
     "flank_multipath": true
   },
-  "popoto_far_mover": {
+  "flank_far_mover": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -986,13 +986,13 @@
       }
     },
     "seconds": 19.0,
-    "animation": "popoto_far_mover.gif",
+    "animation": "flank_far_mover.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_12km": {
+  "flank_12km": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -1043,13 +1043,13 @@
       }
     },
     "seconds": 44.3,
-    "animation": "popoto_12km.gif",
+    "animation": "flank_12km.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_env_summer_mud_60m": {
+  "flank_env_summer_mud_60m": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -1083,13 +1083,13 @@
       }
     },
     "seconds": 6.9,
-    "animation": "popoto_env_summer_mud_60m.gif",
+    "animation": "flank_env_summer_mud_60m.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_env_winter_sand_200m": {
+  "flank_env_winter_sand_200m": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -1140,13 +1140,13 @@
       }
     },
     "seconds": 24.3,
-    "animation": "popoto_env_winter_sand_200m.gif",
+    "animation": "flank_env_winter_sand_200m.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_env_gravel_30m": {
+  "flank_env_gravel_30m": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -1197,13 +1197,13 @@
       }
     },
     "seconds": 36.1,
-    "animation": "popoto_env_gravel_30m.gif",
+    "animation": "flank_env_gravel_30m.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_env_deep_silt_1000m": {
+  "flank_env_deep_silt_1000m": {
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
@@ -1247,19 +1247,19 @@
       }
     },
     "seconds": 10.0,
-    "animation": "popoto_env_deep_silt_1000m.gif",
+    "animation": "flank_env_deep_silt_1000m.gif",
     "backend": "cuda",
     "quick": false,
     "range_estimate": "first",
     "range_doppler": "full"
   },
-  "popoto_trial_1000m": {
+  "flank_trial_1000m": {
     "peak_range_m": 1000.1266578031749,
     "peak_bearing_deg": 0.0,
     "true_range_m": 1000.0,
     "peak_over_median_db": 29.645273208618164,
     "seconds": 2.1,
-    "animation": "popoto_trial_1000m.gif",
+    "animation": "flank_trial_1000m.gif",
     "backend": "cuda",
     "quick": false
   }

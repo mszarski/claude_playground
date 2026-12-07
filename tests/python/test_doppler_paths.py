@@ -7,7 +7,7 @@ test_doppler_device.py and test_live_cpp.py.
 Held here:
 - the default chain's report line carries no Doppler field (range_rate_m_s, range_rate_step_m_s, doppler_path), on a
   sweep ping and on a train ping, both engines: the report line is a contract (DOPPLER.md section 5, question 6);
-- the default chain on a train compresses with the WHOLE train as its replica (D-237: on popoto_12km_doppler the ship on
+- the default chain on a train compresses with the WHOLE train as its replica (D-237: on flank_12km_doppler the ship on
   0 of 6 pings): its snr on a still target stays at least 3 dB under the tone path's sweep-only replica, so the limit
   cannot change silently, and the record's replica is not touched;
 - the default chain gives a mover no range rate (the plain sweep has none to give);

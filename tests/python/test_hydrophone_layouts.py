@@ -5,7 +5,7 @@ Verifies:
 - Element counts, 3-D body-NED positions, pitches, frequencies, and channel-board maps match `SonarModel` and `buildspec`.
 - All 7 layout & 3-D beam PNGs plus `beams_3d_viewer.html` exist under `docs/layouts/` and are embedded/linked in `docs/HYDROPHONE_LAYOUTS.md`.
 - All 14 `docs/design/build_*_{hardware,timing}.png` stage diagrams (including `face_3x32_ss5`) exist and are linked.
-- Exact 3-D beam physics: `directivity.hpp` -3 dB FWHM, 6 kHz Popoto azimuth grating lobe (`sonar-68e`), and unequal 3-row Vernier elevation cancellation.
+- Exact 3-D beam physics: `directivity.hpp` -3 dB FWHM, 6 kHz Flank azimuth grating lobe (`sonar-68e`), and unequal 3-row Vernier elevation cancellation.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ EXPECTED_LAYOUT_PNGS = [
     "overview_all_sonars.png",
     "fls_arrays.png",
     "sas_and_subbottom_arrays.png",
-    "popoto_and_flank_arrays.png",
+    "flank_arrays.png",
     "beam_patterns_and_grating_lobes.png",
     "formed_beams_3d.png",
     "beams_3d_gallery.png",
@@ -79,12 +79,12 @@ def test_every_sonar_yaml_is_covered_and_matches_sonar_model():
         assert np.array_equal(meta["channel_board"], m.channel_board)
 
     # Specific architectural invariants from configs/sonars/*.yaml:
-    assert summaries["popoto_4x7"]["n_channels"] == 32
-    assert summaries["popoto_4x7"]["n_hydrophones"] == 28
-    assert summaries["popoto_4x7"]["dedicated_ref_channels"] == [7, 15, 23, 31]
+    assert summaries["flank_4x7"]["n_channels"] == 32
+    assert summaries["flank_4x7"]["n_hydrophones"] == 28
+    assert summaries["flank_4x7"]["dedicated_ref_channels"] == [7, 15, 23, 31]
     assert summaries["l12_5d"]["mux_groups"] == [list(range(0, 64)), list(range(64, 128))]
-    assert summaries["popoto_long_range_3row"]["row_heights_up_m"] == pytest.approx([-0.75, -0.20, 0.75])
-    assert summaries["popoto_long_range_3row"]["row_z_ned_m"] == pytest.approx([0.75, 0.20, -0.75])
+    assert summaries["flank_long_range_3row"]["row_heights_up_m"] == pytest.approx([-0.75, -0.20, 0.75])
+    assert summaries["flank_long_range_3row"]["row_z_ned_m"] == pytest.approx([0.75, 0.20, -0.75])
 
 
 def test_markdown_reference_is_up_to_date_and_all_links_exist():
@@ -139,8 +139,8 @@ def test_layout_png_dimensions_and_exact_3d_beam_physics():
     d_amp = float(hld.directivity_3d(m_fls["boresight"], m_fls["rx_bw_az_rad"], m_fls["rx_bw_el_rad"], dir_half_el[None, :], 1.0)[0])
     assert 20.0 * math.log10(d_amp) == pytest.approx(-3.0103, abs=0.05)
 
-    # 2. Popoto 6 kHz azimuth grating lobe when steered past +-41.81 deg (`sonar-68e`)
-    m_pop = hld.sonar_summary("popoto_long_range")
+    # 2. Flank 6 kHz azimuth grating lobe when steered past +-41.81 deg (`sonar-68e`)
+    m_pop = hld.sonar_summary("flank_long_range")
     assert m_pop["grating_free_deg"] == pytest.approx(math.degrees(math.asin(0.25 / 0.15 - 1.0)), abs=1e-4)
     az_scan = np.linspace(-90.0, 90.0, 3601)
     dirs_az = hld.unit_dirs_from_az_el(m_pop, np.radians(az_scan), np.zeros_like(az_scan))
@@ -150,7 +150,7 @@ def test_layout_png_dimensions_and_exact_3d_beam_physics():
     assert resp_6k[idx_gl] > 0.999  # full 0 dB grating alias in real space
 
     # 3. Unequal 3-row Vernier spacing breaks the +-23.58 deg 0 dB uniform-spacing elevation grating lobe
-    m_3r = hld.sonar_summary("popoto_long_range_3row")
+    m_3r = hld.sonar_summary("flank_long_range_3row")
     pos_unif = m_3r["positions"].copy()
     pos_unif[32:64, 2] = 0.0
     el_gl = math.degrees(math.asin(0.30 / 0.75))  # 23.578 deg at 5 kHz (sin_el = 0.40)
@@ -160,7 +160,7 @@ def test_layout_png_dimensions_and_exact_3d_beam_physics():
     expected_vernier = abs(2.0 + np.exp(-1j * 2.0 * math.pi * (0.20 * 0.40) / 0.30)) / 3.0
     assert amp_unif_gl == pytest.approx(1.0, abs=1e-4)  # 0.00 dB alias when middle row is at 0.00 m
     assert amp_ship_gl == pytest.approx(expected_vernier, rel=1e-4)  # -2.93 dB with middle row at -0.20 m
-    d_ship = bs.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
+    d_ship = bs.describe_shipped("flank_long_range_3row", "flank_vehicle_elevation")
     assert d_ship["elevation"]["highest_repeat_db"] == pytest.approx(-4.20, abs=0.05)
 
 

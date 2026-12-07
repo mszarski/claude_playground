@@ -528,8 +528,8 @@ Ordered by value per effort. None changes a default without the owner. Shipped e
 18 use `{model: chapman_harris}`: FLS at 120/170/330 kHz, 5 m/s (`fls_120k_transit`,
 `fls_120k_cluttered_seabed`, `fls_170k_transit`, `fls_170k_traffic`, `fls_330k_transit`); flank_32 6-10 kHz
 (`flank_patrol` 5 m/s, `flank_sst_shallow` 6, `flank_sst_spread` 6, `sst_pursuit` 8, bistatic);
-`popoto_far_mover` 6-10 kHz, 5 m/s; popoto_long_range 4-6 kHz, 5 m/s from the environment (`popoto_12km`,
-`_2row`, `_3row`, `_two_ships`, `popoto_env_*` x4). The bubble-loss default is `apl_1994` (builds) and two
+`flank_far_mover` 6-10 kHz, 5 m/s; flank_long_range 4-6 kHz, 5 m/s from the environment (`flank_12km`,
+`_2row`, `_3row`, `_two_ships`, `flank_env_*` x4). The bubble-loss default is `apl_1994` (builds) and two
 scenarios type `bubble_loss_db: 0.5`.
 
 **WP1 (S): tests that hold what is now confirmed; documentation status.** Tests first (characterisations,

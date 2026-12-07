@@ -13,7 +13,7 @@ process (`GPUSONAR_BELLHOP`).
 For each of the 10 unconverged shipped `eigenray` scenarios identified in `sonar-1b94` (`docs/own_rays_vs_bellhop.json`),
 this tool:
 1. Steps an extended beam-count ladder from the shipped `n_beams` (Bellhop's automatic count when `0`, or `201` on
-   `popoto_12km_ocean_front`; up to `89,600` beams on `fjord_testauv_trial_1row` past `5600`) to find the minimum
+   `flank_12km_ocean_front`; up to `89,600` beams on `fjord_testauv_trial_1row` past `5600`) to find the minimum
    converged `n_beams` under the `sonar-1b94` convergence rule (`>= 2.5x..4x` more beams moves target incoherent level
    by `<= 0.2 dB`, grid median by `<= 0.1 dB`, and grid p90 by `<= 0.5 dB`), or characterizes any vertex-induced
    oscillation when a piecewise-linear bed vertex keeps point levels oscillating.
@@ -42,40 +42,40 @@ import warnings
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 UNCONVERGED_SCENES = (
-    "popoto_12km_ocean_front",
+    "flank_12km_ocean_front",
     "ssp_front_testauv_trial_1row",
     "fjord_testauv_trial_1row",
     "ssp_thermocline_static_trial_3row",
     "flank_ridge_nx2d",
-    "popoto_env_winter_sand_200m",
+    "flank_env_winter_sand_200m",
     "fjord_static_trial_3row",
     "fjord_static_trial_2row",
     "ssp_front_static_trial_2row",
-    "popoto_env_summer_mud_60m",
+    "flank_env_summer_mud_60m",
 )
 
 CONVERGED = {"target_db": 0.2, "grid_median_db": 0.1, "grid_p90_db": 0.5}
 
 # Extended beam ladders (multiples of shipped n0). `fjord_testauv_trial_1row` extends past 5600 (10x) to 11200, 22400,
-# 44800 and 89600 (20x..160x); `popoto_12km_ocean_front` steps 201 -> 2010 -> 4020 -> 8040 -> 16080 -> 20100.
+# 44800 and 89600 (20x..160x); `flank_12km_ocean_front` steps 201 -> 2010 -> 4020 -> 8040 -> 16080 -> 20100.
 SCENE_LADDERS = {
-    "popoto_12km_ocean_front": (1, 10, 20, 40, 80, 100),
+    "flank_12km_ocean_front": (1, 10, 20, 40, 80, 100),
     "fjord_testauv_trial_1row": (1, 2, 4, 10, 20, 40, 80, 160),
     "ssp_front_testauv_trial_1row": (1, 2, 4, 8, 10, 16, 32),
     "fjord_static_trial_3row": (1, 2, 4, 8, 10, 16, 32),
     "fjord_static_trial_2row": (1, 2, 4, 8, 10, 16),
     "ssp_front_static_trial_2row": (1, 2, 4, 8, 10, 16),
     "ssp_thermocline_static_trial_3row": (1, 2, 4, 8, 10, 16),
-    "popoto_env_summer_mud_60m": (1, 2, 4, 8, 10, 16),
-    "popoto_env_winter_sand_200m": (1, 2, 4, 10),
+    "flank_env_summer_mud_60m": (1, 2, 4, 8, 10, 16),
+    "flank_env_winter_sand_200m": (1, 2, 4, 10),
     "flank_ridge_nx2d": (1, 2, 4, 10),
 }
 
 DEPLOY_BY_SONAR = {
-    "popoto_long_range": "popoto_vehicle",
-    "popoto_testauv_1row_clocks": "popoto_testauv_1row",
-    "popoto_static_2row_clocks": "popoto_static_2row",
-    "popoto_static_3row_clocks": "popoto_static_3row",
+    "flank_long_range": "flank_vehicle",
+    "flank_testauv_1row_clocks": "flank_testauv_1row",
+    "flank_static_2row_clocks": "flank_static_2row",
+    "flank_static_3row_clocks": "flank_static_3row",
     "flank_32": None,
 }
 

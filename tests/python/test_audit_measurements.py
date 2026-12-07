@@ -1,4 +1,4 @@
-"""The measurements behind POP-3's headline claims (issue sonar-esy9, docs/tasks/AUDIT_MEASUREMENTS.md): the opt-in switches
+"""The measurements behind FLK-3's headline claims (issue sonar-esy9, docs/tasks/AUDIT_MEASUREMENTS.md): the opt-in switches
 of the tools that make them, in their quick host forms (they measure nothing), and that the document's numbers are the
 committed JSON's.
 
@@ -34,7 +34,7 @@ def test_the_bank_eval_chain_build_is_the_deployment_files_chain():
         doppler_bank_eval.CHAIN_BUILD, doppler_bank_eval.CHAIN_SETS = None, []
         assert doppler_bank_eval.chain_config("cpp", False, 3.0) == {"engine": "cpp", "backend": doppler_bank_eval.BACKEND}
         from gpusonar import buildspec as bs
-        doppler_bank_eval.CHAIN_BUILD = "popoto_face_3x32"
+        doppler_bank_eval.CHAIN_BUILD = "flank_face_3x32"
         cfg = doppler_bank_eval.chain_config("cpp", False, 3.0)
         assert cfg["cfar"] == bs.LONG_RANGE_CFAR
         assert cfg["bearings_deg"] == [-60.0, 60.0, 0.5]
@@ -43,7 +43,7 @@ def test_the_bank_eval_chain_build_is_the_deployment_files_chain():
         assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == dict(bs.LONG_RANGE_CFAR, false_alarms_per_ping=3.0)
         doppler_bank_eval.CHAIN_SETS = ["cfar.hull_span_m=0.0"]
         assert doppler_bank_eval.chain_config("cpp", False, 3.0)["cfar"]["hull_span_m"] == 0.0
-        deployed = json.dumps(doppler_bank_eval.build_chain("popoto_face_3x32_ss5"))
+        deployed = json.dumps(doppler_bank_eval.build_chain("flank_face_3x32_ss5"))
         assert '"hull_span_m": 100.0' in deployed
     finally:
         doppler_bank_eval.CHAIN_BUILD, doppler_bank_eval.CHAIN_SETS = old
@@ -60,16 +60,16 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     the build's sonar and deployed chain, the batches' seeds and times, both counts (as deployed and with a 0 dB floor) with
     their intervals, the JSON written; with `attribute` the same pings without the hull scale. It measures nothing."""
     store = tmp_path / "fa.json"
-    got = detector_search_factor.at_default_scene("popoto_12km_deep_sea_state_5", ["popoto_face_3x32"], 2, 30000, backend="host",
+    got = detector_search_factor.at_default_scene("flank_12km_deep_sea_state_5", ["flank_face_3x32"], 2, 30000, backend="host",
                                                   sets=QUICK_SETS + ["environment.sea_state=3"], batch=1, log=lambda *_: None,
                                                   store=store, attribute=True,
                                                   variants=[detector_search_factor.parse_variant("fix=cfar.noise_model=map"),
                                                             detector_search_factor.parse_variant("fix_nohull=cfar.noise_model=map;cfar.hull_span_m=0.0")]
-                                                  )["popoto_face_3x32"]
-    assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
-    assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
+                                                  )["flank_face_3x32"]
+    assert json.loads(store.read_text())["flank_face_3x32"]["pings"] == 2
+    assert got["sonar"] == "flank_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
     assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0
-    # D-360: the deployed chain's nominal budget (3.5e-5 + 5.0e-6 + 2.0e-6 = 4.2e-5 a ping; 2e-4 under D-349), and the proof against it and POP-3.
+    # D-360: the deployed chain's nominal budget (3.5e-5 + 5.0e-6 + 2.0e-6 = 4.2e-5 a ping; 2e-4 under D-349), and the proof against it and FLK-3.
     assert got["chain"]["cfar"]["noise_model"] == "map" and got["budget"] == pytest.approx(4.2e-5) and got["requirement_per_ping"] == 1e-3
     pr = got["proof"]
     assert (pr["found"], pr["pings"], pr["requirement"]) == (got["found"], 2, 1e-3) and pr["budget"] == pytest.approx(4.2e-5)
@@ -96,7 +96,7 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
 
 
 def test_the_proof_verdicts_and_pooling_parts_on_disjoint_seeds():
-    """D-349's proof: the one-sided 95 % bound against the budget (2e-4) and POP-3 (1e-3); parts of one build, scene and chain
+    """D-349's proof: the one-sided 95 % bound against the budget (2e-4) and FLK-3 (1e-3); parts of one build, scene and chain
     on disjoint seeds are summed; parts that differ or overlap are refused; a variant every part ran is pooled with its own
     budget (the detector before D-349: 1e-3)."""
     p = detector_search_factor.proof(0, 15000, 2.0e-4)                  # none in 15 000: bound 2.0e-4
@@ -133,18 +133,18 @@ def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_f
     depth. It measures nothing."""
     out = tmp_path / "doppler"
     env = dict(os.environ, GPUSONAR_DOPPLER_RUNS="deep12", GPUSONAR_DOPPLER_QUICK="1", GPUSONAR_DOPPLER_BACKEND="host", OMP_NUM_THREADS="1",
-               PYTHON=sys.executable, GPUSONAR_DOPPLER_DEEP12_CASES="ss3_baseline", GPUSONAR_DOPPLER_DEEP12_BUILDS="popoto_face_3x32",
+               PYTHON=sys.executable, GPUSONAR_DOPPLER_DEEP12_CASES="ss3_baseline", GPUSONAR_DOPPLER_DEEP12_BUILDS="flank_face_3x32",
                GPUSONAR_DOPPLER_DEEP12_SEEDS="62", GPUSONAR_DOPPLER_DEEP12_CHAIN="build",
-               GPUSONAR_DOPPLER_DEEP12_ARMS="hull|nohull:--chain-set cfar.hull_span_m=0.0 --engines cpp|popoto_face_3x40/other:--engines cpp")
+               GPUSONAR_DOPPLER_DEEP12_ARMS="hull|nohull:--chain-set cfar.hull_span_m=0.0 --engines cpp|flank_face_3x40/other:--engines cpp")
     env.pop("GPUSONAR_UPLOAD_REPO", None)
     got = subprocess.run(["bash", str(ROOT / "tools" / "doppler_gpu_runs.sh"), str(out)], cwd=ROOT, env=env, capture_output=True, text=True,
                          timeout=1500)
     assert got.returncode == 0, got.stdout[-4000:] + got.stderr[-2000:]
     assert got.stdout.count("=== doppler deep12: exit 0") == 2 and "elevation={}" not in got.stdout
-    folder = out / "builds" / "popoto_face_3x32"
+    folder = out / "builds" / "flank_face_3x32"
     on, off = (json.loads((folder / arm / "deep12_ss3_baseline_s62.json").read_text()) for arm in ("hull", "nohull"))
     for res in (on, off):
-        assert res["chain_build"] == "popoto_face_3x32" and "seed=62" in res["set"] and res["own_depth_m"] == 225.0
+        assert res["chain_build"] == "flank_face_3x32" and "seed=62" in res["set"] and res["own_depth_m"] == 225.0
         ping = res["engines"]["cpp"]["off"]["targets"]["oblique"]["pings"][0]
         assert {"depth_m", "depth_sigma_m", "true_depth_m"} <= set(ping) and ping["true_depth_m"] == 50.0
     assert "chain_set" not in on and off["chain_set"] == ["cfar.hull_span_m=0.0"]
@@ -188,10 +188,10 @@ def test_the_json_is_whole_and_consistent(AUDIT):
         assert r["pings"] == sum(x["pings"] for x in mine) and r["found"] == sum(x["found"] for x in mine) and r["runs"] == len(mine)
         assert r["rate_upper_95_one_sided"] == pytest.approx(detector_search_factor.poisson_upper_one_sided(r["found"]) / r["pings"])
     plan = AUDIT["planner"]
-    assert plan["popoto_face_3x32"]["own_depth_m"] == {"large_submerged": 325.0, "ship": 225.0}
-    assert plan["popoto_face_3x32"]["together_own_depth_m"] == 225.0 and plan["popoto_face_3x32_ss5"]["together_own_depth_m"] == 190.0
-    assert {a: AUDIT["deep12"]["runs"]["popoto_face_3x32_ss5"][a]["own_depth_m"] for a in ("z190", "z395")} == {"z190": 190.0, "z395": 395.0}
-    assert AUDIT["deep12"]["runs"]["popoto_face_3x32"]["z325"]["own_depth_m"] == 325.0
+    assert plan["flank_face_3x32"]["own_depth_m"] == {"large_submerged": 325.0, "ship": 225.0}
+    assert plan["flank_face_3x32"]["together_own_depth_m"] == 225.0 and plan["flank_face_3x32_ss5"]["together_own_depth_m"] == 190.0
+    assert {a: AUDIT["deep12"]["runs"]["flank_face_3x32_ss5"][a]["own_depth_m"] for a in ("z190", "z395")} == {"z190": 190.0, "z395": 395.0}
+    assert AUDIT["deep12"]["runs"]["flank_face_3x32"]["z325"]["own_depth_m"] == 325.0
 
 
 def test_the_noise_model_runs_are_whole_and_consistent(AUDIT):
@@ -231,8 +231,8 @@ PROOF = ROOT / "docs" / "tasks" / "falsealarm_d349"
 def test_the_d349_proof_pools_are_their_parts_and_the_documents_state_them():
     """The two pooled JSONs are what `detector_search_factor.pool` makes of the four committed parts (counts, proof and the
     `before` variant); the deployed chain is the long-range default (map, 2e-4); docs/tasks/AUDIT_MEASUREMENTS.md holds the
-    generated proof table; POP-3's text (tools/reference_plan.py, hence docs/DESIGN.md) states the pooled counts and that POP-3
-    is not shown, and docs/design/derived.json keeps POP-3 partly met."""
+    generated proof table; FLK-3's text (tools/reference_plan.py, hence docs/DESIGN.md) states the pooled counts and that FLK-3
+    is not shown, and docs/design/derived.json keeps FLK-3 partly met."""
     jobs = json.loads((PROOF / "jobs.json").read_text())["parts"]
     sys.path.insert(0, str(ROOT / "python"))
     from gpusonar import buildspec as bs
@@ -248,15 +248,15 @@ def test_the_d349_proof_pools_are_their_parts_and_the_documents_state_them():
         d349_cfar = {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
         assert want["chain"]["cfar"] == d349_cfar and set(d349_cfar) <= set(bs.LONG_RANGE_CFAR) and want["pings"] == 10000
         assert want["set"] == [f"environment.sea_state={jobs[names[0]]['sea_state']}"]
-        # what D-349's proof said, worst first: POP-3 not shown at 2e-4, the budget contradicted
+        # what D-349's proof said, worst first: FLK-3 not shown at 2e-4, the budget contradicted
         assert not want["proof"]["shows_requirement_95"] and want["proof"]["contradicts_budget_95"]
     doc = (ROOT / "docs" / "tasks" / "AUDIT_MEASUREMENTS.md").read_text()
     table = audit_measurements.table_proof_d349()
     assert table and table in doc and "9 false detections in 10 000" in doc and "6 in 10 000" in doc
     import reference_plan
     text = reference_plan.d349_proof_text()
-    assert "9 in 10000 (9.0e-04 a ping" in text and "6 in 10000 (6.0e-04 a ping" in text and "**POP-3 is not shown**" in text
+    assert "9 in 10000 (9.0e-04 a ping" in text and "6 in 10000 (6.0e-04 a ping" in text and "**FLK-3 is not shown**" in text
     assert "3.0 to 4.5 times the detector's own budget" in text and "82 in 10000 and 71 in 10000" in text
     assert text in (ROOT / "docs" / "DESIGN.md").read_text()
-    pop3 = next(r for r in json.loads((ROOT / "docs" / "design" / "derived.json").read_text())["requirements"] if r["id"] == "POP-3")
-    assert pop3.get("status") == "met"
+    flk3 = next(r for r in json.loads((ROOT / "docs" / "design" / "derived.json").read_text())["requirements"] if r["id"] == "FLK-3")
+    assert flk3.get("status") == "met"

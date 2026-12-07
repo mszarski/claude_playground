@@ -28,7 +28,7 @@ def _same_resolved(a, b):
 
 
 def test_python_built_equals_yaml_list_entries_field_for_field():
-    _same_resolved(eb.build("slope_1000m_silt_profile", title="1000 m over silt with a thermocline (the popoto_env_deep_silt_1000m scenario's profile), Bellhop",
+    _same_resolved(eb.build("slope_1000m_silt_profile", title="1000 m over silt with a thermocline (the flank_env_deep_silt_1000m scenario's profile), Bellhop",
                             water_depth_m=1000.0, bottom=eb.bottom_numbers(1575.0, 1.7, 1.0),
                             water=eb.pairs([0.0, 50.0, 200.0, 600.0, 1000.0], [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]),
                             wind_speed_m_s=5.0, bottom_scattering={"model": "lambert", "mu_db": -30.0}),

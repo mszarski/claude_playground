@@ -60,7 +60,7 @@ def overload(rec, level=24.0, delay=1e-3, stuck=0.01, tau=3e-3):
 def loud():
     """One ping of the test vehicle's row (0.1 s pulse, window from 50 m, so it opens while the projector is still sending),
     clean and with the overload."""
-    model, clean = ping("popoto_testauv_1row")
+    model, clean = ping("flank_testauv_1row")
     return model, clean, overload(clean)
 
 
@@ -72,7 +72,7 @@ def run(rec, engine, **extra):
 
 
 def test_blank_interval_zeroes_with_raised_cosine_edges_real_and_complex():
-    _, rec = ping("popoto_testauv_1row", window=(50.0, 200.0), noise=0.0)
+    _, rec = ping("flank_testauv_1row", window=(50.0, 200.0), noise=0.0)
     for complex_ in (False, True):
         r = rec.copy()
         if complex_:
@@ -146,7 +146,7 @@ def test_minimum_range_follows_pulse_recovery_and_taper(loud):
     for rec_s, taper in ((0.0, 0.0), (0.02, 0.0), (0.05, 0.01), (0.2, 0.005)):
         report, _, _ = run(clean, "cpp", blanking={"recovery_s": rec_s, "taper_s": taper})
         assert report["blanking"]["min_range_m"] == pytest.approx(0.5 * C * (pulse + rec_s + taper))
-    table = json.loads((ROOT / "docs" / "design" / "popoto_stage2.json").read_text())["blanking"]
+    table = json.loads((ROOT / "docs" / "design" / "flank_stage2.json").read_text())["blanking"]
     assert table["pulses"]["0.1"]["0.05"] == pytest.approx(0.5 * C * (0.1 + 0.05 + table["taper_s"]))
     assert table["pulses"]["1.0"]["0.0"] == pytest.approx(0.5 * C * (1.0 + table["taper_s"]))
     with pytest.raises(ValueError):
@@ -154,7 +154,7 @@ def test_minimum_range_follows_pulse_recovery_and_taper(loud):
 
 
 def test_a_clipped_reference_burst_is_not_used_and_the_board_is_flagged():
-    model, rec = ping("popoto_testauv_1row_clocks")
+    model, rec = ping("flank_testauv_1row_clocks")
     ref = model.config["receive"]["reference"]
     boards = model.config["receive"]["boards"]
     truth = np.array([b["clock_offset"] for b in boards]) - boards[0]["clock_offset"]
@@ -210,7 +210,7 @@ def test_a_clipped_reference_burst_is_not_used_and_the_board_is_flagged():
 
 def test_a_reference_sent_after_the_blanked_stretch_synchronises_as_usual():
     """The remedy: time the first burst after the pulse and the inputs' recovery (the reference's `lead`)."""
-    model, rec = ping("popoto_testauv_1row_clocks", receive={"window": {"range": [50.0, 600.0]}, "reference": {"lead": 0.08}})
+    model, rec = ping("flank_testauv_1row_clocks", receive={"window": {"range": [50.0, 600.0]}, "reference": {"lead": 0.08}})
     ref = model.config["receive"]["reference"]
     assert rec.samples.start_time + ref["lead"] > rec.transmit.waveform.duration + BLANK["recovery_s"] + BLANK["taper_s"]
     boards = model.config["receive"]["boards"]
@@ -255,7 +255,7 @@ def test_blanking_on_the_simulators_own_overload_model():
     """The same with the simulator doing the clipping: the projector's direct sound (transmit.direct_path) into a
     front end that clips at the ADC's full scale, stays on the rail and recovers (receive.overload; the values are
     illustrative, as everywhere in this file)."""
-    model = SonarModel.load("popoto_testauv_1row", {"receive": {"window": {"range": [50.0, 600.0]},
+    model = SonarModel.load("flank_testauv_1row", {"receive": {"window": {"range": [50.0, 600.0]},
                                                                "overload": {"adc": {"dead_time": 0.01, "recovery_tau": 0.003}}},
                                                    "transmit": {"direct_path": True}})
     rec = simulate_ping(model, make_pose(position=(0.0, 0.0, 10.0)), Scene().add_points([list(TARGET)], target_strength_db=10.0),

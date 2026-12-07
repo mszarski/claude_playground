@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import deep12_eval  # noqa: E402
-import popoto_trade_study as T  # noqa: E402
+import flank_trade_study as T  # noqa: E402
 
 
 def test_cases_parse_and_unknown_ones_are_refused():
@@ -37,7 +37,7 @@ def test_the_prediction_is_the_trade_studys_at_the_scenes_geometry():
     assert pt["planner_margin_db"] == pytest.approx(want["margin_db"], abs=1e-9)
     assert pt["predicted_chain_margin_db"] == pytest.approx(want["chain_snr_expected_db"] - 9.45, abs=1e-9)
     assert pt["closed_form_loss_db"] == pytest.approx(0.0, abs=1e-6) and pt["range_rate_m_s"] == pytest.approx(0.0, abs=1e-9)
-    grid = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]["grid"]["results"]
+    grid = json.loads((ROOT / "docs" / "design" / "flank_trade_study.json").read_text())["transmit"]["grid"]["results"]
     assert pt["table_db"] == grid["deep_no_bottom_return__ss3__apl_1994"]["1 s 197 dB"]["large_submerged"]["margin_db"]
     # Loosened 1.0 -> 1.5 dB on 2026-12-03, said plainly: with the projector at the bottom centre (D-321) the table's cell is the worst
     # of the class's depths at its recommended own depth 325 m (445 m before), the point here is at 50 m under the scene's 225 m:
@@ -128,7 +128,7 @@ def test_any_pulse_and_level_parse_and_the_window_holds_the_pulse():
     assert deep12_eval.parse_case("ss3_lfm1")["design"].startswith("former baseline")      # D-256
     with pytest.raises(ValueError):
         deep12_eval.parse_case("ss3_hfm2_cfar")                 # the bank takes a linear sweep only
-    cfg = load_scenario_config("popoto_12km_deep_sea_state_5", expand=False)
+    cfg = load_scenario_config("flank_12km_deep_sea_state_5", expand=False)
     for T in (2.0, 8.0):
         s = SonarModel.load(cfg["sonar"], {**cfg["sonar_overrides"], "transmit": {"waveform": {"duration": T, "type": "sampled", "source": "hfm"}}})
         start, n = s.window(1500.0)
@@ -162,7 +162,7 @@ def test_the_predictions_were_written_before_the_run_and_are_the_tools(monkeypat
     assert [c["case"] for c in got["cases"]] == list(deep12_eval.ROUND3)
     for c in got["cases"]:
         now = deep12_eval.prediction(c["case"])
-        # D-293 (Q67) enabled the 3rd hull CFAR scale on popoto_face_3x32, shifting the surface-reverberation trace at 12 km against the
+        # D-293 (Q67) enabled the 3rd hull CFAR scale on flank_face_3x32, shifting the surface-reverberation trace at 12 km against the
         # pre-run D-260 JSON: 4.4e-5 dB at most (D-319, measured at f3fa3bd; 2.2e-5 was stated here before).
         assert c["point_predicted_margin_db"] == pytest.approx(now["point_predicted_margin_db"], abs=1e-4)
         assert c["bracket_verdict_resolved_hulls"] == now["bracket_verdict_resolved_hulls"]

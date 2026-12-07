@@ -451,7 +451,7 @@ def test_two_way_paths_without_motion_or_lambert_flags():
 MU_DB = -27.0
 
 
-def empty_ping(name="popoto_8", kind="baseband", fs=20e3, ranges=(25.0, 230.0), duration=2e-3, waveform=None,
+def empty_ping(name="flank_8", kind="baseband", fs=20e3, ranges=(25.0, 230.0), duration=2e-3, waveform=None,
                velocity=(0.0, 0.0, 0.0), rpy=(0.0, 0.0, 0.0), depth=-20.0, position_jitter=0.0):
     wf = {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3, "duration": duration, "window_alpha": 0.0,
           "source_level_db_rms": None, "amplitude": 1.0}
@@ -482,10 +482,10 @@ def relative_difference(a, b):
 REVERB_TOL = 5e-6
 
 REVERB_CASES = {
-    "popoto_8_baseband": (dict(), dict()),
+    "flank_8_baseband": (dict(), dict()),
     # elements off a uniform line: one complex exponential per channel and bin
-    "popoto_8_displaced_elements": (dict(position_jitter=0.01), dict(n_azimuth=60)),
-    "planar_4x7": (dict(name="popoto_4x7"), dict(n_azimuth=60)),
+    "flank_8_displaced_elements": (dict(position_jitter=0.01), dict(n_azimuth=60)),
+    "planar_4x7": (dict(name="flank_4x7"), dict(n_azimuth=60)),
     # uniform line of 32: the per-sector stride path; long pulse, decimated generation
     "flank_32_uniform_decimated": (dict(name="flank_32", ranges=(60.0, 900.0), fs=16e3, duration=0.02),
                                    dict(n_azimuth=180)),
@@ -538,8 +538,8 @@ def test_reverberation_cases_cover_both_steering_paths():
         along = offsets - offsets[0]
         return len(offsets) > 2 and np.allclose(along[1:], np.arange(1, len(offsets))[:, None] * along[1], atol=1e-9)
     kinds = {name: bool(uniform(empty_ping(**REVERB_CASES[name][0]))) for name in REVERB_CASES}
-    assert kinds["popoto_8_baseband"] and kinds["flank_32_uniform_decimated"] and kinds["moving_uniform"]
-    assert not kinds["popoto_8_displaced_elements"] and not kinds["planar_4x7"]
+    assert kinds["flank_8_baseband"] and kinds["flank_32_uniform_decimated"] and kinds["moving_uniform"]
+    assert not kinds["flank_8_displaced_elements"] and not kinds["planar_4x7"]
     assert not kinds["moving_displaced_elements"]
 
 
@@ -584,7 +584,7 @@ def test_cpp_reverberation_level_follows_the_sonar_equation():
 # --- the simulator with either engine --------------------------------------------------------
 
 SCENARIO = {
-    "name": "engine_check", "sonar": "popoto_8", "fidelity": "image_source",
+    "name": "engine_check", "sonar": "flank_8", "fidelity": "image_source",
     "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [30.0, 150.0]}}},
     "environment": {"sound_speed": C},
     "propagation": {"surface_z": 0.0, "bottom_z": 60.0, "max_order": 2,

@@ -32,7 +32,7 @@ NOISE = 2e-4
 def sonar_for(T=2.0, shape="hfm", alpha=0.0, f0=4000.0, f1=6000.0, fs=8000.0, r=R):
     wf = {"duration": float(T), "f_start": f0, "f_stop": f1, "window_alpha": float(alpha)}
     wf.update({"type": "lfm", "source": None} if shape == "lfm" else {"type": "sampled", "source": "hfm"})
-    return SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": fs, "window": {"range": [r - 250.0, r + 250.0]}},
+    return SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": fs, "window": {"range": [r - 250.0, r + 250.0]}},
                                                  "transmit": {"waveform": wf}})
 
 
@@ -143,7 +143,7 @@ def test_a_strong_highlight_close_behind_a_weak_one_is_reported_at_the_weak_one(
 
 
 def test_a_direct_arrival_ahead_of_stronger_paths_close_behind_is_still_the_range():
-    """Shallow water's case (popoto_face_2row_shallow, 100 m of water: surface and bottom paths 0.6 to 1.9 m behind the
+    """Shallow water's case (flank_face_2row_shallow, 100 m of water: surface and bottom paths 0.6 to 1.9 m behind the
     direct one): a 10 dB direct arrival with four 2 to 4 dB stronger paths 0.6 to 1.9 m behind, which add to a peak about
     a metre behind it. The direct arrival's samples stand above what that peak's pulse explains, so pulse reads the
     direct arrival (within 10 cm; the plain edge 0.65 m before it), not the composite peak; both engines alike. On that

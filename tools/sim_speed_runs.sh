@@ -7,9 +7,9 @@
 # utilisation sampled once a second by nvidia-smi during the run (mean, and the share of seconds at 50 % or more).
 #   GPUSONAR_SIMTIMING_RUNS   the runs, ";"-separated, each "label|backend|scene|pings|extra arguments[|main]" (a last
 #                             field "main": in this tree only, not in GPUSONAR_SIMTIMING_TREES; default: the
-#                             package's set: popoto_12km_3row 2 and 6 pings, popoto_12km 4, the 3-row scene with the
-#                             120-channel sonar 2, popoto_12km_deep 4, fls_120k_transit 3, minefield_sas 2 on cuda;
-#                             popoto_12km_3row 2, popoto_12km 2, popoto_12km_deep 2, fls_120k_transit 3, minefield_sas 2
+#                             package's set: flank_12km_3row 2 and 6 pings, flank_12km 4, the 3-row scene with the
+#                             120-channel sonar 2, flank_12km_deep 4, fls_120k_transit 3, minefield_sas 2 on cuda;
+#                             flank_12km_3row 2, flank_12km 2, flank_12km_deep 2, fls_120k_transit 3, minefield_sas 2
 #                             on host)
 #   GPUSONAR_SIMTIMING_TREES  other trees to run the same set in, ";"-separated "label:path" (each with python/gpusonar;
 #                             the built module is copied into it): a before/after in one job on one machine
@@ -20,7 +20,7 @@ case "${1:-}" in -h|--help|"") sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exi
 set -u
 OUT=$1
 mkdir -p "$OUT"
-DEFAULT="3row_2|cuda|popoto_12km_3row|2|--check-off;3row_6|cuda|popoto_12km_3row|6|;1row_4|cuda|popoto_12km|4|;3x40_2|cuda|popoto_12km_3row|2|--set sonar=popoto_long_range_3x40;deep_4|cuda|popoto_12km_deep|4|;fls_3|cuda|fls_120k_transit|3|--check-off;sas_2|cuda|minefield_sas|2|;3row_2_host|host|popoto_12km_3row|2|;1row_2_host|host|popoto_12km|2|;deep_2_host|host|popoto_12km_deep|2|;fls_3_host|host|fls_120k_transit|3|--check-off;sas_2_host|host|minefield_sas|2|"
+DEFAULT="3row_2|cuda|flank_12km_3row|2|--check-off;3row_6|cuda|flank_12km_3row|6|;1row_4|cuda|flank_12km|4|;3x40_2|cuda|flank_12km_3row|2|--set sonar=flank_long_range_3x40;deep_4|cuda|flank_12km_deep|4|;fls_3|cuda|fls_120k_transit|3|--check-off;sas_2|cuda|minefield_sas|2|;3row_2_host|host|flank_12km_3row|2|;1row_2_host|host|flank_12km|2|;deep_2_host|host|flank_12km_deep|2|;fls_3_host|host|fls_120k_transit|3|--check-off;sas_2_host|host|minefield_sas|2|"
 RUNS=${GPUSONAR_SIMTIMING_RUNS:-$DEFAULT}
 LIMIT=${GPUSONAR_SIMTIMING_LIMIT:-3000}
 MODULE=$(ls python/gpusonar/_gpusonar*.so | head -1)

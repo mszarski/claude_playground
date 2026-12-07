@@ -4,7 +4,7 @@ Made by `tools/ssp_range_study.py` at commit e10b17f. Each scenario is simulated
 
 Numbers are the median of the pings the target was detected on; in square brackets every ping. Range error: the detection's range minus the straight-line distance to the target, for the detection's strongest sample / for its first arrival. Elevation: positive up; `straight` is the straight line to the target, which is not where the sound arrives from in this water (see the eigenrays).
 
-## Static array, two rows: a front 1.2 to 1.4 km out, target at 2.6 km (`ssp_front_static_trial_2row`, chain of `configs/deploy/popoto_static_2row.yaml`)
+## Static array, two rows: a front 1.2 to 1.4 km out, target at 2.6 km (`ssp_front_static_trial_2row`, chain of `configs/deploy/flank_static_2row.yaml`)
 
 Target of 15 dB, 60 m deep, 2600 m away horizontally; array at 30 m; the record's sound speed is 1488.75 m/s (the local profile at the array) in both waters.
 
@@ -41,7 +41,7 @@ The simulated sound: Bellhop's arrivals from the array to the target (one way, f
 | local everywhere | -8.1 | 1769.76 | +34.2 | -9.77 | 2 / 2 |
 | local everywhere | -8.4 | 1780.10 | +49.6 | -11.19 | 2 / 3 |
 
-## Static array, three rows: the mixed layer deepens from 15 m to 45 m over 3 km, target at 2.6 km (`ssp_thermocline_static_trial_3row`, chain of `configs/deploy/popoto_static_3row.yaml`)
+## Static array, three rows: the mixed layer deepens from 15 m to 45 m over 3 km, target at 2.6 km (`ssp_thermocline_static_trial_3row`, chain of `configs/deploy/flank_static_3row.yaml`)
 
 Target of 15 dB, 60 m deep, 2600 m away horizontally; array at 30 m; the record's sound speed is 1488.75 m/s (the local profile at the array) in both waters.
 
@@ -78,7 +78,7 @@ The simulated sound: Bellhop's arrivals from the array to the target (one way, f
 | local everywhere | -8.0 | 1769.75 | +34.1 | -9.78 | 2 / 2 |
 | local everywhere | -8.3 | 1780.09 | +49.5 | -11.20 | 2 / 3 |
 
-## Test AUV, one row: a front 200 to 300 m out, target at 500 m (`ssp_front_testauv_trial_1row`, chain of `configs/deploy/popoto_testauv_1row.yaml`)
+## Test AUV, one row: a front 200 to 300 m out, target at 500 m (`ssp_front_testauv_trial_1row`, chain of `configs/deploy/flank_testauv_1row.yaml`)
 
 Target of 10 dB, 15 m deep, 500 m away horizontally; array at 10 m; the record's sound speed is 1497.5 m/s (the local profile at the array) in both waters.
 

@@ -388,7 +388,7 @@ def _measured_r_over_n(name, range_m, bearing=0.0, edit=None):
 
 @pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 def test_a_noise_limited_scene_is_unchanged_and_the_reverberation_is_the_datas_at_long_range():
-    """popoto_env_deep_silt_1000m (1000 m of refracting water over silt, Lambert -30 dB, Chapman-Harris at 5 m/s, the
+    """flank_env_deep_silt_1000m (1000 m of refracting water over silt, Lambert -30 dB, Chapman-Harris at 5 m/s, the
     ship at 10 km): reverberation over noise measured -15.1 dB, predicted -15.4, so the budget with the term is the
     noise-only one within 0.2 dB (0.13 dB). flank_target_10km (100 m over sand, Lambert -27 dB): measured -6.5, predicted
     -5.2; the term costs that target 1.1 dB. Held: each within 1.5 dB of the data."""
@@ -398,10 +398,10 @@ def test_a_noise_limited_scene_is_unchanged_and_the_reverberation_is_the_datas_a
     def former(cfg):
         cfg.setdefault("sonar_overrides", {})["transmit"] = {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}
         return cfg
-    deep = flank_prediction("popoto_env_deep_silt_1000m", (800.0, 10000.0, 4.0), 18.0, edit=former)
+    deep = flank_prediction("flank_env_deep_silt_1000m", (800.0, 10000.0, 4.0), 18.0, edit=former)
     assert abs(deep["sinr_db"] - deep["snr_noise_db"]) < 0.2, deep
-    assert abs(_measured_r_over_n("popoto_env_deep_silt_1000m", 10000.0, edit=former) - deep["r_over_n_db"]) < 1.5
-    shipped = flank_prediction("popoto_env_deep_silt_1000m", (800.0, 10000.0, 4.0), 18.0)
+    assert abs(_measured_r_over_n("flank_env_deep_silt_1000m", 10000.0, edit=former) - deep["r_over_n_db"]) < 1.5
+    shipped = flank_prediction("flank_env_deep_silt_1000m", (800.0, 10000.0, 4.0), 18.0)
     assert shipped["r_over_n_db"] - deep["r_over_n_db"] == pytest.approx(10.0 * np.log10(2.0), abs=0.3), (shipped, deep)
     flat = flank_prediction("flank_target_10km", (0.0, 10000.0, 50.0), 10.0)
     measured = _measured_r_over_n("flank_target_10km", 10000.0)

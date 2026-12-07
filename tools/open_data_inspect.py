@@ -2,13 +2,13 @@
 """Offline format inspector, sidecar generator, and Watermark ping synthesizer for open sonar data.
 
     PYTHONPATH=python python3 tools/open_data_inspect.py PATH [--format json|yaml]
-        [--sidecar-out FILE.yaml] [--pitch-m 0.027] [--popoto-center-hz 23000]
+        [--sidecar-out FILE.yaml] [--pitch-m 0.027] [--flank-center-hz 23000]
 
 Zero network access: inspects a local file or directory and prints a structured JSON or YAML
 summary together with a ready-to-edit `gpusonar` configuration / sidecar stub:
 
-1. Multi-channel `.wav` (`ShipsEar`, `MBARI MARS`, `SanctSound`, `DCLDE`, `ONC`, `Popoto` bench):
-   sample rate, channel count, duration, Nyquist check against Popoto's `23 kHz` centre and
+1. Multi-channel `.wav` (`ShipsEar`, `MBARI MARS`, `SanctSound`, `DCLDE`, `ONC`, `Flank` bench):
+   sample rate, channel count, duration, Nyquist check against Flank's `23 kHz` centre and
    `18–38 kHz` band, and a YAML sidecar stub valid for `gpusonar.sources.WavSource` and
    `tools/fit_noise.py` (with explicit YAML-1.1 floats, never malformed `e3` strings).
 2. FFI `Watermark` / `UACR` `.mat` (`BCH1`, `NOF1`, `NCS1`, `KAU1/2`):
@@ -48,8 +48,8 @@ OCULUS_MAGIC = 0x4F53          # uint16 LE: bytes 0x53 ('S'), 0x4F ('O')
 ARIS_MAGIC = 0x00534C46        # uint32 LE: bytes 'F', 'L', 'S', '\x00'
 DDF_MAGIC = 0x00464444         # uint32 LE: bytes 'D', 'D', 'F', '\x00'
 
-POPOTO_BAND_HZ = (18000.0, 38000.0)
-POPOTO_CENTER_HZ = 23000.0
+FLANK_BAND_HZ = (18000.0, 38000.0)
+FLANK_CENTER_HZ = 23000.0
 
 OCULUS_PART_NAMES = {
     1032: "Oculus M750d (750 kHz / 1.2 MHz)",
@@ -112,11 +112,11 @@ def generate_wav_sidecar_yaml(
     `38.0e3` that plain PyYAML reads as strings).
     """
     nyq = 0.5 * float(sample_rate_hz)
-    if nyq >= POPOTO_BAND_HZ[1] * 1.05:
+    if nyq >= FLANK_BAND_HZ[1] * 1.05:
         f_start, f_stop = 20000.0, 35000.0
-    elif nyq > POPOTO_BAND_HZ[0] * 1.05:
-        f_start = POPOTO_BAND_HZ[0]
-        f_stop = min(POPOTO_BAND_HZ[1], round(0.92 * nyq, 1))
+    elif nyq > FLANK_BAND_HZ[0] * 1.05:
+        f_start = FLANK_BAND_HZ[0]
+        f_stop = min(FLANK_BAND_HZ[1], round(0.92 * nyq, 1))
     else:
         f_start = round(0.20 * nyq, 1)
         f_stop = round(0.80 * nyq, 1)
@@ -175,8 +175,8 @@ def inspect_wav(
     path: Path,
     *,
     pitch_m: float = 0.027,
-    popoto_center_hz: float = POPOTO_CENTER_HZ,
-    popoto_band_hz: tuple[float, float] = POPOTO_BAND_HZ,
+    flank_center_hz: float = FLANK_CENTER_HZ,
+    flank_band_hz: tuple[float, float] = FLANK_BAND_HZ,
 ) -> dict:
     """Inspect a `.wav` file without loading multi-GB PCM payloads when standard PCM."""
     try:
@@ -199,7 +199,7 @@ def inspect_wav(
 
     duration_s = n_samples / fs if fs > 0 else 0.0
     nyquist_hz = 0.5 * fs
-    lo_band, hi_band = float(popoto_band_hz[0]), float(popoto_band_hz[1])
+    lo_band, hi_band = float(flank_band_hz[0]), float(flank_band_hz[1])
     overlap_lo = lo_band
     overlap_hi = min(hi_band, nyquist_hz)
     has_overlap = overlap_hi > overlap_lo
@@ -226,10 +226,10 @@ def inspect_wav(
         "n_samples": n_samples,
         "duration_s": duration_s,
         "bit_depth": bit_depth,
-        "popoto_center_hz": float(popoto_center_hz),
-        "covers_popoto_23khz": bool(nyquist_hz > float(popoto_center_hz)),
-        "covers_popoto_full_band_18_38khz": bool(nyquist_hz >= hi_band),
-        "popoto_band_overlap_hz": [overlap_lo, overlap_hi] if has_overlap else [],
+        "flank_center_hz": float(flank_center_hz),
+        "covers_flank_23khz": bool(nyquist_hz > float(flank_center_hz)),
+        "covers_flank_full_band_18_38khz": bool(nyquist_hz >= hi_band),
+        "flank_band_overlap_hz": [overlap_lo, overlap_hi] if has_overlap else [],
         "compatible_tools": tools,
         "sidecar_yaml": sidecar,
     }
@@ -354,8 +354,8 @@ def inspect_mat(path: Path) -> dict:
     peak_bins = np.argmax(mean_power, axis=1)
     peak_delays_ms = [float(b / ch.fs_delay * 1.0e3) for b in peak_bins]
 
-    in_popoto_active = (band_hi >= 10000.0) and (band_lo <= POPOTO_BAND_HZ[1])
-    in_popoto_18_38 = (band_hi >= POPOTO_BAND_HZ[0]) and (band_lo <= POPOTO_BAND_HZ[1])
+    in_flank_active = (band_hi >= 10000.0) and (band_lo <= FLANK_BAND_HZ[1])
+    in_flank_18_38 = (band_hi >= FLANK_BAND_HZ[0]) and (band_lo <= FLANK_BAND_HZ[1])
 
     return {
         "path": str(path),
@@ -372,8 +372,8 @@ def inspect_mat(path: Path) -> dict:
         "duration_s": ch.duration,
         "delay_span_ms": float(ch.n_delay / ch.fs_delay * 1.0e3),
         "strongest_arrival_delay_ms": peak_delays_ms,
-        "overlaps_popoto_10_38khz": bool(in_popoto_active),
-        "overlaps_popoto_18_38khz": bool(in_popoto_18_38),
+        "overlaps_flank_10_38khz": bool(in_flank_active),
+        "overlaps_flank_18_38khz": bool(in_flank_18_38),
         "compatible_tools": [
             "tools.open_data_inspect.synthesize_watermark_ping_records",
             "gpusonar.sim.channel_replay.replay",
@@ -446,7 +446,7 @@ def synthesize_watermark_ping_records(
     water_depth_m: float = 20.0,
     rx_positions_m: np.ndarray | None = None,
     tx_lever_arm_m: Sequence[float] = (0.0, 0.0, 0.0),
-    array_id: str = "popoto_watermark_4ch",
+    array_id: str = "flank_watermark_4ch",
     seed: int = 0,
 ) -> list:
     """Convolve a `gpusonar` LFM/HFM/CW pulse with a Watermark $h(t, \\tau)$ matrix to emit
@@ -872,8 +872,8 @@ def inspect_path(
     path: str | Path,
     *,
     pitch_m: float = 0.027,
-    popoto_center_hz: float = POPOTO_CENTER_HZ,
-    popoto_band_hz: tuple[float, float] = POPOTO_BAND_HZ,
+    flank_center_hz: float = FLANK_CENTER_HZ,
+    flank_band_hz: tuple[float, float] = FLANK_BAND_HZ,
 ) -> dict:
     """Auto-detect and summarize a local open-dataset file or directory."""
     p = Path(path)
@@ -885,14 +885,14 @@ def inspect_path(
             return inspect_mat(p)
         wavs = sorted(p.glob("*.wav"))
         if wavs:
-            first = inspect_wav(wavs[0], pitch_m=pitch_m, popoto_center_hz=popoto_center_hz, popoto_band_hz=popoto_band_hz)
+            first = inspect_wav(wavs[0], pitch_m=pitch_m, flank_center_hz=flank_center_hz, flank_band_hz=flank_band_hz)
             first["directory_wav_count"] = len(wavs)
             return first
         raise ValueError(f"{p}: directory contains no recognized .mat or .wav files")
 
     suffix = p.suffix.lower()
     if suffix == ".wav":
-        return inspect_wav(p, pitch_m=pitch_m, popoto_center_hz=popoto_center_hz, popoto_band_hz=popoto_band_hz)
+        return inspect_wav(p, pitch_m=pitch_m, flank_center_hz=flank_center_hz, flank_band_hz=flank_band_hz)
     if suffix == ".mat":
         return inspect_mat(p)
     if suffix in (".h5", ".hdf5", ".uff"):
@@ -908,7 +908,7 @@ def inspect_path(
     with open(p, "rb") as f:
         head = f.read(16)
     if len(head) >= 4 and head[:4] == b"RIFF":
-        return inspect_wav(p, pitch_m=pitch_m, popoto_center_hz=popoto_center_hz, popoto_band_hz=popoto_band_hz)
+        return inspect_wav(p, pitch_m=pitch_m, flank_center_hz=flank_center_hz, flank_band_hz=flank_band_hz)
     if len(head) >= 4 and struct.unpack_from("<I", head, 0)[0] in (ARIS_MAGIC, DDF_MAGIC):
         return inspect_aris(p)
     if len(head) >= 2 and struct.unpack_from("<H", head, 0)[0] == OCULUS_MAGIC:
@@ -925,17 +925,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--format", choices=("json", "yaml"), default="json", help="summary output format (default: json)")
     ap.add_argument("--sidecar-out", default=None, metavar="FILE.yaml", help="write generated WAV sidecar YAML stub to FILE.yaml")
     ap.add_argument("--pitch-m", type=float, default=0.027, help="element spacing (m) for generated WAV sidecar (default: 0.027)")
-    ap.add_argument("--popoto-center-hz", type=float, default=POPOTO_CENTER_HZ, help="Popoto centre frequency check in Hz (default: 23000)")
-    ap.add_argument("--popoto-band-hz", default="18000,38000", help="Popoto band check LO,HI in Hz (default: 18000,38000)")
+    ap.add_argument("--flank-center-hz", type=float, default=FLANK_CENTER_HZ, help="Flank centre frequency check in Hz (default: 23000)")
+    ap.add_argument("--flank-band-hz", default="18000,38000", help="Flank band check LO,HI in Hz (default: 18000,38000)")
     args = ap.parse_args(argv)
 
-    lo_str, _, hi_str = args.popoto_band_hz.partition(",")
+    lo_str, _, hi_str = args.flank_band_hz.partition(",")
     band = (float(lo_str), float(hi_str))
     summary = inspect_path(
         args.path,
         pitch_m=args.pitch_m,
-        popoto_center_hz=args.popoto_center_hz,
-        popoto_band_hz=band,
+        flank_center_hz=args.flank_center_hz,
+        flank_band_hz=band,
     )
     if args.sidecar_out and "sidecar_yaml" in summary:
         Path(args.sidecar_out).write_text(summary["sidecar_yaml"], encoding="utf-8")

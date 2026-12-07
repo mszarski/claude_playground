@@ -1,12 +1,12 @@
 {
  "what": "tools/face3x40_study.py: engineering numbers and planner margins of the 3 x 40 candidates beside the default 3 x 32 (ours)",
- "baseline": "popoto_face_3x32",
+ "baseline": "flank_face_3x32",
  "sound_speed_m_s": 1500.0,
  "range_m": 12000.0,
  "builds": {
-  "popoto_face_3x32": {
-   "build": "popoto_face_3x32",
-   "sonar": "popoto_long_range_3row",
+  "flank_face_3x32": {
+   "build": "flank_face_3x32",
+   "sonar": "flank_long_range_3row",
    "title": "Full face, three rows of 32 (recommended)",
    "projector_model": "Neptune T170",
    "rows": 3,
@@ -372,9 +372,9 @@
     }
    }
   },
-  "popoto_face_3x32_ss5": {
-   "build": "popoto_face_3x32_ss5",
-   "sonar": "popoto_long_range_3row_ss5",
+  "flank_face_3x32_ss5": {
+   "build": "flank_face_3x32_ss5",
+   "sonar": "flank_long_range_3row_ss5",
    "title": "Full face, three rows of 32, sea-state-5 transmitter (alternate)",
    "projector_model": "2 x Neptune T170 (vertical stack)",
    "rows": 3,
@@ -740,9 +740,9 @@
     }
    }
   },
-  "popoto_face_3x40": {
-   "build": "popoto_face_3x40",
-   "sonar": "popoto_long_range_3x40",
+  "flank_face_3x40": {
+   "build": "flank_face_3x40",
+   "sonar": "flank_long_range_3x40",
    "title": "Candidate face, three rows of 40 at 0.09 m, one T170 ring",
    "projector_model": "Neptune T170",
    "rows": 3,
@@ -1108,9 +1108,9 @@
     }
    }
   },
-  "popoto_face_3x40_2ring": {
-   "build": "popoto_face_3x40_2ring",
-   "sonar": "popoto_long_range_3x40_2ring",
+  "flank_face_3x40_2ring": {
+   "build": "flank_face_3x40_2ring",
+   "sonar": "flank_long_range_3x40_2ring",
    "title": "Candidate face, three rows of 40 at 0.09 m, two stacked T170 rings",
    "projector_model": "2 x Neptune T170 (vertical stack)",
    "rows": 3,
@@ -1476,9 +1476,9 @@
     }
    }
   },
-  "popoto_face_3x40_4ring": {
-   "build": "popoto_face_3x40_4ring",
-   "sonar": "popoto_long_range_3x40_4ring",
+  "flank_face_3x40_4ring": {
+   "build": "flank_face_3x40_4ring",
+   "sonar": "flank_long_range_3x40_4ring",
    "title": "Candidate face, three rows of 40 at 0.09 m, 5-8 kHz, four stacked T170 rings",
    "projector_model": "4 x Neptune T170 (vertical stack)",
    "rows": 3,
@@ -1849,9 +1849,9 @@
     }
    }
   },
-  "popoto_face_3x40_8k": {
-   "build": "popoto_face_3x40_8k",
-   "sonar": "popoto_long_range_3x40_8k",
+  "flank_face_3x40_8k": {
+   "build": "flank_face_3x40_8k",
+   "sonar": "flank_long_range_3x40_8k",
    "title": "Candidate face, three rows of 40 at 0.09 m, 7-9 kHz mode, one T170 ring",
    "projector_model": "Neptune T170",
    "rows": 3,
@@ -2217,9 +2217,9 @@
     }
    }
   },
-  "popoto_face_3x40_ss5": {
-   "build": "popoto_face_3x40_ss5",
-   "sonar": "popoto_long_range_3x40_ss5",
+  "flank_face_3x40_ss5": {
+   "build": "flank_face_3x40_ss5",
+   "sonar": "flank_long_range_3x40_ss5",
    "title": "Candidate face, three rows of 40 at 0.09 m, two T170 rings, 4 s (sea state 5)",
    "projector_model": "2 x Neptune T170 (vertical stack)",
    "rows": 3,

@@ -26,8 +26,8 @@ core = gs.core
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-TRIAL = "popoto_testauv_trial_1row"             # four boards of 8 on their own clocks, 4 pings 3 s apart
-DEPLOY = ROOT / "configs" / "deploy" / "popoto_testauv_1row.yaml"
+TRIAL = "flank_testauv_trial_1row"             # four boards of 8 on their own clocks, 4 pings 3 s apart
+DEPLOY = ROOT / "configs" / "deploy" / "flank_testauv_1row.yaml"
 EXE = ROOT / "build" / "bin" / "sonar_live"
 # Each board's capture starts at its own sample of the whole-array stream (negative: before the first transmit) and
 # cuts its own blocks: what the merge must undo. Board 0 is the reference (its counter is the merged stream's).
@@ -744,7 +744,7 @@ def test_receive_takes_source_boards_and_checks_them_before_looking_for_the_boar
                           ({"channels": [{"id": 0, "first": 0, "count": 16}, {"id": 1, "first": 16, "count": 8},
                                          {"id": 2, "first": 24, "count": 8}]}, "all one size")):
         path = tmp_path / "deploy.yaml"
-        path.write_text(yaml.safe_dump({"source": {"sonar": "popoto_testauv_1row", "boards": boards}, "chain": chain}))
+        path.write_text(yaml.safe_dump({"source": {"sonar": "flank_testauv_1row", "boards": boards}, "chain": chain}))
         seen.clear()
         if error is None:
             assert tool.main(["receive", str(path), "--quiet"]) == 0
@@ -753,7 +753,7 @@ def test_receive_takes_source_boards_and_checks_them_before_looking_for_the_boar
             with pytest.raises(ValueError, match=error):
                 tool.main(["receive", str(path), "--quiet"])
             assert not seen
-    path.write_text(yaml.safe_dump({"source": {"sonar": "popoto_testauv_1row"}, "chain": chain}))
+    path.write_text(yaml.safe_dump({"source": {"sonar": "flank_testauv_1row"}, "chain": chain}))
     assert tool.main(["receive", str(path), "--quiet"]) == 0 and seen["boards"] is None     # without it: as before
 
 

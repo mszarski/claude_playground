@@ -1,6 +1,6 @@
 {
  "what": "tools/face3x40_study.py --measured: the 3 x 40 candidates and the 3 x 32 control at the deep site at 12 km, sea state 3, through the simulator and the live chain (ours; one scene; illustrative site; assumed target strengths)",
- "scene": "popoto_12km_deep_sea_state_5",
+ "scene": "flank_12km_deep_sea_state_5",
  "sea_state": "3 (the ss5_* variants: 5)",
  "job": "6b114560cffacbec9ab4168b",
  "tree": "859334f",
@@ -18,7 +18,7 @@
  "variants": {
   "3x32_1ring_197": {
    "what": "3 x 32 at 0.15 m (4.8 m), 4-6 kHz 2 s HFM, 197 dB (the default; control)",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "status": "run",
    "seeds": [
@@ -145,7 +145,7 @@
   },
   "3x40_1ring_197": {
    "what": "3 x 40 at 0.09 m (3.6 m), 4-6 kHz 2 s HFM, one T170 ring, 197 dB",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "status": "run",
    "seeds": [
@@ -272,7 +272,7 @@
   },
   "3x40_4ring_210": {
    "what": "3 x 40, 5-8 kHz 2 s HFM, four stacked T170 rings, 210 dB",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "status": "run",
    "seeds": [
@@ -399,7 +399,7 @@
   },
   "3x40_2ring_203": {
    "what": "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "status": "run",
    "seeds": [
@@ -526,7 +526,7 @@
   },
   "3x40_8k_1ring_197": {
    "what": "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "status": "run",
    "seeds": [
@@ -653,7 +653,7 @@
   },
   "3x40_8k_2ring_203": {
    "what": "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "status": "run",
    "seeds": [
@@ -780,7 +780,7 @@
   },
   "3x32_2ring_203": {
    "what": "3 x 32, 4-6 kHz 2 s HFM (sampled), two T170 rings, 203 dB (the 3 x 32 with the two-ring source)",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "status": "run",
    "seeds": [
@@ -907,7 +907,7 @@
   },
   "3x32_ss5_4s_203": {
    "what": "3 x 32, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5 (the shipped sea-state-5 alternate)",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "status": "run",
    "seeds": [
@@ -1034,7 +1034,7 @@
   },
   "3x40_ss5_4s_203": {
    "what": "3 x 40, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "status": "run",
    "seeds": [
@@ -1163,7 +1163,7 @@
  "runs": {
   "3x32_1ring_197/s61": {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "pings": 6,
@@ -1176,7 +1176,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3"
    ],
    "background_pings": 4,
@@ -1185,7 +1185,7 @@
   },
   "3x32_1ring_197/s62": {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "pings": 6,
@@ -1198,7 +1198,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "seed=62"
    ],
@@ -1208,7 +1208,7 @@
   },
   "3x32_1ring_197/s63": {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "pings": 6,
@@ -1221,7 +1221,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "seed=63"
    ],
@@ -1231,7 +1231,7 @@
   },
   "3x32_1ring_197/s64": {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "pings": 6,
@@ -1244,7 +1244,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "seed=64"
    ],
@@ -1254,7 +1254,7 @@
   },
   "3x32_1ring_197/s65": {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "pings": 6,
@@ -1267,7 +1267,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "seed=65"
    ],
@@ -1277,7 +1277,7 @@
   },
   "3x40_1ring_197/s61": {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "pings": 6,
@@ -1290,7 +1290,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40",
+    "sonar=flank_long_range_3x40",
     "environment.sea_state=3"
    ],
    "background_pings": 4,
@@ -1299,7 +1299,7 @@
   },
   "3x40_1ring_197/s62": {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "pings": 6,
@@ -1312,7 +1312,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40",
+    "sonar=flank_long_range_3x40",
     "environment.sea_state=3",
     "seed=62"
    ],
@@ -1322,7 +1322,7 @@
   },
   "3x40_1ring_197/s63": {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "pings": 6,
@@ -1335,7 +1335,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40",
+    "sonar=flank_long_range_3x40",
     "environment.sea_state=3",
     "seed=63"
    ],
@@ -1345,7 +1345,7 @@
   },
   "3x40_1ring_197/s64": {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "pings": 6,
@@ -1358,7 +1358,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40",
+    "sonar=flank_long_range_3x40",
     "environment.sea_state=3",
     "seed=64"
    ],
@@ -1368,7 +1368,7 @@
   },
   "3x40_1ring_197/s65": {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "pings": 6,
@@ -1381,7 +1381,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40",
+    "sonar=flank_long_range_3x40",
     "environment.sea_state=3",
     "seed=65"
    ],
@@ -1391,7 +1391,7 @@
   },
   "3x40_4ring_210/s61": {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "pings": 6,
@@ -1404,7 +1404,7 @@
     "source_level_db_peak": 213.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_4ring",
+    "sonar=flank_long_range_3x40_4ring",
     "environment.sea_state=3"
    ],
    "background_pings": 4,
@@ -1413,7 +1413,7 @@
   },
   "3x40_4ring_210/s62": {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "pings": 6,
@@ -1426,7 +1426,7 @@
     "source_level_db_peak": 213.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_4ring",
+    "sonar=flank_long_range_3x40_4ring",
     "environment.sea_state=3",
     "seed=62"
    ],
@@ -1436,7 +1436,7 @@
   },
   "3x40_4ring_210/s63": {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "pings": 6,
@@ -1449,7 +1449,7 @@
     "source_level_db_peak": 213.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_4ring",
+    "sonar=flank_long_range_3x40_4ring",
     "environment.sea_state=3",
     "seed=63"
    ],
@@ -1459,7 +1459,7 @@
   },
   "3x40_4ring_210/s64": {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "pings": 6,
@@ -1472,7 +1472,7 @@
     "source_level_db_peak": 213.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_4ring",
+    "sonar=flank_long_range_3x40_4ring",
     "environment.sea_state=3",
     "seed=64"
    ],
@@ -1482,7 +1482,7 @@
   },
   "3x40_4ring_210/s65": {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "pings": 6,
@@ -1495,7 +1495,7 @@
     "source_level_db_peak": 213.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_4ring",
+    "sonar=flank_long_range_3x40_4ring",
     "environment.sea_state=3",
     "seed=65"
    ],
@@ -1505,7 +1505,7 @@
   },
   "3x40_2ring_203/s61": {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "pings": 6,
@@ -1518,7 +1518,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_2ring",
+    "sonar=flank_long_range_3x40_2ring",
     "environment.sea_state=3"
    ],
    "background_pings": 4,
@@ -1527,7 +1527,7 @@
   },
   "3x40_2ring_203/s62": {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "pings": 6,
@@ -1540,7 +1540,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_2ring",
+    "sonar=flank_long_range_3x40_2ring",
     "environment.sea_state=3",
     "seed=62"
    ],
@@ -1550,7 +1550,7 @@
   },
   "3x40_2ring_203/s63": {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "pings": 6,
@@ -1563,7 +1563,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_2ring",
+    "sonar=flank_long_range_3x40_2ring",
     "environment.sea_state=3",
     "seed=63"
    ],
@@ -1573,7 +1573,7 @@
   },
   "3x40_2ring_203/s64": {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "pings": 6,
@@ -1586,7 +1586,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_2ring",
+    "sonar=flank_long_range_3x40_2ring",
     "environment.sea_state=3",
     "seed=64"
    ],
@@ -1596,7 +1596,7 @@
   },
   "3x40_2ring_203/s65": {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "pings": 6,
@@ -1609,7 +1609,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_2ring",
+    "sonar=flank_long_range_3x40_2ring",
     "environment.sea_state=3",
     "seed=65"
    ],
@@ -1619,7 +1619,7 @@
   },
   "3x40_8k_1ring_197/s61": {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "pings": 6,
@@ -1632,7 +1632,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3"
    ],
    "background_pings": 4,
@@ -1641,7 +1641,7 @@
   },
   "3x40_8k_1ring_197/s62": {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "pings": 6,
@@ -1654,7 +1654,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "seed=62"
    ],
@@ -1664,7 +1664,7 @@
   },
   "3x40_8k_1ring_197/s63": {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "pings": 6,
@@ -1677,7 +1677,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "seed=63"
    ],
@@ -1687,7 +1687,7 @@
   },
   "3x40_8k_1ring_197/s64": {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "pings": 6,
@@ -1700,7 +1700,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "seed=64"
    ],
@@ -1710,7 +1710,7 @@
   },
   "3x40_8k_1ring_197/s65": {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "pings": 6,
@@ -1723,7 +1723,7 @@
     "source_level_db_peak": 200.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "seed=65"
    ],
@@ -1733,7 +1733,7 @@
   },
   "3x40_8k_2ring_203/s61": {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "pings": 6,
@@ -1746,7 +1746,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1759,7 +1759,7 @@
   },
   "3x40_8k_2ring_203/s62": {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "pings": 6,
@@ -1772,7 +1772,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1786,7 +1786,7 @@
   },
   "3x40_8k_2ring_203/s63": {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "pings": 6,
@@ -1799,7 +1799,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1813,7 +1813,7 @@
   },
   "3x40_8k_2ring_203/s64": {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "pings": 6,
@@ -1826,7 +1826,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1840,7 +1840,7 @@
   },
   "3x40_8k_2ring_203/s65": {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "pings": 6,
@@ -1853,7 +1853,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_8k",
+    "sonar=flank_long_range_3x40_8k",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1867,7 +1867,7 @@
   },
   "3x32_2ring_203/s61": {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "pings": 6,
@@ -1880,7 +1880,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1893,7 +1893,7 @@
   },
   "3x32_2ring_203/s62": {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "pings": 6,
@@ -1906,7 +1906,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1920,7 +1920,7 @@
   },
   "3x32_2ring_203/s63": {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "pings": 6,
@@ -1933,7 +1933,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1947,7 +1947,7 @@
   },
   "3x32_2ring_203/s64": {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "pings": 6,
@@ -1960,7 +1960,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -1974,7 +1974,7 @@
   },
   "3x32_2ring_203/s65": {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "pings": 6,
@@ -1987,7 +1987,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row",
+    "sonar=flank_long_range_3row",
     "environment.sea_state=3",
     "sonar_overrides.transmit.waveform.type=sampled",
     "sonar_overrides.transmit.waveform.source=hfm",
@@ -2001,7 +2001,7 @@
   },
   "3x32_ss5_4s_203/s61": {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "pings": 6,
@@ -2014,7 +2014,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row_ss5",
+    "sonar=flank_long_range_3row_ss5",
     "environment.sea_state=5"
    ],
    "background_pings": 4,
@@ -2023,7 +2023,7 @@
   },
   "3x32_ss5_4s_203/s62": {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "pings": 6,
@@ -2036,7 +2036,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row_ss5",
+    "sonar=flank_long_range_3row_ss5",
     "environment.sea_state=5",
     "seed=62"
    ],
@@ -2046,7 +2046,7 @@
   },
   "3x32_ss5_4s_203/s63": {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "pings": 6,
@@ -2059,7 +2059,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row_ss5",
+    "sonar=flank_long_range_3row_ss5",
     "environment.sea_state=5",
     "seed=63"
    ],
@@ -2069,7 +2069,7 @@
   },
   "3x32_ss5_4s_203/s64": {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "pings": 6,
@@ -2082,7 +2082,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row_ss5",
+    "sonar=flank_long_range_3row_ss5",
     "environment.sea_state=5",
     "seed=64"
    ],
@@ -2092,7 +2092,7 @@
   },
   "3x32_ss5_4s_203/s65": {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "pings": 6,
@@ -2105,7 +2105,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3row_ss5",
+    "sonar=flank_long_range_3row_ss5",
     "environment.sea_state=5",
     "seed=65"
    ],
@@ -2115,7 +2115,7 @@
   },
   "3x40_ss5_4s_203/s61": {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "pings": 6,
@@ -2128,7 +2128,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_ss5",
+    "sonar=flank_long_range_3x40_ss5",
     "environment.sea_state=5"
    ],
    "background_pings": 4,
@@ -2137,7 +2137,7 @@
   },
   "3x40_ss5_4s_203/s62": {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "pings": 6,
@@ -2150,7 +2150,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_ss5",
+    "sonar=flank_long_range_3x40_ss5",
     "environment.sea_state=5",
     "seed=62"
    ],
@@ -2160,7 +2160,7 @@
   },
   "3x40_ss5_4s_203/s63": {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "pings": 6,
@@ -2173,7 +2173,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_ss5",
+    "sonar=flank_long_range_3x40_ss5",
     "environment.sea_state=5",
     "seed=63"
    ],
@@ -2183,7 +2183,7 @@
   },
   "3x40_ss5_4s_203/s64": {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "pings": 6,
@@ -2196,7 +2196,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_ss5",
+    "sonar=flank_long_range_3x40_ss5",
     "environment.sea_state=5",
     "seed=64"
    ],
@@ -2206,7 +2206,7 @@
   },
   "3x40_ss5_4s_203/s65": {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "pings": 6,
@@ -2219,7 +2219,7 @@
     "source_level_db_peak": 206.0102999566398
    },
    "set": [
-    "sonar=popoto_long_range_3x40_ss5",
+    "sonar=flank_long_range_3x40_ss5",
     "environment.sea_state=5",
     "seed=65"
    ],
@@ -2231,7 +2231,7 @@
  "rows": [
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "closing",
@@ -2254,7 +2254,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "oblique",
@@ -2277,7 +2277,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "crossing",
@@ -2300,7 +2300,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "ship",
@@ -2323,7 +2323,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "point",
@@ -2346,7 +2346,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "closing",
@@ -2369,7 +2369,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "oblique",
@@ -2392,7 +2392,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "crossing",
@@ -2415,7 +2415,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "ship",
@@ -2438,7 +2438,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "point",
@@ -2461,7 +2461,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "closing",
@@ -2484,7 +2484,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "oblique",
@@ -2507,7 +2507,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "crossing",
@@ -2530,7 +2530,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "ship",
@@ -2553,7 +2553,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "point",
@@ -2576,7 +2576,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "closing",
@@ -2599,7 +2599,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "oblique",
@@ -2622,7 +2622,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "crossing",
@@ -2645,7 +2645,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "ship",
@@ -2668,7 +2668,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "point",
@@ -2691,7 +2691,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "closing",
@@ -2714,7 +2714,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "oblique",
@@ -2737,7 +2737,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "crossing",
@@ -2760,7 +2760,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "ship",
@@ -2783,7 +2783,7 @@
   },
   {
    "variant": "3x32_1ring_197",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "point",
@@ -2806,7 +2806,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "closing",
@@ -2829,7 +2829,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "oblique",
@@ -2852,7 +2852,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "crossing",
@@ -2875,7 +2875,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "ship",
@@ -2898,7 +2898,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "point",
@@ -2921,7 +2921,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "closing",
@@ -2944,7 +2944,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "oblique",
@@ -2967,7 +2967,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "crossing",
@@ -2990,7 +2990,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "ship",
@@ -3013,7 +3013,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "point",
@@ -3036,7 +3036,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "closing",
@@ -3059,7 +3059,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "oblique",
@@ -3082,7 +3082,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "crossing",
@@ -3105,7 +3105,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "ship",
@@ -3128,7 +3128,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "point",
@@ -3151,7 +3151,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "closing",
@@ -3174,7 +3174,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "oblique",
@@ -3197,7 +3197,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "crossing",
@@ -3220,7 +3220,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "ship",
@@ -3243,7 +3243,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "point",
@@ -3266,7 +3266,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "closing",
@@ -3289,7 +3289,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "oblique",
@@ -3312,7 +3312,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "crossing",
@@ -3335,7 +3335,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "ship",
@@ -3358,7 +3358,7 @@
   },
   {
    "variant": "3x40_1ring_197",
-   "build": "popoto_face_3x40",
+   "build": "flank_face_3x40",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "point",
@@ -3381,7 +3381,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "closing",
@@ -3404,7 +3404,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "oblique",
@@ -3427,7 +3427,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "crossing",
@@ -3450,7 +3450,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "ship",
@@ -3473,7 +3473,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "point",
@@ -3496,7 +3496,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "closing",
@@ -3519,7 +3519,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "oblique",
@@ -3542,7 +3542,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "crossing",
@@ -3565,7 +3565,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "ship",
@@ -3588,7 +3588,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "point",
@@ -3611,7 +3611,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "closing",
@@ -3634,7 +3634,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "oblique",
@@ -3657,7 +3657,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "crossing",
@@ -3680,7 +3680,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "ship",
@@ -3703,7 +3703,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "point",
@@ -3726,7 +3726,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "closing",
@@ -3749,7 +3749,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "oblique",
@@ -3772,7 +3772,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "crossing",
@@ -3795,7 +3795,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "ship",
@@ -3818,7 +3818,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "point",
@@ -3841,7 +3841,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "closing",
@@ -3864,7 +3864,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "oblique",
@@ -3887,7 +3887,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "crossing",
@@ -3910,7 +3910,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "ship",
@@ -3933,7 +3933,7 @@
   },
   {
    "variant": "3x40_4ring_210",
-   "build": "popoto_face_3x40_4ring",
+   "build": "flank_face_3x40_4ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "point",
@@ -3956,7 +3956,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "closing",
@@ -3979,7 +3979,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "oblique",
@@ -4002,7 +4002,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "crossing",
@@ -4025,7 +4025,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "ship",
@@ -4048,7 +4048,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "point",
@@ -4071,7 +4071,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "closing",
@@ -4094,7 +4094,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "oblique",
@@ -4117,7 +4117,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "crossing",
@@ -4140,7 +4140,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "ship",
@@ -4163,7 +4163,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "point",
@@ -4186,7 +4186,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "closing",
@@ -4209,7 +4209,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "oblique",
@@ -4232,7 +4232,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "crossing",
@@ -4255,7 +4255,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "ship",
@@ -4278,7 +4278,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "point",
@@ -4301,7 +4301,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "closing",
@@ -4324,7 +4324,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "oblique",
@@ -4347,7 +4347,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "crossing",
@@ -4370,7 +4370,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "ship",
@@ -4393,7 +4393,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "point",
@@ -4416,7 +4416,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "closing",
@@ -4439,7 +4439,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "oblique",
@@ -4462,7 +4462,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "crossing",
@@ -4485,7 +4485,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "ship",
@@ -4508,7 +4508,7 @@
   },
   {
    "variant": "3x40_2ring_203",
-   "build": "popoto_face_3x40_2ring",
+   "build": "flank_face_3x40_2ring",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "point",
@@ -4531,7 +4531,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "closing",
@@ -4554,7 +4554,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "oblique",
@@ -4577,7 +4577,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "crossing",
@@ -4600,7 +4600,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "ship",
@@ -4623,7 +4623,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 61,
    "target": "point",
@@ -4646,7 +4646,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "closing",
@@ -4669,7 +4669,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "oblique",
@@ -4692,7 +4692,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "crossing",
@@ -4715,7 +4715,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "ship",
@@ -4738,7 +4738,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 62,
    "target": "point",
@@ -4761,7 +4761,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "closing",
@@ -4784,7 +4784,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "oblique",
@@ -4807,7 +4807,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "crossing",
@@ -4830,7 +4830,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "ship",
@@ -4853,7 +4853,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 63,
    "target": "point",
@@ -4876,7 +4876,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "closing",
@@ -4899,7 +4899,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "oblique",
@@ -4922,7 +4922,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "crossing",
@@ -4945,7 +4945,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "ship",
@@ -4968,7 +4968,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 64,
    "target": "point",
@@ -4991,7 +4991,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "closing",
@@ -5014,7 +5014,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "oblique",
@@ -5037,7 +5037,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "crossing",
@@ -5060,7 +5060,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "ship",
@@ -5083,7 +5083,7 @@
   },
   {
    "variant": "3x40_8k_1ring_197",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_baseline",
    "seed": 65,
    "target": "point",
@@ -5106,7 +5106,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "closing",
@@ -5129,7 +5129,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "oblique",
@@ -5152,7 +5152,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "crossing",
@@ -5175,7 +5175,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "ship",
@@ -5198,7 +5198,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "point",
@@ -5221,7 +5221,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "closing",
@@ -5244,7 +5244,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "oblique",
@@ -5267,7 +5267,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "crossing",
@@ -5290,7 +5290,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "ship",
@@ -5313,7 +5313,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "point",
@@ -5336,7 +5336,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "closing",
@@ -5359,7 +5359,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "oblique",
@@ -5382,7 +5382,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "crossing",
@@ -5405,7 +5405,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "ship",
@@ -5428,7 +5428,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "point",
@@ -5451,7 +5451,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "closing",
@@ -5474,7 +5474,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "oblique",
@@ -5497,7 +5497,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "crossing",
@@ -5520,7 +5520,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "ship",
@@ -5543,7 +5543,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "point",
@@ -5566,7 +5566,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "closing",
@@ -5589,7 +5589,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "oblique",
@@ -5612,7 +5612,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "crossing",
@@ -5635,7 +5635,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "ship",
@@ -5658,7 +5658,7 @@
   },
   {
    "variant": "3x40_8k_2ring_203",
-   "build": "popoto_face_3x40_8k",
+   "build": "flank_face_3x40_8k",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "point",
@@ -5681,7 +5681,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "closing",
@@ -5704,7 +5704,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "oblique",
@@ -5727,7 +5727,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "crossing",
@@ -5750,7 +5750,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "ship",
@@ -5773,7 +5773,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 61,
    "target": "point",
@@ -5796,7 +5796,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "closing",
@@ -5819,7 +5819,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "oblique",
@@ -5842,7 +5842,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "crossing",
@@ -5865,7 +5865,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "ship",
@@ -5888,7 +5888,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 62,
    "target": "point",
@@ -5911,7 +5911,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "closing",
@@ -5934,7 +5934,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "oblique",
@@ -5957,7 +5957,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "crossing",
@@ -5980,7 +5980,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "ship",
@@ -6003,7 +6003,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 63,
    "target": "point",
@@ -6026,7 +6026,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "closing",
@@ -6049,7 +6049,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "oblique",
@@ -6072,7 +6072,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "crossing",
@@ -6095,7 +6095,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "ship",
@@ -6118,7 +6118,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 64,
    "target": "point",
@@ -6141,7 +6141,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "closing",
@@ -6164,7 +6164,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "oblique",
@@ -6187,7 +6187,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "crossing",
@@ -6210,7 +6210,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "ship",
@@ -6233,7 +6233,7 @@
   },
   {
    "variant": "3x32_2ring_203",
-   "build": "popoto_face_3x32",
+   "build": "flank_face_3x32",
    "case": "ss3_hfm2p203",
    "seed": 65,
    "target": "point",
@@ -6256,7 +6256,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "closing",
@@ -6279,7 +6279,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "oblique",
@@ -6302,7 +6302,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "crossing",
@@ -6325,7 +6325,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "ship",
@@ -6348,7 +6348,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "point",
@@ -6371,7 +6371,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "closing",
@@ -6394,7 +6394,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "oblique",
@@ -6417,7 +6417,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "crossing",
@@ -6440,7 +6440,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "ship",
@@ -6463,7 +6463,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "point",
@@ -6486,7 +6486,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "closing",
@@ -6509,7 +6509,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "oblique",
@@ -6532,7 +6532,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "crossing",
@@ -6555,7 +6555,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "ship",
@@ -6578,7 +6578,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "point",
@@ -6601,7 +6601,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "closing",
@@ -6624,7 +6624,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "oblique",
@@ -6647,7 +6647,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "crossing",
@@ -6670,7 +6670,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "ship",
@@ -6693,7 +6693,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "point",
@@ -6716,7 +6716,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "closing",
@@ -6739,7 +6739,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "oblique",
@@ -6762,7 +6762,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "crossing",
@@ -6785,7 +6785,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "ship",
@@ -6808,7 +6808,7 @@
   },
   {
    "variant": "3x32_ss5_4s_203",
-   "build": "popoto_face_3x32_ss5",
+   "build": "flank_face_3x32_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "point",
@@ -6831,7 +6831,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "closing",
@@ -6854,7 +6854,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "oblique",
@@ -6877,7 +6877,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "crossing",
@@ -6900,7 +6900,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "ship",
@@ -6923,7 +6923,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 61,
    "target": "point",
@@ -6946,7 +6946,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "closing",
@@ -6969,7 +6969,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "oblique",
@@ -6992,7 +6992,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "crossing",
@@ -7015,7 +7015,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "ship",
@@ -7038,7 +7038,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 62,
    "target": "point",
@@ -7061,7 +7061,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "closing",
@@ -7084,7 +7084,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "oblique",
@@ -7107,7 +7107,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "crossing",
@@ -7130,7 +7130,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "ship",
@@ -7153,7 +7153,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 63,
    "target": "point",
@@ -7176,7 +7176,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "closing",
@@ -7199,7 +7199,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "oblique",
@@ -7222,7 +7222,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "crossing",
@@ -7245,7 +7245,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "ship",
@@ -7268,7 +7268,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 64,
    "target": "point",
@@ -7291,7 +7291,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "closing",
@@ -7314,7 +7314,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "oblique",
@@ -7337,7 +7337,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "crossing",
@@ -7360,7 +7360,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "ship",
@@ -7383,7 +7383,7 @@
   },
   {
    "variant": "3x40_ss5_4s_203",
-   "build": "popoto_face_3x40_ss5",
+   "build": "flank_face_3x40_ss5",
    "case": "ss5_baseline",
    "seed": 65,
    "target": "point",

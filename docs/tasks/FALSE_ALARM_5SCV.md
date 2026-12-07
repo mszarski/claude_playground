@@ -1,8 +1,8 @@
-# POP-3 Deep-Site False-Alarm Proof (`<= 1.0e-3` at 95 %) and Margin Preservation (`sonar-5scv`)
+# FLK-3 Deep-Site False-Alarm Proof (`<= 1.0e-3` at 95 %) and Margin Preservation (`sonar-5scv`)
 
-Status of every number in this document: **ours** (simulated at the illustrative deep site `popoto_12km_deep_sea_state_5`
+Status of every number in this document: **ours** (simulated at the illustrative deep site `flank_12km_deep_sea_state_5`
 with assumed target strengths from `configs/builds/targets/reference_classes.yaml`, or computed from `gpusonar.buildspec`
-and `docs/design/popoto_trade_study.json`). Shipped defaults (`buildspec.LONG_RANGE_CFAR` from `D-349`:
+and `docs/design/flank_trade_study.json`). Shipped defaults (`buildspec.LONG_RANGE_CFAR` from `D-349`:
 `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}`) are **unchanged** on this
 branch; the per-scale budget keys `cfar.cell_false_alarms_per_ping` and `cfar.hull_false_alarms_per_ping` are **opt-in** in
 both live-chain engines (`python/gpusonar/live.py`, `libs/live`).
@@ -10,38 +10,38 @@ both live-chain engines (`python/gpusonar/live.py`, `libs/live`).
 ## 1. What failed, got worse, or remains uncertain (read first)
 
 1. **Keeping the `sample` test at its pre-`D-349` share (`3.333e-4`, i.e. `1.0e-3 / 3`) or at its `D-349` share (`6.667e-5`,
-   i.e. `2.0e-4 / 3`) does NOT prove `POP-3 <= 1.0e-3` at 95 % one-sided confidence over 10 000 pings on BOTH deployed
+   i.e. `2.0e-4 / 3`) does NOT prove `FLK-3 <= 1.0e-3` at 95 % one-sided confidence over 10 000 pings on BOTH deployed
    long-range builds**, even after tightening `cell_mean` and `hull` so that neither contributes pure hull or sub-floor
    excess false alarms:
    - `cal_s333e6` (`false_alarms_per_ping: 3.333333e-4, cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6`,
      which recovers all `+0.28 dB` and all 10 trade-study cells lost in `D-349`) gave **10 false detections in 10 000 pings**
-     on `popoto_face_3x32` at sea state 3 (`1.00e-3` a ping; two-sided 95 % `4.80e-4` to `1.84e-3`; one-sided 95 % upper
-     bound `1.70e-3 > 1.0e-3`) and **7 false detections in 10 000 pings** on `popoto_face_3x32_ss5` at sea state 5
+     on `flank_face_3x32` at sea state 3 (`1.00e-3` a ping; two-sided 95 % `4.80e-4` to `1.84e-3`; one-sided 95 % upper
+     bound `1.70e-3 > 1.0e-3`) and **7 false detections in 10 000 pings** on `flank_face_3x32_ss5` at sea state 5
      (`7.00e-4` a ping; one-sided 95 % upper bound `1.31e-3 > 1.0e-3`; `docs/tasks/falsealarm_5scv/pooled_{base,alt}.json`).
    - `cal_s150e6` (`1.5e-4`, `+0.138 dB` vs `D-349`, recovering 5 of 10 `D-349` cells) and `cal_s667e7` (`6.666667e-5`,
-     `0.000 dB` planning-threshold shift vs `D-349` on 3-row builds) **DO prove `POP-3 <= 1.0e-3` at 95 % on
-     `popoto_face_3x32_ss5`** (`0 + 3 =` **3 in 10 000**, rate `3.00e-4`, one-sided 95 % upper bound **`7.75e-4 <= 1.0e-3`**,
+     `0.000 dB` planning-threshold shift vs `D-349` on 3-row builds) **DO prove `FLK-3 <= 1.0e-3` at 95 % on
+     `flank_face_3x32_ss5`** (`0 + 3 =` **3 in 10 000**, rate `3.00e-4`, one-sided 95 % upper bound **`7.75e-4 <= 1.0e-3`**,
      eliminating all 3 pure `hull` false detections of `D-349`'s `6 / 10 000`), **but still give 6 false detections in
-     10 000 pings on `popoto_face_3x32`** (`6.00e-4` a ping; one-sided 95 % upper bound `1.18e-3 > 1.0e-3`).
+     10 000 pings on `flank_face_3x32`** (`6.00e-4` a ping; one-sided 95 % upper bound `1.18e-3 > 1.0e-3`).
    - Reason (measured directly on the paired 20 000-ping runs): on the deep site's non-white Wenz + isotropic-coherence +
      Chapman-Harris surface-reverberation field, the 3-row single-sample tail itself exceeds its nominal Erlang(3) Gaussian
      tail by ~3x at `3.33e-4` and ~6–9x at `6.67e-5`..`3.5e-5`, plus one high-energy reverberation patch (`base_b` ping 1725,
      seed 71069, `snr_db = 9.118 dB`) passes `cell_mean` on SS3 even at `5.0e-6`.
-2. **Proving `POP-3 <= 1.0e-3` at 95 % over 10 000 pings (`<= 4` false detections, Garwood one-sided 95 % bound
-   `<= 9.15e-4`) on BOTH `popoto_face_3x32` and `popoto_face_3x32_ss5` therefore costs `+0.106 dB` of point-target
+2. **Proving `FLK-3 <= 1.0e-3` at 95 % over 10 000 pings (`<= 4` false detections, Garwood one-sided 95 % bound
+   `<= 9.15e-4`) on BOTH `flank_face_3x32` and `flank_face_3x32_ss5` therefore costs `+0.106 dB` of point-target
    threshold above `D-349` — less than half what a scalar budget reduction costs:**
    - With our opt-in calibrated per-scale variant **`cal_s350e7`** (`false_alarms_per_ping: 3.5e-5,
-     cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6`), **`POP-3 <= 1.0e-3` at 95 % is shown on both
-     builds** — **`4` in 10 000** on `popoto_face_3x32` (one-sided 95 % bound **`9.15e-4`**) and **`3` in 10 000** on
-     `popoto_face_3x32_ss5` (one-sided 95 % bound **`7.75e-4`**). The 3-row planning threshold rises by **`+0.106 dB` over
-     `D-349`** (`12.1189 -> 12.2244 dB` on `popoto_face_3x32`, `12.0947 -> 12.2010 dB` on `popoto_face_3x32_ss5`; `-0.383`
+     cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6`), **`FLK-3 <= 1.0e-3` at 95 % is shown on both
+     builds** — **`4` in 10 000** on `flank_face_3x32` (one-sided 95 % bound **`9.15e-4`**) and **`3` in 10 000** on
+     `flank_face_3x32_ss5` (one-sided 95 % bound **`7.75e-4`**). The 3-row planning threshold rises by **`+0.106 dB` over
+     `D-349`** (`12.1189 -> 12.2244 dB` on `flank_face_3x32`, `12.0947 -> 12.2010 dB` on `flank_face_3x32_ss5`; `-0.383`
      to `-0.386 dB` vs pre-`D-349`), losing **4 additional main trade-study cells** (`1x32` deep `large_submerged` A/B at
      `194 dB` `+0.062 -> -0.082 dB`, `2x96|2k|1s|200dB` shelf `xl_auv` A `+0.104 -> -0.015 dB`, `3x96|2k|4s|191dB` shelf
      `xl_auv` B `+0.015 -> -0.092 dB`) and leaving `D-349`'s 10 lost cells unrecovered.
    - However, a pure tighter scalar budget at the same planning threshold (**`b1e4`**, `false_alarms_per_ping: 1.0e-4`,
-     `+0.114 dB` over `D-349`, 4 main cells lost) proves SS5 (`4` in 10 000, bound `9.15e-4`) **but still fails POP-3 on
-     `popoto_face_3x32` (`6` in 10 000, bound `1.18e-3`)** because two pure `hull` false detections (`base_b` pings 2963 and
-     4905) survive `b1e4`'s `7.18 dB` hull threshold. The first scalar budget that proves POP-3 on both builds (**`b5e5`**,
+     `+0.114 dB` over `D-349`, 4 main cells lost) proves SS5 (`4` in 10 000, bound `9.15e-4`) **but still fails FLK-3 on
+     `flank_face_3x32` (`6` in 10 000, bound `1.18e-3`)** because two pure `hull` false detections (`base_b` pings 2963 and
+     4905) survive `b1e4`'s `7.18 dB` hull threshold. The first scalar budget that proves FLK-3 on both builds (**`b5e5`**,
      `false_alarms_per_ping: 5.0e-5`: `1` in 10 000 SS3, `2` in 10 000 SS5) costs **`+0.224 to +0.226 dB` over `D-349`**
      (**more than double `cal_s350e7`'s cost**), loses **8 main trade-study cells + 45 credit cells**, and flips
      **`3x96|2k|1s|200dB` `large_submerged` at `deep_no_bottom_return_sea_state_5` from held (`+0.196 dB`) to not held
@@ -49,18 +49,18 @@ both live-chain engines (`python/gpusonar/live.py`, `libs/live`).
      `cal_s350e7` holds it at **`+0.095 dB`**).
 3. **On the 5-seed (`61..65`) 12 km acceptance (`docs/tasks/falsealarm_5scv/deep12_5seed.json`), tightening the hull share to
    `2.0e-6` (`hull_thr` `7.13 -> 7.38 dB`) lowers resolved-hull reported margins by `0.28 to 0.31 dB` vs `D-349` and drops
-   `popoto_face_3x32_ss5` `closing` by 1 ping (`30/30 -> 29/30`):**
-   - `popoto_face_3x32` (SS3): `closing` stays `30/30` (`+2.44 -> +2.15 dB`), `oblique` stays `30/30` (`+2.15 -> +1.86 dB`),
+   `flank_face_3x32_ss5` `closing` by 1 ping (`30/30 -> 29/30`):**
+   - `flank_face_3x32` (SS3): `closing` stays `30/30` (`+2.44 -> +2.15 dB`), `oblique` stays `30/30` (`+2.15 -> +1.86 dB`),
      `ship` stays `30/30` (`+8.02 -> +7.71 dB`), `crossing` `27/30` (`+5.60 -> +5.49 dB`), `point` `30/30` (`+5.46 -> +5.36 dB`),
      0 of 5 seeds failing.
-   - `popoto_face_3x32_ss5` (SS5): `closing` `30/30 -> 29/30` (`+1.71 -> +1.47 dB`), `oblique` stays `28/30` (`+1.42 -> +1.14 dB`),
+   - `flank_face_3x32_ss5` (SS5): `closing` `30/30 -> 29/30` (`+1.71 -> +1.47 dB`), `oblique` stays `28/30` (`+1.42 -> +1.14 dB`),
      `ship` `30/30` (`+6.10 -> +5.80 dB`), `crossing` `29/30` (`+4.60 -> +4.50 dB`), `point` `30/30` (`+4.60 -> +4.49 dB`),
      0 of 5 seeds failing.
    - Switching the hull test off altogether (`nohull`: `hull_span_m: 0.0`) drops SS5 `closing` to `18/30` and `oblique` to
      `16/30`, **failing the acceptance on 3 of 5 seeds (`62, 63, 64`)**.
 4. **The detector's stated budget remains a setting, not the achieved false-alarm rate at this site.** Even on `cal_s350e7`
    (nominal ping budget `4.2e-5`: `3.5e-5` sample + `5.0e-6` cell + `2.0e-6` hull), the achieved rate is `4.0e-4` a ping on
-   `popoto_face_3x32` (`95 %` interval `1.09e-4` to `1.02e-3`) and `3.0e-4` a ping on `popoto_face_3x32_ss5` (`95 %` interval
+   `flank_face_3x32` (`95 %` interval `1.09e-4` to `1.02e-3`) and `3.0e-4` a ping on `flank_face_3x32_ss5` (`95 %` interval
    `6.19e-5` to `8.77e-4`), both wholly above `4.2e-5`, because `noise_model: map` matches the second moment of cell-mean
    noise across the band (`~4.46`–`4.69` looks/row) without modelling the heavier fourth-moment / reverberation tail of
    single-sample beam power.
@@ -79,8 +79,8 @@ Every detection in `docs/tasks/falsealarm_d349/{base_a,base_b,alt_a,alt_b}.json`
 
 | Build (sea state) | Pings (seeds) | `D-349` at 9 dB | Pure `hull` (`ext > 10 m`, lost in `nohull_d349`) | `sample + hull` merged (`ping 2413`) | Pure `sample` (`ext = 2 m`) | `cell_mean` (`>= 9 dB` / `< 9 dB`) | Total at 0 dB floor |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` (SS3) | 10 000 (`70000..70199`, `71000..71199`) | **9** | **3** (`pings 2835, 2963, 4905`; `ext = 54, 50, 42 m`) | **1** (`ping 2413`: `10.056 dB` sample + `94 m` hull) | **4** (`pings 2692, 4323, 4902, 4903`) | **1** (`ping 1725`, `9.118 dB`) / **7** | **16** |
-| `popoto_face_3x32_ss5` (SS5) | 10 000 (`72000..72199`, `73000..73199`) | **6** | **3** (`pings 3297, 3834, 3837`; `ext = 92, 82, 86 m`) | **0** | **3** (`pings 596, 709, 892`) | **0** / **8** | **14** |
+| `flank_face_3x32` (SS3) | 10 000 (`70000..70199`, `71000..71199`) | **9** | **3** (`pings 2835, 2963, 4905`; `ext = 54, 50, 42 m`) | **1** (`ping 2413`: `10.056 dB` sample + `94 m` hull) | **4** (`pings 2692, 4323, 4902, 4903`) | **1** (`ping 1725`, `9.118 dB`) / **7** | **16** |
+| `flank_face_3x32_ss5` (SS5) | 10 000 (`72000..72199`, `73000..73199`) | **6** | **3** (`pings 3297, 3834, 3837`; `ext = 92, 82, 86 m`) | **0** | **3** (`pings 596, 709, 892`) | **0** / **8** | **14** |
 
 Why each sub-test exceeded its `6.67e-5` share on `D-349`:
 1. **`hull` (`100 m`, top-5 of 51 cell peaks)**: Every one of the 7 hull detections across the 20 000 pings exceeded
@@ -129,15 +129,15 @@ held equal by `tests/python/test_live_cpp.py`, `tests/cpp/test_detector.cpp`, an
 ## 4. Deep-Site 10 000-Ping False-Alarm Proof (`docs/tasks/falsealarm_5scv/pooled_{base,alt}.json`)
 
 Run on `l4x1` GPU jobs (`docs/tasks/falsealarm_5scv/jobs.json`) via `tools/detector_search_factor.py --at-default --backend
-cuda --scene popoto_12km_deep_sea_state_5 --pings 5000 --batch 25` on **`D-349`'s exact disjoint seeds** (`70000..70199` +
-`71000..71199` on `popoto_face_3x32` at sea state 3; `72000..72199` + `73000..73199` on `popoto_face_3x32_ss5` at sea state 5),
+cuda --scene flank_12km_deep_sea_state_5 --pings 5000 --batch 25` on **`D-349`'s exact disjoint seeds** (`70000..70199` +
+`71000..71199` on `flank_face_3x32` at sea state 3; `72000..72199` + `73000..73199` on `flank_face_3x32_ss5` at sea state 5),
 so all 8 configurations are **100 % paired on the identical 10 000 simulated target-free pings per build**. To prove
-`POP-3 <= 1.0e-3` at one-sided 95 % confidence over `10 000` pings requires **`found <= 4`** (Garwood bound `9.15e-4 <=
+`FLK-3 <= 1.0e-3` at one-sided 95 % confidence over `10 000` pings requires **`found <= 4`** (Garwood bound `9.15e-4 <=
 1.00e-3`; `found = 5` gives `1.05e-3`).
 
-### 4.1 `popoto_face_3x32` (sea state 3, 10 000 target-free pings; jobs `6b14b6675f905d98005dcd51`, `6b14b668dccc34da94561be3`)
+### 4.1 `flank_face_3x32` (sea state 3, 10 000 target-free pings; jobs `6b14b6675f905d98005dcd51`, `6b14b668dccc34da94561be3`)
 
-| Variant | CFAR settings (over `noise_model: map`, `hull_span_m: 100`) | 3-row budget shift vs `D-349` (dB) | Thresholds `[sample, cell, hull]` (dB, at 4.56 looks) | `base_a` + `base_b` = **10k at 9 dB** | Rate / ping (two-sided 95 %) | One-sided 95 % upper bound | POP-3 (`<= 1.0e-3` at 95 %) | At 0 dB floor |
+| Variant | CFAR settings (over `noise_model: map`, `hull_span_m: 100`) | 3-row budget shift vs `D-349` (dB) | Thresholds `[sample, cell, hull]` (dB, at 4.56 looks) | `base_a` + `base_b` = **10k at 9 dB** | Rate / ping (two-sided 95 %) | One-sided 95 % upper bound | FLK-3 (`<= 1.0e-3` at 95 %) | At 0 dB floor |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `d349` (deployed default) | `false_alarms_per_ping: 2.0e-4` | `0.000` | `[9.86, 5.60, 7.13]` | `5 + 4 =` **9** | `9.00e-4` (`4.12e-4` to `1.71e-3`) | `1.57e-3` | **not shown** | 16 |
 | `nohull_d349` | `2.0e-4`, `hull_span_m: 0.0` | `+0.068` | `[9.79, 5.55, -]` | `4 + 2 =` **6** | `6.00e-4` (`2.20e-4` to `1.31e-3`) | `1.18e-3` | **not shown** | 15 |
@@ -148,9 +148,9 @@ so all 8 configurations are **100 % paired on the identical 10 000 simulated tar
 | **`cal_s350e7`** (opt-in calibrated) | `sample: 3.5e-5`, `cell: 5.0e-6`, `hull: 2.0e-6` | **`-0.106`** | `[9.96, 5.92, 7.38]` | `3 + 1 =` **4** | `4.00e-4` (`1.09e-4` to `1.02e-3`) | **`9.15e-4`** | **SHOWN (`<= 1e-3`)** | **4** |
 | `b5e5` (scalar `5.0e-5`) | `false_alarms_per_ping: 5.0e-5` | `-0.224` | `[10.08, 5.77, 7.24]` | `0 + 1 =` **1** | `1.00e-4` (`2.53e-6` to `5.57e-4`) | **`4.74e-4`** | **SHOWN (`<= 1e-3`)** | 2 |
 
-### 4.2 `popoto_face_3x32_ss5` (sea state 5, 10 000 target-free pings; jobs `6b14b669dccc34da94561be9`, `6b14b66a5f905d98005dcd5f`)
+### 4.2 `flank_face_3x32_ss5` (sea state 5, 10 000 target-free pings; jobs `6b14b669dccc34da94561be9`, `6b14b66a5f905d98005dcd5f`)
 
-| Variant | CFAR settings (over `noise_model: map`, `hull_span_m: 100`) | 3-row budget shift vs `D-349` (dB) | Thresholds `[sample, cell, hull]` (dB, at 4.69 looks) | `alt_a` + `alt_b` = **10k at 9 dB** | Rate / ping (two-sided 95 %) | One-sided 95 % upper bound | POP-3 (`<= 1.0e-3` at 95 %) | At 0 dB floor |
+| Variant | CFAR settings (over `noise_model: map`, `hull_span_m: 100`) | 3-row budget shift vs `D-349` (dB) | Thresholds `[sample, cell, hull]` (dB, at 4.69 looks) | `alt_a` + `alt_b` = **10k at 9 dB** | Rate / ping (two-sided 95 %) | One-sided 95 % upper bound | FLK-3 (`<= 1.0e-3` at 95 %) | At 0 dB floor |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `d349` (deployed default) | `false_alarms_per_ping: 2.0e-4` | `0.000` | `[9.86, 5.51, 7.13]` | `1 + 5 =` **6** | `6.00e-4` (`2.20e-4` to `1.31e-3`) | `1.18e-3` | **not shown** | 14 |
 | `nohull_d349` | `2.0e-4`, `hull_span_m: 0.0` | `+0.069` | `[9.79, 5.45, -]` | `0 + 3 =` **3** | `3.00e-4` (`6.19e-5` to `8.77e-4`) | `7.75e-4` | **SHOWN** (fails 3/5 seeds on hulls) | 17 |
@@ -167,10 +167,10 @@ so all 8 configurations are **100 % paired on the identical 10 000 simulated tar
 
 Run on `l4x1` job `6b14b66b5f905d98005dcd66` (`GPUSONAR_JOB=doppler`, `GPUSONAR_DOPPLER_RUNS=deep12`,
 `GPUSONAR_DOPPLER_DEEP12_CHAIN=build`, seeds `61..65`, 6 target pings + 4 target-free pings per seed = 30 target pings and
-20 target-free pings per arm). On `popoto_face_3x32`, Python and C++ engines ran every arm and agreed on every ping's
+20 target-free pings per arm). On `flank_face_3x32`, Python and C++ engines ran every arm and agreed on every ping's
 detections with max margin difference `1.03e-6 dB`.
 
-### 5.1 `popoto_face_3x32` (sea state 3, `ss3_baseline`, own depth 225 m)
+### 5.1 `flank_face_3x32` (sea state 3, `ss3_baseline`, own depth 225 m)
 
 | Arm | `closing` hits / 30 (margin dB) | `oblique` hits / 30 (margin dB) | `crossing` hits / 30 (margin dB) | `ship` hits / 30 (margin dB) | `point` hits / 30 (margin dB) | Seeds failing acceptance | Target-free FAs / 20 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -183,7 +183,7 @@ detections with max margin difference `1.03e-6 dB`.
 | **`cal_s350e7`** | **30 / 30 (+2.15)** | **30 / 30 (+1.86)** | **27 / 30 (+5.49)** | **30 / 30 (+7.71)** | **30 / 30 (+5.36)** | **none** | **0 / 20** |
 | `b5e5` | 30 / 30 (+2.33) | 30 / 30 (+2.04) | 27 / 30 (+5.37) | 30 / 30 (+7.91) | 30 / 30 (+5.24) | none | 0 / 20 |
 
-### 5.2 `popoto_face_3x32_ss5` (sea state 5, `ss5_baseline`, own depth 225 m)
+### 5.2 `flank_face_3x32_ss5` (sea state 5, `ss5_baseline`, own depth 225 m)
 
 | Arm | `closing` hits / 30 (margin dB) | `oblique` hits / 30 (margin dB) | `crossing` hits / 30 (margin dB) | `ship` hits / 30 (margin dB) | `point` hits / 30 (margin dB) | Seeds failing acceptance | Target-free FAs / 20 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -209,12 +209,12 @@ by `+0.12 dB` on `crossing` and `point`).
 
 | Build | `pre_d349` (`replica, 1e-3`) | `d349` (`map, 2e-4`) | `cal_s333e6` (`Delta` vs `d349`) | `cal_s150e6` (`Delta` vs `d349`) | `cal_s667e7` (`Delta` vs `d349`) | **`cal_s350e7`** (`Delta` vs `d349`) | `b1e4` (`Delta` vs `d349`) | `b5e5` (`Delta` vs `d349`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 11.8413 dB (`+0.278`) | 12.1189 dB (`0.000`) | 11.8413 (`+0.278`) | 11.9813 (`+0.138`) | 12.1189 (`0.000`) | **12.2244 (`-0.106`)** | 12.2323 (`-0.114`) | 12.3429 (`-0.224`) |
-| `popoto_face_3x32_ss5` | 11.8155 dB (`+0.279`) | 12.0947 dB (`0.000`) | 11.8155 (`+0.279`) | 11.9564 (`+0.138`) | 12.0947 (`0.000`) | **12.2010 (`-0.106`)** | 12.2090 (`-0.114`) | 12.3202 (`-0.226`) |
-| `popoto_face_2x32` | 13.2982 dB (`+0.289`) | 13.5872 dB (`0.000`) | 13.3010 (`+0.286`) | 13.4473 (`+0.140`) | 13.5905 (`-0.003`) | **13.7010 (`-0.114`)** | 13.7054 (`-0.118`) | 13.8203 (`-0.233`) |
-| `popoto_face_1x32` | 15.8335 dB (`+0.310`) | 16.1434 dB (`0.000`) | 15.8642 (`+0.279`) | 16.0220 (`+0.121`) | 16.1764 (`-0.033`) | **16.2925 (`-0.149`)** | 16.2699 (`-0.127`) | 16.3929 (`-0.250`) |
+| `flank_face_3x32` | 11.8413 dB (`+0.278`) | 12.1189 dB (`0.000`) | 11.8413 (`+0.278`) | 11.9813 (`+0.138`) | 12.1189 (`0.000`) | **12.2244 (`-0.106`)** | 12.2323 (`-0.114`) | 12.3429 (`-0.224`) |
+| `flank_face_3x32_ss5` | 11.8155 dB (`+0.279`) | 12.0947 dB (`0.000`) | 11.8155 (`+0.279`) | 11.9564 (`+0.138`) | 12.0947 (`0.000`) | **12.2010 (`-0.106`)** | 12.2090 (`-0.114`) | 12.3202 (`-0.226`) |
+| `flank_face_2x32` | 13.2982 dB (`+0.289`) | 13.5872 dB (`0.000`) | 13.3010 (`+0.286`) | 13.4473 (`+0.140`) | 13.5905 (`-0.003`) | **13.7010 (`-0.114`)** | 13.7054 (`-0.118`) | 13.8203 (`-0.233`) |
+| `flank_face_1x32` | 15.8335 dB (`+0.310`) | 16.1434 dB (`0.000`) | 15.8642 (`+0.279`) | 16.0220 (`+0.121`) | 16.1764 (`-0.033`) | **16.2925 (`-0.149`)** | 16.2699 (`-0.127`) | 16.3929 (`-0.250`) |
 
-### 6.2 All 10 Trade-Study Cells Lost in `D-349` Plus Key Boundary Cells (`docs/design/popoto_trade_study.json`)
+### 6.2 All 10 Trade-Study Cells Lost in `D-349` Plus Key Boundary Cells (`docs/design/flank_trade_study.json`)
 
 | Section | Variant | Site | Class (Bound) | `pre_d349` | `d349` | `cal_s333e6` | `cal_s150e6` | `cal_s667e7` | **`cal_s350e7`** | `b1e4` | `b5e5` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -237,8 +237,8 @@ by `+0.12 dB` on `crossing` and `point`).
 
 ## 7. Cross-Modality Verification (`docs/tasks/falsealarm_5scv/trade_study_margins.json`)
 
-- Short-range Popoto builds (`popoto_static_1row`, `popoto_static_2row`, `popoto_static_3row`, `popoto_test_auv_1row`,
-  `popoto_test_auv_2row`; receive window closing at `1500 m < 5000 m`) do not receive `buildspec.LONG_RANGE_CFAR` and keep
+- Short-range Flank builds (`flank_static_1row`, `flank_static_2row`, `flank_static_3row`, `flank_test_auv_1row`,
+  `flank_test_auv_2row`; receive window closing at `1500 m < 5000 m`) do not receive `buildspec.LONG_RANGE_CFAR` and keep
   their existing configuration unchanged.
 - Forward-looking (`fls_300k_128`), synthetic-aperture (`sas_100k`), and flank (`flank_32`) sonars keep their bit-identical
   default detector plans (`1.0e-3` budget, `replica` noise model) when `cell_false_alarms_per_ping` and
@@ -254,12 +254,12 @@ remains untouched on this branch (`docs/HANDOFF.md` Sec. 2). With the opt-in per
 `hull_false_alarms_per_ping`) now equal in Python and C++ and verified on 20 000 paired deep-site pings + 5-seed 12 km
 acceptance, the owner has three concrete choices:
 
-1. **Recommended if proving `POP-3 <= 1.0e-3` at 95 % on BOTH `popoto_face_3x32` (SS3) and `popoto_face_3x32_ss5` (SS5) is
+1. **Recommended if proving `FLK-3 <= 1.0e-3` at 95 % on BOTH `flank_face_3x32` (SS3) and `flank_face_3x32_ss5` (SS5) is
    required now — promote `cal_s350e7` to `buildspec.LONG_RANGE_CFAR`:**
    - Setting: `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 3.5e-5,
      cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6}`.
-   - **Proves `POP-3 <= 1.0e-3` at one-sided 95 % confidence on both deployed builds:** `4 / 10 000` on `popoto_face_3x32`
-     (bound `9.15e-4 <= 1.0e-3`) and `3 / 10 000` on `popoto_face_3x32_ss5` (bound `7.75e-4 <= 1.0e-3`), with zero sub-floor
+   - **Proves `FLK-3 <= 1.0e-3` at one-sided 95 % confidence on both deployed builds:** `4 / 10 000` on `flank_face_3x32`
+     (bound `9.15e-4 <= 1.0e-3`) and `3 / 10 000` on `flank_face_3x32_ss5` (bound `7.75e-4 <= 1.0e-3`), with zero sub-floor
      (`0 dB`) excess detections on either build.
    - **Holds all 5 seeds (`61..65`) of the 12 km acceptance on both builds:** `30/30` `closing` and `30/30` `oblique` on SS3;
      `29/30` `closing` and `28/30` `oblique` on SS5 (`0 / 20` background FAs).
@@ -271,10 +271,10 @@ acceptance, the owner has three concrete choices:
    2-detection excess — promote `cal_s667e7` or `cal_s150e6`:**
    - `cal_s667e7` (`false_alarms_per_ping: 6.666667e-5`, `0.000 dB` on 3-row, `0` main/credit cells lost vs `D-349`) and
      `cal_s150e6` (`1.5e-4`, **`+0.138 dB` on 3-row, recovering 5 of `D-349`'s 10 lost main cells + 17 credit cells**) both
-     **prove `POP-3 <= 1.0e-3` at 95 % on `popoto_face_3x32_ss5`** (`3 / 10 000`, bound `7.75e-4 <= 1.0e-3`) and cut
-     `popoto_face_3x32` SS3 false detections from `9 / 10 000` (`1.57e-3`) to `6 / 10 000` (`1.18e-3`).
+     **prove `FLK-3 <= 1.0e-3` at 95 % on `flank_face_3x32_ss5`** (`3 / 10 000`, bound `7.75e-4 <= 1.0e-3`) and cut
+     `flank_face_3x32` SS3 false detections from `9 / 10 000` (`1.57e-3`) to `6 / 10 000` (`1.18e-3`).
 3. **Keep `D-349` as default for now and combine per-scale budgets with heavy-tail single-sample CFAR (`sonar-lmxz`):**
    - Since all remaining false alarms on `cal_s667e7` and `cal_s150e6` (`3` on SS5, `5` of `6` on SS3) come from the
      non-Gaussian single-sample reverberation tail rather than `cell_mean` or `hull`, pairing `cell_false_alarms_per_ping` +
-     `hull_false_alarms_per_ping` with a reverberation-aware single-sample tail model is the path to proving `POP-3 <= 1.0e-3`
+     `hull_false_alarms_per_ping` with a reverberation-aware single-sample tail model is the path to proving `FLK-3 <= 1.0e-3`
      on SS3 while also recovering `D-349`'s `+0.14` to `+0.28 dB` link-budget margin.

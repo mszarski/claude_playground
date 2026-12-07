@@ -261,7 +261,7 @@ def test_the_program_takes_the_new_keys(tmp_path):
 
     from gpusonar import buildspec as bs
     from gpusonar import coverage
-    d = bs.derive(bs.load("popoto_face_1x32"))
+    d = bs.derive(bs.load("flank_face_1x32"))
     # water_depth_m and bottom: added with the owner's decision that a chain's coverage picture needs its site (a chain
     # without them no longer starts; the last lines check that of the program).
     cov = {"classes": [{"name": "sub", "ts_db": 15.0, "depth_m": [100.0, 200.0]}], "budget": coverage.budget_of(d, 5.0), "water_depth_m": 1000.0,
@@ -374,7 +374,7 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
     corrected bearing stays on the cone bearing, and the target is tracked."""
     from gpusonar.config import load_scenario_config, load_yaml
     records = run_scenario(load_scenario_config("ssp_thermocline_static_trial_3row")).records
-    deploy = load_yaml(str(Path(__file__).resolve().parents[2] / "configs" / "deploy" / "popoto_static_3row.yaml"))["chain"]
+    deploy = load_yaml(str(Path(__file__).resolve().parents[2] / "configs" / "deploy" / "flank_static_3row.yaml"))["chain"]
     # Changed with the owner's decision to switch the key on in every stacked-row deployment file: the shipped file now HAS
     # it, so "the finding" is the shipped chain with the key taken out, and the shipped file itself is one of the fixed runs.
     assert deploy["elevation"]["sector_from_rays"] == {}

@@ -617,7 +617,7 @@ TEST(Options, DopplerBatchedKeysAreReadAndEchoedOnlyWhenSet) {
 // --- The tone path's grating-lobe notch (doppler.hpp plan_tone step 4b) -------------------------------------------------
 
 TEST(DopplerToneLobes, TheLobesAreTheVisibleSinesOfTheSteeringPlusWholePeriods) {
-  // A pitch of 0.65 wavelengths (popoto_long_range at 6.5 kHz: 0.15 m, lambda 0.2308 m): one lobe from 32.6 degrees.
+  // A pitch of 0.65 wavelengths (flank_long_range at 6.5 kHz: 0.15 m, lambda 0.2308 m): one lobe from 32.6 degrees.
   const double lam = kC / 6500.0, d = 0.15, period = lam / d;
   EXPECT_TRUE(grating_lobes(0.0, d, lam).empty());
   EXPECT_TRUE(grating_lobes(30.0 * kDeg, d, lam).empty());

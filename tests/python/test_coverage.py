@@ -26,7 +26,7 @@ import test_multipath_depth as T  # noqa: E402
 
 core = gs.core
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = bs.load("popoto_face_1x32")
+SPEC = bs.load("flank_face_1x32")
 D = bs.derive(SPEC)
 SONAR = {"f_centre": float(D["centre_hz"]), "bandwidth": float(D["band_hz"][1] - D["band_hz"][0]), "pulse": float(D["pulse_s"])}
 CLASSES = coverage.classes_of(bs.target_classes_of(SPEC, range_m=12000.0))
@@ -120,7 +120,7 @@ def test_loss_and_shadows_against_bellhop_in_the_stage2_waters():
 
 
 def record():
-    return SonarModel.load("popoto_long_range").make_record(make_pose())
+    return SonarModel.load("flank_long_range").make_record(make_pose())
 
 
 def test_levels_are_the_builds_budget_and_detection_is_the_detectors():
@@ -228,7 +228,7 @@ def test_both_engines_print_the_same_member_and_nothing_else_changes():
 def test_the_tool_runs_as_a_program(tmp_path):
     out = tmp_path / "coverage.json"
     fig = tmp_path / "coverage.png"
-    p = subprocess.run([sys.executable, str(ROOT / "tools" / "coverage_map.py"), "--build", "popoto_face_1x32", "--environment", "deep_no_bottom_return", "--own-depth", "225",
+    p = subprocess.run([sys.executable, str(ROOT / "tools" / "coverage_map.py"), "--build", "flank_face_1x32", "--environment", "deep_no_bottom_return", "--own-depth", "225",
                         "--profile", "prior", "--ensemble=-0.05,0.017", "--extent", "100", "--json", str(out), "--figure", str(fig), "--chain-config"],
                        capture_output=True, text=True, timeout=600, env=dict(os.environ, PYTHONPATH=str(ROOT / "python")))
     assert p.returncode == 0, p.stderr[-2000:]

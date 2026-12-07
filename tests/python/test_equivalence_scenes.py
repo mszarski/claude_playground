@@ -39,8 +39,8 @@ CASES = [
     ("fls_120k_sea_state_mine", {"synthesis": {"per_path_targets": False, "per_path_shadows": False}}, "per-path mesh and shadow"),
     ("sas_auv_mesh_multipath", {"synthesis": {"per_path_targets": False, "per_path_shadows": False}}, "per-path mesh"),
     ("sas_auv_mesh_multipath", {"propagation": {"wind_speed": None}}, "coherent surface loss"),
-    ("popoto_trial_sea_state_bubble", {"time_spread": {"surface": {"bubble_loss_db": None}}}, "the site's bubble law"),
-    ("popoto_trial_sea_state_bubble", {"synthesis": {"per_path_targets": False}}, "per-path mesh (long range)"),
+    ("flank_trial_sea_state_bubble", {"time_spread": {"surface": {"bubble_loss_db": None}}}, "the site's bubble law"),
+    ("flank_trial_sea_state_bubble", {"synthesis": {"per_path_targets": False}}, "per-path mesh (long range)"),
 ]
 
 

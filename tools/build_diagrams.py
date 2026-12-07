@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hardware and timing diagrams of a build, drawn from its config files.
 
-    tools/build_diagrams.py                      # the six stages of the Popoto plan -> docs/design/build_*.png
+    tools/build_diagrams.py                      # the six stages of the Flank plan -> docs/design/build_*.png
     tools/build_diagrams.py SONAR [DEPLOY] --out DIR
 
 Both figures are functions of `gpusonar.buildspec.describe(...)`, i.e. of a sonar file (with its `platform` and
@@ -40,14 +40,14 @@ BOARD_COLOURS = [BLUE, ORANGE, AQUA, YELLOW, VIOLET, "#c2417a"]
 RC = {"figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE, "font.size": 9, "text.color": INK,
       "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED}
 
-STAGES = [   # (label, sonar file, deployment file, file stem): the staged Popoto plan and SS5 alternate
-    ("1: test AUV, 1 x 32 (short row)", "popoto_testauv_1row", "popoto_testauv_1row", "testauv_1x32"),
-    ("2: static array, 2 x 32", "popoto_static_2row", "popoto_static_2row", "static_2x32"),
-    ("3: static array, 3 x 32", "popoto_static_3row", "popoto_static_3row", "static_3x32"),
-    ("4: full face, 1 x 32", "popoto_face_1row", "popoto_face_1row", "face_1x32"),
-    ("5: full face, 2 x 32", "popoto_long_range_2row", "popoto_face_2row", "face_2x32"),
-    ("6: full face, 3 x 32", "popoto_long_range_3row", "popoto_vehicle_elevation", "face_3x32"),
-    ("6b: full face, 3 x 32 (SS5 alternate)", "popoto_long_range_3row_ss5", "popoto_vehicle_elevation_ss5", "face_3x32_ss5"),
+STAGES = [   # (label, sonar file, deployment file, file stem): the staged Flank plan and SS5 alternate
+    ("1: test AUV, 1 x 32 (short row)", "flank_testauv_1row", "flank_testauv_1row", "testauv_1x32"),
+    ("2: static array, 2 x 32", "flank_static_2row", "flank_static_2row", "static_2x32"),
+    ("3: static array, 3 x 32", "flank_static_3row", "flank_static_3row", "static_3x32"),
+    ("4: full face, 1 x 32", "flank_face_1row", "flank_face_1row", "face_1x32"),
+    ("5: full face, 2 x 32", "flank_long_range_2row", "flank_face_2row", "face_2x32"),
+    ("6: full face, 3 x 32", "flank_long_range_3row", "flank_vehicle_elevation", "face_3x32"),
+    ("6b: full face, 3 x 32 (SS5 alternate)", "flank_long_range_3row_ss5", "flank_vehicle_elevation_ss5", "face_3x32_ss5"),
 ]
 
 
@@ -303,7 +303,7 @@ def draw_build(d: dict, out_dir, stem: str, title: str | None = None) -> list[Pa
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("sonar", nargs="?", help="a sonar file's name (default: the six stages of the Popoto plan)")
+    ap.add_argument("sonar", nargs="?", help="a sonar file's name (default: the six stages of the Flank plan)")
     ap.add_argument("deploy", nargs="?", help="its deployment file's name")
     ap.add_argument("--out", default=str(ROOT / "docs" / "design"))
     args = ap.parse_args(argv)

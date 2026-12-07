@@ -1,11 +1,11 @@
 {
  "what": "docs/tasks/DOPPLER.md, 'Large submerged at 12 km' (issue sonar-qbrg, branch scene12): the large_submerged class at 12 km through both live-chain engines; status ours (simulated records, shared 4-core CPU, one thread, host backend, Bellhop, one seed); class values assumed (configs/builds/targets/reference_classes.yaml)",
  "commands": {
-  "bank": "PYTHONPATH=python OMP_NUM_THREADS=1 GPUSONAR_BELLHOP=... python3 tools/doppler_bank_eval.py popoto_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json bank.json",
+  "bank": "PYTHONPATH=python OMP_NUM_THREADS=1 GPUSONAR_BELLHOP=... python3 tools/doppler_bank_eval.py flank_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json bank.json",
   "bank_first_run_ping_truth": "the same with the defaults --truth-at ping --gate-range-m 60 (closing reported 'not detected': the tool's truth, LS.1 item 7)",
-  "alternate": "python3 tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json alternate.json",
-  "train_one_ping": "python3 tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json train.json (cut from 6 pings: 58 min a ping to simulate on this CPU)",
-  "planner": "python3 tools/popoto_depth_planner.py --build popoto_face_1x32 --environment shelf_100m_sand --own-depth 9 11 --ts 25 --target-depth 49 51 --range 12000 --no-figure --out PREFIX"
+  "alternate": "python3 tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json alternate.json",
+  "train_one_ping": "python3 tools/doppler_tone_eval.py flank_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache CACHE --json train.json (cut from 6 pings: 58 min a ping to simulate on this CPU)",
+  "planner": "python3 tools/flank_depth_planner.py --build flank_face_1x32 --environment shelf_100m_sand --own-depth 9 11 --ts 25 --target-depth 49 51 --range 12000 --no-figure --out PREFIX"
  },
  "tone_notch": {
   "rule": "libs/live/src/doppler.cpp: |v . du| x 0.5 x 0.886 lambda / (L |cos b|) + notch_cells x c / (2 f T); v 1.5 m/s along the array, L = 4.65 m, c = 1496.8 m/s (the record's), notch_cells 3",
@@ -48,7 +48,7 @@
   "margin_db_at_best_own_depth": 14.026728814814449
  },
  "bank": {
-  "scene": "popoto_12km_large_submerged",
+  "scene": "flank_12km_large_submerged",
   "pings": 6,
   "channels": 32,
   "max_range_rate_m_s": 8.0,
@@ -1182,7 +1182,7 @@
   }
  },
  "alternate": {
-  "scene": "popoto_12km_large_submerged",
+  "scene": "flank_12km_large_submerged",
   "alternate_hz": 6500.0,
   "tone_energy_db": 196.71971276399756,
   "pings": 6,
@@ -1660,7 +1660,7 @@
        "ping": 4
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged python tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
+     "unmatched_summary": "flank_12km_large_submerged python tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
     }
    },
    "cpp": {
@@ -2076,13 +2076,13 @@
        "ping": 4
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged cpp tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
+     "unmatched_summary": "flank_12km_large_submerged cpp tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
     }
    }
   }
  },
  "train_one_ping": {
-  "scene": "popoto_12km_large_submerged_tone",
+  "scene": "flank_12km_large_submerged_tone",
   "alternate_hz": null,
   "tone_energy_db": null,
   "pings": 1,
@@ -2312,7 +2312,7 @@
        "ping": 0
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged_tone python tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB",
+     "unmatched_summary": "flank_12km_large_submerged_tone python tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB",
      "tone_plan": {
       "tone": true,
       "frequency_hz": 6500,
@@ -2533,7 +2533,7 @@
        "ping": 0
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged_tone cpp tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB"
+     "unmatched_summary": "flank_12km_large_submerged_tone cpp tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB"
     }
    }
   }
@@ -2571,9 +2571,9 @@
   ],
   "not_regenerated": [],
   "commands": {
-   "bank": "tools/doppler_bank_eval.py popoto_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100",
-   "alternate": "tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100",
-   "train_one_ping": "tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection --gate-range-m 100"
+   "bank": "tools/doppler_bank_eval.py flank_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100",
+   "alternate": "tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --max-rate 8 --truth-at reflection --gate-range-m 100",
+   "train_one_ping": "tools/doppler_tone_eval.py flank_12km_large_submerged_tone --pings 1 --background 0 --max-rate 8 --truth-at reflection --gate-range-m 100"
   },
   "kept": {
    "bank_first_run_ping_truth_summary": "the tool's old truth (LS.1 item 7): historical, kept",

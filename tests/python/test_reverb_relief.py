@@ -294,7 +294,7 @@ def test_what_leaving_out_bottom_bounces_costs_and_the_flat_approximation():
 # --- through add_reverberation and the simulator -----------------------------------------------
 
 def ping(tx=TX, rx=RX, ranges=(25.0, 230.0), scene=None, **kw):
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": list(ranges)}, "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": F, "f_stop": F, "duration": 2e-3,
                                                           "window_alpha": 0.0, "source_level_db_rms": None,

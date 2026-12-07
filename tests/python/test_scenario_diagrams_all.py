@@ -79,13 +79,13 @@ def test_scenes_index_covers_all_132_without_errors_or_stray_sidecars():
         assert os.path.exists(os.path.join(scenes_dir, href)), f"broken link in scenes/index.html: {href}"
 
     # Preserved audio/chain assets remain, and no stray trace/facts JSON or extra .audio dirs exist.
-    assert os.path.isdir(os.path.join(scenes_dir, "popoto_trial_100m.audio"))
+    assert os.path.isdir(os.path.join(scenes_dir, "flank_trial_100m.audio"))
     assert os.path.isdir(os.path.join(scenes_dir, "chain"))
     entries = os.listdir(scenes_dir)
     stray = [
         e for e in entries
         if e.endswith((".trace.json", ".facts.json"))
-        or (e.endswith(".audio") and e != "popoto_trial_100m.audio")
+        or (e.endswith(".audio") and e != "flank_trial_100m.audio")
         or e == "thumbs"
     ]
     assert stray == [], f"stray files/dirs in docs/figures/scenes: {stray}"
@@ -130,7 +130,7 @@ def test_diagram_and_3d_beam_tools_handle_edge_scenarios(tmp_path):
     diag = _load_tool("tools/scenario_diagrams.py", "scenario_diagrams_mod")
     b3d = _load_tool("tools/scenario_beams_3d.py", "scenario_beams_3d_mod")
 
-    for name in ("popoto_12km_deep", "asiaex_dahl_2004", "popoto_short_range_mode", "fls_120k_quay_multipath", "flank_seamount_3d"):
+    for name in ("flank_12km_deep", "asiaex_dahl_2004", "flank_short_range_mode", "fls_120k_quay_multipath", "flank_seamount_3d"):
         out_g = tmp_path / f"{name}_geom.png"
         diag.draw(name, out_g)
         assert out_g.is_file() and out_g.stat().st_size > 5_000

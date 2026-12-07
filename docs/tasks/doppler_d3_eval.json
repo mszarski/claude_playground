@@ -2,15 +2,15 @@
  "status": "ours: simulated records, CPU (4 cores shared, 1 thread a process), host backend, Bellhop eigenrays, 2026-11-26; branch d3-tone",
  "commands": {
   "threshold_noise": "tools/doppler_bank_threshold.py --chain cfar --sonar long_range --pings 60 --budgets 3,1,0.3 --max-rates 1,3 --seed 7000",
-  "cfar_scenes": "tools/doppler_bank_eval.py SCENE --combine cfar --background 4   (SCENE: flank_patrol, popoto_far_mover, popoto_12km); the max (D4) rows are docs/tasks/doppler_bank_eval.json (the same seeds and records; the off rows agree to the printed digit)",
+  "cfar_scenes": "tools/doppler_bank_eval.py SCENE --combine cfar --background 4   (SCENE: flank_patrol, flank_far_mover, flank_12km); the max (D4) rows are docs/tasks/doppler_bank_eval.json (the same seeds and records; the off rows agree to the printed digit)",
   "tone_scene": "tools/doppler_tone_eval.py flank_patrol_doppler_tone --background 4 [--cache DIR]",
-  "tone_popoto": "tools/doppler_tone_eval.py popoto_12km_doppler --background 4",
+  "tone_flank": "tools/doppler_tone_eval.py flank_12km_doppler --background 4",
   "alternating": "tools/doppler_tone_eval.py flank_patrol --alternate 10.5e+3 --pings 6",
-  "default_off": "a script outside the tree: both engines, chain defaults / doppler mode off / range_doppler ownship, 2 pings each of flank_patrol and popoto_12km: sha256 of the report lines without processing_seconds, base build (0a8b477) vs this branch",
-  "tone_popoto_wholetrain": "the same, run before 51d2b12 (the sweep path then compressed with the whole train) and before 80df69d (no leakage rule): tone_p12_wholetrain"
+  "default_off": "a script outside the tree: both engines, chain defaults / doppler mode off / range_doppler ownship, 2 pings each of flank_patrol and flank_12km: sha256 of the report lines without processing_seconds, base build (0a8b477) vs this branch",
+  "tone_flank_wholetrain": "the same, run before 51d2b12 (the sweep path then compressed with the whole train) and before 80df69d (no leakage rule): tone_p12_wholetrain"
  },
  "threshold_noise": {
-  "sonar": "popoto_long_range",
+  "sonar": "flank_long_range",
   "seed": 7000,
   "combine": "cfar",
   "counts": {
@@ -308,7 +308,7 @@
    },
    "pings": 6
   },
-  "popoto_far_mover": {
+  "flank_far_mover": {
    "engines": {
     "python": {
      "off": {
@@ -733,7 +733,7 @@
    },
    "pings": 6
   },
-  "popoto_12km": {
+  "flank_12km": {
    "engines": {
     "python": {
      "off": {
@@ -1160,7 +1160,7 @@
   }
  },
  "tone_p12": {
-  "scene": "popoto_12km_doppler",
+  "scene": "flank_12km_doppler",
   "alternate_hz": null,
   "tone_energy_db": null,
   "pings": 6,
@@ -1181,7 +1181,7 @@
     "on": 0,
     "on_tone_only": 0,
     "attribution": [],
-    "attribution_summary": "popoto_12km_doppler background, budget default, tone path on (lobe notch auto): 0 of 0 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0",
+    "attribution_summary": "flank_12km_doppler background, budget default, tone path on (lobe notch auto): 0 of 0 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0",
     "pings": 4
    },
    "3.0": {
@@ -1598,7 +1598,7 @@
       "ping": 3
      }
     ],
-    "attribution_summary": "popoto_12km_doppler background, budget 3.0, tone path on (lobe notch auto): 0 of 24 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 21 without a rate (sweep); the rest 3: -36.3 deg -0.61 m/s 12.7 dB, 4.2 deg -2.04 m/s 13.2 dB, 20.2 deg +2.29 m/s 13.3 dB",
+    "attribution_summary": "flank_12km_doppler background, budget 3.0, tone path on (lobe notch auto): 0 of 24 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 21 without a rate (sweep); the rest 3: -36.3 deg -0.61 m/s 12.7 dB, 4.2 deg -2.04 m/s 13.2 dB, 20.2 deg +2.29 m/s 13.3 dB",
     "pings": 4
    }
   },
@@ -1863,7 +1863,7 @@
        "ping": 2
       }
      ],
-     "unmatched_summary": "popoto_12km_doppler python tone on, detections matching no target: 0 of 3 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 3 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0",
+     "unmatched_summary": "flank_12km_doppler python tone on, detections matching no target: 0 of 3 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 3 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0",
      "tone_plan": {
       "tone": true,
       "frequency_hz": 5000,
@@ -2122,13 +2122,13 @@
        "ping": 2
       }
      ],
-     "unmatched_summary": "popoto_12km_doppler cpp tone on, detections matching no target: 0 of 3 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 3 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0"
+     "unmatched_summary": "flank_12km_doppler cpp tone on, detections matching no target: 0 of 3 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 3 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 0"
     }
    }
   }
  },
  "tone_p12_wholetrain": {
-  "scene": "popoto_12km_doppler",
+  "scene": "flank_12km_doppler",
   "alternate_hz": null,
   "tone_energy_db": null,
   "pings": 6,
@@ -3202,42 +3202,42 @@
      2
     ]
    },
-   "popoto_12km/python/default": {
+   "flank_12km/python/default": {
     "sha256": "c21a9a6d2b4168811786d3a7eab3f6356a8b11059d2e935ec992f34125b957ee",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/python/doppler_off": {
+   "flank_12km/python/doppler_off": {
     "sha256": "c21a9a6d2b4168811786d3a7eab3f6356a8b11059d2e935ec992f34125b957ee",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/python/rd_ownship": {
+   "flank_12km/python/rd_ownship": {
     "sha256": "c142115d1fbb4981a4a4298a56a8e49d891d54f59a82a33ef43527edc484cd51",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/default": {
+   "flank_12km/cpp/default": {
     "sha256": "dfecd2ea53839f28f158e24b8f73421c24d8eec1b84009dca75b9d4fb9e0f034",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/doppler_off": {
+   "flank_12km/cpp/doppler_off": {
     "sha256": "dfecd2ea53839f28f158e24b8f73421c24d8eec1b84009dca75b9d4fb9e0f034",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/rd_ownship": {
+   "flank_12km/cpp/rd_ownship": {
     "sha256": "7b90943c8ff48930eae694c64c126a4edc730ca83a78d6fe166033b6e983ac72",
     "detections": [
      1,
@@ -3288,42 +3288,42 @@
      2
     ]
    },
-   "popoto_12km/python/default": {
+   "flank_12km/python/default": {
     "sha256": "c21a9a6d2b4168811786d3a7eab3f6356a8b11059d2e935ec992f34125b957ee",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/python/doppler_off": {
+   "flank_12km/python/doppler_off": {
     "sha256": "c21a9a6d2b4168811786d3a7eab3f6356a8b11059d2e935ec992f34125b957ee",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/python/rd_ownship": {
+   "flank_12km/python/rd_ownship": {
     "sha256": "c142115d1fbb4981a4a4298a56a8e49d891d54f59a82a33ef43527edc484cd51",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/default": {
+   "flank_12km/cpp/default": {
     "sha256": "dfecd2ea53839f28f158e24b8f73421c24d8eec1b84009dca75b9d4fb9e0f034",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/doppler_off": {
+   "flank_12km/cpp/doppler_off": {
     "sha256": "dfecd2ea53839f28f158e24b8f73421c24d8eec1b84009dca75b9d4fb9e0f034",
     "detections": [
      1,
      1
     ]
    },
-   "popoto_12km/cpp/rd_ownship": {
+   "flank_12km/cpp/rd_ownship": {
     "sha256": "7b90943c8ff48930eae694c64c126a4edc730ca83a78d6fe166033b6e983ac72",
     "detections": [
      1,
@@ -3343,15 +3343,15 @@
   "tree": "80c96bb1",
   "backend": "cuda",
   "replaced": [
-   "cfar_scenes.popoto_far_mover",
-   "cfar_scenes.popoto_12km",
+   "cfar_scenes.flank_far_mover",
+   "cfar_scenes.flank_12km",
    "tone_p12"
   ],
   "not_regenerated": [],
   "commands": {
-   "cfar_scenes.popoto_far_mover": "tools/doppler_bank_eval.py popoto_far_mover --combine cfar --background 4",
-   "cfar_scenes.popoto_12km": "tools/doppler_bank_eval.py popoto_12km --combine cfar --background 4 --set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0",
-   "tone_p12": "tools/doppler_tone_eval.py popoto_12km_doppler --background 4"
+   "cfar_scenes.flank_far_mover": "tools/doppler_bank_eval.py flank_far_mover --combine cfar --background 4",
+   "cfar_scenes.flank_12km": "tools/doppler_bank_eval.py flank_12km --combine cfar --background 4 --set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0",
+   "tone_p12": "tools/doppler_tone_eval.py flank_12km_doppler --background 4"
   },
   "kept": {
    "threshold_noise": "noise only: no reverberation, not stale",

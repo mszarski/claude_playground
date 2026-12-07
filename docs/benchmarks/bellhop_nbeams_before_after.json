@@ -9,8 +9,8 @@
   "own_engine": "cpp",
   "scenarios": [
     {
-      "scenario": "popoto_12km_ocean_front",
-      "sonar": "popoto_long_range",
+      "scenario": "flank_12km_ocean_front",
+      "sonar": "flank_long_range",
       "frequency_hz": 5000.0,
       "max_range_m": 13201.0,
       "pings_configured": 4,
@@ -214,7 +214,7 @@
             "sim_seconds": 20.572997064000447,
             "sim_seconds_per_ping": 5.143249266000112,
             "chain_seconds": 5.860940983000546,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "converged": {
@@ -260,7 +260,7 @@
             "sim_seconds": 45.771871858998566,
             "sim_seconds_per_ping": 11.442967964749641,
             "chain_seconds": 5.529195479999544,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "own": {
@@ -306,7 +306,7 @@
             "sim_seconds": 29.46811503599929,
             "sim_seconds_per_ping": 7.3670287589998225,
             "chain_seconds": 5.4924294850006845,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         }
       },
@@ -344,7 +344,7 @@
     },
     {
       "scenario": "ssp_front_testauv_trial_1row",
-      "sonar": "popoto_testauv_1row_clocks",
+      "sonar": "flank_testauv_1row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 560.0,
       "pings_configured": 4,
@@ -579,7 +579,7 @@
             "sim_seconds": 1.462198608000108,
             "sim_seconds_per_ping": 0.365549652000027,
             "chain_seconds": 0.2935489779993077,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         },
         "converged": {
@@ -617,7 +617,7 @@
             "sim_seconds": 1.3937189260013838,
             "sim_seconds_per_ping": 0.34842973150034595,
             "chain_seconds": 0.2051046659998974,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         },
         "own": {
@@ -655,7 +655,7 @@
             "sim_seconds": 1.2308682009988843,
             "sim_seconds_per_ping": 0.30771705024972107,
             "chain_seconds": 0.19548292000035872,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         }
       },
@@ -693,7 +693,7 @@
     },
     {
       "scenario": "fjord_testauv_trial_1row",
-      "sonar": "popoto_testauv_1row_clocks",
+      "sonar": "flank_testauv_1row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 560.0,
       "pings_configured": 4,
@@ -981,7 +981,7 @@
             "sim_seconds": 12.461587772000712,
             "sim_seconds_per_ping": 3.115396943000178,
             "chain_seconds": 0.5951163780009665,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         },
         "converged": {
@@ -1026,7 +1026,7 @@
             "sim_seconds": 13.017912373999934,
             "sim_seconds_per_ping": 3.2544780934999835,
             "chain_seconds": 0.4082429649988626,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         },
         "own": {
@@ -1071,7 +1071,7 @@
             "sim_seconds": 11.96946916700108,
             "sim_seconds_per_ping": 2.99236729175027,
             "chain_seconds": 0.41042457500043383,
-            "deploy": "popoto_testauv_1row"
+            "deploy": "flank_testauv_1row"
           }
         }
       },
@@ -1109,7 +1109,7 @@
     },
     {
       "scenario": "fjord_static_trial_3row",
-      "sonar": "popoto_static_3row_clocks",
+      "sonar": "flank_static_3row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 180.0,
       "pings_configured": 4,
@@ -1365,7 +1365,7 @@
             "sim_seconds": 23.23162630800107,
             "sim_seconds_per_ping": 5.807906577000267,
             "chain_seconds": 1.3433012669993332,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         },
         "converged": {
@@ -1431,7 +1431,7 @@
             "sim_seconds": 22.78935014400122,
             "sim_seconds_per_ping": 5.697337536000305,
             "chain_seconds": 1.0796472370002448,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         },
         "own": {
@@ -1497,7 +1497,7 @@
             "sim_seconds": 22.562265942999147,
             "sim_seconds_per_ping": 5.640566485749787,
             "chain_seconds": 1.0694659070013586,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         }
       },
@@ -1535,7 +1535,7 @@
     },
     {
       "scenario": "fjord_static_trial_2row",
-      "sonar": "popoto_static_2row_clocks",
+      "sonar": "flank_static_2row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 2660.0,
       "pings_configured": 4,
@@ -1730,7 +1730,7 @@
             "sim_seconds": 24.254840371000682,
             "sim_seconds_per_ping": 6.063710092750171,
             "chain_seconds": 1.5408645139996224,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         },
         "converged": {
@@ -1768,7 +1768,7 @@
             "sim_seconds": 29.259675280998636,
             "sim_seconds_per_ping": 7.314918820249659,
             "chain_seconds": 1.5193154469998262,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         },
         "own": {
@@ -1806,7 +1806,7 @@
             "sim_seconds": 22.609960601999774,
             "sim_seconds_per_ping": 5.652490150499943,
             "chain_seconds": 1.5366708239998843,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         }
       },
@@ -1844,7 +1844,7 @@
     },
     {
       "scenario": "ssp_thermocline_static_trial_3row",
-      "sonar": "popoto_static_3row_clocks",
+      "sonar": "flank_static_3row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 2660.0,
       "pings_configured": 4,
@@ -2032,7 +2032,7 @@
             "sim_seconds": 6.783992882001257,
             "sim_seconds_per_ping": 1.6959982205003143,
             "chain_seconds": 0.6367865829997754,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         },
         "converged": {
@@ -2070,7 +2070,7 @@
             "sim_seconds": 6.962632584001767,
             "sim_seconds_per_ping": 1.7406581460004418,
             "chain_seconds": 0.48728994199882436,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         },
         "own": {
@@ -2108,7 +2108,7 @@
             "sim_seconds": 5.941128366001067,
             "sim_seconds_per_ping": 1.4852820915002667,
             "chain_seconds": 0.49285121799948683,
-            "deploy": "popoto_static_3row"
+            "deploy": "flank_static_3row"
           }
         }
       },
@@ -2145,8 +2145,8 @@
       }
     },
     {
-      "scenario": "popoto_env_summer_mud_60m",
-      "sonar": "popoto_long_range",
+      "scenario": "flank_env_summer_mud_60m",
+      "sonar": "flank_long_range",
       "frequency_hz": 5000.0,
       "max_range_m": 5201.0,
       "pings_configured": 6,
@@ -2326,7 +2326,7 @@
             "sim_seconds": 4.049308251000184,
             "sim_seconds_per_ping": 0.6748847085000307,
             "chain_seconds": 3.447393935999571,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "converged": {
@@ -2356,7 +2356,7 @@
             "sim_seconds": 5.141071601001386,
             "sim_seconds_per_ping": 0.8568452668335643,
             "chain_seconds": 3.4401477390001673,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "own": {
@@ -2386,7 +2386,7 @@
             "sim_seconds": 3.3828461619996233,
             "sim_seconds_per_ping": 0.5638076936666039,
             "chain_seconds": 3.458806917999027,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         }
       },
@@ -2423,8 +2423,8 @@
       }
     },
     {
-      "scenario": "popoto_env_winter_sand_200m",
-      "sonar": "popoto_long_range",
+      "scenario": "flank_env_winter_sand_200m",
+      "sonar": "flank_long_range",
       "frequency_hz": 5000.0,
       "max_range_m": 9201.0,
       "pings_configured": 6,
@@ -2578,7 +2578,7 @@
             "sim_seconds": 21.98479220399895,
             "sim_seconds_per_ping": 3.664132033999825,
             "chain_seconds": 5.070836798999153,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "converged": {
@@ -2616,7 +2616,7 @@
             "sim_seconds": 24.377474645998518,
             "sim_seconds_per_ping": 4.062912440999753,
             "chain_seconds": 5.111539343999539,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         },
         "own": {
@@ -2654,7 +2654,7 @@
             "sim_seconds": 20.148417185000653,
             "sim_seconds_per_ping": 3.358069530833442,
             "chain_seconds": 5.094827236000128,
-            "deploy": "popoto_vehicle"
+            "deploy": "flank_vehicle"
           }
         }
       },
@@ -2936,7 +2936,7 @@
     },
     {
       "scenario": "ssp_front_static_trial_2row",
-      "sonar": "popoto_static_2row_clocks",
+      "sonar": "flank_static_2row_clocks",
       "frequency_hz": 5000.0,
       "max_range_m": 2660.0,
       "pings_configured": 4,
@@ -3124,7 +3124,7 @@
             "sim_seconds": 5.427307093999843,
             "sim_seconds_per_ping": 1.3568267734999608,
             "chain_seconds": 0.32339567199960584,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         },
         "converged": {
@@ -3162,7 +3162,7 @@
             "sim_seconds": 5.738702802000262,
             "sim_seconds_per_ping": 1.4346757005000654,
             "chain_seconds": 0.5515568489990983,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         },
         "own": {
@@ -3200,7 +3200,7 @@
             "sim_seconds": 4.674071987001298,
             "sim_seconds_per_ping": 1.1685179967503245,
             "chain_seconds": 0.3257153759986977,
-            "deploy": "popoto_static_2row"
+            "deploy": "flank_static_2row"
           }
         }
       },

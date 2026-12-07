@@ -2,8 +2,8 @@
 """The projector's direct sound at every hydrophone of a sonar, how far it overloads the
 receiver, and how long after the pulse each channel is usable again.
 
-    python tools/direct_sound_study.py                       # the three Popoto stages, 0.1 s and 1 s pulses
-    python tools/direct_sound_study.py popoto_long_range_3row --pulses 1.0 --sets clip_only dead_10ms
+    python tools/direct_sound_study.py                       # the three Flank stages, 0.1 s and 1 s pulses
+    python tools/direct_sound_study.py flank_long_range_3row --pulses 1.0 --sets clip_only dead_10ms
     python tools/direct_sound_study.py NAME --overrides '{"transmit": {"lever_arm": [6, 0, 0]}}'
 
 For each sonar file it prints and writes (JSON, default docs/design/direct_sound_study.json):
@@ -30,7 +30,7 @@ For each sonar file it prints and writes (JSON, default docs/design/direct_sound
 THE RECOVERY PARAMETER SETS ARE ILLUSTRATIVE. No board has been measured: dead times and time
 constants are swept over decades to show what each would cost in range, the unequal rails and
 the gain split of the coupling sets are invented to show the mechanism, and the two corner
-frequencies are the two values quoted for the board in configs/sonars/popoto_8.yaml (100 Hz,
+frequencies are the two values quoted for the board in configs/sonars/flank_8.yaml (100 Hz,
 "10 Hz has also been quoted"; both unconfirmed there). The level convention is the
 suite's: `source_level_db_rms` is an RMS level (dB re 1 uPa at 1 m); the pulse's PEAK voltage at the
 ADC is sqrt(2) 10^((SL + sensitivity + gain) / 20) (SonarModel.amplitude_at_1m), and it is the peak
@@ -53,7 +53,7 @@ from gpusonar.sim import Scene, make_pose, simulate_ping          # noqa: E402
 from gpusonar.sim import receiver as rx                           # noqa: E402
 from gpusonar.sonar import PEAK_OVER_RMS_DB, SonarModel                             # noqa: E402
 
-DEFAULT_SONARS = ("popoto_long_range_3row", "popoto_static_3row", "popoto_testauv_1row")
+DEFAULT_SONARS = ("flank_long_range_3row", "flank_static_3row", "flank_testauv_1row")
 DISTANCES = (0.3, 0.5, 1.0, 1.69, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0)
 
 

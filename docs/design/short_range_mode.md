@@ -2,7 +2,7 @@
 
 2026-11-28, branch `shortmode` (issue `sonar-9ed5`). Opt-in; no default, record field or FPGA code changed. Every number
 here is **ours**: the suite's link budget and depth planner (`gpusonar.buildspec`, `gpusonar.depthplan`, the functions the
-trade study and POP-3 use), the suite's own hyperbolic sweep for the cross-talk, arithmetic for the timing, and the simulator
+trade study and FLK-3 use), the suite's own hyperbolic sweep for the cross-talk, arithmetic for the timing, and the simulator
 and both live-chain engines for the scenes. Nothing was measured on water. The figures are in
 `docs/design/short_range_mode.json`, made by `python3 tools/short_range_study.py --json docs/design/short_range_mode.json`
 (Bellhop for the three sites with a profile).
@@ -169,14 +169,14 @@ classes. It needs nothing new from the record or the chain's sizes.
   these two pulses the thresholds were 0.002 dB apart. Everything else (the map over each record's window, blanking from
   each record's own pulse, one tracker, the classifier) already worked per record. There is no report field: the ping's
   kind is its pulse length, which the record carries.
-- **Scenes:** `popoto_short_range_mode` (a ship at 12 km, a still object at 800 m, a mover opening through 1.5 km; free
-  field; ten pings). `popoto_elevation_short_range` (popoto_elevation_free's three targets near 1 km with the shipped 2 s
+- **Scenes:** `flank_short_range_mode` (a ship at 12 km, a still object at 800 m, a mover opening through 1.5 km; free
+  field; ten pings). `flank_elevation_short_range` (flank_elevation_free's three targets near 1 km with the shipped 2 s
   pulse and the mode). There are 102 scenario files.
 - **The study:** `tools/short_range_study.py`.
 
 ## 4. Measured on the scenes (both engines, the same report lines; `tests/python/test_short_range_mode.py`)
 
-`popoto_short_range_mode`, the chain's defaults, one thread:
+`flank_short_range_mode`, the chain's defaults, one thread:
 
 - **Without the mode the near object is not seen.** The window opens at 1500 m. No detection is nearer than 1.5 km and no
   track is within 300 m of 800 m, in either engine.
@@ -188,9 +188,9 @@ classes. It needs nothing new from the record or the chain's sizes.
   simulation (item 1). The cost is the update rate: one long ping every 23.3 s instead of every 19.0 s.
 - One false detection in ten pings (ping 0, 11 307 m, 10.7 dB), the same in both engines.
 - Cost on this CPU: simulation 10 s for the ten pings, each chain about 70 s.
-- **The rows' elevation** (`popoto_elevation_short_range`): the long pings see nothing (the targets are inside 1.5 km). The
+- **The rows' elevation** (`flank_elevation_short_range`): the long pings see nothing (the targets are inside 1.5 km). The
   short pings give the three tracks the targets' depths (10, 60, 160 m) within 2 m in both engines, as
-  `popoto_elevation_free` does with the former 1 s sweep.
+  `flank_elevation_free` does with the former 1 s sweep.
 
 ## 5. Questions for the owner
 
@@ -216,11 +216,11 @@ Post-D-267 audit and repair on branch `claude/post-d267-audit-fixes` (both engin
 
 - **Hidden classification regression fixed (`M-2`).** At D-265, out-of-window pings appended missed-ping entries to
   every track's history, capping `seen = hits / len(history) <= 0.56 < min_seen (0.70)` and forcing **all three targets
-  in `popoto_short_range_mode` (the 12 km ship, the 800 m near object, and the crossing mover) to `"uncertain"`** while
+  in `flank_short_range_mode` (the 12 km ship, the 800 m near object, and the crossing mover) to `"uncertain"`** while
   disabling `group_echoes` outside `[1.5, 3.0] km`. Both engines now pass each ping's observable range `[r_min_obs,
   r_max_obs]` (`[max(r0, c * blank_until / 2), r1]`) to `Tracker::update`: tracks predicted outside the ping's window
   are predicted forward without counting a miss or recording an unobserved history slot (`observable_pings`).
-  **Measured after fix:** on `popoto_short_range_mode`, both engines classify the 12 km ship as `"mover"` (`seen = 1.0`),
+  **Measured after fix:** on `flank_short_range_mode`, both engines classify the 12 km ship as `"mover"` (`seen = 1.0`),
   the 800 m object as `"static"` (`seen = 1.0`), and the 1.3 -> 1.75 km crossing target as `"mover"`.
 - **Sparse short pings (`every >= 2`, `sonar-qsna`) now work.** Because long pings no longer count as misses for a track
   inside 1.5 km, `every: 3` (one short ping every three long pings, keeping **93 %** of the baseline long-range update

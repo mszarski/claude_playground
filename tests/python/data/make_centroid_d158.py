@@ -21,11 +21,11 @@ FLANK_CHAIN = {"bearings_deg": [-40.0, 40.0, 1.0], "range_cell_m": 1.0, "cfar": 
                "classify": {"min_speed": 1.0, "static_speed": 0.6, "max_fit_rms": 10.0, "multipath": None}}
 # test_detector.py's long-range sonar: a weak first arrival and five 6 dB stronger ones 10 to 50 m behind it, and a
 # second target, over four pings.
-# D-256: the shipped popoto_long_range sends a 2 s hyperbolic sweep (blind inside 1.5 km); the golden lines were made with its
+# D-256: the shipped flank_long_range sends a 2 s hyperbolic sweep (blind inside 1.5 km); the golden lines were made with its
 # former 1 s linear sweep, stated here so that they stay what they were (an older tree reads the same override as its default).
-POPOTO_WINDOW = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1700.0]}},
-                 "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}
-POPOTO_CHAIN = {"backend": "host"}
+FLANK_LONG_RANGE_WINDOW = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1700.0]}},
+                           "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}
+FLANK_LONG_RANGE_CHAIN = {"backend": "host"}
 
 
 def _flank_pings():
@@ -42,10 +42,10 @@ def _flank_pings():
     return out
 
 
-def _popoto_pings():
+def _flank_long_range_pings():
     from gpusonar.sim import Scene, make_pose, simulate_ping
     from gpusonar.sonar import SonarModel
-    sonar = SonarModel.load("popoto_long_range", POPOTO_WINDOW)
+    sonar = SonarModel.load("flank_long_range", FLANK_LONG_RANGE_WINDOW)
 
     def at(r, bearing_deg):
         b = np.radians(bearing_deg)
@@ -68,7 +68,7 @@ def reports(extra_cfar: dict | None = None, extra_chain: dict | None = None) -> 
     `processing_seconds`."""
     from gpusonar.live import LiveChain
     out = {}
-    for name, pings, chain in (("flank", _flank_pings(), FLANK_CHAIN), ("popoto", _popoto_pings(), POPOTO_CHAIN)):
+    for name, pings, chain in (("flank", _flank_pings(), FLANK_CHAIN), ("flank_long_range", _flank_long_range_pings(), FLANK_LONG_RANGE_CHAIN)):
         out[name] = {}
         for engine in ("cpp", "python"):
             cfg = json.loads(json.dumps(chain))

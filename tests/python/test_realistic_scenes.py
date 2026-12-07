@@ -43,12 +43,12 @@ def test_every_mode_has_a_realistic_scenario():
     assert {"fls_120k_cross", "fls_170k_cross", "fls_330k_cross", "fls_300k_cross", "fls_750k_cross"} <= set(modes.values())
     sonars = {s.removesuffix("_cross") for s in modes.values()}
     assert {"l12_5d", "p4_2v", "fls_300k", "fls_750k"} <= sonars            # forward-looking, phases 1 to 4
-    assert {"fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "popoto_array"} <= sonars   # the owner's designs
+    assert {"fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "flank_array"} <= sonars   # the owner's designs
     assert {"sas_auv", "sas_rail", "subbottom"} <= sonars                   # SAS, rail SAS, 3D
-    assert {"flank_32", "popoto_8"} <= sonars                               # long-range arrays
+    assert {"flank_32", "flank_8"} <= sonars                               # long-range arrays
     for name in gallery.RUNNERS:
         scene = load_scenario_config(name)["scene"]
-        if name.startswith("popoto"):
+        if name.startswith("flank") and name != "flank_patrol":
             continue                                                        # a point target in reverberation and noise
         assert len(scene) >= 2 and {item["type"] for item in scene} - {"points"} or name == "flank_patrol", name
 
@@ -171,8 +171,8 @@ def test_sas_survey_images_the_seabed_from_both_sides():
 
 
 @pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
-def test_popoto_array_tracks_a_distant_mover_and_gains_with_size():
-    m = quick("popoto_far_mover")
+def test_flank_array_tracks_a_distant_mover_and_gains_with_size():
+    m = quick("flank_far_mover")
     ship = m["targets"]["ship"]
     assert ship["tracked"] and ship["position_error_m"] < 200.0
     assert ship["track_velocity_xy"][0] < -2.0                               # moving towards -x
@@ -252,8 +252,8 @@ def test_merging_fls_detections_as_the_chain_does_holds_the_anchored_boat_still(
 
 
 @pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
-def test_popoto_long_range_design_holds_a_ship_at_12_km():
-    m = quick("popoto_12km")
+def test_flank_long_range_design_holds_a_ship_at_12_km():
+    m = quick("flank_12km")
     ship = m["targets"]["ship"]
     assert ship["tracked"] and ship["position_error_m"] < 150.0
     assert ship["track_velocity_xy"][0] < -2.0
@@ -262,11 +262,11 @@ def test_popoto_long_range_design_holds_a_ship_at_12_km():
 
 
 @pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
-def test_the_ocean_decides_what_the_popoto_array_sees():
+def test_the_ocean_decides_what_the_flank_array_sees():
     # Same sonar, same ship. Winter water over sand at 8 km: tracked. Summer thermocline over
     # mud at 4 km, half the range: the downward-bent sound is absorbed by the bottom and the
     # ship near the surface is not detected.
-    winter, summer = quick("popoto_env_winter_sand_200m"), quick("popoto_env_summer_mud_60m")
+    winter, summer = quick("flank_env_winter_sand_200m"), quick("flank_env_summer_mud_60m")
     assert winter["targets"]["ship"]["tracked"] and winter["targets"]["ship"]["position_error_m"] < 150.0
     assert not summer["targets"]["ship"]["tracked"]
     assert (winter["peak_over_median_db_by_hydrophone_count"]["32"]
@@ -351,7 +351,7 @@ def test_cluttered_classes_do_not_turn_on_the_sound_speed():
 
 @pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 def test_the_distant_ship_is_a_mover_and_nothing_else_far_from_it_is():
-    c = quick("popoto_far_mover", pings=6)["classification"]
+    c = quick("flank_far_mover", pings=6)["classification"]
     assert c["targets"]["ship"]["kind"] == "mover" and c["movers_not_on_a_moving_object"] == 0
 
 
@@ -372,7 +372,7 @@ def test_documented_full_size_classes():
     assert c["counts"]["mover"] == 1
     assert c["targets"]["boat_at_anchor"]["kind"] == "static"
     assert c["movers_not_on_a_moving_object"] == 0 and c["counts"]["static"] + c["counts"]["line"] >= 40
-    c = g["popoto_far_mover"]["classification"]
+    c = g["flank_far_mover"]["classification"]
     # one multipath track after the detector rework (was four), two since the sound speed follows the water
     assert c["counts"]["mover"] == 1 and c["counts"]["multipath"] >= 1 and c["targets"]["ship"]["kind"] == "mover"
     assert g["sas_minsas_speckle"]["legs"]["leg_1"]["speckle_contrast"] < 1.4

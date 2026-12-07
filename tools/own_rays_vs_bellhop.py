@@ -86,7 +86,7 @@ CONVERGED = {"target_db": 0.2, "grid_median_db": 0.1, "grid_p90_db": 0.5}
 LADDER = (1, 4, 10)
 # A scene whose shipped beam count is far from converged gets a longer ladder (its rungs: multiples of the shipped count)
 LADDER_BY_SCENE = {
-    "popoto_12km_ocean_front": (1, 10, 40, 100),
+    "flank_12km_ocean_front": (1, 10, 40, 100),
     "fjord_testauv_trial_1row": (1, 4, 10, 20, 40, 80),
 }
 

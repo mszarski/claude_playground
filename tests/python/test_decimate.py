@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXE = ROOT / "build" / "bin" / "sonar_live"
 
 
-def raw_ping(sonar="popoto_testauv_1row_clocks", window=(300.0, 420.0), target=(40.0, 350.0, 5.0), noise=0.0, seed=0, **over):
+def raw_ping(sonar="flank_testauv_1row_clocks", window=(300.0, 420.0), target=(40.0, 350.0, 5.0), noise=0.0, seed=0, **over):
     model = SonarModel.load(sonar, dict({"receive": {"window": {"range": list(window)}}}, **over))
     rec = simulate_ping(model, make_pose(position=(0.0, 0.0, 10.0)), Scene().add_points([list(target)], target_strength_db=10.0),
                         environment={"sound_speed": 1500.0}, noise_rms=noise, rng=np.random.default_rng(seed), adc=False)
@@ -262,8 +262,8 @@ def assert_same_results(full, dec, n_boards):
     return compared
 
 
-STAGES = [("popoto_testauv_trial_1row", "popoto_testauv_1row", 4), ("popoto_static_trial_2row", "popoto_static_2row", 8),
-          ("popoto_static_trial_3row", "popoto_static_3row", 12)]
+STAGES = [("flank_testauv_trial_1row", "flank_testauv_1row", 4), ("flank_static_trial_2row", "flank_static_2row", 8),
+          ("flank_static_trial_3row", "flank_static_3row", 12)]
 _records = {}
 
 
@@ -358,7 +358,7 @@ def test_both_receivers_decimate_as_blocks_arrive_and_the_chain_takes_their_reco
 
 def test_listening_on_the_decimated_stream_gives_the_bearings_of_the_raw_one():
     from gpusonar.sim.passive import passive_record
-    sonar = SonarModel.load("popoto_long_range", {"receive": {"window": {"range": [0.0, 400.0]}}})
+    sonar = SonarModel.load("flank_long_range", {"receive": {"window": {"range": [0.0, 400.0]}}})
     pose = make_pose(position=(0.0, 0.0, 30.0))
     sources = [[-300.0, 900.0, 30.0], [400.0, 800.0, 30.0]]
     rec = passive_record(sonar, pose, [{"position": sources[0], "rms": 1.0e-4}, {"position": sources[1], "rms": 0.7e-4}], noise_rms=1.0e-4,
@@ -413,9 +413,9 @@ def test_program_decimates_a_replayed_raw_recording(clocked, tmp_path):
 
 
 def test_deployment_keys_reach_both_engines_and_the_exported_command(tmp_path):
-    cfg = {"source": {"type": "flank_udp", "sonar": "popoto_4x8", "port": 5700, "decimate": {"output_rate": 4096.0}},
+    cfg = {"source": {"type": "flank_udp", "sonar": "flank_4x8", "port": 5700, "decimate": {"output_rate": 4096.0}},
            "nav": {"port": 5702, "water_depth": {"source": "altitude", "hold_s": 30.0}, "keep_s": 60.0},
-           "chain": {"sync": {"sonar": "popoto_4x8"}, "blanking": {"recovery_s": 0.02, "taper_s": 0.005},
+           "chain": {"sync": {"sonar": "flank_4x8"}, "blanking": {"recovery_s": 0.02, "taper_s": 0.005},
                      "elevation": {"profile": {"built": {"sample_sigma_m_s": 0.1}, "family": {"kind": "isothermal", "gradient_per_s": 0.017}}}}}
     o = live.cpp_chain_options(dict(cfg["chain"], decimate={"stopband_db": 70.0}), live.sync_reference(cfg["chain"]))
     assert o["decimate"] == {"stopband_db": 70.0} and o["blanking"] == {"recovery_s": 0.02, "taper_s": 0.005, "mode": "zero"}

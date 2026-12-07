@@ -19,7 +19,7 @@
       "speedup_x": 5.02,
       "bit_identical_sha256": "373274e37ca8adfea90d00e1c378408897f56cf746a83271b9486b27be003dfe"
     },
-    "popoto_12km_3row": {
+    "flank_12km_3row": {
       "table_floats_per_array": 2286090,
       "omp_1_ms": 28948.58,
       "omp_8_ms": 5837.56,
@@ -28,7 +28,7 @@
     }
   },
   "grid_bounds_and_fallback_microbench": {
-    "popoto_12km_deep_3rows_4M_total": {
+    "flank_12km_deep_3rows_4M_total": {
       "pixels_total_3rows": 4043016,
       "d353_points_table_and_fallback_3rows_ms": 294.594,
       "fast_grid_table_and_fallback_3rows_ms": 1.4471,
@@ -46,7 +46,7 @@
     }
   },
   "live_chain_gpu_latency_ms": {
-    "popoto_12km_deep": {
+    "flank_12km_deep": {
       "cpp": {
         "profile_off": {
           "first_ping_ms": 269.459,
@@ -203,7 +203,7 @@
         "detections_ping0": 5
       }
     },
-    "popoto_12km_deep_map_and_detector_only": {
+    "flank_12km_deep_map_and_detector_only": {
       "cpp": {
         "profile_off": {
           "first_ping_ms": 230.881,
@@ -360,7 +360,7 @@
         "detections_ping0": 0
       }
     },
-    "popoto_12km_wide_12M_map_and_detector_only": {
+    "flank_12km_wide_12M_map_and_detector_only": {
       "cpp": {
         "profile_off": {
           "first_ping_ms": 409.216,
@@ -831,7 +831,7 @@
         "detections_ping0": 8
       }
     },
-    "popoto_live_thermocline_rolled": {
+    "flank_live_thermocline_rolled": {
       "cpp": {
         "profile_off": {
           "first_ping_ms": 137.328,

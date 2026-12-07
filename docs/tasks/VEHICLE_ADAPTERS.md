@@ -7,7 +7,7 @@ agent with no history of this project. Read `docs/HANDOFF.md` first, then this f
 
 **Nothing in this task can be finished from the repository alone.** Both interfaces the
 adapters have to speak are unconfirmed: no interface document, datasheet, sample capture or
-packet capture of the real Popoto boards or of the vehicle's navigation unit has been seen.
+packet capture of the real Flank boards or of the vehicle's navigation unit has been seen.
 Every format statement in the code about them is either ours (the `GSFB` block stream) or a
 placeholder (`configs/nav/sprintnav_template.yaml`). Do not write a decoder for a format you
 have not been given. Ask the owner the questions in section 3 first, and record the answers
@@ -19,7 +19,7 @@ named there, and prepare the questions. Nothing else.
 ## 1. Goal and done-criteria
 
 Goal: the live chain (`tools/sonar_live.py` and `build/bin/sonar_live`) takes samples from
-the real Popoto capture boards and the pose from the vehicle's real navigation unit, with
+the real Flank capture boards and the pose from the vehicle's real navigation unit, with
 no change to the chain's processing, and both engines (Python `python/gpusonar/live.py`,
 C++ `libs/live`) give the same reports on the same input.
 
@@ -105,7 +105,7 @@ Facts about these that an adapter must respect:
   must carry the same number of channels; whether real boards would share one data channel or
   have one each is not known (one each needs a setting that does not exist).
 - **A board must start streaming at least 0.25 s before the first transmit that matters**
-  (D-187, D-188): at a Popoto build's rate Sensor Bridge's socket receiver lost the first 12 to
+  (D-187, D-188): at a Flank build's rate Sensor Bridge's socket receiver lost the first 12 to
   20 ms of stream on an L4 (51 ms on a10g-large), while it allocates its queue. Nothing in the
   receivers enforces the lead; a forwarder should provide it.
 - **The receive window is laid out at `source.sound_speed`** (D-183; absent: the sonar file's
@@ -120,7 +120,7 @@ Facts about these that an adapter must respect:
   (`WavSource.read`), which cannot be matched to navigation time. `metadata.sequence` is the
   ping's index within its file, so it restarts with every file.
 - **The flank_udp path takes the array from the sonar config** (`source.sonar`, e.g.
-  `popoto_long_range`) and, for the C++ program, from a template record written by
+  `flank_long_range`) and, for the C++ program, from a template record written by
   `tools/sonar_live.py CONFIG --export-template template.h5`.
 - **Sensor Bridge** (`python/gpusonar/sources/hsb.py`, `tools/sonar_live_hsb.py`) carries
   the same `GSFB` blocks as fixed-size frames. Feeding Sensor Bridge's receiver from real
@@ -130,12 +130,12 @@ Facts about these that an adapter must respect:
   or firmware work. Do not do it here.
 
 Hardware facts already in config, all unconfirmed (`unconfirmed:` lists in the files):
-`configs/sonars/popoto_8.yaml` (102.4 kHz, 24 bits, 2.61 V full scale at the ADC, 43 dB
+`configs/sonars/flank_8.yaml` (102.4 kHz, 24 bits, 2.61 V full scale at the ADC, 43 dB
 gain, -208 dB sensitivity, simultaneous sampling of the 8 inputs: each listed unconfirmed),
-`configs/sonars/popoto_array.yaml` (`receive.board_size: 8`), `configs/sonars/popoto_4x7.yaml`
-(`receive.boards`, `receive.reference` unconfirmed), `configs/sonars/popoto_long_range.yaml`
+`configs/sonars/flank_array.yaml` (`receive.board_size: 8`), `configs/sonars/flank_4x7.yaml`
+(`receive.boards`, `receive.reference` unconfirmed), `configs/sonars/flank_long_range.yaml`
 (`transmit`, `array.pitch` unconfirmed), and the deployment file
-`configs/deploy/popoto_vehicle.yaml` (`source: {type: flank_udp, sonar: popoto_long_range,
+`configs/deploy/flank_vehicle.yaml` (`source: {type: flank_udp, sonar: flank_long_range,
 host, port: 5700, timeout}`).
 
 ### 2.2 How navigation reaches the chain
@@ -174,7 +174,7 @@ host, port: 5700, timeout}`).
   `build/bin/sonar_live`. Both engines move every fix to the array as it arrives
   (`live.py` `nav_to_array`, `udp_source.hpp` `nav_to_array`), so the record's pose is the
   array's (the body origin of the element lever arms). The values are zero (the keys commented out) and unconfirmed
-  in `configs/deploy/popoto_vehicle.yaml`. The adapter (`navadapter.py`) does not apply it:
+  in `configs/deploy/flank_vehicle.yaml`. The adapter (`navadapter.py`) does not apply it:
   its datagrams stay the unit's pose. The velocity is not moved (no attitude rates in the
   datagram). Tests: `tests/python/test_nav_lever_arm.py`,
   `tests/python/test_live_cpp.py::test_program_moves_navigation_to_the_array_by_the_lever_arm`.
@@ -227,9 +227,9 @@ of them. Where an answer is "not known yet", that item stays in config and `unco
 5. The transmit: how does the host learn when the projector fired, to the sample (a
    trigger line recorded on an input, a field in the stream, a fixed schedule from a known
    start, the direct blast found in the data)? Who triggers the projector?
-6. Board synchronisation: is the reference burst of `configs/sonars/popoto_4x7.yaml`
+6. Board synchronisation: is the reference burst of `configs/sonars/flank_4x7.yaml`
    (one dedicated input per board) what will be wired, or the summed input of
-   `popoto_4x8`, or none?
+   `flank_4x8`, or none?
 7. Gain: can the boards switch gain during a ping, and is the gain state reported with the
    samples?
 8. Where would a forwarder run (on each board, on a board host, on the vehicle computer),
@@ -259,7 +259,7 @@ of them. Where an answer is "not known yet", that item stays in config and `unco
     unit already apply a lever arm of its own (an output reference point set in the unit),
     so that its fixes are of some other point than its own reference? Does it output attitude
     rates (needed to correct the array's velocity by ω × lever arm)?
-15. The test AUV's navigation unit (`popoto_testauv_1row`): the same unit or another?
+15. The test AUV's navigation unit (`flank_testauv_1row`): the same unit or another?
 
 **Data and privacy**
 
@@ -281,7 +281,7 @@ of them. Where an answer is "not known yet", that item stays in config and `unco
    format exactly (byte layout, framing, headers, time stamps, dropouts), from simulated
    pings: as the `pings` fixture of `tests/python/test_flank_stream.py` does
    (`SonarModel.load("flank_32", ...)`, `simulate_ping` on a one-point `Scene`, fixed
-   `default_rng` seed), with the Popoto sonar the owner confirms in place of `flank_32`.
+   `default_rng` seed), with the Flank sonar the owner confirms in place of `flank_32`.
    Keep the generator in the tests (for example a fixture in
    `tests/python/conftest.py` or the new test file), small, and deterministic (fixed seed).
    If the owner supplied a real capture, keep it outside the repository and compare the
@@ -296,7 +296,7 @@ of them. Where an answer is "not known yet", that item stays in config and `unco
      `tools/sonar_live.py --engine python` and `--engine cpp` gives the same reports.
    - Path B (forwarder, recommended when the boards' format carries a sample counter and the
      transmit sample): a decoder of the native format plus `encode_block` from
-     `flank_stream.py`, in a new module (e.g. `python/gpusonar/sources/popoto_board.py`) and
+     `flank_stream.py`, in a new module (e.g. `python/gpusonar/sources/flank_board.py`) and
      a tool (e.g. `tools/board_forwarder.py`), modelled on `tools/nav_adapter.py` (replay a
      capture file, or read live, and send datagrams to `HOST:PORT`). Both engines are
      unchanged, so parity is inherited; test it anyway: native fixture -> forwarder ->
@@ -326,7 +326,7 @@ of them. Where an answer is "not known yet", that item stays in config and `unco
    is applied and the pose lands at the right transmit time; DEPLOYMENT.md says an error
    here shows as tracks that move with ownship.
 7. **Docs.** Update the DEPLOYMENT.md sections named in section 1, item 4, the deployment
-   file example (`configs/deploy/popoto_vehicle.yaml`) if the source type changes, and
+   file example (`configs/deploy/flank_vehicle.yaml`) if the source type changes, and
    `docs/CONFIGURATION.md` for any new key. Do not edit `docs/STATUS.md`, `docs/RESULTS.md`
    or `docs/DECISIONS.md` unless the owner or the orchestrator tells you to; otherwise put
    the proposed text in your report.

@@ -36,8 +36,8 @@
 #        GPUSONAR_JOB=gallery tools/gpu_job.sh  run tools/gallery.py --backend cuda --out /work/gallery (set GPUSONAR_ORACLES=1
 #                                               and GPUSONAR_CERES=1 too; GPUSONAR_GALLERY_ARGS appended); uploaded to the
 #                                               dataset folder GPUSONAR_UPLOAD_PATH, default gallery
-#        GPUSONAR_JOB=elevbench tools/gpu_job.sh  run tools/popoto_elevation_bench.py --full-rate --backend cuda
-#                                               (GPUSONAR_ELEVBENCH_ARGS appended); uploads docs/design/popoto_stage2.json
+#        GPUSONAR_JOB=elevbench tools/gpu_job.sh  run tools/flank_elevation_bench.py --full-rate --backend cuda
+#                                               (GPUSONAR_ELEVBENCH_ARGS appended); uploads docs/design/flank_stage2.json
 #                                               to GPUSONAR_UPLOAD_PATH, default elevbench
 #        GPUSONAR_JOB=liveablate tools/gpu_job.sh  run tools/live_chain_ablation.py --backend cuda (issue sonar-y7a;
 #                                               GPUSONAR_LIVEABLATE_ARGS appended); uploads live_chain_ablation.json to
@@ -48,7 +48,7 @@
 #                                               GPUSONAR_BENCHALL_PYTEST="<-k expression>" runs those tests first;
 #                                               GPUSONAR_UPLOAD_PATH: folder in the upload dataset, default benchall)
 #        GPUSONAR_JOB=clseval tools/gpu_job.sh  run tools/classify_rules_eval.py --backend cuda (the opt-in classification
-#                                               rules over several seeds; set GPUSONAR_ORACLES=1 for the Popoto scenes;
+#                                               rules over several seeds; set GPUSONAR_ORACLES=1 for the Flank scenes;
 #                                               GPUSONAR_CLSEVAL_ARGS appended, e.g. "--seeds 10 --commit abc1234"); uploads
 #                                               the JSON, the table and the captures to GPUSONAR_UPLOAD_PATH, default clseval
 #        GPUSONAR_JOB=falsealarm tools/gpu_job.sh  run tools/detector_search_factor.py --at-default --backend cuda: the
@@ -72,11 +72,11 @@
 #                                               GPUSONAR_DEPTHRANGE_ARGS replaces the sweeps' common arguments; one JSON a
 #                                               sweep, uploaded after each to GPUSONAR_UPLOAD_PATH, default depthrange,
 #                                               then the pooled tables (tables.md, pooled.json)
-#        GPUSONAR_JOB=tradestudy tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) tools/popoto_trade_study.py run
+#        GPUSONAR_JOB=tradestudy tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) tools/flank_trade_study.py run
 #                                              again, every section, on the host's cores in separate processes (grid and
 #                                              sensitivity one a site), merged by --merge, then --report; GPUSONAR_GIT_HEAD
 #                                              stamps the tree, GPUSONAR_TRADESTUDY_PROCS (nproc), _TIMEOUT (150m, a part's);
-#                                              parts, logs and popoto_trade_study.{json,md} uploaded to GPUSONAR_UPLOAD_PATH,
+#                                              parts, logs and flank_trade_study.{json,md} uploaded to GPUSONAR_UPLOAD_PATH,
 #                                              default tradestudy; it needs no GPU: a cpu flavor with
 #                                              SONAR_CMAKE_ARGS=-DSONAR_ENABLE_CUDA=OFF
 #        GPUSONAR_JOB=simtiming tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the simulator's stage timers on the
@@ -86,8 +86,8 @@
 #        GPUSONAR_JOB=hfmreseed tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the HFM re-seed interval of the
 #                                              echo kernel (sonar-td8u; default 8 on host and CUDA, 4 on Metal):
 #                                              tools/hfm_reseed_study.py on each of GPUSONAR_HFMRESEED_RUNS (";"-separated
-#                                              "scene|backend|pings|extra arguments"; default popoto_12km_3row and
-#                                              popoto_12km_deep on cuda with the chain, popoto_12km on cuda and on host;
+#                                              "scene|backend|pings|extra arguments"; default flank_12km_3row and
+#                                              flank_12km_deep on cuda with the chain, flank_12km on cuda and on host;
 #                                              4 against the default), each under GPUSONAR_HFMRESEED_LIMIT s (3000); GPUSONAR_HFMRESEED_CTEST
 #                                              (a ctest regex) and GPUSONAR_HFMRESEED_PYTEST (test files) run first; the
 #                                              JSONs printed to the log (HFMRESEED_JSON lines), nothing uploaded
@@ -96,8 +96,8 @@
 #                                               of GPUSONAR_BHPROG_SCENES (default every eigenray-tier scene; one ping each),
 #                                               compare the arrivals (GPUSONAR_BHPROG_MAX_CASES runs a scene, default 4),
 #                                               bellhopcxx run to run and single-threaded (repeat), then the chain's results
-#                                               per program on GPUSONAR_BHPROG_RESULTS (default popoto_12km popoto_12km_3row
-#                                               popoto_env_gravel_30m flank_patrol), then the comparison tests on the capture;
+#                                               per program on GPUSONAR_BHPROG_RESULTS (default flank_12km flank_12km_3row
+#                                               flank_env_gravel_30m flank_patrol), then the comparison tests on the capture;
 #                                               JSONs uploaded to GPUSONAR_UPLOAD_PATH, default bhprograms;
 #                                               GPUSONAR_BHPROG_STEPS picks steps (default capture,compare,repeat,results,
 #                                               tests), GPUSONAR_BHPROG_PINGS the results' pings (default 4)
@@ -203,11 +203,11 @@ if [ "${GPUSONAR_JOB:-tests}" = "gallery" ]; then
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "elevbench" ]; then
   # One full-length ping at the boards' rate per row count through the C++ chain on the device
-  # (tools/popoto_elevation_bench.py --full-rate); the updated popoto_stage2.json is uploaded when a repo is set.
+  # (tools/flank_elevation_bench.py --full-rate); the updated flank_stage2.json is uploaded when a repo is set.
   status=0
-  PYTHONPATH=python python3 tools/popoto_elevation_bench.py --full-rate --backend cuda ${GPUSONAR_ELEVBENCH_ARGS:-} || status=$?
+  PYTHONPATH=python python3 tools/flank_elevation_bench.py --full-rate --backend cuda ${GPUSONAR_ELEVBENCH_ARGS:-} || status=$?
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
-    mkdir -p /work/elevbench && cp docs/design/popoto_stage2.json /work/elevbench/ && \
+    mkdir -p /work/elevbench && cp docs/design/flank_stage2.json /work/elevbench/ && \
       hf upload "$GPUSONAR_UPLOAD_REPO" /work/elevbench "${GPUSONAR_UPLOAD_PATH:-elevbench}" --type dataset > /dev/null
   fi
   exit "$status"
@@ -315,10 +315,10 @@ if [ "${GPUSONAR_JOB:-tests}" = "depthrange" ]; then
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "tradestudy" ]; then
-  # tools/popoto_trade_study.py run again on the face builds as they are, every section, in separate processes on the
+  # tools/flank_trade_study.py run again on the face builds as they are, every section, in separate processes on the
   # host's cores (OMP_NUM_THREADS=1 each; the device is not used): the grid and the sensitivity one process a site, the
   # transmit options, the rows measurement with its monostatic check; then the coverage and the crosscheck on the merged
-  # grid; then --report. Needs GPUSONAR_ORACLES=1 (Bellhop). Parts, logs and the merged docs/design/popoto_trade_study.{json,md}
+  # grid; then --report. Needs GPUSONAR_ORACLES=1 (Bellhop). Parts, logs and the merged docs/design/flank_trade_study.{json,md}
   # are uploaded to GPUSONAR_UPLOAD_PATH (default tradestudy) after each phase.
   W=/work/tradestudy; mkdir -p "$W"
   export OMP_NUM_THREADS=1 PYTHONPATH=python
@@ -326,7 +326,7 @@ if [ "${GPUSONAR_JOB:-tests}" = "tradestudy" ]; then
   procs="${GPUSONAR_TRADESTUDY_PROCS:-$(nproc)}"
   limit="${GPUSONAR_TRADESTUDY_TIMEOUT:-150m}"
   up() { if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then hf upload "$GPUSONAR_UPLOAD_REPO" "$W" "${GPUSONAR_UPLOAD_PATH:-tradestudy}" --type dataset > /dev/null || true; fi; }
-  sites=$(python3 -c "from gpusonar import buildspec as bs; print(' '.join(e['name'] for e in bs.environments_of(bs.load('popoto_face_3x32'))))")
+  sites=$(python3 -c "from gpusonar import buildspec as bs; print(' '.join(e['name'] for e in bs.environments_of(bs.load('flank_face_3x32'))))")
   : > "$W/phase1.txt"
   for s in $sites; do
     echo "grid_$s --grid --site $s" >> "$W/phase1.txt"
@@ -334,21 +334,21 @@ if [ "${GPUSONAR_JOB:-tests}" = "tradestudy" ]; then
   done
   echo "tx --transmit" >> "$W/phase1.txt"
   echo "rows --measure-rows --monostatic-check" >> "$W/phase1.txt"
-  part() { name=$1; shift; timeout "$limit" python3 tools/popoto_trade_study.py "$@" --out "$W/$name" > "$W/$name.log" 2>&1; echo "part $name: exit $?"; }
+  part() { name=$1; shift; timeout "$limit" python3 tools/flank_trade_study.py "$@" --out "$W/$name" > "$W/$name.log" 2>&1; echo "part $name: exit $?"; }
   export -f part; export W limit
   date; xargs -P "$procs" -L 1 bash -c 'part "$@"' _ < "$W/phase1.txt"; date
   up
-  cp docs/design/popoto_trade_study.json "$W/merged.json"
+  cp docs/design/flank_trade_study.json "$W/merged.json"
   # shellcheck disable=SC2046
-  python3 tools/popoto_trade_study.py --merge $(for s in $sites; do echo "$W/grid_$s.json" "$W/sens_$s.json"; done) "$W/tx.json" "$W/rows.json" \
+  python3 tools/flank_trade_study.py --merge $(for s in $sites; do echo "$W/grid_$s.json" "$W/sens_$s.json"; done) "$W/tx.json" "$W/rows.json" \
       --out "$W/merged" || status=$?
   cp "$W/merged.json" "$W/cov.json"; cp "$W/merged.json" "$W/cross.json"
   printf '%s\n' "cov --coverage" "cross --crosscheck" | xargs -P 2 -L 1 bash -c 'part "$@"' _; date
   python3 -c "import json, sys; R = json.load(open(sys.argv[1])); [R.update({k: json.load(open(f))[k]}) for k, f in (('coverage', sys.argv[2]), ('crosscheck', sys.argv[3]))]; open(sys.argv[1], 'w').write(json.dumps(R, indent=1, default=float) + '\n')" \
       "$W/merged.json" "$W/cov.json" "$W/cross.json" || status=$?
-  cp "$W/merged.json" docs/design/popoto_trade_study.json
-  python3 tools/popoto_trade_study.py --report || status=$?
-  cp docs/design/popoto_trade_study.json docs/design/popoto_trade_study.md "$W/"
+  cp "$W/merged.json" docs/design/flank_trade_study.json
+  python3 tools/flank_trade_study.py --report || status=$?
+  cp docs/design/flank_trade_study.json docs/design/flank_trade_study.md "$W/"
   grep -h "^part \|Traceback\|Error" "$W"/*.log | head -50 || true
   up
   exit "$status"
@@ -368,7 +368,7 @@ if [ "${GPUSONAR_JOB:-tests}" = "hfmreseed" ]; then
   [ -n "${GPUSONAR_HFMRESEED_CTEST:-}" ] && { ctest --test-dir build -R "$GPUSONAR_HFMRESEED_CTEST" --output-on-failure 2>&1 | tail -30 || status=1; }
   # shellcheck disable=SC2086
   [ -n "${GPUSONAR_HFMRESEED_PYTEST:-}" ] && { PYTHONPATH=python python3 -m pytest -q -rs -p no:cacheprovider $GPUSONAR_HFMRESEED_PYTEST 2>&1 | tail -40 || status=1; }
-  runs="${GPUSONAR_HFMRESEED_RUNS:-popoto_12km_3row|cuda|4|--chain --repeat-default --intervals 4 default;popoto_12km_deep|cuda|4|--chain --repeat-default --intervals 4 default;popoto_12km|cuda|4|--repeat-default --intervals 4 default;popoto_12km|host|2|--intervals 4 default}"
+  runs="${GPUSONAR_HFMRESEED_RUNS:-flank_12km_3row|cuda|4|--chain --repeat-default --intervals 4 default;flank_12km_deep|cuda|4|--chain --repeat-default --intervals 4 default;flank_12km|cuda|4|--repeat-default --intervals 4 default;flank_12km|host|2|--intervals 4 default}"
   IFS=';' read -ra run_list <<< "$runs"
   for run in "${run_list[@]}"; do
     IFS='|' read -r scene backend pings extra <<< "$run"
@@ -421,7 +421,7 @@ if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then
   mem="${GPUSONAR_BHPROG_MEM:--mem=1GB}"
   # shellcheck disable=SC2086
   PYTHONPATH=python timeout "${GPUSONAR_BHPROG_RESULTS_LIMIT:-5400}" python3 tools/bellhop_programs.py results \
-      ${GPUSONAR_BHPROG_RESULTS:-popoto_12km popoto_12km_3row popoto_env_gravel_30m flank_patrol} \
+      ${GPUSONAR_BHPROG_RESULTS:-flank_12km flank_12km_3row flank_env_gravel_30m flank_patrol} \
       --program "fortran=$GPUSONAR_BELLHOP" --program "cxx=$GPUSONAR_BELLHOPCXX" --program "cxx1m=$GPUSONAR_BELLHOPCXX,-1,$mem" \
       --program "cxxm=$GPUSONAR_BELLHOPCXX,$mem" \
       ${GPUSONAR_BELLHOPCUDA:+--program "cuda=$GPUSONAR_BELLHOPCUDA" --program "cudam=$GPUSONAR_BELLHOPCUDA,$mem"} \

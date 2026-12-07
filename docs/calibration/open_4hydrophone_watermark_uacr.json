@@ -353,7 +353,7 @@
       ]
     },
     "watermark_kau1_4ch": {
-      "name": "FFI Watermark KAU1 (4-ch subset, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+      "name": "FFI Watermark KAU1 (4-ch subset, Flank 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
       "n_channels": 4,
       "levels": "relative",
       "anchor": "noise",
@@ -501,7 +501,7 @@
       ]
     },
     "watermark_kau1_16ch": {
-      "name": "FFI Watermark KAU1 (full 16-ch, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+      "name": "FFI Watermark KAU1 (full 16-ch, Flank 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
       "n_channels": 16,
       "levels": "relative",
       "anchor": "noise",

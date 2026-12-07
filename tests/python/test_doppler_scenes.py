@@ -1,5 +1,5 @@
 """The Doppler scenes of docs/tasks/DOPPLER.md package D2 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`,
-`popoto_far_mover_doppler`, `popoto_12km_doppler`): each is the scene it was made from with the ping replaced by a
+`flank_far_mover_doppler`, `flank_12km_doppler`): each is the scene it was made from with the ping replaced by a
 train (a 1 s Hann tone at the band centre, then the scene's own sweep), the total energy kept and split in half.
 
 - the files differ from their base scenes in the transmit waveform only (and the under-way one in the platform's
@@ -8,7 +8,7 @@ train (a 1 s Hann tone at the band centre, then the scene's own sweep), the tota
 - with GPUSONAR_DOPPLER_STUDY=1 (5 to 11 minutes a scene on one CPU core: not part of the suite),
   `tools/doppler_study.py` on the train against the baseline's margins (docs/tasks/doppler_baseline.json): each
   segment has half the energy, so a margin that noise sets falls by 3.0 dB and one that reverberation sets keeps its
-  value. That holds for the sweep everywhere and for the tone where noise is the background (Popoto). It does NOT
+  value. That holds for the sweep everywhere and for the tone where noise is the background (Flank). It does NOT
   hold for the tone in flank_patrol: there the sweep's own reverberation fills the tone's Doppler cells (found by
   this package; the test holds it, and a control with the sweep muted gives the tone its ceiling back).
 """
@@ -32,7 +32,7 @@ from test_sampled_engine import assert_same
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASELINE = json.loads((ROOT / "docs" / "tasks" / "doppler_baseline.json").read_text())
 SCENES = {"flank_patrol_doppler": "flank_patrol", "flank_patrol_doppler_underway": "flank_patrol",
-          "popoto_far_mover_doppler": "popoto_far_mover", "popoto_12km_doppler": "popoto_12km"}
+          "flank_far_mover_doppler": "flank_far_mover", "flank_12km_doppler": "flank_12km"}
 needs_bellhop = pytest.mark.skipif(find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 slow_study = pytest.mark.skipif(os.environ.get("GPUSONAR_DOPPLER_STUDY", "") in ("", "0"),
                                 reason="the margin study takes minutes a scene on a CPU: GPUSONAR_DOPPLER_STUDY=1")
@@ -42,9 +42,9 @@ def _sonar(cfg):
     return SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
 
 
-# D-256: popoto_12km's sonar now sends a 2 s hyperbolic sweep; popoto_12km_doppler's train was made from (and keeps the energy
-# of) its former 1 s linear sweep, which the train states whole. The base the train is held to is popoto_12km with that sweep.
-FORMER_SWEEP = {"popoto_12km_doppler": {"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}}
+# D-256: flank_12km's sonar now sends a 2 s hyperbolic sweep; flank_12km_doppler's train was made from (and keeps the energy
+# of) its former 1 s linear sweep, which the train states whole. The base the train is held to is flank_12km with that sweep.
+FORMER_SWEEP = {"flank_12km_doppler": {"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}}
 
 
 def _base_sonar(name, base):
@@ -104,7 +104,7 @@ def _thinned(name, label):
 
 @needs_bellhop
 @pytest.mark.parametrize("name, label", [("flank_patrol_doppler", "small_vehicle"), ("flank_patrol_doppler_underway", "small_vehicle"),
-                                         ("popoto_far_mover_doppler", "ship"), ("popoto_12km_doppler", "ship")])
+                                         ("flank_far_mover_doppler", "ship"), ("flank_12km_doppler", "ship")])
 def test_a_doppler_scene_runs_a_ping_on_both_engines(name, label):
     """Two hydrophones, one target, four eigenrays a path, a window of +-60 m about it, the scene's reverberation and noise: the C++ and
     NumPy engines agree to the tolerance of test_sampled_engine.py; the record carries the train."""
@@ -139,8 +139,8 @@ def _study(argv):
 CASES = [
     ("flank_patrol_doppler", "small_vehicle", 23.4, "fp_cwhann", "fp_scene", None, ["--vmax", "3"]),
     ("flank_patrol_doppler_underway", "small_vehicle", 23.5, "fp_v15", "fp_v15_lfm", 1.38, ["--vmax", "4"]),
-    ("popoto_far_mover_doppler", "ship", 6.9, "fm_cwhann", "fm_scene", None, ["--vmax", "3"]),
-    ("popoto_12km_doppler", "ship", 3.4, "k12_cwhann", "k12_scene", None, ["--vmax", "3"]),
+    ("flank_far_mover_doppler", "ship", 6.9, "fm_cwhann", "fm_scene", None, ["--vmax", "3"]),
+    ("flank_12km_doppler", "ship", 3.4, "k12_cwhann", "k12_scene", None, ["--vmax", "3"]),
 ]
 HALF = 10.0 * np.log10(2.0)
 # The tone's background is a mean over a 1 s window of a filter about 1 Hz wide: about two independent values a ping,
@@ -156,10 +156,10 @@ def test_the_study_reproduces_the_baseline_on_the_train(scene, label, bearing, t
     """What half the energy in each segment predicts, and what it does not.
 
     - Ceilings (margins against noise alone) fall by 3.0 dB on both segments.
-    - The sweep at zero Doppler: where noise sets its margin (the Popoto scenes) it falls 3.0 dB; where reverberation
+    - The sweep at zero Doppler: where noise sets its margin (the Flank scenes) it falls 3.0 dB; where reverberation
       sets it (flank_patrol) it keeps its value within 2.0 dB (measured -0.6 and -1.5 dB: the tone's reverberation adds
       a little to the sweep filter's background).
-    - The tone with the bank: where noise sets it (Popoto), baseline - 3.0 dB. Where the baseline's tone alone reached
+    - The tone with the bank: where noise sets it (Flank), baseline - 3.0 dB. Where the baseline's tone alone reached
       its ceiling by leaving the bottom's reverberation behind in Doppler (flank_patrol), the TRAIN'S tone does not:
       it is 25 to 29 dB under its ceiling (measured 10.9 / 36.3 dB still, 7.8 / 36.8 dB under way), because the
       sweep's reverberation, from ranges c T / 2 nearer, is broadband and fills every Doppler cell of the tone at the

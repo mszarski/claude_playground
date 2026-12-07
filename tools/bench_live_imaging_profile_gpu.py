@@ -5,10 +5,10 @@ Measures on NVIDIA CUDA (e.g., `l4x1`):
 1. Single-thread (`OMP_NUM_THREADS=1`) vs multi-core initial `ImagingProfile` table build latency and bit-for-bit equality.
 2. `O(n_b)` `table_for_grid` + block-culled `fallbacks_for_grid` vs D-353 full-grid host scan on 4,043,016-pixel maps.
 3. Per-ping steady-state GPU latency (ms/ping) and exact report/map parity across:
-   - `popoto_12km_deep` full-face operational window (`[1500, 12700]` m, 3 rows x 4,043,016 pixels = 12,129,048 pixels/ping),
-   - `popoto_12km_deep` shipped scenario window (`[11300, 12700]` m, 3 rows),
+   - `flank_12km_deep` full-face operational window (`[1500, 12700]` m, 3 rows x 4,043,016 pixels = 12,129,048 pixels/ping),
+   - `flank_12km_deep` shipped scenario window (`[11300, 12700]` m, 3 rows),
    - `fls_120k_live_thermocline` (301 bearings, thermocline with shadow zone),
-   - `popoto_live_thermocline` with rolled + heaving 3-row platform,
+   - `flank_live_thermocline` with rolled + heaving 3-row platform,
    comparing `imaging_profile: off`, D-353 non-resident (`GPUSONAR_LIVE_NONRESIDENT_PROFILE=d353`),
    new resident CUDA (`cuda_graph=False`), and new resident CUDA Graph (`cuda_graph=True`) in both `cpp` and `python` engines.
 """
@@ -98,7 +98,7 @@ core = gs.core
 case = {case_name!r}
 if case == "fls_tilted":
     depth, speed, wd, zs, c, rmax, zlo, zhi = [0.0, 18.0, 25.0, 60.0], [1512.0, 1512.3, 1497.3, 1497.0], 60.0, [23.9, 24.0], 1499.443, 250.0, 20.0, 28.0
-elif case == "popoto_12km_3row":
+elif case == "flank_12km_3row":
     depth, speed, wd, zs, c, rmax, zlo, zhi = [0.0, 50.0, 200.0, 600.0, 1000.0], [1510.0, 1509.0, 1492.0, 1486.0, 1492.0], float("nan"), [224.25, 225.0, 225.75], 1491.3, 12700.0, 224.20, 224.80
 else:
     raise ValueError(case)
@@ -190,7 +190,7 @@ def run_benchmark() -> dict:
 
     # 1. Single-core vs multi-core initial table build benchmark + bit-identical verification
     table_builds = {}
-    for tcase in ("fls_tilted", "popoto_12km_3row"):
+    for tcase in ("fls_tilted", "flank_12km_3row"):
         ms_1, n_floats, sha_1 = _measure_table_build_subprocess(1, tcase)
         ms_n, _, sha_n = _measure_table_build_subprocess(max_threads, tcase)
         assert sha_1 == sha_n, f"Table build non-deterministic across threads on {tcase}: {sha_1} != {sha_n}"
@@ -203,16 +203,16 @@ def run_benchmark() -> dict:
         }
 
     # 2. Simulate benchmark records once
-    print("Simulating popoto_12km_deep (shipped [11300, 12700] m, 3 rows = 4,043,016 pixels/ping)...", flush=True)
+    print("Simulating flank_12km_deep (shipped [11300, 12700] m, 3 rows = 4,043,016 pixels/ping)...", flush=True)
     deep_4m_pings = run_scenario(
-        str(REPO_ROOT / "configs" / "scenarios" / "popoto_12km_deep.yaml"),
+        str(REPO_ROOT / "configs" / "scenarios" / "flank_12km_deep.yaml"),
         overrides={"pings": {"count": 2, "interval": 19.9}},
         backend=core.Backend.Cuda,
     ).records
 
-    print("Simulating popoto_12km_wide_12M ([8500, 12700] m, 3 rows x ~4.05M = 12,140,616 pixels/ping)...", flush=True)
+    print("Simulating flank_12km_wide_12M ([8500, 12700] m, 3 rows x ~4.05M = 12,140,616 pixels/ping)...", flush=True)
     deep_12m_pings = run_scenario(
-        str(REPO_ROOT / "configs" / "scenarios" / "popoto_12km_deep.yaml"),
+        str(REPO_ROOT / "configs" / "scenarios" / "flank_12km_deep.yaml"),
         overrides={
             "pings": {"count": 2, "interval": 19.9},
             "reverberation": [],
@@ -224,9 +224,9 @@ def run_benchmark() -> dict:
         backend=core.Backend.Cuda,
     ).records
 
-    print("Simulating fls_120k_live_thermocline and popoto_live_thermocline...", flush=True)
+    print("Simulating fls_120k_live_thermocline and flank_live_thermocline...", flush=True)
     fls_pings = run_scenario(str(TEST_SCENES / "fls_120k_live_thermocline.yaml"), backend=core.Backend.Cuda).records
-    thermo_pings = run_scenario(str(TEST_SCENES / "popoto_live_thermocline.yaml"), backend=core.Backend.Cuda).records
+    thermo_pings = run_scenario(str(TEST_SCENES / "flank_live_thermocline.yaml"), backend=core.Backend.Cuda).records
 
     # Rolled + pitched + yawed 3-row thermocline pings
     rolled_pings = []
@@ -272,12 +272,12 @@ def run_benchmark() -> dict:
         across = -across
     dirs_241 = np.cos(bearings_241)[:, None] * forward[None, :] + np.sin(bearings_241)[:, None] * across[None, :]
 
-    ssp_deep = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]["elevation"]["ssp"]
+    ssp_deep = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]["elevation"]["ssp"]
     prof_warm = core.LiveImagingProfile(ssp_deep["depth"], ssp_deep["speed"])
     _ = prof_warm.table_for_grid(rec_4m, origin, dirs_241, fine_r_5592.tolist())
     _ = prof_warm.table_for_grid(rec_4m, origin, dirs_241, fine_r_16776.tolist())
 
-    # 3-row 4,043,016 total pixels (shipped popoto_12km_deep geometry)
+    # 3-row 4,043,016 total pixels (shipped flank_12km_deep geometry)
     t0 = time.perf_counter()
     pts_1p35m = _fls.polar_points(origin, forward, across, fine_r_5592, bearings_241).reshape(-1, 3)
     _ = prof_warm.table(rec_4m, pts_1p35m)
@@ -306,7 +306,7 @@ def run_benchmark() -> dict:
     assert fb_old == fb_new and 0 < fb_new < 4_043_016
 
     grid_bounds_microbench = {
-        "popoto_12km_deep_3rows_4M_total": {
+        "flank_12km_deep_3rows_4M_total": {
             "pixels_total_3rows": 4_043_016,
             "d353_points_table_and_fallback_3rows_ms": round(old_scan_3r_4m_ms, 3),
             "fast_grid_table_and_fallback_3rows_ms": round(new_scan_3r_4m_ms, 4),
@@ -325,34 +325,34 @@ def run_benchmark() -> dict:
     }
 
     # 4. End-to-end LiveChain GPU benchmarks & parity checks
-    popoto_base = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
-    popoto_base = {k: v for k, v in popoto_base.items() if k not in ("sync", "coverage")}
-    popoto_map_detect_only = dict(popoto_base, min_snr_db=99.0)
+    flank_base = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
+    flank_base = {k: v for k, v in flank_base.items() if k not in ("sync", "coverage")}
+    flank_map_detect_only = dict(flank_base, min_snr_db=99.0)
 
     fls_base = load_yaml(DEPLOY / "fls_120k.yaml")["chain"]
 
-    thermo_base = dict(popoto_base)
+    thermo_base = dict(flank_base)
     thermo_base["elevation"] = dict(thermo_base["elevation"], ssp=LONG_PROFILE)
 
     cases = [
         (
-            "popoto_12km_deep",
+            "flank_12km_deep",
             deep_4m_pings,
-            popoto_base,
+            flank_base,
             {"mode": "on"},
             10,
         ),
         (
-            "popoto_12km_deep_map_and_detector_only",
+            "flank_12km_deep_map_and_detector_only",
             deep_4m_pings,
-            popoto_map_detect_only,
+            flank_map_detect_only,
             {"mode": "on"},
             10,
         ),
         (
-            "popoto_12km_wide_12M_map_and_detector_only",
+            "flank_12km_wide_12M_map_and_detector_only",
             deep_12m_pings,
-            popoto_map_detect_only,
+            flank_map_detect_only,
             {"mode": "on"},
             6,
         ),
@@ -371,7 +371,7 @@ def run_benchmark() -> dict:
             12,
         ),
         (
-            "popoto_live_thermocline_rolled",
+            "flank_live_thermocline_rolled",
             rolled_pings,
             thermo_base,
             {"mode": "on", "water_depth_m": 200.0},

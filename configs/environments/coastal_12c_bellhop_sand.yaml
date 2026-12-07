@@ -1,5 +1,5 @@
 # coastal_12c over the OTHER illustrative sand (1600 m/s, 1.8, 0.5 dB/wavelength): the numbers the Bellhop provider
-# has in code as its fallback, typed in the flank and Popoto-trial scenarios. Two "sands" in the shipped scenarios is
+# has in code as its fallback, typed in the 8 kHz flank and 27.5 kHz flank-trial scenarios. Two "sands" in the shipped scenarios is
 # audit finding S-2; they are kept apart here, by name, so that the shipped records do not change.
 # Give water_depth_m in the scenario.
 name: coastal_12c_bellhop_sand
@@ -8,5 +8,5 @@ base: coastal_12c
 bottom: {speed: 1600.0, density: 1.8, attenuation: 0.5}
 # Its bottom's scattering for the one rule (gpusonar.environment.boundary_scattering; a bottom given as numbers gives none):
 # Lambert's law at -27 dB, the value every shipped scene on this bed types (flank_patrol, flank_target_*km,
-# popoto_far_mover, popoto_trial_*). ILLUSTRATIVE (ours): no site was measured. Those scenes keep their own items.
+# flank_far_mover, flank_trial_*). ILLUSTRATIVE (ours): no site was measured. Those scenes keep their own items.
 bottom_scattering: {model: lambert, mu_db: -27.0}

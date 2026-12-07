@@ -213,11 +213,11 @@ def study():
 
 
 def stage2_rerun():
-    """The stage-2 ladder study again (tools/popoto_stage2_study.py: its profiles, cases and independent first arrivals,
+    """The stage-2 ladder study again (tools/flank_stage2_study.py: its profiles, cases and independent first arrivals,
     bounces included), the depth now by the arcs, with what the ensemble adds: per rung and range, how often truth is
     within two sigma of the single tilt and how often within the ensemble's span."""
     sys.path.insert(0, str(ROOT / "tools"))
-    import popoto_stage2_study as S2
+    import flank_stage2_study as S2
     rows = {}
     for name, p in S2.PROFILES.items():
         depth, speed = S2.true_profile(p)
@@ -340,7 +340,7 @@ def q72_perturbed_profiles():
 
 
 def q72_bellhop_chain():
-    """Multi-range Bellhop `eigenray` 96-channel waveform check on `popoto_long_range_3row` (`popoto_face_3x32`) in
+    """Multi-range Bellhop `eigenray` 96-channel waveform check on `flank_long_range_3row` (`flank_face_3x32`) in
     `slope_1000m_silt_profile` with +3 m/s surface warming in the true ocean vs the unperturbed reference SSP in the chain,
     comparing Arm 0, Arm 1 and Arm 2 across BOTH Python and C++ LiveChain engines."""
     from gpusonar import elevation as elev
@@ -377,7 +377,7 @@ def q72_bellhop_chain():
     for rng, z_target, ts in ((2000.0, 60.0, 15.0), (5000.0, 150.0, 20.0), (8000.0, 150.0, 25.0)):
         sc = {
             "name": f"q72_bellhop_{int(rng)}",
-            "sonar": "popoto_long_range_3row",
+            "sonar": "flank_long_range_3row",
             "fidelity": "eigenray",
             "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 8.0e3,
                                             "window": {"range": [max(1000.0, rng - 700.0), rng + 700.0]}},
@@ -423,12 +423,12 @@ def q72_bellhop_chain():
 
 
 def q72_study(bellhop=False):
-    """Q72 before->after evaluation for `popoto_face_3x32` across `[1.7, 2.0, 3.0, 5.0, 8.0, 12.0] km` and
+    """Q72 before->after evaluation for `flank_face_3x32` across `[1.7, 2.0, 3.0, 5.0, 8.0, 12.0] km` and
     `z_true in [4, 30, 60, 150, 300] m` under four perturbed ocean states vs a pre-mission ocean model."""
     from gpusonar import buildspec as bs
     from gpusonar import elevation as elev
 
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     derived = bs.derive(spec)
     perf = bs.performance(derived, ranges=(1700.0, 2000.0, 3000.0, 5000.0, 8000.0, 12000.0))
     heights = np.repeat(derived["heights_m"], derived["per_row"][0])
@@ -567,7 +567,7 @@ def q72_study(bellhop=False):
             entry[arm] = d_arm
         by_range[str(int(r))] = entry
 
-    out = {"build": "popoto_face_3x32", "ranges_m": list(q72_ranges), "target_depths_m": list(z_targets),
+    out = {"build": "flank_face_3x32", "ranges_m": list(q72_ranges), "target_depths_m": list(z_targets),
            "own_depths_m": list(own_depths), "by_range": by_range, "cases_count": len(cases)}
     if bellhop and os.environ.get("GPUSONAR_BELLHOP"):
         out["bellhop_livechain_parity"] = q72_bellhop_chain()
@@ -583,7 +583,7 @@ def main():
     a = ap.parse_args()
     if a.q72:
         Q = q72_study(bellhop=a.bellhop)
-        print("Q72 popoto_face_3x32 (1.7-12 km, z_true in [4,30,60,150,300] m, z_own in [50,225] m, 4 ocean perturbations):")
+        print("Q72 flank_face_3x32 (1.7-12 km, z_true in [4,30,60,150,300] m, z_own in [50,225] m, 4 ocean perturbations):")
         print("Range | Arm 0 (prior 0.05/s) med/worst |dz|, sig, 2sig, sub_sep | Arm 1 (unanc 2.5 m/s) med/worst |dz|, sig, 2sig, sub_sep | Arm 2 (anc+sig(z)+ens) med/worst |dz|, sig, 2sig/ens, sub_sep")
         for r_key, e in Q["by_range"].items():
             a0, a1, a2 = e["arm0_prior"], e["arm1_unanchored"], e["arm2_anchored"]

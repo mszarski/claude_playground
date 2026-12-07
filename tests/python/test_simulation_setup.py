@@ -57,7 +57,7 @@ def test_the_lever_arms_drawn_are_the_sonar_files_own():
     # the picture's positions against the sonar files: counts and the three-row face's row heights
     fls = D.S.sonar_config("fls_120k_cross")
     assert len(D.positions(fls)) == int(D.S._array(fls)["count"])
-    face = D.S.sonar_config("popoto_long_range_3row")
+    face = D.S.sonar_config("flank_long_range_3row")
     p = D.positions(face)
     rows = D.S._array(face)["rows"]
     assert len(p) == len(rows) * int(D.S._array(face)["count"])

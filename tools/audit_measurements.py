@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The measurements behind POP-3's headline claims (issue sonar-esy9; docs/tasks/AUDIT_MEASUREMENTS.md): the job outputs
+"""The measurements behind FLK-3's headline claims (issue sonar-esy9; docs/tasks/AUDIT_MEASUREMENTS.md): the job outputs
 reduced to one small JSON, and that JSON's tables for the document.
 
     tools/audit_measurements.py --false-alarm FA.json [FA.json ...] --fa-jobs ID [ID ...] --deep12 DIR --deep12-job ID
@@ -7,7 +7,7 @@ reduced to one small JSON, and that JSON's tables for the document.
     tools/audit_measurements.py --markdown [--json docs/tasks/audit_measurements.json]    the document's tables
     tools/audit_measurements.py --check                                                    the document holds them (exit 1 if not)
 
-Inputs (ours; the deep site at 12 km, `popoto_12km_deep_sea_state_5`, an illustrative site with assumed target strengths):
+Inputs (ours; the deep site at 12 km, `flank_12km_deep_sea_state_5`, an illustrative site with assumed target strengths):
 
 - FA.json: tools/detector_search_factor.py --at-default --scene ... --builds ... (GPUSONAR_JOB=falsealarm): a build's false
   detections on the scene's target-free pings through its deployed chain. Kept: the counts, the intervals, the window,
@@ -40,8 +40,8 @@ JSON = ROOT / "docs" / "tasks" / "audit_measurements.json"
 DOC = ROOT / "docs" / "tasks" / "AUDIT_MEASUREMENTS.md"
 TARGETS = ("closing", "oblique", "crossing", "ship", "point")
 HULLS = ("closing", "oblique")
-CASES = {"popoto_face_3x32": "ss3_baseline", "popoto_face_3x32_ss5": "ss5_baseline"}
-SEA_STATE = {"popoto_face_3x32": 3, "popoto_face_3x32_ss5": 5}
+CASES = {"flank_face_3x32": "ss3_baseline", "flank_face_3x32_ss5": "ss5_baseline"}
+SEA_STATE = {"flank_face_3x32": 3, "flank_face_3x32_ss5": 5}
 SEEDS = (61, 62, 63, 64, 65)
 BEGIN, END = "<!-- audit_measurements.py: begin {} -->", "<!-- audit_measurements.py: end {} -->"
 
@@ -336,7 +336,7 @@ def table_timing(J: dict) -> str:
                  f"`{r['build']}` ({r['channels']}) | {r['pings']} | {whole:.2f} | simulation (25 pings a call) and {r['chains_a_ping']} C++ chains on every ping "
                  f"(as deployed and with a 0 dB floor{'; and both again without the hull scale (--attribute)' if r['chains_a_ping'] == 4 else ''}) | {sim} | {ch} |")
     for t in J.get("deep12_timing", []):
-        L.append(f"| `{t['job']}` | {t['flavor']} | `popoto_12km_deep_sea_state_5` with its five targets, `{t['build']}` ({t['channels']}) | 6 a run, {t['runs']} runs | - | "
+        L.append(f"| `{t['job']}` | {t['flavor']} | `flank_12km_deep_sea_state_5` with its five targets, `{t['build']}` ({t['channels']}) | 6 a run, {t['runs']} runs | - | "
                  f"the parts apart | {t['simulate_s_a_ping']:.2f} (whole seconds over 6 pings, the run's setup included) | "
                  + ", ".join(f"{e} {v:.2f}" for e, v in t["chain_s_a_ping"].items()) + " (one chain, median over a run's pings after the first) |")
     return "\n".join(L)
@@ -379,11 +379,11 @@ def _verdict(q: dict, limit: str) -> str:
 
 def table_proof_d349() -> str:
     """D-349's proof (docs/tasks/falsealarm_d349/): each part and each build's pool, the deployed chain (noise_model map, 2e-4) at
-    the 9 dB floor against POP-3's 1e-3 and the budget of 2e-4, and the detector before D-349 on the same pings. Empty without the files."""
+    the 9 dB floor against FLK-3's 1e-3 and the budget of 2e-4, and the detector before D-349 on the same pings. Empty without the files."""
     if not (PROOF_DIR / "jobs.json").exists():
         return ""
     jobs = json.loads((PROOF_DIR / "jobs.json").read_text())["parts"]
-    L = ["| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | POP-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |",
+    L = ["| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | FLK-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |",
          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for pool, names in (("pooled_base.json", ("base_a", "base_b")), ("pooled_alt.json", ("alt_a", "alt_b"))):
         rows = []
@@ -409,15 +409,15 @@ def blocks(J: dict) -> dict:
         extra = {"noise_runs": table_noise_runs(J)}
         if (J["noise_model"].get("deep12") or {}).get("runs"):
             D = {"deep12": J["noise_model"]["deep12"]}
-            extra["noise_deep12_baseline"] = table_arms(D, "popoto_face_3x32", NOISE_ARMS)
-            extra["noise_deep12_alternate"] = table_arms(D, "popoto_face_3x32_ss5", NOISE_ARMS)
+            extra["noise_deep12_baseline"] = table_arms(D, "flank_face_3x32", NOISE_ARMS)
+            extra["noise_deep12_alternate"] = table_arms(D, "flank_face_3x32_ss5", NOISE_ARMS)
     if table_proof_d349():
         extra["proof_d349"] = table_proof_d349()
     return {**extra, "false_alarm": table_false_alarm(J), "timing": table_timing(J),
-            "baseline_arms": table_arms(J, "popoto_face_3x32", ("hull", "nohull", "z325")),
-            "alternate_arms": table_arms(J, "popoto_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),
-            "hull_by_seed_baseline": table_hull_by_seed(J, "popoto_face_3x32"),
-            "hull_by_seed_alternate": table_hull_by_seed(J, "popoto_face_3x32_ss5"),
+            "baseline_arms": table_arms(J, "flank_face_3x32", ("hull", "nohull", "z325")),
+            "alternate_arms": table_arms(J, "flank_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),
+            "hull_by_seed_baseline": table_hull_by_seed(J, "flank_face_3x32"),
+            "hull_by_seed_alternate": table_hull_by_seed(J, "flank_face_3x32_ss5"),
             "depth": table_depth(J)}
 
 
@@ -456,7 +456,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.false_alarm or a.deep12 or a.planner or a.noise_runs or a.noise_deep12:
         prev = json.loads(Path(a.json).read_text()) if Path(a.json).exists() else {}
-        J = {"what": "tools/audit_measurements.py: the measurements behind POP-3's headline claims (sonar-esy9); ours; the deep site at 12 km "
+        J = {"what": "tools/audit_measurements.py: the measurements behind FLK-3's headline claims (sonar-esy9); ours; the deep site at 12 km "
                      "(illustrative, assumed target strengths), simulator and chain on an NVIDIA L4", "tree": a.tree or prev.get("tree"),
              "false_alarm": prev.get("false_alarm", {}), "deep12": prev.get("deep12", {}), "depth_12km": prev.get("depth_12km", {}),
              "not_run": prev.get("not_run", []), "planner": prev.get("planner", {}), "false_alarm_runs": prev.get("false_alarm_runs", []),

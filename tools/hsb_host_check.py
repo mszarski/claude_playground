@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is this host set up for Sensor Bridge's socket receiver at a Popoto build's rate? A read-only check (issue sonar-02c).
+"""Is this host set up for Sensor Bridge's socket receiver at a Flank build's rate? A read-only check (issue sonar-02c).
 
     tools/hsb_host_check.py                                  # the table, then the commands that make the measurement
     tools/hsb_host_check.py --receiver-core 2 --json-out hsb_host_check.json
@@ -15,7 +15,7 @@ What it checks against, and where each comes from:
   2.7.0's own setup guide gives for its socket receiver (docs/user_guide/setup.mdx:784-793 and 262-296, as
   docs/HOLOSCAN_NOTES.md section 7.5 and docs/DEPLOYMENT.md cite them). The receiver's default core is 2
   (linux_receiver_op.cpp:35,66-74, HOLOSCAN_NOTES section 7.5); `receive --receiver-core` moves it.
-- The Popoto builds' streams: channels and sample rate from docs/handoff/hardware_builds.json, framed as the loopback
+- The Flank builds' streams: channels and sample rate from docs/handoff/hardware_builds.json, framed as the loopback
   frames them (gpusonar.sources.hsb: FRAME_SAMPLES samples a frame, frame_bytes()).
 - The chain's OpenMP threads: half the CPUs the process may use, its affinity capped by a cgroup CPU quota (D-173);
   that rule lives here (quota_cpus) and tests/python/test_hsb.py uses it.
@@ -288,18 +288,18 @@ def measurement_commands(asked_buffer: int, receiver_core: int | None, udp_patch
              f'eval "$({pre}tools/build_hsb.sh /opt/hsb | tail -1)"']
     if udp_patch:
         lines.append("export HSB_EMULATOR_UDP_SOCKET=1")
-    lines += ["# 2. The study: each Popoto build's trial (32, 64, 96 channels) at real time, 10 runs each, with Sensor",
+    lines += ["# 2. The study: each Flank build's trial (32, 64, 96 channels) at real time, 10 runs each, with Sensor",
               f"#    Bridge's default socket buffer and with --socket-buffer {asked_buffer}, the receiver on core {core}:",
               f"{env} GPUSONAR_HSB_STUDY=1 GPUSONAR_HSB_STUDY_RUNS=10 GPUSONAR_HSB_STUDY_ROWS=1,2,3 "
               f"GPUSONAR_HSB_STUDY_ENGINES=cpp GPUSONAR_HSB_STUDY_CONFIGS=\"400:def:4 400:{asked_buffer}:4\" "
               f"GPUSONAR_HSB_STUDY_RECEIVER_CORE={core} python3 -m pytest -s -q -p no:cacheprovider tests/python/test_hsb.py "
-              "-k test_popoto_rate_loopback_study 2>&1 | tee hsb_study.log",
-              "# 3. The suite's own Popoto-rate test as it runs by default (default buffer, no receiver core):",
+              "-k test_flank_rate_loopback_study 2>&1 | tee hsb_study.log",
+              "# 3. The suite's own Flank-rate test as it runs by default (default buffer, no receiver core):",
               f"{env} python3 -m pytest -q -rxs -p no:cacheprovider tests/python/test_hsb.py "
-              "-k test_loopback_at_a_popoto_builds_channel_count_and_rate 2>&1 | tee hsb_popoto.log",
-              "# Send back: this check's JSON (--json-out), the lines of hsb_study.log that start with cpus:, POPOTO_STUDY",
-              "# and POPOTO_LOSS, and the last 20 lines of hsb_popoto.log:",
-              "grep -E '^(cpus:|POPOTO_STUDY|POPOTO_LOSS)' hsb_study.log > hsb_study_lines.txt; tail -20 hsb_popoto.log"]
+              "-k test_loopback_at_a_flank_builds_channel_count_and_rate 2>&1 | tee hsb_flank.log",
+              "# Send back: this check's JSON (--json-out), the lines of hsb_study.log that start with cpus:, FLANK_STUDY",
+              "# and FLANK_LOSS, and the last 20 lines of hsb_flank.log:",
+              "grep -E '^(cpus:|FLANK_STUDY|FLANK_LOSS)' hsb_study.log > hsb_study_lines.txt; tail -20 hsb_flank.log"]
     return lines
 
 

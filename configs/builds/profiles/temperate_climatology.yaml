@@ -1,5 +1,5 @@
 # Illustrative temperate shelf/slope/deep climatology sound-speed profile for pre-mission ladder evaluation (D-281, Q71/Q72).
-# Knots match the repository's temperate thermocline/deep-channel profile (`popoto_env_deep_silt_1000m` in
+# Knots match the repository's temperate thermocline/deep-channel profile (`flank_env_deep_silt_1000m` in
 # `configs/builds/environments/illustrative.yaml`): surface mixed layer (0-50 m, 1510-1509 m/s), seasonal/permanent
 # thermocline (50-600 m, 1509-1486 m/s), and deep isothermal pressure rise (600-1000 m, 1486-1492 m/s).
 #

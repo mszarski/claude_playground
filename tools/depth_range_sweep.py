@@ -15,7 +15,7 @@ multipath timing was measured to 12 km before: RESULTS, "Depth from multipath ti
                 which decides what the rows read: the direct path, or the mean of the direct and surface elevations, which
                 for a pressure-release surface is the sea surface whatever the target's depth (derivation in --physics).
   sweep     simulated pings (image source, a point target, ambient noise) through the face's chain
-            (buildspec.chain_config of configs/builds/popoto_face_3x32.yaml) NOT as deployed by default: its `cfar` block
+            (buildspec.chain_config of configs/builds/flank_face_3x32.yaml) NOT as deployed by default: its `cfar` block
             (the 100 m hull scale, default since D-293) is removed so a surface-bounce ghost stays a detection of its own,
             and the chain is told isovelocity water (its climatology profile and gradient prior off; chain_for says why);
             --deployed keeps both as the build deploys them (then the chain's climatology profile, 1510 to 1486 m/s, is
@@ -67,7 +67,7 @@ sys.path.insert(0, str(ROOT / "python"))
 
 from gpusonar import buildspec as bs  # noqa: E402
 
-SPEC = "popoto_face_3x32"
+SPEC = "flank_face_3x32"
 SHIP_DEPTH_MAX_M = 6.0        # configs/builds/targets/reference_classes.yaml: `ship` depth_m [2, 6] (assumed)
 SUBMERGED_MIN_M = 30.0        # the large submerged class's shallowest depth (the same file; assumed)
 GRADIENT_SIGMA_DEPLOYED = 0.05   # 1/s: the face's deployment file (chain.elevation.gradient_sigma_per_s; unconfirmed)
@@ -696,11 +696,11 @@ def main(argv=None) -> int:
         print(f"{engine:6s} honest / dishonest / withheld / missed: "
               + "; ".join(f"{k} {v['honest']} / {v['dishonest']} / {v['withheld']} / {v['missed']}" for k, v in counts[engine].items()), flush=True)
     out = {"command": "tools/depth_range_sweep.py " + " ".join(argv if argv is not None else sys.argv[1:]), "spec": SPEC,
-           "chain": ("buildspec.chain_config(popoto_face_3x32) as deployed (cfar and sound-speed profile kept), told the simulated water depth"
+           "chain": ("buildspec.chain_config(flank_face_3x32) as deployed (cfar and sound-speed profile kept), told the simulated water depth"
                      + (f"; water {args.water_kind}" if args.water_kind else "")
                      + ("; no own-ship sound-speed reading" if args.no_svs else "; the own-ship sensor reads the water")
                      if (args.deployed or args.water_kind) else
-                     "buildspec.chain_config(popoto_face_3x32) without its cfar block, told the simulated water: isovelocity (gradient 0, sigma 0), its depth"),
+                     "buildspec.chain_config(flank_face_3x32) without its cfar block, told the simulated water: isovelocity (gradient 0, sigma 0), its depth"),
            "honesty_counts": counts,
            "honest": f"truth within {N_SIGMA:g} stated sigma", "call": f"submerged if depth - {N_SIGMA:g} sigma > {SHIP_DEPTH_MAX_M:g} m; surface if depth + {N_SIGMA:g} sigma < {SUBMERGED_MIN_M:g} m",
            "cases": cases}

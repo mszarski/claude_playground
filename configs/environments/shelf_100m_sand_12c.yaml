@@ -1,5 +1,5 @@
 # The 12 km design site: the build layer's `shelf_100m_sand` (configs/builds/environments/illustrative.yaml: 100 m of
-# isovelocity water over sand, 5 m/s wind) with the water of coastal_12c, so that the planner and the popoto_12km
+# isovelocity water over sand, 5 m/s wind) with the water of coastal_12c, so that the planner and the flank_12km
 # scenarios read ONE description of the site. ILLUSTRATIVE.
 # No sound speed is typed: it follows from the temperature and salinity (Mackenzie: 1496.8 m/s).
 name: shelf_100m_sand_12c

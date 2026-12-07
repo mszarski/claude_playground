@@ -28,7 +28,7 @@ and a record with one row is processed exactly as before):
 
 The same functions exist in libs/live (elevation.hpp); tests/python/test_elevation.py compares
 them. Formulas for the bound are derived in docs/DESIGN.md Sec. 3.6 and checked by Monte
-Carlo in tools/popoto_elevation_study.py.
+Carlo in tools/flank_elevation_study.py.
 """
 
 from __future__ import annotations

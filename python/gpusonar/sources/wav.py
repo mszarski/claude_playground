@@ -1,6 +1,6 @@
 """File replay of .wav recordings with a YAML sidecar.
 
-Covers Popoto modem recordings (one multichannel file or one file per channel)
+Covers Flank modem recordings (one multichannel file or one file per channel)
 and generic multichannel .wav. The sidecar supplies what a .wav cannot carry:
 element positions, the transmitted chirp and the ping times. Format:
 docs/RECORD_FORMAT.md, "WAV sidecar".

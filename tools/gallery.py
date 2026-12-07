@@ -7,7 +7,7 @@ numbers for each: simulate, condition, (estimate motion,) image, (detect, track)
   SAS    wreck_sas, minefield_sas (with motion estimation), sas_minsas_survey (two legs),
          rail_objects
   3D     buried_objects
-  flank  flank_patrol, popoto_far_mover, popoto_trial_1000m (all need Bellhop)
+  flank  flank_patrol, flank_far_mover, flank_trial_1000m (all need Bellhop)
 
 Usage: tools/gallery.py [--backend cuda|host] [--only name,name] [--out DIR]
                         [--quick]   thinned scenes and fewer pings, for a CPU
@@ -349,13 +349,13 @@ def run_buried(name, cfg, backend, quick):
 
 # --- flank array -----------------------------------------------------------------------------
 
-# The range of a detection in the scenes that run the energy detector over multipath (run_flank, run_popoto_far):
+# The range of a detection in the scenes that run the energy detector over multipath (run_flank, run_flank_far):
 # "first" (the default since the owner's choice on sonar-ca3 / sonar-a98: the nearest of its cells,
 # Detection.first_range, the leading edge) or "centroid" (`--range-estimate centroid`: detect.cluster's power-weighted
 # centroid of the detection's cells, the gallery before that choice). In these scenes the echo of one object is several
 # arrivals by the surface and bottom, the later ones the stronger, which merge into one detection whose centroid lies
 # 28-38 m beyond the object; the leading edge is the earliest arrival's. It reads short where the earliest arrival is
-# the near end of a long hull at the cluster's mean bearing (popoto_env_gravel_30m: 10 m short of the hull) or a strong
+# the near end of a long hull at the cluster's mean bearing (flank_env_gravel_30m: 10 m short of the hull) or a strong
 # echo's leading sidelobe. The live chain reads the leading edge by default (D-160); its detector is another one
 # (multiscale), so the two are not the same numbers.
 RANGE_ESTIMATES = ("centroid", "first")
@@ -374,12 +374,12 @@ def set_range_estimate(hits, estimate=None):
     return hits
 
 
-# The bearing of a leading-edge detection in run_flank and run_popoto_far (sonar-l6oz, opt-in `--leading-bearing`):
+# The bearing of a leading-edge detection in run_flank and run_flank_far (sonar-l6oz, opt-in `--leading-bearing`):
 # "cluster" (the default: detect.cluster's bearing over all flagged cells, or subgrid_bearings over all range cells of
-# the cluster with POPOTO_BEARING == "parabola") or "edge" (when RANGE_ESTIMATE == "first", the bearing over the
+# the cluster with FLANK_BEARING == "parabola") or "edge" (when RANGE_ESTIMATE == "first", the bearing over the
 # cluster's leading LEADING_EDGE_M = 4 m of range cells only, weighted by detect.multiscale's half-power pedestal, or
-# the dB parabola on that leading slice when POPOTO_BEARING == "parabola"). On an angled extended hull whose highlights
-# and multipath tail merge into one cluster (popoto_env_gravel_30m: 5 highlights along 120 m + 100 m waveguide tail),
+# the dB parabola on that leading slice when FLANK_BEARING == "parabola"). On an angled extended hull whose highlights
+# and multipath tail merge into one cluster (flank_env_gravel_30m: 5 highlights along 120 m + 100 m waveguide tail),
 # pairing first_range (the near end's range) with the whole cluster's mean bearing places a point 9-15 m in front of
 # the hull and foreshortens the fitted speed; pairing first_range with the leading slice's bearing places it on the
 # near end.
@@ -469,7 +469,7 @@ def flank_merge(record, n_cells, samples_per_cell, step, bearings, guard=15, tra
 
 
 # The sweep range-Doppler coupling correction (sonar-fyj, sonar-l6oz, sonar-ittr; the live chain's `range_doppler`) in
-# the tracking scenes (run_flank, run_popoto_far, run_fls_transit): "full" (the default since the owner's choice on
+# the tracking scenes (run_flank, run_flank_far, run_fls_transit): "full" (the default since the owner's choice on
 # D-277 / sonar-ittr: ownship and target coupling removed), "ownship" (each detection's range + factor x the ownship's
 # closing speed along its line of sight: f0 T / B for LFM via detect.lfm_range_doppler_factor, or f_stop T / B via
 # doppler.hfm_range_factor when the scenario's resolved sonar_cfg states `type: sampled, source: hfm`) or "off" (not
@@ -672,7 +672,7 @@ def flank_tracks_yx(tracks):
     return out
 
 
-def run_popoto(name, cfg, backend, quick):
+def run_flank_trial(name, cfg, backend, quick):
     result = run_scenario(cfg, backend=backend)
     rec = result.records[0]
     target = result.scene.positions[0]
@@ -737,7 +737,7 @@ def echo_position(origin, velocity, rng, bearing, c):
     path is |q - origin| + |q - p_rx| = 2 rng. To first order in |d| / rng, |q - origin| = |q - p_rx| + u . d, so
     q = p_rx + (rng - u . d / 2) u (ours; the live chain follows the same motion in its backprojection, sonar-8is).
     Placed from `origin` instead, as before sonar-960, the echo lies d behind: 24 m along the track at 12 km and 1.5 m/s
-    (popoto_12km). Left out: the order |d|^2 / rng (0.05 m there), and the array's motion during a long pulse, which
+    (flank_12km). Left out: the order |d|^2 / rng (0.05 m there), and the array's motion during a long pulse, which
     moves the bearing further by up to the distance it travels in half the pulse (a 1 s pulse at 1.5 m/s: 0.75 m;
     measured with the simulator at 25 m/s and 300 m: 0.2 m left for a 10 ms pulse, 1.5 m for 0.1 s, 4 m for 1 s). An
     array at rest (stop and go) gives the old placement exactly."""
@@ -812,7 +812,7 @@ class TrueObject(tuple):
     x, y: the corners of the convex hull of what the scene puts there, an (N, 2) array), or None for a point object.
     An extended object (a ship of several points, a hull, a boat) is scored by the distance from a track to that
     outline, moved by the velocity (`outline_distance`); a point object by the distance to its centre, as before.
-    Ours (D-157): the popoto_12km ship is five points over 120 m, and a track on its bow or stern was scored 60 m off."""
+    Ours (D-157): the flank_12km ship is five points over 120 m, and a track on its bow or stern was scored 60 m off."""
 
     def __new__(cls, centre, velocity, footprint=None):
         obj = super().__new__(cls, (np.asarray(centre, dtype=float), np.asarray(velocity, dtype=float)))
@@ -948,7 +948,7 @@ def object_track(tracks, kinds, obj, gate):
     None if no track is that near. Each track is compared with the object where it was when the track's state holds
     (`state_time`: its last detection's time, D-156), by `_miss`: the distance from the object's outline for an
     extended object (D-157), ties (several tracks on it) broken by the distance from its centre. `kinds` maps track id
-    to kind. Ours (D-155): with an object seen as a dozen arrivals (popoto_12km), the nearest track of any kind is a coin
+    to kind. Ours (D-155): with an object seen as a dozen arrivals (flank_12km), the nearest track of any kind is a coin
     toss among them, often a four-point uncertain track or a multipath child."""
     def dist(tr):
         return (_miss(tr, obj), _centroid_miss(tr, obj))
@@ -1337,10 +1337,10 @@ def run_sas_survey(name, cfg, backend, quick):
     return fig, metrics, anim
 
 
-# The Popoto runner's bearing estimate (sonar-4s2): "centroid" (detect.cluster's power-weighted mean over the flagged
+# The Flank runner's bearing estimate (sonar-4s2): "centroid" (detect.cluster's power-weighted mean over the flagged
 # cells; the default, as before) or "parabola" (`subgrid_bearings`). Opt-in.
-POPOTO_BEARING = "centroid"
-POPOTO_BEARINGS = ("centroid", "parabola")
+FLANK_BEARING = "centroid"
+FLANK_BEARINGS = ("centroid", "parabola")
 
 
 def parabola_vertex(left, mid, right):
@@ -1363,7 +1363,7 @@ def subgrid_bearings(flags, power, bearings, hits):
     At a map edge the hit keeps its centroid. Why: a hit of few cells holds one or two bearing rows, and the
     power-weighted mean over its flagged cells is then the grid's own bearing or the midpoint of two (0.5 deg grid,
     up to 0.25 deg = 52 m at 12 km); at low SNR the flagged cells are an irregular, noise-cut part of the beam whose
-    mean is pulled further. Measured on the six Popoto scenes (tools/popoto_bearing_study.py, 10 seeds each, hits
+    mean is pulled further. Measured on the six Flank scenes (tools/flank_bearing_study.py, 10 seeds each, hits
     near the ship): RMS from its centre at 9-11.5 dB 0.45 -> 0.30 deg at 12 km, 1.02 -> 0.57 deg in winter_sand_200m;
     above 17 dB 0.13 -> 0.12 and 0.22 -> 0.26 deg (gravel_30m). The unflagged neighbours still carry the beam's shape."""
     from scipy import ndimage
@@ -1386,12 +1386,12 @@ def subgrid_bearings(flags, power, bearings, hits):
     return out
 
 
-def run_popoto_far(name, cfg, backend, quick):
+def run_flank_far(name, cfg, backend, quick):
     from gpusonar import sync
     if LEADING_BEARING not in LEADING_BEARINGS:
         raise ValueError(f"LEADING_BEARING = {LEADING_BEARING!r}: one of {LEADING_BEARINGS}")
-    if POPOTO_BEARING not in POPOTO_BEARINGS:
-        raise ValueError(f"POPOTO_BEARING = {POPOTO_BEARING!r}: one of {POPOTO_BEARINGS}")
+    if FLANK_BEARING not in FLANK_BEARINGS:
+        raise ValueError(f"FLANK_BEARING = {FLANK_BEARING!r}: one of {FLANK_BEARINGS}")
     sonar_cfg = scenario_sonar_config(cfg) if RANGE_DOPPLER != "off" else None
     result = run_scenario(cfg, backend=backend)
     bearings = np.radians(np.arange(-40.0, 40.01, 0.5))
@@ -1421,10 +1421,10 @@ def run_popoto_far(name, cfg, backend, quick):
         flags = detect.cfar(power, pfa=1e-5, guard=50, train=150)
         hits = detect.cluster(flags, power, ranges, bearings, guard=50, train=150)
         if LEADING_BEARING == "edge" and RANGE_ESTIMATE == "first":
-            b_mode = "parabola" if POPOTO_BEARING == "parabola" else "soft"
+            b_mode = "parabola" if FLANK_BEARING == "parabola" else "soft"
             for h, b in zip(hits, leading_edge_bearings(flags, power, ranges, bearings, hits, mode=b_mode)):
                 h.bearing = b
-        elif POPOTO_BEARING == "parabola":
+        elif FLANK_BEARING == "parabola":
             for h, b in zip(hits, subgrid_bearings(flags, power, bearings, hits)):
                 h.bearing = b
         hits = set_range_estimate([h for h in hits if h.snr_db > 9.0])
@@ -1469,7 +1469,7 @@ def run_popoto_far(name, cfg, backend, quick):
     plot_tracks(axes[1], tracks, truth, result.true_positions, t_last,
                 f"World-frame tracks over {len(result.records)} pings (dashed: truth)", classes)
     rng_km = np.hypot(*next(iter(truth.values()))[0][:2]) / 1e3
-    fig.suptitle(f"{name}: Popoto-board array, ownship under way, ship-sized mover at {rng_km:.0f} km; multipath, reverberation, noise (simulated)")
+    fig.suptitle(f"{name}: Flank-board array, ownship under way, ship-sized mover at {rng_km:.0f} km; multipath, reverberation, noise (simulated)")
     overlays = []
     for i, own in enumerate(owns):
         marks = []
@@ -1493,12 +1493,12 @@ RUNNERS = {
     "wreck_sas": run_sas, "minefield_sas": run_sas,
     "sas_minsas_survey": run_sas_survey, "sas_minsas_boulder_field": run_sas_survey,
     "sas_minsas_rocky_ripples": run_sas_survey, "sas_minsas_speckle": run_sas_survey, "rail_objects": run_rail, "buried_objects": run_buried,
-    "flank_patrol": run_flank, "popoto_far_mover": run_popoto_far, "popoto_12km": run_popoto_far,
-    "popoto_env_summer_mud_60m": run_popoto_far, "popoto_env_winter_sand_200m": run_popoto_far,
-    "popoto_env_gravel_30m": run_popoto_far, "popoto_env_deep_silt_1000m": run_popoto_far,
-    "popoto_trial_1000m": run_popoto,
+    "flank_patrol": run_flank, "flank_far_mover": run_flank_far, "flank_12km": run_flank_far,
+    "flank_env_summer_mud_60m": run_flank_far, "flank_env_winter_sand_200m": run_flank_far,
+    "flank_env_gravel_30m": run_flank_far, "flank_env_deep_silt_1000m": run_flank_far,
+    "flank_trial_1000m": run_flank_trial,
 }
-NEEDS_BELLHOP = {n for n in RUNNERS if n.startswith(("flank_", "popoto_"))}
+NEEDS_BELLHOP = {n for n in RUNNERS if n.startswith("flank_")}
 
 # Thinned versions for a CPU: fewer scatterers and pings, same geometry.
 QUICK = {
@@ -1514,12 +1514,12 @@ QUICK = {
     "fls_330k_transit": lambda c: _thin_transit(c),
     "sas_minsas_survey": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[9.0, 0.0, c["platform"]["legs"][0]["start"][2]]),
                                     c["platform"]["legs"][1].update(pings=40, start=[31.0, 100.0, c["platform"]["legs"][1]["start"][2]])),
-    "popoto_far_mover": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=12)),
-    "popoto_12km": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
-    "popoto_env_summer_mud_60m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
-    "popoto_env_winter_sand_200m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
-    "popoto_env_gravel_30m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
-    "popoto_env_deep_silt_1000m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
+    "flank_far_mover": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=12)),
+    "flank_12km": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
+    "flank_env_summer_mud_60m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
+    "flank_env_winter_sand_200m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
+    "flank_env_gravel_30m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
+    "flank_env_deep_silt_1000m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
     "fls_120k_cluttered_seabed": lambda c: _thin_transit(c),
     "fls_120k_rough_surface": lambda c: _thin_transit(c),
     "fls_170k_traffic": lambda c: _thin_transit(c),
@@ -1561,9 +1561,9 @@ def main(argv=None):
     ap.add_argument("--quick", action="store_true", help="thinned scenes and fewer pings, for a CPU")
     ap.add_argument("--no-animation", action="store_true", help="figures and numbers only")
     ap.add_argument("--range-estimate", choices=RANGE_ESTIMATES, default="first",
-                    help="detection range in flank_patrol and the Popoto tracking scenes (RANGE_ESTIMATE; default %(default)s)")
+                    help="detection range in flank_patrol and the Flank tracking scenes (RANGE_ESTIMATE; default %(default)s)")
     ap.add_argument("--leading-bearing", choices=LEADING_BEARINGS, default="cluster",
-                    help="bearing of a leading-edge detection in flank_patrol and the Popoto tracking scenes: "
+                    help="bearing of a leading-edge detection in flank_patrol and the Flank tracking scenes: "
                          "cluster (all flagged cells, as before) or edge (leading 4 m range slice with half-power "
                          "pedestal weighting; LEADING_BEARING, sonar-l6oz; default %(default)s)")
     ap.add_argument("--range-doppler", choices=RANGE_DOPPLERS, default="full",
@@ -1615,11 +1615,11 @@ def main(argv=None):
             metrics["animation"] = f"{name}.gif"
         metrics["backend"] = args.backend
         metrics["quick"] = bool(args.quick)
-        if RUNNERS[name] in (run_flank, run_popoto_far):
+        if RUNNERS[name] in (run_flank, run_flank_far):
             metrics["range_estimate"] = args.range_estimate                # a gallery.json without it: centroid
-        if args.leading_bearing != "cluster" and RUNNERS[name] in (run_flank, run_popoto_far):
+        if args.leading_bearing != "cluster" and RUNNERS[name] in (run_flank, run_flank_far):
             metrics["leading_bearing"] = args.leading_bearing              # opt-in: said only when on
-        if args.range_doppler != "off" and RUNNERS[name] in (run_flank, run_popoto_far, run_fls_transit):
+        if args.range_doppler != "off" and RUNNERS[name] in (run_flank, run_flank_far, run_fls_transit):
             metrics["range_doppler"] = args.range_doppler                  # a gallery.json without it: off
         if RUNNERS[name] is run_flank:
             metrics["flank_multipath"] = bool(args.flank_multipath)        # a gallery.json without it: False

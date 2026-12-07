@@ -9,10 +9,10 @@ counted from the first grid range (0 when the first is not held). The farthest r
 is reported as `farthest_range_held_m` and decides nothing. The trade study's `--plan-by reach` uses the same functions.
 
 Held here: continuous reach and the farthest range held on synthetic rows; the rule on synthetic grids (both branches, the
-boundary, the ties); the trade study's reach mode is the planner's; the committed plan (docs/design/popoto_depth_planner.json)
+boundary, the ties); the trade study's reach mode is the planner's; the committed plan (docs/design/flank_depth_planner.json)
 follows the rule entry by entry; every plan that keeps its own depth is bit for bit the plan on the main branch before this
 package (tests/python/data/depth_plan_before_9c0x.json), with D-294's reach now named `farthest_range_held_m`; the shelf
-`xl_auv` case; the runnable example (`tools/popoto_depth_planner.py --by-depth`); the worked example in docs/handoff/EXAMPLES.md.
+`xl_auv` case; the runnable example (`tools/flank_depth_planner.py --by-depth`); the worked example in docs/handoff/EXAMPLES.md.
 """
 
 import importlib.util
@@ -28,7 +28,7 @@ from gpusonar import buildspec as bs
 from gpusonar import depthplan
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PLAN_JSON = ROOT / "docs" / "design" / "popoto_depth_planner.json"
+PLAN_JSON = ROOT / "docs" / "design" / "flank_depth_planner.json"
 BEFORE_JSON = ROOT / "tests" / "python" / "data" / "depth_plan_before_9c0x.json"
 BEFORE_D349_JSON = ROOT / "tests" / "python" / "data" / "depth_plan_before_d349.json"   # the committed plans just before D-349
 EXAMPLES = ROOT / "docs" / "handoff" / "EXAMPLES.md"
@@ -105,7 +105,7 @@ def test_reach_ties_go_to_the_margin_then_the_shallower():
 
 
 def test_the_trade_studys_plan_by_reach_is_the_planners_rule():
-    t = tool("popoto_trade_study")
+    t = tool("flank_trade_study")
     rng = np.random.default_rng(9)
     rr = np.linspace(1000.0, 12700.0, 17)
     own = np.arange(22.0)
@@ -155,7 +155,7 @@ def test_every_committed_plan_entry_follows_the_rule_and_names_its_criterion():
 
 
 def test_plans_that_keep_their_depth_are_the_main_branchs_bit_for_bit():
-    """Against docs/design/popoto_depth_planner.json on the main branch before this package (the fixture): every plan whose
+    """Against docs/design/flank_depth_planner.json on the main branch before this package (the fixture): every plan whose
     recommended own depth did not move has every field as it was, except the three whose meaning changed (`reach_m`,
     `reach_noise_only_m`, `reach_limited_by`); D-294's reach is there as `farthest_range_held_m`, bit for bit; and where the
     class has no gap nearer than its farthest range held, the reach and what limits it are as they were.
@@ -191,20 +191,20 @@ def test_plans_that_keep_their_depth_are_the_main_branchs_bit_for_bit():
 # falls by one amount a plan (to within the reverberation term's combination); the short-range builds keep their detector and are
 # bit for bit. Fourteen plans chosen by reach change their own depth against the pre-D-349 fixture (eight at D-349, six more at D-360).
 D349_MOVED = {
-    ("popoto_face_1x32", "deep_no_bottom_return", "xl_auv"),
-    ("popoto_face_1x32", "deep_no_bottom_return_sea_state_5", "ship"),
-    ("popoto_face_1x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
-    ("popoto_face_1x32", "winter_200m_sand_profile", "xl_auv"),
-    ("popoto_face_1x32", "ladder_1", "xl_auv"),
-    ("popoto_face_1x32", "ladder_4", "xl_auv"),
-    ("popoto_face_2x32", "deep_no_bottom_return", "xl_auv"),
-    ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "ship"),
-    ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
-    ("popoto_face_2x32", "winter_200m_sand_profile", "xl_auv"),
-    ("popoto_face_2x32", "ladder_3", "xl_auv"),
-    ("popoto_face_3x32", "deep_no_bottom_return", "xl_auv"),
-    ("popoto_face_3x32", "winter_200m_sand_profile", "xl_auv"),
-    ("popoto_face_3x32", "ladder_3", "xl_auv"),
+    ("flank_face_1x32", "deep_no_bottom_return", "xl_auv"),
+    ("flank_face_1x32", "deep_no_bottom_return_sea_state_5", "ship"),
+    ("flank_face_1x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
+    ("flank_face_1x32", "winter_200m_sand_profile", "xl_auv"),
+    ("flank_face_1x32", "ladder_1", "xl_auv"),
+    ("flank_face_1x32", "ladder_4", "xl_auv"),
+    ("flank_face_2x32", "deep_no_bottom_return", "xl_auv"),
+    ("flank_face_2x32", "deep_no_bottom_return_sea_state_5", "ship"),
+    ("flank_face_2x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
+    ("flank_face_2x32", "winter_200m_sand_profile", "xl_auv"),
+    ("flank_face_2x32", "ladder_3", "xl_auv"),
+    ("flank_face_3x32", "deep_no_bottom_return", "xl_auv"),
+    ("flank_face_3x32", "winter_200m_sand_profile", "xl_auv"),
+    ("flank_face_3x32", "ladder_3", "xl_auv"),
 }
 
 
@@ -214,7 +214,7 @@ def test_d349_moves_every_long_range_plan_by_its_threshold_alone():
     for build, site, name, P, c in _entries():
         old = before[f"{build}|{site}|{name}"]
         new_m, old_m = np.asarray(c["margin_at_range_worst_db"], float), np.asarray(old["margin_at_range_worst_db"], float)
-        long_range = build.startswith("popoto_face")                            # receive windows to 12.7 km: buildspec.LONG_RANGE_CFAR
+        long_range = build.startswith("flank_face")                            # receive windows to 12.7 km: buildspec.LONG_RANGE_CFAR
         if not long_range:
             # Equal to 1e-12 relative (last-ULP float64 difference across host CPUs, as in test_the_shelf_plan_now_equals_the_committed_entry);
             # integers, depths and names stay exact.
@@ -240,7 +240,7 @@ def test_the_shelf_xl_auv_case_on_the_shipped_face():
     reach as continuous coverage the largest is 1.80 km (four own depths tie on the grid since D-360: 33, 41, 45, 57 m; five at
     D-349, six before), and the tie goes to the best margin at 12 km: 33 m, the margin-planned depth itself, so nothing moves.
     The lone 8.34 km lobe at 13 m (+0.12 dB under D-349) falls just below 0 dB under D-360, so both reach and farthest range at 13 m are 0."""
-    P = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]
+    P = json.loads(PLAN_JSON.read_text())["builds"]["flank_face_3x32"]["plans"]["shelf_100m_sand"]
     x = P["classes"]["xl_auv"]
     own = P["own_depths_m"]
     assert max(x["margin_at_range_worst_db"]) < 0.0
@@ -254,7 +254,7 @@ def test_the_shelf_xl_auv_case_on_the_shipped_face():
 
 @pytest.fixture(scope="module")
 def shelf_plan():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     env = next(e for e in bs.environments_of(spec) if e["name"] == "shelf_100m_sand")
     return depthplan.plan(bs.derive(spec), env, bs.target_classes_of(spec, range_m=12000.0))
 
@@ -275,7 +275,7 @@ def _same(got, want, where):
 
 
 def test_the_shelf_plan_now_equals_the_committed_entry(shelf_plan):
-    committed = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]["classes"]
+    committed = json.loads(PLAN_JSON.read_text())["builds"]["flank_face_3x32"]["plans"]["shelf_100m_sand"]["classes"]
     for name, c in shelf_plan["classes"].items():
         for key in ("recommended", "margin_planned", "reach_planned", "reach_by_own_depth_m", "farthest_range_held_by_own_depth_m", "margin_at_range_worst_db"):
             # Equal to 1e-12 relative, not bit for bit: the A10G job's last digit differs from the L4's and this
@@ -290,8 +290,8 @@ def test_the_shelf_plan_now_equals_the_committed_entry(shelf_plan):
 # --- the runnable example and the worked example -------------------------------------------------------------------------
 
 def test_the_by_depth_command_prints_the_planners_answer(shelf_plan, capsys):
-    planner = tool("popoto_depth_planner")
-    assert planner.main(["--build", "popoto_face_3x32", "--environment", "shelf_100m_sand", "--by-depth", "xl_auv", "--no-figure"]) == 0
+    planner = tool("flank_depth_planner")
+    assert planner.main(["--build", "flank_face_3x32", "--environment", "shelf_100m_sand", "--by-depth", "xl_auv", "--no-figure"]) == 0
     out = capsys.readouterr().out
     x = shelf_plan["classes"]["xl_auv"]
     r, mp = x["recommended"], x["margin_planned"]
@@ -326,7 +326,7 @@ def test_the_worked_example_quotes_the_plan(shelf_plan):
     margin-against-range rows are the planner's grid."""
     text = EXAMPLES.read_text()
     sec = text.split("## 13. Own depth by reach", 1)[1].split("\n## ", 1)[0]
-    P = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]
+    P = json.loads(PLAN_JSON.read_text())["builds"]["flank_face_3x32"]["plans"]["shelf_100m_sand"]
     x = P["classes"]["xl_auv"]
     rows = re.findall(r"^\| (\d+) m \| ([+-]\d+\.\d\d) dB \| ([+-]\d+\.\d\d) dB \| ([+-]\d+\.\d\d) dB \| ([+-]\d+\.\d\d) dB \| (\d+\.\d\d) km \| (\d+\.\d\d) km \|", sec, re.M)
     assert len(rows) >= 3
@@ -349,5 +349,5 @@ def test_the_worked_example_quotes_the_plan(shelf_plan):
             n += 1
     assert n == 3
     assert f"**{x['recommended']['own_depth_m']:g} m**" in sec and f"{x['recommended']['reach_m'] / 1e3:.2f} km" in sec
-    assert "tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv" in sec
+    assert "tools/flank_depth_planner.py --build flank_face_3x32 --environment shelf_100m_sand --by-depth xl_auv" in sec
     assert "depthplan.by_own_depth" in sec and "OWN_DEPTH_RULE" in sec

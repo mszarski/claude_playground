@@ -3,15 +3,15 @@
 For an engineer or an agent who is handed the spec sheets of a line-array sonar (a platform, hydrophones,
 capture boards, a projector, a navigation unit) and has to stand it up: in simulation first, then ashore
 with an emulated stream, then on the hardware. Nothing here needs the source to be read. The long-range
-("Popoto") array's six builds are made this way (`configs/builds/`), and so is a deliberately different
+flank array's six builds are made this way (`configs/builds/`), and so is a deliberately different
 example (`docs/examples/reference_design/example_static_2x24.yaml`: two rows of 24, 9–13 kHz, six-input
 boards at 64 kHz, a static frame), which `tests/python/test_buildspec.py` takes through every step below.
 
 What a build spec covers: one or more horizontal rows of omnidirectional hydrophones on a face or a frame,
 capture boards of a fixed number of inputs streaming samples, one projector beside the array, a chirp, active
 pinging with detection, tracking and (with two or more rows) elevation and depth, and passive listening. For an
-illustrated physics primer on why Popoto's pitch, unequal row heights, 4–6 kHz HFM waveform, and sound-speed profile
-behave as they do, read [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).
+illustrated physics primer on why Flank's pitch, unequal row heights, 4–6 kHz HFM waveform, and sound-speed profile
+behave as they do, read [FLANK_PHYSICS_PRIMER.md](FLANK_PHYSICS_PRIMER.md).
 
 ## The steps
 
@@ -53,7 +53,7 @@ behave as they do, read [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).
    quantity. The usual causes: a trial range the pulse hides (lengthen `trial.ranges_m` or shorten the pulse);
    two rows far apart in water too shallow to bound them (the array cannot then tell which of several elevation angles an echo came from and reports the list of possible angles, not a depth: by design; bearing, range and the track are unaffected); a
    synchronisation reference outside the sampled band.
-   **Plan the depth.** `tools/popoto_depth_planner.py SPEC` (after step 2; it needs only the spec): for each of the spec's environments and target
+   **Plan the depth.** `tools/flank_depth_planner.py SPEC` (after step 2; it needs only the spec): for each of the spec's environments and target
    classes it prints the detection margin against own depth, the depth to operate (a static frame: to hang) at, the band of depths that hold each class and
    two classes at once, the reach there, the target depths one depth leaves uncovered and how many depths cover all of them; `--out PREFIX` writes the table's
    JSON and a figure. An environment or a target can also be given on the command line (`--water-depth 80 --bottom medium_sand --sea-state 3 --rms-height 0.15
@@ -112,7 +112,7 @@ behave as they do, read [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).
 
 ## Target classes and environments
 
-Two optional top-level keys say what the build is planned against. They change no generated sonar or deployment file; `tools/popoto_depth_planner.py`,
+Two optional top-level keys say what the build is planned against. They change no generated sonar or deployment file; `tools/flank_depth_planner.py`,
 `buildspec.performance(..., environment=...)` and the `submerged` self-test read them. Each is a list, or the name of a file under `configs/builds/targets/` or
 `configs/builds/environments/` (shipped: `reference_classes`, `illustrative`; every figure in both is an assumed placeholder, and the validator says so in a warning
 until a class is `status: confirmed` and an environment `illustrative: false`).
@@ -315,7 +315,7 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
 
 - **The transmitter (the owner, 2026-12-03: "keep the current design and use that projector, lets do a one ring baseline and
   a 2 ring option": the Neptune T170, a "ventral projector at the bottom of the 2m face").** The baseline face builds name one
-  Neptune T170 free-flooded ring; `popoto_face_3x32_ss5` names `2 x Neptune T170 (vertical stack)`, two rings on one vertical
+  Neptune T170 free-flooded ring; `flank_face_3x32_ss5` names `2 x Neptune T170 (vertical stack)`, two rings on one vertical
   axis driven in phase. What is uncertain first (sheet as read, via secondary; arithmetic ours, `tools/projector_candidates.py`):
   one ring gives 140 + 20 log10(750) = 197.5 dB at its 6 kHz resonance at 750 V rms, rated for 10 % duty; by the TVR curve
   as read, 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz, so 197.0 dB is not reached at 4 or 5 kHz; the baseline's duty is 10.6 %,
@@ -345,7 +345,7 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
   **Superseded:** the former candidate, two Massa TR-1075D side by side 0.19 m apart along the face, was down along its axis
   −3.1 / −5.3 / −8.7 dB at ±30° and −14.4 / −16.4 / −6.4 dB at ±60° in bearing at 4 / 5 / 6 kHz; that loss belonged to the
   side-by-side pair and does not apply to the vertical stack. No simulation or processing code reads either spacing.
-- **The pre-mission sound-speed profile (`popoto_face_3x32`, `_ss5`).** The 12 km figure `148.8 -> 16.4 m` assumed a true
+- **The pre-mission sound-speed profile (`flank_face_3x32`, `_ss5`).** The 12 km figure `148.8 -> 16.4 m` assumed a true
   ocean close to the climatology, the true ray's launch angle, and a profile uncertainty other than the shipped one; in the
   builds' own 100 m uniform-water coverage site the profile's gradient is wrong (109 m at 1.7 km by straight arithmetic, 7 to
   29 m through the anchored profile by the chain's own ray arcs). `docs/tasks/DEPTH_RANGE.md` "What the 12 km pre-mission
@@ -359,5 +359,5 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
 | `tools/build_from_spec.py` | the command: validate, generate, self-test; `--write-shipped`, `--check-shipped` for the shipped builds |
 | `tools/build_diagrams.py`, `tools/parts_list.py` | the diagrams and the parts list of a build, from its files |
 | `configs/builds/`, `configs/builds/modules/` | the shipped specs and row modules |
-| `docs/design/popoto_parts.md`, `docs/design/build_*.png` | the staged Popoto plan's parts list and diagrams |
+| `docs/design/flank_parts.md`, `docs/design/build_*.png` | the staged Flank plan's parts list and diagrams |
 | `DESIGN.md` Sec. 3 | the staged plan, the trade space, the projector's direct sound, the 12 km design point |

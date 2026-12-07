@@ -15,7 +15,7 @@ false detections than asked, and how far every threshold must move to give the s
 alone, is counted here, not assumed:
 
 - noise-only pings (white noise on every hydrophone, nothing in the water; the platform still) of the long-range array
-  (configs/sonars/popoto_long_range, 800 m of window at 8 kHz baseband, the map of tools/detector_search_factor.py) or
+  (configs/sonars/flank_long_range, 800 m of window at 8 kHz baseband, the map of tools/detector_search_factor.py) or
   of the flank array (flank_32, 16 kHz baseband), each through the Python chain's own map at every hypothesis (the bank
   with --max-per-beam hypotheses, its maps caught as the chain folds them);
 - per ping and per count N = 1, 3, 5, ..., --max-per-beam: the maximum over the N hypotheses about the zero one, the
@@ -69,9 +69,9 @@ from gpusonar.live import LiveChain  # noqa: E402
 from gpusonar.sim import Scene, make_pose, simulate_ping  # noqa: E402
 from gpusonar.sonar import SonarModel  # noqa: E402
 
-# D-256: popoto_long_range sends a 2 s hyperbolic sweep since, which the bank refuses: this tool's long-range sonar states the
+# D-256: flank_long_range sends a 2 s hyperbolic sweep since, which the bank refuses: this tool's long-range sonar states the
 # 1 s linear sweep it was measured with (and the bank needs).
-SONARS = {"long_range": ("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1700.0]}},
+SONARS = {"long_range": ("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 1700.0]}},
                                                "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}),
           "flank": ("flank_32", {"receive": {"kind": "baseband", "sample_rate": 16000.0, "window": {"range": [900.0, 1700.0]}}})}
 CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "backend": "host", "cell_statistic": "multiscale"}

@@ -234,11 +234,11 @@ Warnings (usable, but look):
 ## WAV sidecar
 
 A `.wav` file cannot carry geometry or ping timing, so a YAML sidecar supplies them.
-`gpusonar.sources.WavSource(sidecar_path)` reads Popoto recordings and generic
+`gpusonar.sources.WavSource(sidecar_path)` reads Flank recordings and generic
 multichannel `.wav` this way and yields ordinary ping records.
 
 ```yaml
-array_id: popoto_8
+array_id: flank_8
 mode: flank                       # fls | sas | flank | unknown
 
 # One multichannel file, or one file per channel (same rate and length).

@@ -3,8 +3,8 @@
 files switched off one at a time.
 
 The pings and chains are those of `tools/gpu_benchmark_all.py` (group `live`): the stacked-row free-field scenario
-with `popoto_long_range[_2row|_3row]`, the chain of `configs/deploy/popoto_vehicle.yaml` (one row) or
-`popoto_vehicle_elevation.yaml` (two and three rows), its `sync` section left out, C++ engine, map bearings,
+with `flank_long_range[_2row|_3row]`, the chain of `configs/deploy/flank_vehicle.yaml` (one row) or
+`flank_vehicle_elevation.yaml` (two and three rows), its `sync` section left out, C++ engine, map bearings,
 backprojection. Each variant runs `--repeats` times in turn (all variants, then all again), so the spread between
 repeats of one variant shows the noise. Time per ping: the chain's own `processing_seconds`, median of the pings
 after the first.
@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "python"))
 from gpusonar.config import load_yaml  # noqa: E402
 from gpusonar.live import LiveChain  # noqa: E402
 
-SONARS = {1: "popoto_long_range", 2: "popoto_long_range_2row", 3: "popoto_long_range_3row"}
+SONARS = {1: "flank_long_range", 2: "flank_long_range_2row", 3: "flank_long_range_3row"}
 
 # The chain sections of the two deployment files at commit 15f1121 (the benchmark's first run), `sync` left out: every
 # size typed, no coverage, the elevation search of that time. Run on today's code they show what the files' changes cost.
@@ -126,7 +126,7 @@ def main(argv=None) -> int:
     bench = _bench()
     out = {"backend": args.backend, "pings": args.pings, "repeats": args.repeats, "rows": {}}
     for rows in (int(x) for x in args.rows.split(",")):
-        deploy = ROOT / "configs" / "deploy" / ("popoto_vehicle.yaml" if rows == 1 else "popoto_vehicle_elevation.yaml")
+        deploy = ROOT / "configs" / "deploy" / ("flank_vehicle.yaml" if rows == 1 else "flank_vehicle_elevation.yaml")
         base = load_yaml(deploy).get("chain") or {}
         base.pop("sync", None)
         records = bench.live_pings(SONARS[rows], args.pings, None)

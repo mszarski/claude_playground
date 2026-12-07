@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much the decay-time rule of the time spreading matters for detection with the long-range array.
 
-    tools/decay_time_sensitivity.py [--cases popoto_12km,...] [--seeds 2] [--out docs/figures/decay_time_sensitivity.md]
+    tools/decay_time_sensitivity.py [--cases flank_12km,...] [--seeds 2] [--out docs/figures/decay_time_sensitivity.md]
                                     [--json docs/figures/decay_time_sensitivity.json] [--pings N] [--fresh]
 
 The long-range scenarios ship without a `time_spread` section (bounce paths are fully coherent).
@@ -10,13 +10,13 @@ Here each is run as shipped and with
     time_spread: {surface: {wind_speed: <the scenario's own>}, decay_time: facet | rule_of_thumb,
                   multi_bounce: convolve | sum, seed: s}
 
-and the pings go through the C++ chain exactly as in tools/popoto_12km_study.py (its `measure`):
+and the pings go through the C++ chain exactly as in tools/flank_12km_study.py (its `measure`):
 detection SNR of the ship over the local background, pings detected, the ping at which a track
 on it is confirmed. The scattered taps are random, so every option is run with `--seeds` seeds
 and a difference between rules counts only against the spread between seeds.
 
-Cases: popoto_12km (Bellhop, needs GPUSONAR_BELLHOP), popoto_12km with image-source paths, and
-the three shallow popoto_env_* environments at their own ranges (3, 4 and 8 km). One at a time.
+Cases: flank_12km (Bellhop, needs GPUSONAR_BELLHOP), flank_12km with image-source paths, and
+the three shallow flank_env_* environments at their own ranges (3, 4 and 8 km). One at a time.
 
 RESUMES FROM THE STORED JSON: a run already in `--json` (by default the committed
 docs/figures/decay_time_sensitivity.json) is NOT recomputed; its stored numbers are reported as
@@ -41,14 +41,14 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from gpusonar.config import load_scenario_config  # noqa: E402
 
-CASES = ["popoto_12km:image", "popoto_12km", "popoto_env_gravel_30m", "popoto_env_summer_mud_60m", "popoto_env_winter_sand_200m"]
+CASES = ["flank_12km:image", "flank_12km", "flank_env_gravel_30m", "flank_env_summer_mud_60m", "flank_env_winter_sand_200m"]
 OPTIONS = {"facet": {"decay_time": "facet", "multi_bounce": "convolve"},
            "rule_of_thumb": {"decay_time": "rule_of_thumb", "multi_bounce": "convolve"},
            "facet, sum": {"decay_time": "facet", "multi_bounce": "sum"}}
 
 
 def scenario(case: str, pings: int | None) -> dict:
-    import popoto_12km_study as study
+    import flank_12km_study as study
     name, _, how = case.partition(":")
     cfg = load_scenario_config(name)
     if how == "image":
@@ -60,7 +60,7 @@ def scenario(case: str, pings: int | None) -> dict:
 
 def case_label(case: str, cfg: dict, max_arrivals: int | None = None, taps: int | None = None) -> str:
     """The case's key in the JSON: the scenario, its paths and the settings it runs with, e.g.
-    `popoto_12km, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)`."""
+    `flank_12km, Bellhop (3 pings, 12 strongest arrivals in every variant, 3 taps)`."""
     import inspect
     from gpusonar.sim.timespread import TimeSpreadProvider
     name, _, how = case.partition(":")
@@ -89,9 +89,9 @@ def summary(m: dict) -> dict:
 def run(cases: list, seeds: int, pings: int | None, store: Path, log=print, options=None, max_arrivals: int | None = None, taps: int | None = None,
         fresh: bool = False, measure=None) -> dict:
     """Every run not yet stored in `store` (all of them with `fresh`), each written to `store` as it ends.
-    measure: the study's `measure(config, seed)` (popoto_12km_study's by default)."""
+    measure: the study's `measure(config, seed)` (flank_12km_study's by default)."""
     if measure is None:
-        import popoto_12km_study as study
+        import flank_12km_study as study
         measure = study.measure
     res = {} if fresh or not store.exists() else json.loads(store.read_text())
     for case in cases:
@@ -128,7 +128,7 @@ def echo_levels(pings: int = 24, log=print) -> dict:
     """Without noise, reverberation or a detector: the echo of one point target after pulse
     compression on one hydrophone, ping after ping, with the surface flat and rough under each
     rule (image-source paths, two bounces). Two geometries: `flank_sst_shallow`'s (flank array,
-    1 km, 100 m of water, wind 6 m/s) and `popoto_12km`'s (long-range array, 12 km, 100 m, wind
+    1 km, 100 m of water, wind 6 m/s) and `flank_12km`'s (long-range array, 12 km, 100 m, wind
     5 m/s). Reported re the flat surface: the strongest sample of the whole echo (what a
     detector on one beam sees), its ping-to-ping standard deviation, and the echo's energy."""
     from gpusonar import recon
@@ -137,7 +137,7 @@ def echo_levels(pings: int = 24, log=print) -> dict:
     from gpusonar.sonar import SonarModel
     out = {}
     geometries = {"flank_sst_shallow geometry (1 km)": ("flank_32", {"receive": {"window": {"range": [900.0, 1150.0]}}}, [0.0, 1000.0, 50.0], 30.0, 6.0, 15.0),
-                  "popoto_12km geometry (12 km)": ("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [11800.0, 12300.0]}}},
+                  "flank_12km geometry (12 km)": ("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [11800.0, 12300.0]}}},
                                                    [0.0, 12000.0, 4.0], 10.0, 5.0, 19.9)}
     for label, (sonar_name, overrides, target, own_depth, wind, interval) in geometries.items():
         sonar = SonarModel.load(sonar_name, overrides)

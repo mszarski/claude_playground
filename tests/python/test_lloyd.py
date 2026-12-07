@@ -229,7 +229,7 @@ def test_environments_are_checked_in_the_spec_sheets_words():
 
 
 def test_build_spec_validates_targets_and_environments_and_they_change_no_generated_file():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     assert spec["targets"] == "reference_classes" and spec["environments"] == "illustrative"
     issues = bs.validate(spec)
     assert not [i for i in issues if i.level == "error"]
@@ -244,7 +244,7 @@ def test_build_spec_validates_targets_and_environments_and_they_change_no_genera
         bs.files(bare)
     spec["operation"].pop("coverage"), bare["operation"].pop("coverage")
     with_, without = bs.files(spec), bs.files(bare)               # only the submerged-mover trial is added; no sonar or deployment file changes
-    assert {k: v for k, v in with_.items() if "submerged" not in k} == without and [k for k in with_ if k not in without] == ["scenarios/popoto_face_3x32_submerged.yaml"]
+    assert {k: v for k, v in with_.items() if "submerged" not in k} == without and [k for k in with_ if k not in without] == ["scenarios/flank_face_3x32_submerged.yaml"]
     broken = copy.deepcopy(spec)
     broken["targets"] = [{"name": "t", "depth_m": [1.0, 2.0]}]
     broken["environments"] = "no_such_file"
@@ -258,7 +258,7 @@ def test_build_spec_validates_targets_and_environments_and_they_change_no_genera
 
 
 def test_performance_is_unchanged_without_an_environment_and_gains_the_surface_term_with_one():
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     d = bs.derive(spec)
     plain = bs.performance(d)
     assert "surface" not in plain
@@ -280,7 +280,7 @@ def test_performance_is_unchanged_without_an_environment_and_gains_the_surface_t
 
 @pytest.fixture(scope="module")
 def deep_plan():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     d = bs.derive(spec)
     env = depthplan.load_environments("illustrative")[0]
     # The surface image's tests hold the noise-only decomposition margin = free field + factor; the site's surface
@@ -292,7 +292,7 @@ def test_deep_water_surface_reverberation_moves_the_ship_plan_by_nothing(deep_pl
     """Non-ducting water (no bottom) at 12 km: the site's surface reverberation is included (deep_no_bottom_return states a
     5 m/s wind) and costs the ship's recommended margin under 0.01 dB; its own depth stays."""
     d, env, P = deep_plan
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     R = depthplan.plan(d, env, bs.target_classes_of(spec), own_depths=P["own_depths_m"])
     assert R["reverberation"]["included"] and "bottom: not included" in R["reverberation"]["note"]
     a, b = P["classes"]["ship"]["recommended"], R["classes"]["ship"]["recommended"]
@@ -346,7 +346,7 @@ def test_plan_deep_targets_are_spared_the_nulls_and_two_classes_share_a_band(dee
 
 
 def test_plan_in_shallow_water_over_sand_holds_the_ship_at_any_depth():
-    spec = bs.load("popoto_face_1x32")
+    spec = bs.load("flank_face_1x32")
     env = next(e for e in depthplan.load_environments("illustrative") if e["name"] == "shelf_100m_sand")
     classes = [c for c in bs.target_classes_of(spec) if c["name"] == "ship"]
     P = depthplan.plan(bs.derive(spec), env, classes, own_depths=[10.0, 50.0, 85.0], ranges=[6000.0, 12000.0])
@@ -357,22 +357,22 @@ def test_plan_in_shallow_water_over_sand_holds_the_ship_at_any_depth():
 
 
 def test_planner_command_prints_a_plan_and_refuses_a_bad_environment(tmp_path, capsys):
-    planner = tool("popoto_depth_planner")
+    planner = tool("flank_depth_planner")
     out = tmp_path / "plan"
-    assert planner.main(["--build", "popoto_static_3x32", "--water-depth", "80", "--bottom", "medium_sand", "--sea-state", "3", "--rms-height", "0.15", "--own-depth", "5", "60",
+    assert planner.main(["--build", "flank_static_3x32", "--water-depth", "80", "--bottom", "medium_sand", "--sea-state", "3", "--rms-height", "0.15", "--own-depth", "5", "60",
                          "--ts", "10", "--target-depth", "20", "60", "--range", "2500", "--out", str(out), "--no-figure"]) == 0
     text = capsys.readouterr().out
     assert "Best own depth" in text and "rms wave height 0.15 m" in text and "rms" in text.split("Source level:")[1]
     J = json.loads(out.with_suffix(".json").read_text())
     assert J["plans"]["given"]["classes"]["given"]["recommended"]["own_depth_m"] <= 60.0 and "rms" in J["source_level_convention"]
-    assert planner.main(["--build", "popoto_static_3x32", "--water-depth", "80", "--bottom", "porridge", "--ts", "10", "--target-depth", "20", "60"]) == 2
+    assert planner.main(["--build", "flank_static_3x32", "--water-depth", "80", "--bottom", "porridge", "--ts", "10", "--target-depth", "20", "60"]) == 2
     assert "porridge" in capsys.readouterr().out
 
 
 # --- the owner's decisions carried by the spec ---------------------------------------------------------
 
 def test_source_level_is_an_rms_level_by_name_and_the_old_name_is_refused():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     assert "source_level_db_rms" in spec["projector"] and "rms" in bs.SCHEMA["projector"]["source_level_db_rms"][1]
     old = copy.deepcopy(spec)
     old["projector"]["source_level_db"] = old["projector"].pop("source_level_db_rms")
@@ -381,7 +381,7 @@ def test_source_level_is_an_rms_level_by_name_and_the_old_name_is_refused():
 
 
 def test_recording_and_compute_options_feed_the_deployment_file_and_warn_when_a_cpu_is_too_slow():
-    one, three = bs.load("popoto_face_1x32"), bs.load("popoto_face_3x32")
+    one, three = bs.load("flank_face_1x32"), bs.load("flank_face_3x32")
     assert bs.recording_mode(three) == "raw" and bs.compute_option(three) == "gpu" and bs.compute_option(one) == "decimate_first_cpu"
     assert bs.deploy_config(one)["chain"]["decimate"] == {} and "decimate" not in bs.deploy_config(one)["source"]         # raw recording, the chain decimates
     assert "decimate" not in bs.deploy_config(three)["chain"]
@@ -392,7 +392,7 @@ def test_recording_and_compute_options_feed_the_deployment_file_and_warn_when_a_
     assert "storage.record" in [i.where for i in bs.validate(dec) if i.level == "warning"]
     d_raw, d_dec = bs.derive(one), bs.derive(dec)
     assert d_raw["record_bytes_per_hour_chosen"] == d_raw["record_bytes_per_hour"] and d_dec["record_bytes_per_hour_chosen"] == d_dec["record_bytes_per_hour_decimated"]
-    S = json.loads((ROOT / "docs" / "design" / "popoto_stage2.json").read_text())["decimation"]["plan"]["stages"]
+    S = json.loads((ROOT / "docs" / "design" / "flank_stage2.json").read_text())["decimation"]["plan"]["stages"]
     assert d_raw["decimation_factor"] == next(iter(S.values()))["default"]["factor"]
     assert d_raw["record_bytes_per_hour"] / d_raw["record_bytes_per_hour_decimated"] == pytest.approx(next(iter(S.values()))["default"]["storage_ratio"], rel=0.01)
     slow = copy.deepcopy(three)

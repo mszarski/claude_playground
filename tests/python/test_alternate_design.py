@@ -1,6 +1,6 @@
 """The alternate design for sea state 5 (the owner, 2026-11-27, D-255; upgraded Q68 from D-260): the shipped full face with
-only its transmit energy changed to 4.0 s HFM at 203.0 dB rms (209 dB re 1 uPa^2 s @ 1 m; configs/builds/popoto_face_3x32_ss5.yaml
-and the files generated from it). The baseline (configs/builds/popoto_face_3x32.yaml) and every shipped file stay aligned."""
+only its transmit energy changed to 4.0 s HFM at 203.0 dB rms (209 dB re 1 uPa^2 s @ 1 m; configs/builds/flank_face_3x32_ss5.yaml
+and the files generated from it). The baseline (configs/builds/flank_face_3x32.yaml) and every shipped file stay aligned."""
 import copy
 import importlib.util
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from gpusonar import buildspec as bs  # noqa: E402
 from gpusonar.config import load_sonar_config, load_yaml  # noqa: E402
 
-ALT, BASE = "popoto_face_3x32_ss5", "popoto_face_3x32"
+ALT, BASE = "flank_face_3x32_ss5", "flank_face_3x32"
 # The fields the alternate names (and nothing else): what it IS (energy), what it is called, and the simulated trial's range moved
 # beyond the 4 s pulse's 3 km blind range. Both baseline and alternate now transmit analytic hyperbolic FM (`type: hfm`, D-256, Q68).
 SPEC_CHANGES = {("build",), ("title",), ("stage",), ("names", "sonar"), ("names", "deploy"), ("projector", "source_level_db_rms"),
@@ -55,7 +55,7 @@ def test_the_alternate_build_changes_only_what_it_names():
 
 
 def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name_energy_and_window():
-    alt, base = load_sonar_config("popoto_long_range_3row_ss5"), load_sonar_config("popoto_long_range_3row")
+    alt, base = load_sonar_config("flank_long_range_3row_ss5"), load_sonar_config("flank_long_range_3row")
     got = differences(alt, base)
     assert got == {("name",), ("build",), ("transmit", "waveform", "duration"), ("transmit", "waveform", "source_level_db_rms"),
                    ("receive", "window", "range"), ("hardware", "projector", "model")}, got   # the model names: metadata, read by no chain
@@ -64,8 +64,8 @@ def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name
     assert alt["transmit"]["waveform"]["duration"] == 4.0 and alt["transmit"]["waveform"]["source_level_db_rms"] == 203.0
     assert alt["receive"]["window"]["range"] == [3000.0, 12700.0]           # opens at the blind range c T / 2
     assert "receive.window" in alt["unconfirmed"] and "transmit" in alt["unconfirmed"]
-    a = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation_ss5.yaml")
-    b = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")
+    a = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation_ss5.yaml")
+    b = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")
     assert differences(a, b) == {("source", "sonar"), ("source", "timeout"), ("chain", "coverage", "budget", "source_level_db")}
     # the shipped (baseline) files are what the shipped spec generates, and so is the alternate's
     gen = tool("build_from_spec")
@@ -75,9 +75,9 @@ def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name
 
 def test_the_alternate_build_holds_the_trade_study_figure_at_sea_state_5():
     """The build spec's own plan at the deep site at sea state 5 with the bubble law equals the trade study's figure for 4 s at 203 dB
-    (docs/design/popoto_trade_study.json, `--transmit`, run again on 2026-12-03 with Q67's `cfar.hull_span_m: 100.0` (+0.074 dB on the
+    (docs/design/flank_trade_study.json, `--transmit`, run again on 2026-12-03 with Q67's `cfar.hull_span_m: 100.0` (+0.074 dB on the
     threshold) and D-321's projector, so no adjustment), both classes; and it holds both by > 4 dB (the reason it exists)."""
-    T = tool("popoto_trade_study")
+    T = tool("flank_trade_study")
     from gpusonar import depthplan, environment
     spec = bs.load(ALT)
     d = bs.derive(spec)
@@ -87,7 +87,7 @@ def test_the_alternate_build_holds_the_trade_study_figure_at_sea_state_5():
     d_pre_q67["deploy"]["chain"]["cfar"] = dict(d_pre_q67["deploy"]["chain"]["cfar"], hull_span_m=0.0)   # decoupled hull_false_alarms_per_ping: 0.000 dB cost on point threshold
     delta_th = bs.detection(d)["threshold_db"] - bs.detection(d_pre_q67)["threshold_db"]
     assert delta_th == pytest.approx(0.0, abs=1e-12)
-    grid = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]["grid"]["results"]
+    grid = json.loads((ROOT / "docs" / "design" / "flank_trade_study.json").read_text())["transmit"]["grid"]["results"]
     envs = T.tx_sites(environment.load_list("illustrative"))
     classes = bs.target_classes_of(spec, range_m=12000.0)
     for key in ("deep_no_bottom_return__ss5__apl_1994", "deep_no_bottom_return_sea_state_5__as_stated"):

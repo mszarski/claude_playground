@@ -2,7 +2,7 @@
 
 1. `LEADING_BEARING = "edge"` (`--leading-bearing edge`, opt-in): pairs `first_range` with the leading 4 m range slice's
    half-power-pedestal (or parabolic) bearing instead of the whole extended-hull + multipath cluster's mean bearing,
-   eliminating the 9-15 m inward projection and ~0.4 m/s speed foreshortening on angled hulls (`popoto_env_gravel_30m`).
+   eliminating the 9-15 m inward projection and ~0.4 m/s speed foreshortening on angled hulls (`flank_env_gravel_30m`).
 2. `sweep_range_doppler_factor` (`RANGE_DOPPLER = "full"` by default since sonar-ittr; `--range-doppler off|ownship|full`
    with `sonar_cfg`): applies `doppler.hfm_range_factor` (`f_stop T / B = 6.0 s` for the 2 s 4-6 kHz HFM baseline) when
    the scenario's resolved sonar config states `type: sampled, source: hfm`, shifts scored track states under `"full"`
@@ -14,7 +14,7 @@
    `score_tracks` / `object_track` (D-155), and keeps the reverberation-limited `small_vehicle` untracked.
 
 Defaults: `RANGE_ESTIMATE = "first"`, `LEADING_BEARING = "cluster"`, `RANGE_DOPPLER = "full"`,
-`FLANK_MULTIPATH = True`, `POPOTO_BEARING = "centroid"`.
+`FLANK_MULTIPATH = True`, `FLANK_BEARING = "centroid"`.
 """
 
 import importlib.util
@@ -56,7 +56,7 @@ def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeyp
     assert gallery.LEADING_BEARING == "cluster"
     assert gallery.RANGE_DOPPLER == "full"
     assert gallery.FLANK_MULTIPATH is True
-    assert gallery.POPOTO_BEARING == "centroid"
+    assert gallery.FLANK_BEARING == "centroid"
 
     out = subprocess.run([sys.executable, str(ROOT / "tools" / "gallery.py"), "--help"],
                          cwd=ROOT, capture_output=True, text=True, check=True, timeout=60)
@@ -70,12 +70,12 @@ def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeyp
                                                  gallery.LEADING_BEARING, gallery.RANGE_ESTIMATE]}, None
         return _stub
 
-    s_flank, s_popoto, s_fls_tr, s_fls = (make_stub(k) for k in ("flank", "popoto_far", "fls_transit", "fls"))
+    s_flank, s_flank_far, s_fls_tr, s_fls = (make_stub(k) for k in ("flank", "flank_far", "fls_transit", "fls"))
     monkeypatch.setattr(gallery, "run_flank", s_flank)
-    monkeypatch.setattr(gallery, "run_popoto_far", s_popoto)
+    monkeypatch.setattr(gallery, "run_flank_far", s_flank_far)
     monkeypatch.setattr(gallery, "run_fls_transit", s_fls_tr)
     monkeypatch.setattr(gallery, "run_fls", s_fls)
-    monkeypatch.setattr(gallery, "RUNNERS", {"flank_patrol": s_flank, "popoto_far_mover": s_popoto,
+    monkeypatch.setattr(gallery, "RUNNERS", {"flank_patrol": s_flank, "flank_far_mover": s_flank_far,
                                              "fls_120k_transit": s_fls_tr, "pool_fls_l12_5d": s_fls})
     monkeypatch.setattr(gallery, "NEEDS_BELLHOP", set())
 
@@ -87,7 +87,7 @@ def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeyp
     assert g_def["flank_patrol"]["flank_multipath"] is True
     assert g_def["flank_patrol"]["range_doppler"] == "full"
     assert "leading_bearing" not in g_def["flank_patrol"]
-    assert g_def["popoto_far_mover"]["range_doppler"] == "full" and "flank_multipath" not in g_def["popoto_far_mover"]
+    assert g_def["flank_far_mover"]["range_doppler"] == "full" and "flank_multipath" not in g_def["flank_far_mover"]
     assert g_def["fls_120k_transit"]["range_doppler"] == "full" and "flank_multipath" not in g_def["fls_120k_transit"]
     assert "range_doppler" not in g_def["pool_fls_l12_5d"] and "flank_multipath" not in g_def["pool_fls_l12_5d"]
 
@@ -98,7 +98,7 @@ def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeyp
     g_leg = json.loads((d_leg / "gallery.json").read_text())
     assert g_leg["flank_patrol"]["seen"] == [False, "off", "cluster", "first"]
     assert g_leg["flank_patrol"]["flank_multipath"] is False
-    for sc in ("flank_patrol", "popoto_far_mover", "fls_120k_transit", "pool_fls_l12_5d"):
+    for sc in ("flank_patrol", "flank_far_mover", "fls_120k_transit", "pool_fls_l12_5d"):
         assert "range_doppler" not in g_leg[sc]
 
     # Explicit --flank-multipath after --no-flank-multipath, --range-doppler ownship, and --leading-bearing edge
@@ -113,7 +113,7 @@ def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeyp
 
 
 def test_leading_edge_bearing_places_an_angled_extended_hull_on_its_near_end(gallery, monkeypatch):
-    """Geometry of popoto_env_gravel_30m: 5 highlights along x = [740..860] - 6 t at y = 3000 m, plus a waveguide
+    """Geometry of flank_env_gravel_30m: 5 highlights along x = [740..860] - 6 t at y = 3000 m, plus a waveguide
     multipath tail whose reverberant/ducted spread narrows as the ship nears broadside. Pairing first_range
     (highlight 0's range) with the whole cluster's centroid bearing projects 12-16 m in front of y = 3000 m and
     foreshortens the fitted speed across 6 pings; LEADING_BEARING = 'edge' pairs first_range with the leading 4 m
@@ -144,17 +144,17 @@ def test_leading_edge_bearing_places_an_angled_extended_hull_on_its_near_end(gal
 
     ping_maps = [build_ping_map(t) for t in times]
 
-    def run_mode(leading_mode: str, popoto_mode: str = "centroid"):
+    def run_mode(leading_mode: str, flank_mode: str = "centroid"):
         per_ping, ping0_err = [], None
         for i, (t, (own, power)) in enumerate(zip(times, ping_maps)):
             flags = detect.cfar(power, pfa=1e-5, guard=50, train=150)
             hits = detect.cluster(flags, power, ranges, bearings, guard=50, train=150)
             assert len(hits) == 1 and hits[0].cells > 150
             if leading_mode == "edge":
-                b_mode = "parabola" if popoto_mode == "parabola" else "soft"
+                b_mode = "parabola" if flank_mode == "parabola" else "soft"
                 for h, b in zip(hits, gallery.leading_edge_bearings(flags, power, ranges, bearings, hits, mode=b_mode)):
                     h.bearing = b
-            elif popoto_mode == "parabola":
+            elif flank_mode == "parabola":
                 for h, b in zip(hits, gallery.subgrid_bearings(flags, power, ranges, bearings, hits)):
                     h.bearing = b
             hits = gallery.set_range_estimate(hits, "first")
@@ -189,7 +189,7 @@ def test_leading_edge_bearing_places_an_angled_extended_hull_on_its_near_end(gal
 
     monkeypatch.setattr(gallery, "LEADING_BEARING", "invalid")
     with pytest.raises(ValueError, match="LEADING_BEARING"):
-        gallery.run_popoto_far("popoto_far_mover", {}, HOST, True)
+        gallery.run_flank_far("flank_far_mover", {}, HOST, True)
 
 
 def test_hfm_range_doppler_removes_closing_bias_and_refuses_unmodelled_arbitrary_pulses(gallery, monkeypatch):
@@ -197,11 +197,11 @@ def test_hfm_range_doppler_removes_closing_bias_and_refuses_unmodelled_arbitrary
     Bare Arbitrary records and non-HFM sampled configs still raise detect.refuse_unmodelled_coupling; with the
     scenario's HFM sonar_cfg, up-sweep and down-sweep ranges agree after correction and 5-ping closing track error drops
     monotonically across off -> ownship -> full without mutating Track.state."""
-    up_cfg = load_sonar_config("popoto_long_range", {
+    up_cfg = load_sonar_config("flank_long_range", {
         "receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [2800.0, 3200.0]}},
         "transmit": {"lever_arm": [0.0, 0.0, 0.0]},
     })
-    down_cfg = load_sonar_config("popoto_long_range", {
+    down_cfg = load_sonar_config("flank_long_range", {
         "receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [2800.0, 3200.0]}},
         "transmit": {"lever_arm": [0.0, 0.0, 0.0], "waveform": {"f_start": 6000.0, "f_stop": 4000.0}},
     })

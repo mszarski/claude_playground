@@ -19,7 +19,7 @@ measured, taken from a datasheet in hand, or stated by the owner. Every other fi
 `assumed`; a field left out or null is `unknown`. Assumed and unknown fields end up in the `unconfirmed`
 lists of the generated files, which accumulate through `base:` (config.merge_flags).
 
-Nothing here is specific to one sonar: the shipped Popoto builds are specs like any other.
+Nothing here is specific to one sonar: the shipped Flank builds are specs like any other.
 """
 
 from __future__ import annotations
@@ -231,7 +231,7 @@ ROW_WORDS = {2: "two_rows", 3: "three_rows", 4: "four_rows"}
 # Only what a build decides. The range cell, CFAR windows, SNR floor, tracker and classifier sizes are the chain's own:
 # it derives or defaults them from the sonar (libs/live derive.hpp, gpusonar.live), and a second copy here would drift.
 DEFAULT_CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "look": "starboard"}
-# Long-range Popoto deployments (receive window closing at >= 5 km, multiscale detector) default `chain.cfar` to the
+# Long-range Flank deployments (receive window closing at >= 5 km, multiscale detector) default `chain.cfar` to the
 # 100 m resolved-hull energy integrator (`hull_span_m: 100.0, hull_highlights: 5`, detector D-288, default D-293 / owner approval Q67, sonar-2bjq),
 # the detector planned on each ping's measured noise (`noise_model: map`, D-339, D-349, docs/PHYSICS_NOTES.md Sec. 49),
 # decoupled per-scale false-alarm budgets (`cal_s350e7`, sonar-5scv / D-360: sample 3.5e-5, cell 5.0e-6, hull 2.0e-6, nominal
@@ -792,7 +792,7 @@ def validate(spec: dict) -> list[Issue]:
     if cpu and compute_option(spec) != "gpu":
         took = cpu["decimate_first"] if compute_option(spec) == "decimate_first_cpu" else cpu["as_it_is"]
         if took > d["ping_interval_s"]:
-            warn("compute.option", f"{compute_option(spec)}: measured {took:.1f} s a ping for {rows} row(s) on a CPU (docs/design/popoto_stage2.json, window {cpu['window_m'][0]:g}-{cpu['window_m'][1]:g} m) against "
+            warn("compute.option", f"{compute_option(spec)}: measured {took:.1f} s a ping for {rows} row(s) on a CPU (docs/design/flank_stage2.json, window {cpu['window_m'][0]:g}-{cpu['window_m'][1]:g} m) against "
                                    f"{d['ping_interval_s']:.1f} s between pings: not real time. The plan for two or more rows over the full window is a GPU (compute.option: gpu); "
                                    "a GPU has not been timed on a full-length ping either")
     if recording_mode(spec) == "decimated":
@@ -1086,7 +1086,7 @@ def clocks_config(spec: dict) -> dict:
 
 def compute_option(spec: dict) -> str:
     """`compute.option`, or its default: a GPU for two or more rows, decimate-first on a CPU for one (the owner's decision on the
-    stage-2 timings: docs/design/popoto_stage2.json)."""
+    stage-2 timings: docs/design/flank_stage2.json)."""
     return get(spec, "compute", "option", "gpu" if int(spec["array"]["rows"]) > 1 else "decimate_first_cpu")
 
 
@@ -1095,7 +1095,7 @@ def recording_mode(spec: dict) -> str:
 
 
 def cpu_seconds_per_ping(spec: dict) -> dict | None:
-    """Measured seconds per ping of the chain on a CPU for this build's row count, from docs/design/popoto_stage2.json (full window,
+    """Measured seconds per ping of the chain on a CPU for this build's row count, from docs/design/flank_stage2.json (full window,
     the boards' rate): {decimate_first, as_it_is, window_m}. None when the build is not one of the measured ones (rows of 32 at the
     measured sample rate): nothing is extrapolated."""
     t = (measured_timings().get("stage2") or {}).get("decimation", {}).get("timing", {}).get("host", {}).get(str(int(spec["array"]["rows"])))
@@ -1520,13 +1520,24 @@ def positions(spec: dict) -> np.ndarray:
     return _positions(arr)
 
 
+_DERIVE_CACHE: dict = {}
+
+
 def derive(spec: dict) -> dict:
     """Everything that is arithmetic on the spec: geometry, wiring, rates, timing, storage, the projector's
     direct sound, the synchronisation tolerance, the elevation response. Read by the validator, the diagrams,
     the parts list and the plan text."""
+    mod_name = (spec.get("array") or {}).get("module")
+    mod_def = modules().get(mod_name) if mod_name else None
+    key = json.dumps([spec, mod_def, str(config_dir())], sort_keys=True, default=str)
+    if key in _DERIVE_CACHE:
+        return copy.deepcopy(_DERIVE_CACHE[key])
     d = describe(sonar_config(spec), clocks_config(spec) if needs_sync(spec) else None, deploy_config(spec))
     d["detection_probability"] = float(get(spec, "operation", "detection_probability", DESIGN_DETECTION_PROBABILITY))
-    return d
+    if len(_DERIVE_CACHE) >= 32:
+        _DERIVE_CACHE.pop(next(iter(_DERIVE_CACHE)))
+    _DERIVE_CACHE[key] = d
+    return copy.deepcopy(d)
 
 
 def describe(sonar_cfg: dict, clocks_cfg: dict | None = None, deploy_cfg: dict | None = None) -> dict:
@@ -1664,7 +1675,7 @@ def describe(sonar_cfg: dict, clocks_cfg: dict | None = None, deploy_cfg: dict |
 
 def _decimation_factor(fs: float, f_lo: float, f_hi: float) -> int:
     """The decimate-first stage's default factor (libs/live decimate.hpp defaults: the band plus a quarter of its width each side,
-    sampled twice over): 17 for 4 to 6 kHz at 102.4 kHz, as docs/design/popoto_stage2.json has it (a test holds the two together)."""
+    sampled twice over): 17 for 4 to 6 kHz at 102.4 kHz, as docs/design/flank_stage2.json has it (a test holds the two together)."""
     return max(int(fs // (2.0 * 1.5 * (f_hi - f_lo))), 1)
 
 
@@ -1688,7 +1699,7 @@ def describe_shipped(sonar_name: str, deploy_name: str | None = None) -> dict:
 
 def elevation_pattern(heights, true_deg, f_lo, f_hi, c=acoustics.NOMINAL_SOUND_SPEED, sector=(-30.0, 30.0, 0.1), n_f=64):
     """Noise-free response of rows at `heights` steered over elevation with true time delays over the band
-    (power, 1 at the arrival): the estimator's ambiguity function (tools/popoto_elevation_study.py: pattern)."""
+    (power, 1 at the arrival): the estimator's ambiguity function (tools/flank_elevation_study.py: pattern)."""
     h = np.asarray(heights, dtype=float)
     f = np.linspace(f_lo, f_hi, n_f)
     grid = np.radians(np.arange(sector[0], sector[1] + 0.5 * sector[2], sector[2]))
@@ -1787,7 +1798,9 @@ def detection(d: dict, pd: float | None = None, rows: int | None = None) -> dict
     chain = deployed_chain(d)
     rows = _rows_added(d, chain) if rows is None else int(rows)
     cfg = d["sonar_config"]
-    key = json.dumps([cfg.get("array"), cfg["transmit"], cfg["receive"]["window"], cfg.get("nominal_sound_speed"), chain, pd, rows], sort_keys=True, default=str)
+    tx_key = {**cfg["transmit"], "waveform": {k: v for k, v in cfg["transmit"]["waveform"].items() if k != "source_level_db_rms"}}
+    ch_key = {k: v for k, v in chain.items() if k not in ("coverage", "imaging_profile")}
+    key = json.dumps([cfg.get("array"), tx_key, cfg["receive"]["window"], cfg.get("nominal_sound_speed"), ch_key, pd, rows], sort_keys=True, default=str)
     if key in _DETECTION_CACHE:
         return copy.deepcopy(_DETECTION_CACHE[key])
     from scipy import optimize
@@ -1834,8 +1847,10 @@ def _steady_pd_model(sonar_cfg: dict, chain: dict, rows: int, row_elements: int)
     `gpusonar.live.detection_probability(..., fluctuation="none")`, computing `live_sample_correlation` and
     `detector_plan` once per (sonar, chain, rows) instead of on every `brentq` iteration or depth-plan point."""
     from . import core, detect, live
-    key = json.dumps([sonar_cfg.get("array"), sonar_cfg["transmit"], sonar_cfg["receive"]["window"],
-                      sonar_cfg.get("nominal_sound_speed"), chain, int(rows), int(row_elements)], sort_keys=True, default=str)
+    tx_key = {**sonar_cfg["transmit"], "waveform": {k: v for k, v in sonar_cfg["transmit"]["waveform"].items() if k != "source_level_db_rms"}}
+    ch_key = {k: v for k, v in chain.items() if k not in ("coverage", "imaging_profile")}
+    key = json.dumps([sonar_cfg.get("array"), tx_key, sonar_cfg["receive"]["window"],
+                      sonar_cfg.get("nominal_sound_speed"), ch_key, int(rows), int(row_elements)], sort_keys=True, default=str)
     if key in _PD_MODEL_CACHE:
         return _PD_MODEL_CACHE[key]
     record = detector_template(sonar_cfg)
@@ -1849,7 +1864,7 @@ def _steady_pd_model(sonar_cfg: dict, chain: dict, rows: int, row_elements: int)
     loss = live._window_loss(n, cfg["window"])
     floor = 10.0 ** (cfg["min_snr_db"] / 10.0)
     n_train = 2 * g["train"]
-    corr_key = json.dumps([sonar_cfg["transmit"], sonar_cfg["receive"]["window"],
+    corr_key = json.dumps([tx_key, sonar_cfg["receive"]["window"],
                            sonar_cfg.get("nominal_sound_speed"), g["step"], g["k"]], sort_keys=True, default=str)
     if corr_key not in _SAMPLE_CORR_CACHE:
         _SAMPLE_CORR_CACHE[corr_key] = core.live_sample_correlation(record, g["step"], g["k"])
@@ -1892,10 +1907,10 @@ def _eval_steady_pd(model: dict, snr_db):
     return float(out[0]) if np.ndim(snr_db) == 0 else out
 
 
-def detection_for_row(n: int, pitch: float, rows: int = 1, pulse_s: float | None = None, window_m=None, base_sonar: str = "popoto_long_range", pd: float | None = None) -> dict:
+def detection_for_row(n: int, pitch: float, rows: int = 1, pulse_s: float | None = None, window_m=None, base_sonar: str = "flank_long_range", pd: float | None = None) -> dict:
     """`detection` for a row that is not a build: `n` hydrophones `pitch` m apart, `rows` of them added in power, with the
     band of `base_sonar`, its pulse and receive window unless given, and the chain's default settings. For trade studies
-    (tools/popoto_elevation_study.py), so that a hypothetical row is held to the same detector as a build."""
+    (tools/flank_elevation_study.py), so that a hypothetical row is held to the same detector as a build."""
     from .sonar import SonarModel
     cfg = copy.deepcopy(SonarModel.load(base_sonar).config)
     cfg["array"] = {"layout": "uniform_line", "count": int(n), "pitch": float(pitch), "axis": [1, 0, 0], "boresight": [0, 1, 0]}
@@ -2001,7 +2016,7 @@ def surface_term(d: dict, environment: dict, own_depth_m: float | None = None, c
     own depth (default: the shallowest allowed): the two-way propagation factor of gpusonar.lloyd (surface image, roughness,
     bubble loss, the band; the bottom's images when the environment has one) at each range, and the SNR and margin with it.
     `classes` (resolved target classes): one entry each, worst over the class's depths, at the low end of its target
-    strength. SNRs are one row's; `threshold_db` (default: the build's detector's, `detection`) is what the margin is over. Without classes: the reference ship (+25 dB) at 4 m, the popoto_12km scenario's."""
+    strength. SNRs are one row's; `threshold_db` (default: the build's detector's, `detection`) is what the margin is over. Without classes: the reference ship (+25 dB) at 4 m, the flank_12km scenario's."""
     from . import depthplan, reverb_budget
     own = float(depthplan.own_depth_grid(environment, max_depth=(d.get("platform") or {}).get("max_depth_m"))[0] if own_depth_m is None else own_depth_m)
     eq, gains = budget(d, depthplan.wind_of(environment))
@@ -2055,11 +2070,11 @@ def measured_timings() -> dict:
     """Processing time per ping by rows (1, 2, 3 of 32) from the measurement files in the repository, each with what
     it was measured on. Nothing is extrapolated: a build with another channel count gets no number from here."""
     out = {"cpu": None, "cpu_full_rate": None, "gpu": None, "stage2": None}
-    bench = ROOT / "docs" / "design" / "popoto_elevation_bench.json"
+    bench = ROOT / "docs" / "design" / "flank_elevation_bench.json"
     if bench.exists():
         b = json.loads(bench.read_text())
         out["cpu"] = {"seconds": {k: v["seconds_per_ping"] for k, v in b["timing_scenario_size"].items()}, "threads": b["cpu_threads"], "note": b.get("timing_note", ""),
-                      "what": "C++ chain, pings of the popoto_12km scenario's size (baseband, decimated)"}
+                      "what": "C++ chain, pings of the flank_12km scenario's size (baseband, decimated)"}
         if b.get("timing_full_length"):
             out["cpu_full_rate"] = {"seconds": {k: v["seconds_per_ping"] for k, v in b["timing_full_length"].items()}, "threads": b["cpu_threads"],
                                     "what": "C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights"}
@@ -2075,7 +2090,7 @@ def measured_timings() -> dict:
         out["gpu"] = {"seconds": sec, "host_seconds": host, "gpu": head.get("gpu", "NVIDIA L4") if isinstance(head, dict) else "NVIDIA L4",
                       "samples": sizes["samples"] if sizes else None, "header": head,
                       "what": "C++ chain, bearings from the map, backprojection; median seconds per ping after the first"}
-    stage2 = ROOT / "docs" / "design" / "popoto_stage2.json"
+    stage2 = ROOT / "docs" / "design" / "flank_stage2.json"
     if stage2.exists():
         out["stage2"] = json.loads(stage2.read_text())
     return out

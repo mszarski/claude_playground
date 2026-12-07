@@ -5,7 +5,7 @@
 name: long_4p8m
 array:
   count: 32                      # the owner: "Keep at 32"
-  pitch_m: 0.15                  # m: half a wavelength at 5 kHz (tools/popoto_range_study.py)
+  pitch_m: 0.15                  # m: half a wavelength at 5 kHz (tools/flank_range_study.py)
   confirmed: [count]
 hydrophone:
   model: null                    # not chosen. The plan: "ordinary passive hydrophones wired to the board's inputs"

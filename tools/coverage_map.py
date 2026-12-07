@@ -20,7 +20,7 @@ detection from the chain's own detector (live.detection_probability), not from a
   --pd P                the detection probability the ranges are stated for (default 0.5)
   --json PATH, --figure PATH, --chain-config   write the result, draw it, or print the `chain.coverage` block to paste
 
-Usage: tools/coverage_map.py --build popoto_face_1x32 --environment slope_1000m_silt_profile --own-depth 225 --figure out.png
+Usage: tools/coverage_map.py --build flank_face_1x32 --environment slope_1000m_silt_profile --own-depth 225 --figure out.png
 """
 
 import argparse
@@ -40,7 +40,7 @@ from gpusonar.sim import make_pose  # noqa: E402
 from gpusonar.sonar import SonarModel  # noqa: E402
 
 core = gs.core
-INK, MUTED, SURFACE = "#0b0b0b", "#52514e", "#fcfcfb"      # the planner's figure style (tools/popoto_depth_planner.py)
+INK, MUTED, SURFACE = "#0b0b0b", "#52514e", "#fcfcfb"      # the planner's figure style (tools/flank_depth_planner.py)
 
 
 def water_of(env: dict, own_depth: float, source: str, sensor_sigma: float, gradient_sigma: float, ensemble=None, extent=None) -> dict:

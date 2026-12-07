@@ -30,7 +30,7 @@ needs_exe = pytest.mark.skipif(not EXE.exists(), reason="build/bin/sonar_live is
 
 # --- signals -----------------------------------------------------------------------------------
 
-def blank(seconds, sonar="popoto_long_range", fs=8000.0, kind="baseband", time_ns=0):
+def blank(seconds, sonar="flank_long_range", fs=8000.0, kind="baseband", time_ns=0):
     over = {"receive": {"kind": kind, "sample_rate": fs, "window": {"range": [0.0, 0.5 * C * seconds]}},
             "transmit": {"waveform": {"duration": 0.2}}}
     return SonarModel.load(sonar, over).make_record(make_pose(), environment={"sound_speed": C}, time_ns=time_ns)
@@ -291,7 +291,7 @@ def test_doppler_of_a_passing_tonal_is_tracked():
 DEMON = {"bearings_deg": [-60.0, 60.0, 2.0], "demon": {"band": [4000.0, 6000.0], "segment_s": 4.0}}
 
 
-def demon_scene(sources, seconds=40.0, seed=0, sonar="popoto_long_range", elevation_deg=0.0, time_ns=0):
+def demon_scene(sources, seconds=40.0, seed=0, sonar="flank_long_range", elevation_deg=0.0, time_ns=0):
     """[(bearing_deg, rms at a hydrophone, shaft_hz, blades)] in unit noise on every hydrophone."""
     rec = blank(seconds, sonar=sonar, fs=4000.0, time_ns=time_ns)      # 3 to 7 kHz sampled; the band analysed is 4 to 6
     arr = Array(rec)
@@ -427,7 +427,7 @@ MIXED = {"bearings_deg": [-60.0, 60.0, 2.0],
          "demon": {"band": [4000.0, 6000.0], "segment_s": 4.0, "gram": True}}
 
 
-def mixed_scene(sonar="popoto_long_range", seconds=24.0, kind="baseband", fs=4000.0, elevation_deg=0.0, time_ns=0):
+def mixed_scene(sonar="flank_long_range", seconds=24.0, kind="baseband", fs=4000.0, elevation_deg=0.0, time_ns=0):
     rec = blank(seconds, sonar=sonar, fs=fs, kind=kind, time_ns=time_ns)
     arr = Array(rec)
     rng = np.random.default_rng(8)
@@ -474,7 +474,7 @@ def test_cpp_analyzer_gives_the_numpy_results(kind, fs):
     close(want, got, TOLERANCES)
 
 
-@pytest.mark.parametrize("sonar, rows", [("popoto_long_range_2row", 2), ("popoto_long_range_3row", 3)])
+@pytest.mark.parametrize("sonar, rows", [("flank_long_range_2row", 2), ("flank_long_range_3row", 3)])
 def test_stacked_rows_give_the_same_answers_as_one_row(sonar, rows):
     """Two and three rows of 32, the sources 3 degrees above the horizontal: each row is steered on its
     own and the rows' powers added, so the elevation (unknown to this stage) costs nothing."""
@@ -658,7 +658,7 @@ def test_deployment_file_section_becomes_the_programs_arguments(tmp_path):
     import sys
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
     import sonar_live as tool
-    cfg = {"source": {"type": "flank_udp", "sonar": "popoto_long_range", "port": 5700}, "chain": {}}
+    cfg = {"source": {"type": "flank_udp", "sonar": "flank_long_range", "port": 5700}, "chain": {}}
     plain = shlex.split(tool.export_template(cfg, str(tmp_path / "t.h5")))
     assert not any(c.startswith("tonal") for c in plain)
     cfg["passive"] = {"f_low": 4000.0, "f_high": 6000.0, "tonal": {"goertzel": {"lines": [4700.0, 5200.5], "track": None}, "demon": {}}}
@@ -676,7 +676,7 @@ def test_deployment_file_section_becomes_the_programs_arguments(tmp_path):
 
 def test_range_figures_follow_the_two_expressions():
     """The study's model figures (tools/tonal_range_study.py): the sonar equation solved for range."""
-    sonar = SonarModel.load("popoto_long_range")
+    sonar = SonarModel.load("flank_long_range")
     out = tonal.detection_ranges(sonar, 50.0, tonal_levels_db=[130.0, 140.0], tonal_hz=4700.0, broadband_levels_db=[110.0, 120.0], depth=0.2)
     gain = 10 * np.log10(32 / 1.5)
     assert out["array_gain_db"] == pytest.approx(gain) and out["band_hz"] == [4000.0, 6000.0]

@@ -115,7 +115,7 @@ def test_all_nine_architecture_diagrams_exist_have_valid_dimensions_and_are_refe
                 assert (ROOT / "docs" / rel).exists(), rel
     for tool in ("sonar_live.py", "sonar_live_hsb.py", "sonar_run.py", "inspect_tap.py", "calibrate_sim.py", "architecture_diagrams.py"):
         assert (ROOT / "tools" / tool).exists(), tool
-    assert (ROOT / "configs" / "deploy" / "popoto_vehicle.yaml").exists()
+    assert (ROOT / "configs" / "deploy" / "flank_vehicle.yaml").exists()
 
 
 def test_live_chain_diagram_marks_gpu_stages_as_the_code_and_the_benchmark_have_them():

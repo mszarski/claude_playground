@@ -5,7 +5,7 @@
                                      [--ranges 300,1000,2000] [--json docs/figures/fjord_rehearsal.json] [--out docs/figures/fjord_rehearsal.md] [--fresh]
 
 For each of the builds trialled first (the one-row prototype on the test AUV, the two- and three-row static arrays)
-the shipped open-water rehearsal (`popoto_*_trial_*`) and the same sonar, platform, target and window in fjord-type
+the shipped open-water rehearsal (`flank_*_trial_*`) and the same sonar, platform, target and window in fjord-type
 water (`fjord_*_trial_*`: a sound-speed maximum at 19 m, basins and sills, Bellhop; the basin's late reverberation;
 a calm night's heavy-tailed noise) are simulated and passed through the C++ chain of the build's own deployment
 file, one variant at a time:
@@ -52,9 +52,9 @@ sys.path.insert(0, str(ROOT / "python"))
 
 from gpusonar.config import load_scenario_config, load_yaml  # noqa: E402
 
-BUILDS = {"testauv_1row": {"title": "Test AUV, one row of 32", "open": "popoto_testauv_trial_1row", "fjord": "fjord_testauv_trial_1row", "deploy": "popoto_testauv_1row", "rows": 1},
-          "static_2row": {"title": "Static array, two rows", "open": "popoto_static_trial_2row", "fjord": "fjord_static_trial_2row", "deploy": "popoto_static_2row", "rows": 2},
-          "static_3row": {"title": "Static array, three rows", "open": "popoto_static_trial_3row", "fjord": "fjord_static_trial_3row", "deploy": "popoto_static_3row", "rows": 3}}
+BUILDS = {"testauv_1row": {"title": "Test AUV, one row of 32", "open": "flank_testauv_trial_1row", "fjord": "fjord_testauv_trial_1row", "deploy": "flank_testauv_1row", "rows": 1},
+          "static_2row": {"title": "Static array, two rows", "open": "flank_static_trial_2row", "fjord": "fjord_static_trial_2row", "deploy": "flank_static_2row", "rows": 2},
+          "static_3row": {"title": "Static array, three rows", "open": "flank_static_trial_3row", "fjord": "fjord_static_trial_3row", "deploy": "flank_static_3row", "rows": 3}}
 OWN_PING_DB = -43.1                 # basin.MEASURED["smartocean_274m"]["own_ping_equivalent_db"]: a stand-in, not a measurement at the source
 VARIANTS = ["open water", "profile, section", "+ late tail", "+ own ping, what-if", "fjord as shipped", "+ machinery noise"]
 # Chain settings tried on the same records (changes to the deployment file's `chain`).
@@ -126,7 +126,7 @@ def at_range(cfg: dict, range_m: float) -> dict:
 
 
 def _span(d: dict) -> tuple:
-    """The ranges a detection covers (as tools/popoto_12km_study.py). The chain's detector (cell_statistic: multiscale)
+    """The ranges a detection covers (as tools/flank_12km_study.py). The chain's detector (cell_statistic: multiscale)
     reports ONE detection for a group of arrivals: `range_m` is its energy-weighted mean, `first_range_m` its first arrival
     and `extent_m` what it spans; a detection without those fields is a point. With the basin's tail behind the echo the
     mean lies tens of metres behind the target (63 m for the two-row static array at 2.6 km), so a window about `range_m`

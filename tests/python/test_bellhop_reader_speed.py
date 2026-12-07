@@ -1,5 +1,5 @@
 """The faster Bellhop arrivals reader and eigenray lookup (sonar-0kor). `read_arrivals` gives what the token-at-a-time
-reader before it gave, bit for bit, on a file Bellhop writes for a 12 km grid like popoto_12km's and on hand-written
+reader before it gave, bit for bit, on a file Bellhop writes for a 12 km grid like flank_12km's and on hand-written
 files with empty nodes, both phase conventions (the gain in time is small: docs/RESULTS.md, simulator stage timers); `BellhopProvider.eigenrays` (one step a grid node) gives what the loop
 over points gave, bit for bit, on reverberation rings and on scattered points, with and without a rough surface and a
 cap on the arrivals. The references are the code before, kept in bellhop_reference.py."""
@@ -74,7 +74,7 @@ def test_a_file_that_is_not_2d_or_is_cut_short_is_refused_as_before(tmp_path):
 
 @pytest.mark.skipif(find_bellhop() is None, reason="needs Bellhop (GPUSONAR_BELLHOP)")
 def test_a_12_km_grid_from_bellhop_reads_the_same_bit_for_bit():
-    # popoto_12km's grid (max_range 13200, range_step 40, depth_step 2 in 100 m of water), at its centre frequency
+    # flank_12km's grid (max_range 13200, range_step 40, depth_step 2 in 100 m of water), at its centre frequency
     env = OceanEnvironment(depth=100.0, sound_speed=1496.8, bottom_speed=1650.0, bottom_density=1.9, bottom_attenuation=0.8)
     ranges = np.arange(1.0, 13200.0 + 40.0, 40.0)
     depths = np.arange(1.0, 100.0, 2.0)

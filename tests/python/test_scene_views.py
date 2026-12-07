@@ -283,7 +283,7 @@ def test_one_way_sources_and_the_direct_sound_are_the_simulators_paths():
     # Time spreading: the arrivals are the wrapper's taps (what is synthesised), the rays the bounce eigenrays under them.
     assert sum(r["polyline"] is not None for r in src["rays"]) == len(src["rays"]) == 5 < len(src["arrivals"])
     # The projector heard directly (transmit.direct_path, with its boundaries): one-way from the projector.
-    result = _run("popoto_testauv_direct_overload", engine="numpy")
+    result = _run("flank_testauv_direct_overload", engine="numpy")
     trace = tr.build_trace(result, engine="numpy")
     rec = result.records[0]
     elements, tx = np.asarray(rec.rx_positions()), np.asarray(rec.tx_position())
@@ -331,7 +331,7 @@ def test_penetration_general_planes_noise_statistics_direct_and_overload_are_lis
     assert m["noise_statistics"]["value"]["model"] == "k" and "bathymetry" in m
     _, m = _models("ssp_front_testauv_trial_1row")
     assert "ssp_range" in m
-    _, m = _models("popoto_testauv_direct_overload")
+    _, m = _models("flank_testauv_direct_overload")
     assert "direct_path" in m and "overload" in m
     _, m = _models("fls_glints_on_sediment")
     assert m["scene_seafloor"]["value"]["model"] == "fluid_sediment"

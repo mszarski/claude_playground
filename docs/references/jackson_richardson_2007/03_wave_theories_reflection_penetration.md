@@ -588,7 +588,7 @@ bottom loss in dB, fluid / elastic):
 
 Shear speed is not in our rows and not confirmed for gravel (unconsolidated: probably low; the
 book gives rock only, p. 169 text). Consequence: on rock, long-range multi-bounce propagation
-(8 kHz flank array, Popoto scenes over gravel/rock) has 1.4-7 dB per bounce too little loss at
+(8 kHz flank array and 5 kHz flank scenes over gravel/rock) has 1.4-7 dB per bounce too little loss at
 5-10 deg; ten bounces, 14-70 dB. The book confirms REFERENCES.md row "Olson, Lyons and Saebo"
 on the approach (elastic for rock) but gives no rock roughness or scattering law in my chapters.
 
@@ -769,7 +769,7 @@ area: **agrees** with Sect. G.2.1. The book's monostatic sonar equation (G.13) w
   best sourced number; mark `unconfirmed_fields: [shear]`.
 - Moves defaults: yes for any scene with a `rock` bottom (and `pebbles` if a shear speed is
   given): owner first; prepare per-bounce loss before/after (Sec. 3.3) and the transmission-loss
-  change of `popoto_env_gravel_30m` if its bottom is rock/pebbles.
+  change of `flank_env_gravel_30m` if its bottom is rock/pebbles.
 - Must not: give pebbles a shear speed without a source.
 
 ### WP5. Grain-size relations as formulas (S)

@@ -221,13 +221,15 @@ def one_way(frequencies, own_depth, target_depth, range_m, surface: Surface = FL
         order = int(layer.max_order) or int(np.ceil(float(np.max(r)) * np.tan(np.radians(layer.max_grazing_deg)) / depth)) + 2
     k = 2.0 * np.pi * f / c
     r_d = np.sqrt(r**2 + (z1 - z2) ** 2)[..., None]
-    h = np.zeros(r_d.shape[:-1] + f.shape, dtype=complex)
+    h = np.ones(r_d.shape[:-1] + f.shape, dtype=complex)
     s = np.zeros(h.shape)
     fc = float(f[f.size // 2])
     alpha = layer.absorption_db_per_m * np.log(10.0) / 20.0                       # nepers of amplitude per metre
     if half is not None:
         from .sim.propagation import rayleigh_reflection
     for img, ns, nb in _images(z2, depth, order):
+        if not (ns or nb):
+            continue
         r_j = np.sqrt(r**2 + (z1 - img) ** 2)[..., None]
         amp = (r_d / r_j) * np.exp(-alpha * (r_j - r_d))
         total = amp**2

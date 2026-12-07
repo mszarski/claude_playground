@@ -73,7 +73,7 @@ def test_beam_patterns_shape_the_reverberation():
     ratio_db = 10 * np.log10(seabed["fls_120k"][0].sum() / seabed["fls_330k"][0].sum())
     assert ratio_db > 20.0
     # Omnidirectional hydrophones have no pattern.
-    rec = SonarModel.load("popoto_8").make_record(make_pose())
+    rec = SonarModel.load("flank_8").make_record(make_pose())
     assert reverb.element_power_pattern(rec.geometry.rx[0], np.eye(3)) is None
 
 

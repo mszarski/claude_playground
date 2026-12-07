@@ -18,7 +18,7 @@ PULSE = 2e-3
 
 def reverberation_ping(seed, density=1.5, radius=260.0):
     """An omnidirectional sonar 20 m above a flat, uniformly rough seabed; CW pulse."""
-    sonar = SonarModel.load("popoto_8", {
+    sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]},
                     "sensitivity_db": None},
         "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3,
@@ -82,7 +82,7 @@ def test_reverberation_is_rayleigh_distributed():
 
 
 def test_lambert_flag_only_changes_boundary_patches():
-    sonar = SonarModel.load("popoto_8", {"receive": {"kind": "baseband", "sample_rate": 20e3,
+    sonar = SonarModel.load("flank_8", {"receive": {"kind": "baseband", "sample_rate": 20e3,
                                                       "window": {"range": [40.0, 60.0]}}})
     p = [[0.0, 40.0, 30.0]]                                       # grazing angle 36.9 degrees from 30 m up
     kw = dict(environment={"sound_speed": C}, absorption_model="none", adc=False)
@@ -99,7 +99,7 @@ from gpusonar import flank  # noqa: E402
 from gpusonar.sim import FreeFieldProvider, reverb  # noqa: E402
 
 
-def empty_baseband_ping(name="popoto_8", ranges=(25.0, 230.0), fs=20e3, duration=PULSE):
+def empty_baseband_ping(name="flank_8", ranges=(25.0, 230.0), fs=20e3, duration=PULSE):
     sonar = SonarModel.load(name, {
         "receive": {"kind": "baseband", "sample_rate": fs, "window": {"range": list(ranges)},
                     "sensitivity_db": None},
@@ -179,7 +179,7 @@ def test_scattering_function_on_a_real_passband_record():
     """A real record gets the same reverberation level as a baseband one."""
     levels = {}
     for kind, fs in (("baseband", 20e3), ("real", 100e3)):
-        sonar = SonarModel.load("popoto_8", {
+        sonar = SonarModel.load("flank_8", {
             "receive": {"kind": kind, "sample_rate": fs, "window": {"range": [60.0, 120.0]}, "sensitivity_db": None},
             "transmit": {"lever_arm": [0, 0, 0], "waveform": {"type": "cw", "f_start": 27.5e3, "f_stop": 27.5e3,
                                                               "duration": PULSE, "window_alpha": 0.0,

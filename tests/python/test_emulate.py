@@ -20,8 +20,8 @@ core = gs.core
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-TRIAL = "popoto_testauv_trial_1row"             # four boards on their own clocks, water at 1496.8 m/s (D-140)
-DEPLOY = ROOT / "configs" / "deploy" / "popoto_testauv_1row.yaml"
+TRIAL = "flank_testauv_trial_1row"             # four boards on their own clocks, water at 1496.8 m/s (D-140)
+DEPLOY = ROOT / "configs" / "deploy" / "flank_testauv_1row.yaml"
 EXE = ROOT / "build" / "bin" / "sonar_live"
 WINDOW = {"receive": {"window": {"range": [600.0, 1400.0]}}}
 # One board (flank_32), free field, a target at 1000 m abeam in water that is not the sonar file's nominal 1500 m/s.
@@ -121,7 +121,7 @@ def test_emulated_source_receives_the_pings_the_simulator_made(tmp_path):
     path = tmp_path / "one_board_1km.yaml"
     path.write_text(yaml.safe_dump(ONE_BOARD))
     want = run_scenario(load_scenario_config(str(path))).records
-    source, sender = sonar_live.emulated_source({"type": "flank_udp", "sonar": "popoto_testauv_1row_clocks", "port": 0}, str(path))
+    source, sender = sonar_live.emulated_source({"type": "flank_udp", "sonar": "flank_testauv_1row_clocks", "port": 0}, str(path))
     try:
         got = list(source)
         sender.join(timeout=60.0)

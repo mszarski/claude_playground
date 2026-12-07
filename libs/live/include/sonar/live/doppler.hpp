@@ -277,13 +277,13 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const std::vector<std::vec
 //      visible, |sin g| <= 1 (the array factor of the far-field beamformer is periodic in sin with period lambda / d: the
 //      lobe is the main lobe again, at its level for omnidirectional elements; the aperture window shapes both alike and
 //      lowers neither; an element pattern would, and none is configured: ours). Above the sweep's band (the tone 0.5 kHz
-//      above it, the shipped rule) the pitch is more than half a wavelength: 0.65 at 6.5 kHz on popoto_long_range's
+//      above it, the shipped rule) the pitch is more than half a wavelength: 0.65 at 6.5 kHz on flank_long_range's
 //      0.15 m, lobes from |b| = 32.6 degrees (c 1500 m/s; the endfire rule below from 24); 0.66 at 10.5 kHz on
 //      flank_32's 0.094 m, from 31.3 degrees (the endfire rule from 23).
 //      The still water seen through the lobe lies at -v . u_g, not at the beam's -v . u_b: for motion along the line
 //      the two differ by |v| m lambda / d (2.31 m/s at 1.5 m/s and 6.5 kHz), well inside the bank's span, and the
 //      lobe's own-motion ridge is tested as a target unless it is notched too (measured: 3 to 5 false tone detections
-//      on every tone ping of popoto_12km_large_submerged, DOPPLER.md "Large submerged at 12 km" LS.1 item 0). So each
+//      on every tone ping of flank_12km_large_submerged, DOPPLER.md "Large submerged at 12 km" LS.1 item 0). So each
 //      visible lobe's ridge gets a notch of the same rule as step 4 at g: |v . du_g| x half the width 0.886 lambda /
 //      (L max(|cos g|, 0.05)) plus notch_cells resolution cells (or tone_notch_m_s when given). A lobe centred just
 //      BEYOND endfire still receives the endfire water through its skirt, where the water is densest in sine (an
@@ -294,8 +294,8 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const std::vector<std::vec
 //      lobe's) is at least tone_lobe_floor_db (-40 dB) gets the endfire ridge notched too, by the same rule at
 //      g = +-90 degrees. -40 dB, ours: a ridge up to about 55 dB over the noise in the beam's own lobe then stays
 //      under the CFAR's 15 dB; the Hann aperture's response towards endfire is -44 to -160 dB on every beam within
-//      +-50 degrees where no lobe is near (flank_32 at 8 kHz, popoto_long_range at 5 kHz), -38 to -0.1 dB from 24
-//      degrees at 6.5 kHz on popoto_long_range. Lobe directions are taken in the beam's half-plane (forward
+//      +-50 degrees where no lobe is near (flank_32 at 8 kHz, flank_long_range at 5 kHz), -38 to -0.1 dB from 24
+//      degrees at 6.5 kHz on flank_long_range. Lobe directions are taken in the beam's half-plane (forward
 //      cos g + across sin g) as step 4 takes the beam's: for a velocity across the line the mirror half differs by
 //      2 v_across cos g, not notched (small near endfire, where the lobes fall). Only a UNIFORM line has lobes here:
 //      the hydrophones' coordinates along the line (rows that share them count once) equally spaced to 1e-3 of the
@@ -411,7 +411,7 @@ ToneStage tone_stage(const PingRecord& record, const std::vector<double>& bearin
 /// sent) with the tone segment's samples set to zero, emission times [start, start + duration] of the plan. The tone's
 /// echo is Doppler-shifted off the zero-Doppler sweep replica's tone part (a 1 s tone tolerates c / (2 f T): 0.07 to 0.15 m/s),
 /// so with the whole train as the replica the sweep path pays the tone's half of the energy in its noise and gains nothing
-/// for a mover (measured: popoto_12km_doppler's ship 0 of 6 pings through the chain with the whole train; DOPPLER.md D3).
+/// for a mover (measured: flank_12km_doppler's ship 0 of 6 pings through the chain with the whole train; DOPPLER.md D3).
 /// Leaves anything that is not an arbitrary waveform with a replica alone; returns the samples zeroed.
 std::int64_t sweep_only_replica(Waveform& waveform, const TonePlan& plan);
 

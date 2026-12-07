@@ -3,7 +3,7 @@ term and the coverage picture (`reverberation_rows_gain`; depthplan.rows_gain_ag
 bound A, 0 dB (D-227's assumption: reverberation arrives by the echo's own multipath; ours), and every default output
 is as before.
 
-The figures checked against are the trade study's (docs/design/popoto_trade_study.json, `rows_measurement`; ours,
+The figures checked against are the trade study's (docs/design/flank_trade_study.json, `rows_measurement`; ours,
 simulated with the bistatic reverberation generator, one site, 3 pings; run again on 2026-12-03 with the projector at the
 bottom centre of the face, D-321): today's chain gains 2.47 dB (2 rows) and 3.44 dB (3 rows; 3.38 before) against the shelf's
 reverberation, and with that gain the +5 dB class's farthest range held (gaps allowed; reach before sonar-9c0x) from the 3 x 32 face at the own depth of its best 12 km margin (33 m; 5 m with
@@ -24,8 +24,8 @@ from gpusonar import coverage, depthplan
 from gpusonar import reverb_budget as rb
 
 ROOT = Path(__file__).resolve().parents[2]
-STUDY = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["rows_measurement"]
-SHIPPED_PLANS = json.loads((ROOT / "docs" / "design" / "popoto_depth_planner.json").read_text())["builds"]
+STUDY = json.loads((ROOT / "docs" / "design" / "flank_trade_study.json").read_text())["rows_measurement"]
+SHIPPED_PLANS = json.loads((ROOT / "docs" / "design" / "flank_depth_planner.json").read_text())["builds"]
 SHELF = "shelf_100m_sand"
 
 
@@ -33,11 +33,11 @@ SHELF = "shelf_100m_sand"
 def shelf3():
     """The 3 x 32 face over the shelf: the default plan and the plan with the study's measured gain (one cache: the
     factor and the reverberation level do not depend on the rows' gain)."""
-    # D-256: the shipped face sends the 2 s hyperbolic sweep; the study's figures held here (docs/design/popoto_trade_study.json,
+    # D-256: the shipped face sends the 2 s hyperbolic sweep; the study's figures held here (docs/design/flank_trade_study.json,
     # `shelf_with_measured_gain`, and the reaches below) are of the grid's 1 s linear sweep, stated here, on the build as it is
     # otherwise (D-293's `hull_span_m: 100.0`, D-321's projector: the study was run again with both on 2026-12-03;
     # `shelf3_shipped` below tests the shipped 2 s sweep).
-    spec = copy.deepcopy(bs.load("popoto_face_3x32"))
+    spec = copy.deepcopy(bs.load("flank_face_3x32"))
     spec["projector"]["waveform"] = {"type": "lfm", "duration_s": 1.0, "window_alpha": 0.1}
     d = bs.derive(spec)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
@@ -69,7 +69,7 @@ def test_incoherent_is_the_detectors_own_rows_gain():
     """`incoherent` = buildspec.detection's rows gain (the rows' reverberation as independent looks, as the noise):
     4.02 dB for three rows of 32 and 2.56 for two since D-349 (3.99 and 2.54 before; the study's `chain_rows_gain_db_against_noise`), below bound B's
     10 log10(rows), and above the measured 3.47 / 2.49 dB (the rows' reverberation is partly correlated)."""
-    for rows, spec in ((3, "popoto_face_3x32"), (2, "popoto_face_2x32")):
+    for rows, spec in ((3, "flank_face_3x32"), (2, "flank_face_2x32")):
         det = bs.detection(bs.derive(bs.load(spec)))
         g = depthplan.rows_gain_against_reverberation("incoherent", det)[0]
         assert g == pytest.approx(STUDY["chain_rows_gain_db_against_noise"][str(rows)], abs=0.01)
@@ -79,9 +79,9 @@ def test_incoherent_is_the_detectors_own_rows_gain():
 @pytest.fixture(scope="module")
 def shelf3_shipped():
     """The 3 x 32 face as shipped (D-256: the 2 s hyperbolic sweep), the default plan and "none": what
-    docs/design/popoto_depth_planner.json holds."""
-    spec = bs.load("popoto_face_3x32")          # as shipped: the projector at the bottom centre of the face (D-321); the
-    d = bs.derive(spec)                         # committed files were run again there (popoto_depth_planner.json, 2026-12-03)
+    docs/design/flank_depth_planner.json holds."""
+    spec = bs.load("flank_face_3x32")          # as shipped: the projector at the bottom centre of the face (D-321); the
+    d = bs.derive(spec)                         # committed files were run again there (flank_depth_planner.json, 2026-12-03)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
     classes = bs.target_classes_of(spec, range_m=12000.0)
     cache = {}
@@ -89,13 +89,13 @@ def shelf3_shipped():
 
 
 def test_default_plan_is_unchanged(shelf3_shipped):
-    """Bound A by default: the plan with no setting, with "none", and the shipped docs/design/popoto_depth_planner.json
+    """Bound A by default: the plan with no setting, with "none", and the shipped docs/design/flank_depth_planner.json
     agree (the shipped file's numbers to 1e-9 relative), and the reverberation block states 0 dB as before."""
     P = shelf3_shipped
     a, n = P["default"], P["none"]
     assert a["reverberation"]["rows_gain_against_reverberation_db"] == 0.0
     assert "rows_gain_against_reverberation" not in a["reverberation"]
-    shipped = SHIPPED_PLANS["popoto_face_3x32"]["plans"][SHELF]
+    shipped = SHIPPED_PLANS["flank_face_3x32"]["plans"][SHELF]
     for name, c in a["classes"].items():
         np.testing.assert_array_equal(c["margin_worst_db"], n["classes"][name]["margin_worst_db"])
         r, s = c["recommended"], shipped["classes"][name]["recommended"]
@@ -110,7 +110,7 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
     1.78 km to 2.56 km (the farthest range held, gaps allowed; continuous coverage 0 -> 2.56 km) at the same own depth of the best
     12 km margin (33 m), and its margin at 12 km from -5.53 to -4.81 dB. Before D-349 (budget 1e-3): 3.44 dB, 1.78 -> 5.68 km,
     -5.25 -> -4.53 dB
-    (docs/design/popoto_trade_study.json, shelf_with_measured_gain, run again at the bottom-centre projector, D-321; before:
+    (docs/design/flank_trade_study.json, shelf_with_measured_gain, run again at the bottom-centre projector, D-321; before:
     3.38 dB, 4.90 -> 8.80 km at 5 m, -2.95 -> -2.24 dB). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
     want = STUDY["shelf_with_measured_gain"]["3x32"]
@@ -203,14 +203,14 @@ def test_coverage_picture_takes_the_gain():
 
 
 def test_a_builds_coverage_block_writes_the_setting_only_when_asked():
-    spec = bs.load("popoto_face_3x32")
+    spec = bs.load("flank_face_3x32")
     default = coverage.of_build(spec, {"environment": SHELF})
     assert "rows_gain_against_reverberation_db" not in default["reverberation"]
     assert coverage.of_build(spec, {"environment": SHELF, "reverberation_rows_gain": "none"}) == default
     inc = coverage.of_build(spec, {"environment": SHELF, "reverberation_rows_gain": "incoherent"})
     assert inc["reverberation"]["rows_gain_against_reverberation_db"] == pytest.approx(bs.detection(bs.derive(spec))["rows_gain_db"], abs=0.01)
     assert coverage.of_build(spec, {"environment": SHELF, "reverberation_rows_gain": 3.38})["reverberation"]["rows_gain_against_reverberation_db"] == 3.38
-    one = coverage.of_build(bs.load("popoto_face_1x32"), {"environment": SHELF, "reverberation_rows_gain": 3.38})
+    one = coverage.of_build(bs.load("flank_face_1x32"), {"environment": SHELF, "reverberation_rows_gain": 3.38})
     assert "rows_gain_against_reverberation_db" not in one["reverberation"]
     with pytest.raises(ValueError, match="reverberation_rows_gain"):
         coverage.of_build(spec, {"environment": SHELF, "reverberation_rows_gain": "coherent"})

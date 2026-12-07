@@ -26,7 +26,7 @@ from test_sampled_waveform import rel_rms, sonar_with
 
 core = gs.core
 C = 1500.0
-F0, F1 = 4.0e3, 6.0e3            # the shipped long-range band (configs/sonars/popoto_long_range.yaml)
+F0, F1 = 4.0e3, 6.0e3            # the shipped long-range band (configs/sonars/flank_long_range.yaml)
 
 
 def tukey(x, alpha):
@@ -169,7 +169,7 @@ def test_the_simulated_hfm_echo_of_a_mover_is_the_pulse_time_scaled_and_so_the_p
     and, over the band both share, the UNscaled pulse advanced by tau (the property the closed forms rest on)."""
     r0, v, T = 400.0, 8.0, 0.25
     wave = {"type": "sampled", "source": "hfm", "f_start": F0, "f_stop": F1, "duration": T, "window_alpha": 0.1, "gain_knots": 0}
-    sonar = sonar_with("popoto_long_range", wave, r0 - 20.0, r0 + 40.0, "baseband", omni=True,
+    sonar = sonar_with("flank_long_range", wave, r0 - 20.0, r0 + 40.0, "baseband", omni=True,
                        transmit={"lever_arm": [0.0, 0.0, 0.0]}, array={"count": 1}, receive={"sample_rate": 8.0e+3})
     target = sonar.boresight * r0
     rec = simulate_ping(sonar, make_pose(), Scene().add_points([target], velocity=-v * sonar.boresight),
@@ -199,7 +199,7 @@ def test_the_simulated_hfm_echo_of_a_mover_is_the_pulse_time_scaled_and_so_the_p
 def test_both_simulator_engines_agree_on_a_one_second_hfm_mover():
     r0, v = 1300.0, 5.6
     wave = {"type": "sampled", "source": "hfm", "f_start": F0, "f_stop": F1, "duration": 1.0, "window_alpha": 0.1}
-    sonar = sonar_with("popoto_long_range", wave, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
+    sonar = sonar_with("flank_long_range", wave, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
     scene = Scene().add_points([sonar.boresight * r0], velocity=-v * sonar.boresight)
     a, b = (simulate_ping(sonar, make_pose(velocity=(1.5, 0.0, 0.0)), scene, environment={"sound_speed": C}, adc=False,
                           absorption_model="francois_garrison", engine=e) for e in ("cpp", "numpy"))
@@ -217,8 +217,8 @@ def test_analytic_hfm_matches_sampled_hfm_in_echo_synthesis_and_reverberation():
     r0, v = 1300.0, 5.6
     w_sampled = {"type": "sampled", "source": "hfm", "f_start": F0, "f_stop": F1, "duration": 1.0, "window_alpha": 0.1}
     w_analytic = {"type": "hfm", "f_start": F0, "f_stop": F1, "duration": 1.0, "window_alpha": 0.1}
-    s_samp = sonar_with("popoto_long_range", w_sampled, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
-    s_ana = sonar_with("popoto_long_range", w_analytic, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
+    s_samp = sonar_with("flank_long_range", w_sampled, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
+    s_ana = sonar_with("flank_long_range", w_analytic, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
     scene = Scene().add_points([s_ana.boresight * r0], velocity=-v * s_ana.boresight)
     rec_s = simulate_ping(s_samp, make_pose(velocity=(1.5, 0.0, 0.0)), scene, environment={"sound_speed": C}, adc=False,
                           absorption_model="francois_garrison")
@@ -242,10 +242,10 @@ CHAIN = {"bearings_deg": [-30.0, 30.0, 0.5], "backend": "host"}
 
 
 def chain_ping(waveform, v, seed=3, sequence=0):
-    """popoto_long_range (one row of 32, 4-6 kHz) at 8 kHz baseband, a point at 1300 m and 10 degrees closing at v along the
+    """flank_long_range (one row of 32, 4-6 kHz) at 8 kHz baseband, a point at 1300 m and 10 degrees closing at v along the
     line of sight, still platform, noise only, free field."""
     over = {"transmit": {"waveform": waveform}, "receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": WINDOW}}}
-    sonar = SonarModel.load("popoto_long_range", over)
+    sonar = SonarModel.load("flank_long_range", over)
     b = np.radians(10.0)
     los = np.array([np.sin(b), np.cos(b), 0.0])
     scene = Scene().add_points([list(1300.0 * los)], velocity=list(-v * los), target_strength_db=-12.0)

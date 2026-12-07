@@ -29,7 +29,7 @@ in-memory edits and processes the records in NumPy), which wrote every number in
    depends on frequency, range and depths, so it changes from ping to ping and from target to target. A
    Doppler-resolving waveform for shallow water needs several frequencies (section 4).
 4. **What the transmitter can send is unknown.** No projector is chosen (`docs/design/projector_selection.md`;
-   `configs/sonars/popoto_long_range.yaml` lists `transmit` as unconfirmed). Whether it can send a CW, a CW and a
+   `configs/sonars/flank_long_range.yaml` lists `transmit` as unconfirmed). Whether it can send a CW, a CW and a
    sweep in one ping, or two bands, and at what peak power, are owner questions (section 5). A Hann-tapered CW of
    the same energy as the sweep needs 4.1 dB more peak power (measured: the simulator scales amplitude by the
    source level before the window).
@@ -81,7 +81,7 @@ Done means:
 | Basin late tail, direct sound, overload | **no Doppler** | `python/gpusonar/sim/basin.py:72` | NumPy |
 
 **Is the simulated reverberation's Doppler spectrum physical? Measured** (`tools/doppler_study.py
-reverb-spectrum`; `popoto_long_range`, a 1 s CW at 5 kHz with a Tukey 0.5 window, platform at 10 m depth moving
+reverb-spectrum`; `flank_long_range`, a 1 s CW at 5 kHz with a Tukey 0.5 window, platform at 10 m depth moving
 3 m/s along the array in 100 m of water, Lambert bottom −27 dB, image sources, one ping; spectrum of the beam
 output over 2 s from 1.5 to 3.5 km, Hann-weighted; expected shift 2 v f sin(bearing) / c, full extent ±20.0 Hz):
 
@@ -106,7 +106,7 @@ So:
   1 Hz of that of a still bottom (static platform, monostatic: about −1.2 to +1.2 Hz), i.e. set by the pulse. A real wind-driven surface backscatters
   with the Bragg waves' phase speed and the orbital and drift motion of longer waves (general physics; no source
   read in this repository gives a level, a spectrum or a validated model: section 7). In `flank_patrol` and the
-  Popoto scenes the surface item is Chapman-Harris in the default (monostatic) mode: it carries the platform's
+  Flank scenes the surface item is Chapman-Harris in the default (monostatic) mode: it carries the platform's
   shift and nothing else.
 - `flank_patrol`'s platform does not move, so its whole background is one line at zero Doppler, as narrow as the
   pulse: the most favourable case there is for Doppler (section 3).
@@ -142,7 +142,7 @@ Tests that already touch Doppler: `tests/python/test_lfm_range_doppler.py` (thre
   one could be given as `samples` today (the band must be stated and differ from a point).
 - `source_level_db_rms` scales the pulse's amplitude before the window (measured: a Hann CW at the same key
   carries 0.39 of the energy; free field).
-- The Popoto long-range transmit: 4-6 kHz LFM, 1 s, 197 dB, unconfirmed (`configs/sonars/popoto_long_range.yaml`);
+- The Flank long-range transmit: 4-6 kHz LFM, 1 s, 197 dB, unconfirmed (`configs/sonars/flank_long_range.yaml`);
   `flank_32`: 6-10 kHz LFM, 1 s, 200 dB, unconfirmed. The design's own Doppler note
   (`docs/design/projector_selection.md` Sec. 1.8): a 1 s, 2 kHz sweep tolerates about ±0.38 m/s before a 1 dB loss
   (c / 2BT, ours), "the vehicle's own 1.5 m/s resolved along the beam already exceeds" it off broadside; the
@@ -227,8 +227,8 @@ speed straight away from the platform):
 
 | Scene, target | Range rate, m/s | Sweep today: margin / ceiling, dB | Sweep with bank | CW Hann bank: margin / ceiling | Penalty: sweep → CW | CW − today |
 | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_far_mover`, ship at 6 km (6-10 kHz, 1 s; CW at 8 kHz; platform 1.5 m/s) | −0.99 (−0.20) | 27.2 / 27.8 | 27.8 / 28.4 | 49.4 / 51.5 | 0.6 → 0 | +22.2, **none of it from rejecting reverberation** |
-| `popoto_12km`, ship at 12 km (4-6 kHz, 1 s; CW at 5 kHz, 0.15 m/s; platform 1.5 m/s) | −0.50 (−0.10) | 24.0 / 24.6 | 25.9 / 26.5 | 34.7 / 34.1 | 0.6 → 0 | +10.7, **none of it from rejecting reverberation** |
+| `flank_far_mover`, ship at 6 km (6-10 kHz, 1 s; CW at 8 kHz; platform 1.5 m/s) | −0.99 (−0.20) | 27.2 / 27.8 | 27.8 / 28.4 | 49.4 / 51.5 | 0.6 → 0 | +22.2, **none of it from rejecting reverberation** |
+| `flank_12km`, ship at 12 km (4-6 kHz, 1 s; CW at 5 kHz, 0.15 m/s; platform 1.5 m/s) | −0.50 (−0.10) | 24.0 / 24.6 | 25.9 / 26.5 | 34.7 / 34.1 | 0.6 → 0 | +10.7, **none of it from rejecting reverberation** |
 | `sst_pursuit` (its own CW: 0.1 s at 9.9 kHz, Tukey 0.1; 5 channels; 20 m/s chase; resolution 0.76 m/s) | −17.5 (−20.0) | zero hypothesis −15.6 / −15.3 | bank 12.7 / 32.8 | (the scene is a CW) | 20.1 remains | +28.3 over its own zero hypothesis |
 
 
@@ -357,7 +357,7 @@ package, held by `tests/python/test_live_cpp.py`; an unknown key refused with th
   −10 dB extent inside the beam's span plus 2/T) on both engines; (b) with the new keys, the surface line's mean
   and rms width equal the model's closed form within 10 % (many pings, one beam); (c) without them, bit-identical
   to before (the 16-array comparison of D-69/D-80); (d) unknown keys refused.
-- **Default that could move:** none (opt-in). If the owner later wants it on in `flank_patrol` or the Popoto
+- **Default that could move:** none (opt-in). If the owner later wants it on in `flank_patrol` or the Flank
   scenes, bring before -> after of the scene's records (reverberation level per beam unchanged within 0.2 dB; its
   spectrum widened by the stated amount) and of the gallery.
 - **Must not:** change the default generator's output; invent a coefficient a paper reports; fetch TR 9407.
@@ -378,7 +378,7 @@ package, held by `tests/python/test_live_cpp.py`; an unknown key refused with th
   `flank_patrol_doppler` (`flank_patrol` with a Hann CW of 1 s at 8 kHz then the 6-10 kHz sweep, each at the energy
   question 1 settles; first proposal: the same energy each, i.e. 3 dB less in the sweep than today, which must be
   brought to the owner as a change of the scene's sweep margin), `flank_patrol_doppler_underway` (the same at
-  1.5 m/s along the array), `popoto_far_mover_doppler`, `popoto_12km_doppler`.
+  1.5 m/s along the array), `flank_far_mover_doppler`, `flank_12km_doppler`.
 - **Tests first.** `tests/python/test_sampled_waveform.py` additions: the train's envelope equals the analytic CW
   and LFM pieces (to 1e-6); a moving point target's echo of the train equals the sum of the echoes of its pieces
   delayed (NumPy and C++ engines; the CUDA comparison in the GPU suite); `f_start`/`f_stop` of the record span the
@@ -501,7 +501,7 @@ package, held by `tests/python/test_live_cpp.py`; an unknown key refused with th
 ### D8. GPU cost and kernels
 
 - The bank on a CW is a short-time Fourier transform per beam: per ping B beams x H hops x an FFT of T fs points.
-  For the Popoto 12 km window (1.4 km, 1.9 s at the scene's 8 kHz baseband), 161 beams, hop T/4: 161 x 8 x an FFT
+  For the Flank 12 km window (1.4 km, 1.9 s at the scene's 8 kHz baseband), 161 beams, hop T/4: 161 x 8 x an FFT
   of 8192 points, about 7e8 flops a ping (5 N log2 N per FFT): milliseconds on an L4, about a second on one host
   core; after decimating a CW's beams to a few hundred hertz (the band it needs: section 0 item 2) it is tens of
   times less (estimates, ours; measure them). A sweep bank (D4)
@@ -516,7 +516,7 @@ package, held by `tests/python/test_live_cpp.py`; an unknown key refused with th
 
 - `flank_patrol_doppler` (static) and `flank_patrol_doppler_underway` (1.5 m/s): the numbers of D3's acceptance;
   the wreck detected by the sweep on every ping where it is today; the small vehicle's measured range rate.
-- `popoto_far_mover_doppler`, `popoto_12km_doppler`: the ship's margin by path, with the expectation set by section 3
+- `flank_far_mover_doppler`, `flank_12km_doppler`: the ship's margin by path, with the expectation set by section 3
   (the 12 km ship's radial speed is small: the Doppler path may not help; report it either way).
 - `sst_pursuit`: the bank on its CW reproduces the existing single-channel result's direction (the echo separated
   from the ridge; `docs/figures/sst_validation.json`: 8.3 dB in the spectrogram cell where the band level is 6.4 dB
@@ -558,7 +558,7 @@ background.
   checkout's built module (2026-11-25) through a temporary symlink, removed afterwards; no scene here needs the
   image-plane or newer sediment bindings, and the C++ engine (the default) ran every case.
 - Times: a background ping of `flank_patrol` 13 to 20 s; a target-only ping with the bearing search and the bank 50
-  to 80 s (the submarine's 8 highlights 270 to 470 s); `popoto_12km` 32 to 50 s of background, 120 to 200 s a target;
+  to 80 s (the submarine's 8 highlights 270 to 470 s); `flank_12km` 32 to 50 s of background, 120 to 200 s a target;
   `sst_pursuit` 31 s a background ping. The whole batch about 50 min.
 - Also checked by hand (reported in section 0, not in the JSON): `core.to_baseband` on a free-field 1 s CW ping of
   `flank_32` keeps 8.7 Hz of sample rate by default and 223 Hz with `max_range_rate=5`, and the 2 m/s echo's peak
@@ -593,7 +593,7 @@ background.
    12 km ship read rates scattered over +-3 m/s from ping to ping (true -0.03 to -0.99 m/s; the baseline found the same,
    section 3.3 item 5). On a point (the tests) and on the wreck it is within one step; the small vehicle's one bank
    detection read 2.06 m/s (true 2.00).
-5. **Cost: 22 to 51 times the chain (table 9.5; "22 to 32" before a correction of 2026-11-26 left out the far mover, 44 and 51 times) on the scenes' pings, 2.3 to 2.9 times on the Popoto trial pings** (one compression
+5. **Cost: 22 to 51 times the chain (table 9.5; "22 to 32" before a correction of 2026-11-26 left out the far mover, 44 and 51 times) on the scenes' pings, 2.3 to 2.9 times on the Flank trial pings** (one compression
    and one map per hypothesis; table 9.5; the trial's window is short and its other stages weigh more). Measured on this
    CPU only; nothing ran on a GPU.
 6. **Sidelobes of very strong echoes**: on the test fixture (targets 80 to 90 dB over the noise) the bank adds detections
@@ -656,8 +656,8 @@ gave the same numbers to the printed digit on every row. Worst first:
 | Scene, target | Hypotheses a beam | Margin off -> on, dB | Gross | Net at 0.3 a ping | Detected off -> on (of 6) | Tracked off -> on | Baseline's sweep bank gain (section 3) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flank_patrol wreck (still) | 35 | 14.63 -> 9.33 | -5.30 | -2.9 | 6 -> 6 | static -> static | 0.0 |
-| popoto_12km ship | 19 | 9.11 -> 5.57 | -3.55 | -1.9 | 6 -> 6 | mover -> mover | +1.9 |
-| popoto_far_mover ship | 35 | 12.35 -> 8.84 | -3.50 | -1.1 | 6 -> 6 | mover -> mover | +0.6 |
+| flank_12km ship | 19 | 9.11 -> 5.57 | -3.55 | -1.9 | 6 -> 6 | mover -> mover | +1.9 |
+| flank_far_mover ship | 35 | 12.35 -> 8.84 | -3.50 | -1.1 | 6 -> 6 | mover -> mover | +0.6 |
 | flank_patrol submarine | 35 | 11.69 -> 8.32 | -3.37 | -1.0 | 6 -> 6 | mover -> mover | +2.0 |
 | flank_patrol small vehicle | 35 | detected on one ping each (off ping 6 at 12.5 dB snr; on ping 3 at 9.8 dB, rate 2.06 m/s) | | | 1 -> 1 | no -> no | +5.9 |
 
@@ -672,9 +672,9 @@ What does not improve at all, as expected: stationary targets (nothing to recove
 | Case | Channels | Hypotheses (all beams) | Python off -> on, s | C++ off -> on, s |
 | --- | --- | --- | --- | --- |
 | flank_patrol (2.4 km window, 161 beams) | 32 | 35 | 4.79 -> 138.8 | 4.04 -> 129.9 |
-| popoto_far_mover | 32 | 45 | 2.72 -> 119.1 | 2.45 -> 124.9 |
-| popoto_12km (1.4 km) | 32 | 25 | 1.37 -> 30.8 | 1.08 -> 27.1 |
-| Popoto trial pings of `tools/live_chain_timing.py` (one row, decimated first) | 32 | 17 a beam | 1.08 -> 3.10 | 0.91 -> 2.64 |
+| flank_far_mover | 32 | 45 | 2.72 -> 119.1 | 2.45 -> 124.9 |
+| flank_12km (1.4 km) | 32 | 25 | 1.37 -> 30.8 | 1.08 -> 27.1 |
+| Flank trial pings of `tools/live_chain_timing.py` (one row, decimated first) | 32 | 17 a beam | 1.08 -> 3.10 | 0.91 -> 2.64 |
 | the same, three rows (board synchronisation) | 96 | 17 a beam | 2.17 -> 5.08 | 1.71 -> 3.97 |
 
 The 0.065 s a ping at 96 channels in `docs/STATUS.md` is the C++ chain on an L4 GPU; the bank multiplies the compression
@@ -738,7 +738,7 @@ as its band, or the sweep's band when there is one. No C++ was changed.
 **Energy accounting** (`sonar.py`): `source_level_db_rms` keeps its meaning (the peak of the envelope before the
 taper); the energy at 1 m is SL + 10 log10(integral |b|^2 du), measured on a free-field echo within 1e-3 dB.
 Opt-in `source_energy_db` states the energy and SL is derived. The four scenes keep their base scene's energy and
-give each segment half; the Hann tone then sets the peak: +1.1 dB (flank, 201.1 dB rms) and +1.0 dB (Popoto).
+give each segment half; the Hann tone then sets the peak: +1.1 dB (8 kHz flank, 201.1 dB rms) and +1.0 dB (5 kHz flank).
 
 **Measured** (tests in `tests/python/test_pulse_train.py`, `tests/python/test_doppler_scenes.py`):
 
@@ -760,8 +760,8 @@ ceiling in dB; expected: ceilings -3.0 dB, noise-limited margins -3.0 dB, reverb
 | --- | --- | --- | --- |
 | `flank_patrol_doppler` | 10.9 / 36.3 (39.8 / 38.5) | 6.4 / 28.3 (7.0 / 31.2) | tone: the sweep's reverberation (item 1) |
 | `flank_patrol_doppler_underway` (+2 m/s over ground: +1.38 m/s) | 7.8 / 36.8 (36.8 / 38.3) | 7.3 / 29.9 (8.8 / 32.8) | the same |
-| `popoto_far_mover_doppler` | 47.9 / 51.7 (49.4 / 51.5) | 24.1 / 24.2 (27.2 / 27.8) | noise-limited: as expected within the tone's scatter |
-| `popoto_12km_doppler` | 33.2 / 28.8 (34.7 / 34.1) | 21.2 / 21.3 (24.0 / 24.6) | the same |
+| `flank_far_mover_doppler` | 47.9 / 51.7 (49.4 / 51.5) | 24.1 / 24.2 (27.2 / 27.8) | noise-limited: as expected within the tone's scatter |
+| `flank_12km_doppler` | 33.2 / 28.8 (34.7 / 34.1) | 21.2 / 21.3 (24.0 / 24.6) | the same |
 
 **The fade** (`tools/doppler_study.py fade`: target-only pings, the target moved along its bearing, four
 hydrophones, echo energy over transmitted energy per segment, the tone's against the sweep's):
@@ -769,7 +769,7 @@ hydrophones, echo energy over transmitted energy per segment, the tone's against
 | Water, target | Geometries | Single tone minus sweep, dB: mean / min / max / std | 4-tone comb minus sweep |
 | --- | --- | --- | --- |
 | `flank_patrol_doppler` (Bellhop), small vehicle | 15: 1.8, 2.0, 2.2, 2.6, 3.0 km x 20, 40, 60 m | -1.9 / **-11.0** / +7.6 / 5.4 | -3.2 / **-9.3** / +2.4 / 3.8 |
-| `popoto_far_mover_doppler` (Bellhop), ship as one point at 4 m | 5: 5.8 to 6.6 km | -1.4 / **-8.6** / +6.2 / 5.3 | -3.1 / **-7.3** / +2.8 / 3.4 |
+| `flank_far_mover_doppler` (Bellhop), ship as one point at 4 m | 5: 5.8 to 6.6 km | -1.4 / **-8.6** / +6.2 / 5.3 | -3.1 / **-7.3** / +2.8 / 3.4 |
 | the same water, free field (check) | 2 | 0.0 (within 0.014) | 0.0 |
 
 The baseline's 18.9 dB was one image-source geometry; over these 20 Bellhop geometries the tone's worst is
@@ -787,7 +787,7 @@ Runs (scratch, not committed): `tools/doppler_study.py margin <scene> --target <
 --vmax 3|4` per scene (the slow test, `GPUSONAR_DOPPLER_STUDY=1`, 42 min for the four); the controls with `--mute
 2`, a reversed-order and a tone-above-band copy of `flank_patrol_doppler`; `fade flank_patrol_doppler --target
 small_vehicle --ranges 1800 2000 2200 2600 3000 --depths 20 40 60 --comb 4 --channels 4`, the same with
-`--fidelity free_field`, and `fade popoto_far_mover_doppler --target ship --ranges 5800 6000 6200 6400 6600 --comb 4
+`--fidelity free_field`, and `fade flank_far_mover_doppler --target ship --ranges 5800 6000 6200 6400 6600 --comb 4
 --channels 4`.
 
 ## D3 done (2026-11-26, branch `d3-tone`): a CFAR combiner for the sweep bank, the tone's Doppler filter bank
@@ -811,7 +811,7 @@ thread a process, host backend, Bellhop eigenrays, the scenes' own seeds). Comma
    notch's edges, and the wreck was given 0.23 m/s. The leakage rule (D3.3 (c)) was designed after seeing this, on the
    same records. It brought them to 1, 0 and 0, but that is not an independent test. One false detection
    (2983 m, 22.8 degrees, +0.24 m/s, 18.4 dB) is not explained.
-3. **Today's chain on a train compresses with the whole train**, and on `popoto_12km_doppler` that loses the ship on every
+3. **Today's chain on a train compresses with the whole train**, and on `flank_12km_doppler` that loses the ship on every
    ping (0 of 6). With the tone path on, the sweep path now uses the sweep part of the replica alone (6 of 6). The
    default (tone off) is unchanged and keeps that loss: D2's train scenes are blind through the default chain on this
    scene. This is a finding about D2's scenes, not a change of a default.
@@ -862,7 +862,7 @@ long-range array (60 pings, 800 m, bearings -60 to 60 every 0.5), budgets loosen
 
 Every ratio is within three Poisson sigmas of 1 (0.26 to 2.8 at 0.3 a ping, 0.55 to 1.26 at 3) and under it: the union
 bound holds the rate and is not loose by much here. On the scenes' reverberation-only pings (4 each, budget 3 a ping):
-flank_patrol 5 -> 5, popoto_far_mover 18 -> 17, popoto_12km 20 -> 7; at the default budget 0 -> 0 on all three. **Not
+flank_patrol 5 -> 5, flank_far_mover 18 -> 17, flank_12km 20 -> 7; at the default budget 0 -> 0 on all three. **Not
 measured**: the default budget (1e-3 a ping): a CPU cannot count it (a few hundred thousand pings); the correction there
 is the planned one (0.62 to 0.70 dB on the scenes, below), not a measured one. The flank array's noise count (35 a beam)
 was started and stopped for time (40 pings at budget 3: off 88; the cfar count not finished).
@@ -875,8 +875,8 @@ gave the same numbers to the printed digit on every row. Worst first:
 | Scene, target | Hypotheses a beam | Threshold correction | Margin off, dB | D4 max | cfar | cfar - off | Detected off / max / cfar (of 6) | Tracked off -> cfar |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | flank_patrol wreck (still) | 35 | +0.69 dB | 14.63 | 9.33 | 14.15 | -0.48 | 6 / 6 / 6 | static -> static |
-| popoto_12km ship | 19 | +0.62 dB | 9.11 | 5.57 | 9.63 | +0.52 | 6 / 6 / 6 | mover -> mover |
-| popoto_far_mover ship | 35 | +0.70 dB | 12.35 | 8.84 | 13.65 | +1.30 | 6 / 6 / 6 | mover -> mover |
+| flank_12km ship | 19 | +0.62 dB | 9.11 | 5.57 | 9.63 | +0.52 | 6 / 6 / 6 | mover -> mover |
+| flank_far_mover ship | 35 | +0.70 dB | 12.35 | 8.84 | 13.65 | +1.30 | 6 / 6 / 6 | mover -> mover |
 | flank_patrol submarine | 35 | +0.69 dB | 11.69 | 8.32 | 13.20 | +1.51 | 6 / 6 / 6 | mover -> mover |
 | flank_patrol small vehicle (2.0 m/s) | 35 | +0.69 dB | -0.82 (ping 6 only) | (ping 3 only) | +0.48 to +1.37 (pings 3, 4, 5) | | 1 / 1 / 3 | no -> yes (static) |
 
@@ -887,8 +887,8 @@ three with ranges rates 1.87 to 2.25 m/s (true 2.00) and tracked (called static:
 dB) are thin: it is below the reverberation by design (D-198) and the sweep's bank does not separate reverberation.
 
 Cost a ping (median after the first): the same as D4's max (the background of each hypothesis is a cell-mean pass):
-flank_patrol Python 4.26 -> 140.1 s, C++ 4.02 -> 121.6 s; popoto_far_mover 2.61 -> 119.2, 2.24 -> 111.0;
-popoto_12km 1.20 -> 30.0, 1.07 -> 26.0.
+flank_patrol Python 4.26 -> 140.1 s, C++ 4.02 -> 121.6 s; flank_far_mover 2.61 -> 119.2, 2.24 -> 111.0;
+flank_12km 1.20 -> 30.0, 1.07 -> 26.0.
 
 ### D3.3 Part B: `doppler: {tone: bank}` (both engines; one C++ function, `tone_stage`)
 
@@ -924,8 +924,8 @@ What it is (`docs/CONFIGURATION.md` has every key; `libs/live/include/sonar/live
   detection: the tracker as before); every other sweep detection is as it was (`sweep`). A stationary target seen only
   by the sweep and a mover seen only by the tone both survive (tests).
 - **A train's sweep path compresses with the sweep part of the replica alone** (the tone's samples zeroed,
-  `sweep_only_replica`; added after the popoto run): with the whole train as the replica the sweep path pays the tone's
-  half of the energy in its noise and its c T / 2 pedestal in the map. On `popoto_12km_doppler` the whole-train replica
+  `sweep_only_replica`; added after the flank run): with the whole train as the replica the sweep path pays the tone's
+  half of the energy in its noise and its c T / 2 pedestal in the map. On `flank_12km_doppler` the whole-train replica
   gave the ship on **0 of 6** pings through the chain (the tone path on 3, tone-only); with the sweep replica 6 of 6.
 - **Tone-only pings** make no sweep map and do not size the chain (sizes derive from the first sweep ping; a tone-only
   ping before it is reported, not tracked). Tracker change: only the per-detection range sigma.
@@ -948,7 +948,7 @@ False detections: one tone detection on tone ping 0 (2983 m, 22.8 degrees, +0.24
 not explained). Without the bank the chain cannot take the tone pings at all (the C++ chain refuses a CW of fewer
 than three range cells; see D3.1); off here is the sweep pings alone: small vehicle 1 of 3, submarine and wreck 3 of 3.
 
-**`popoto_12km_doppler`** (as shipped: the 5 kHz tone INSIDE the 4-6 kHz sweep band, the background noise; the ship's
+**`flank_12km_doppler`** (as shipped: the 5 kHz tone INSIDE the 4-6 kHz sweep band, the background noise; the ship's
 range rate -0.50 m/s, its beam's own-ship rate near -0.10 m/s: the ship lies 2.7 resolution cells from the ridge, at
 the notch's edge):
 
@@ -962,7 +962,7 @@ So at 12 km the tone gives a rate on one ping in six: the ship is too slow again
 leakage rule (expected, DOPPLER.md 3.3 item 4); the gain on this scene is the sweep replica's. Background (2 pings,
 targets removed): default budget 1 -> 0, budget 3: 11 -> 8 (2 of them the tone's).
 
-Cost a ping (median after the first; C++ / Python): popoto_12km_doppler 1.12 / 1.24 s off -> 2.65 / 2.95 s with the
+Cost a ping (median after the first; C++ / Python): flank_12km_doppler 1.12 / 1.24 s off -> 2.65 / 2.95 s with the
 tone path; flank_patrol's tone-only pings 0.50 to 0.57 s (C++; no sweep map), its sweep pings 3.8 s (the sweep path
 alone, as off: 4.1 s). Nothing ran on a GPU (the tone stage's beamformer runs on the chain's backend; the bank
 and the CFAR are host loops).
@@ -1008,9 +1008,9 @@ matched filters of every (hypothesis, lag), the CFAR along rate and the leakage 
 
 Measured on an L4 by the coordinator (Hugging Face job 6b08c9d954072e8b71685cd6, branch `gpujob` 28e84ae,
 `tools/live_chain_timing.py`, median s a ping after the first, backend cuda), off -> max -> cfar: flank_patrol C++
-0.112 -> 3.558 -> 3.935, Python 0.196 -> 4.684 -> 5.370; popoto_far_mover C++ 0.062 -> 2.410 -> 2.766, Python 0.114 ->
-4.232 -> 4.824; popoto_12km C++ 0.019 -> 0.372 -> 0.532, Python 0.061 -> 1.063 -> 1.198. The tone path on
-popoto_12km_doppler C++ 0.033 -> 0.207, Python 0.048 -> 0.241. So the bank costs 19 to 45 times the chain on the device.
+0.112 -> 3.558 -> 3.935, Python 0.196 -> 4.684 -> 5.370; flank_far_mover C++ 0.062 -> 2.410 -> 2.766, Python 0.114 ->
+4.232 -> 4.824; flank_12km C++ 0.019 -> 0.372 -> 0.532, Python 0.061 -> 1.063 -> 1.198. The tone path on
+flank_12km_doppler C++ 0.033 -> 0.207, Python 0.048 -> 0.241. So the bank costs 19 to 45 times the chain on the device.
 The acceptance target of D8 is the bank's cost a ping on these three scenes after the change, by the same tool in the
 GPU job (not yet run).
 
@@ -1020,8 +1020,8 @@ moving platform, bearings -40 to 40 every 0.5, `max_range_rate_m_s: 3`; scratchp
 | Case | Channels x samples | n_fft | Hypotheses (all beams) | Map points | Loop: up / down a ping | Batched: up / down a ping |
 | --- | --- | --- | --- | --- | --- | --- |
 | flank_patrol | 32 x 50400 | 62500 | 43 | 2 895 585 | 5.12 / 1.55 GB, 301 calls | 34.6 / 23.9 MB, 1 call |
-| popoto_far_mover | 32 x 37632 | 49896 | 43 | 1 929 585 | 3.50 / 1.08 GB | 26.9 / 16.0 MB |
-| popoto_12km | 32 x 17248 | 23328 | 23 | 900 312 | 0.87 / 0.27 GB | 8.8 / 7.7 MB |
+| flank_far_mover | 32 x 37632 | 49896 | 43 | 1 929 585 | 3.50 / 1.08 GB | 26.9 / 16.0 MB |
+| flank_12km | 32 x 17248 | 23328 | 23 | 900 312 | 0.87 / 0.27 GB | 8.8 / 7.7 MB |
 
 ### D8.3 What moved to the device, and the batching (`libs/live/include/sonar/live/doppler_batched.hpp`)
 
@@ -1042,8 +1042,8 @@ moving platform, bearings -40 to 40 every 0.5, `max_range_rate_m_s: 3`; scratchp
   along rate and the leakage rule; power, ratio and flags come back (n_beams x hypotheses x lags, under 0.3 MB here) and
   the grouping stays on the host.
 - Memory a ping (all buffers counted by `sweep_bank_bytes`; the transforms' work memory is cuFFT's): flank_patrol 123 MB
-  + 52.6 MB a hypothesis (max; cfar 125 + 58.3), 2.4 GB (2.6) for all 43; popoto_far_mover 85 + 38.2, 1.7 GB (1.9);
-  popoto_12km 40 + 17.8, 0.45 GB (0.53). The batch is as many hypotheses as half the device's free memory holds after
+  + 52.6 MB a hypothesis (max; cfar 125 + 58.3), 2.4 GB (2.6) for all 43; flank_far_mover 85 + 38.2, 1.7 GB (1.9);
+  flank_12km 40 + 17.8, 0.45 GB (0.53). The batch is as many hypotheses as half the device's free memory holds after
   the fixed part (`sweep_bank_batch`; `doppler.batch` sets it): on a 24 GB L4 every case is one batch. Batches never mix
   transform lengths and keep hypothesis order, so the fold is the same in batches of any size (tested on the host: one
   batch, batches of 1, 2, 3, 4).
@@ -1055,12 +1055,12 @@ moving platform, bearings -40 to 40 every 0.5, `max_range_rate_m_s: 3`; scratchp
   the hypothesis of every sample likewise; the tone path's power, ratio and detections likewise; the Python engine with
   it reports its loop's lines within the engines' tolerances. Default-off proof, D3's method (sha256 of the report lines
   without processing_seconds, 2 pings, both engines, host backend, a build of the base `02bce49` against this branch):
-  flank_patrol and popoto_12km with the defaults, `doppler: {mode: off}` and `range_doppler: ownship` (12 of 12 equal,
-  and equal to D3's own hashes), and popoto_12km with the bank's host loop, max and cfar (4 of 4 equal). The C++ engine
+  flank_patrol and flank_12km with the defaults, `doppler: {mode: off}` and `range_doppler: ownship` (12 of 12 equal,
+  and equal to D3's own hashes), and flank_12km with the bank's host loop, max and cfar (4 of 4 equal). The C++ engine
   with `batched: on` (one batch, batches of 3) gives the loop's hashes (4 of 4 equal). The Python engine with `batched:
   on` does not (4 of 4 differ, as expected: its loop maps with its own geometry code and folds in NumPy; the batched
   stage is the C++ one), within the engines' tolerances on the test records. Not hashed: the tone path on
-  popoto_12km_doppler (its simulation did not finish in 50 min here); the tone loop's code was moved, not changed, and
+  flank_12km_doppler (its simulation did not finish in 50 min here); the tone loop's code was moved, not changed, and
   is held by `test_doppler_tone.py` and by the batched form's bit equality with it.
 - Device (skipped here): maps within 1e-4 of each beam's strongest sample plus 1e-4 relative (the estimate: cuFFT
   against pocketfft and the device's sin and cos give 1e-6 to 1e-5 of the strongest sample); the winning hypothesis
@@ -1122,21 +1122,21 @@ Commands and every field: `docs/tasks/doppler_large_submerged_eval.json`.
 
 ### LS.2 The scenes (`configs/scenarios/`, opt-in, new files)
 
-- `popoto_12km_large_submerged`: `popoto_12km` (100 m of isovelocity water over sand, `popoto_long_range` one row of 32,
+- `flank_12km_large_submerged`: `flank_12km` (100 m of isovelocity water over sand, `flank_long_range` one row of 32,
   ownship 1.5 m/s, seed 51, window 11.3 to 12.7 km) with the ship replaced by three `large_submerged` targets at the
   class's LOW target strength: five highlights of +18.01 dB, 25 m apart along a 100 m hull (+25.00 dB in all, as the
   ship is built), 50 m deep (inside the class's 30 to 300 m), at 6, 2 and 2 m/s (inside 2 to 8):
   `closing` (-15 degrees, 12.2 km, bow-on: range rate -5.61 m/s, 6.0 m/s from its beam's ridge), `oblique` (0 degrees,
-  2 m/s at 75.5 degrees to the line of sight: -0.50 m/s, 0.50 m/s from the ridge, like `popoto_12km_doppler`'s ship at
+  2 m/s at 75.5 degrees to the line of sight: -0.50 m/s, 0.50 m/s from the ridge, like `flank_12km_doppler`'s ship at
   0.40) and `crossing` (+15 degrees, 2 m/s across: -0.39 m/s, on the ridge). The shipped sweep only.
-- `popoto_12km_large_submerged_tone`: the same with a 1 s Hann tone at **6.5 kHz** then the 4-6 kHz sweep in one 2 s ping,
+- `flank_12km_large_submerged_tone`: the same with a 1 s Hann tone at **6.5 kHz** then the 4-6 kHz sweep in one 2 s ping,
   half the energy each (the total is the shipped sweep's, 196.72 dB re 1 uPa^2 s at 1 m). The rule, the one
   `flank_patrol_doppler_tone` used (10.5 kHz over a 6-10 kHz sweep): **0.5 kHz above the top of the sweep's band**. No
   number about the projector is needed (the simulator has no projector response); that the projector sends 6.5 kHz is
   stated in the file as unconfirmed, as are the 2 s ping (10 % duty against the 5.6 % the source is sized for) and the
   split. At 6.5 kHz the 0.15 m pitch is 0.65 of a wavelength: no grating lobe within +-32.4 degrees of broadside
   (beyond it, LS.1 item 0).
-- The fallback, alternating pings: no file. `tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3`
+- The fallback, alternating pings: no file. `tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3`
   simulates the sweep scene and a copy whose transmit is a 1 s Hann CW at 6.5 kHz with the sweep's whole energy, and
   takes their pings in turn (tone first).
 - Tests: `tests/python/test_large_submerged_scenes.py` (9: loading and YAML numbers, each file against its base, the
@@ -1177,7 +1177,7 @@ with `cfar`; at 3 a ping 20 off and 7 with `cfar`. Cost a ping (median after the
 no sweep map). Tone range errors (the tone's lag is coarse, c T / 2 = 750 m): closing +68, +28, +39 m; oblique +214,
 +76, +39 m; the sweep's on the closing target -46 to -66 m (its bow highlight and the range-Doppler coupling).
 
-**Against the planner.** `tools/popoto_depth_planner.py --build popoto_face_1x32 --environment shelf_100m_sand
+**Against the planner.** `tools/flank_depth_planner.py --build flank_face_1x32 --environment shelf_100m_sand
 --own-depth 9 11 --ts 25 --target-depth 49 51` (scratch, not committed; the shipped plan's figures for the class at this
 site are +15.4 dB for 3 x 32 at 65 m and +11.0 dB worst over 30 to 99 m for 1 x 32 at 9 m): at the scenes' own depth
 (10 m) and the targets' 50 m, **+13.5 dB of one row's SNR over the 15.8 dB the detector needs for Pd 0.5**, i.e. one row's
@@ -1210,9 +1210,9 @@ less margin than the planner's point target for an extended hull off broadside.
 What was too slow here, as command lines for the GPU job (`GPUSONAR_JOB=doppler`, since added to `tools/gpu_job.sh` (D-241; the sub-run `ls12`), then by
 another package; `$OUT` its output folder; Bellhop needed; each line its own step):
 
-    python3 tools/doppler_tone_eval.py popoto_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 --background 2 --cache "$OUT/ls12" --json "$OUT/ls12_tone_train.json"
-    python3 tools/doppler_tone_eval.py popoto_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache "$OUT/ls12" --json "$OUT/ls12_tone_alternate12.json"
-    python3 tools/doppler_bank_eval.py popoto_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100 --cache "$OUT/ls12" --json "$OUT/ls12_bank_cfar.json"
+    python3 tools/doppler_tone_eval.py flank_12km_large_submerged_tone --max-rate 8 --truth-at reflection --gate-range-m 100 --background 2 --cache "$OUT/ls12" --json "$OUT/ls12_tone_train.json"
+    python3 tools/doppler_tone_eval.py flank_12km_large_submerged --alternate 6.5e+3 --pings 12 --max-rate 8 --truth-at reflection --gate-range-m 100 --cache "$OUT/ls12" --json "$OUT/ls12_tone_alternate12.json"
+    python3 tools/doppler_bank_eval.py flank_12km_large_submerged --combine cfar --max-rate 8 --truth-at reflection --gate-range-m 100 --cache "$OUT/ls12" --json "$OUT/ls12_bank_cfar.json"
 
 The third repeats this section's sweep-only run (27 min to simulate here, about 15 min of chains) as the check that the
 GPU's records give the same table. The tone path's false detections through the grating lobes (item 0) will be in the
@@ -1265,7 +1265,7 @@ here is **ours** (simulated records made in the tests, the shared CPU, host back
    through its far sidelobes (-40 to -60 dB, Hann) at every rate within +-|v| (the own speed), which no notch about one
    ridge removes; the tone path before this package has the same at 5 kHz. Not fixed (follow-up: a leakage rule across
    beams, as 6b is along rate).
-3. **The scenes were not rerun here.** `popoto_12km_large_submerged_tone` and the alternating run take 58 min a ping and
+3. **The scenes were not rerun here.** `flank_12km_large_submerged_tone` and the alternating run take 58 min a ping and
    50 min on this CPU. GPU baseline (the coordinator's run of 2026-11-27, Hugging Face job 6b08f68754072e8b7168e9c6,
    tree `d54deb9`; ours, not yet in the repository): 4 target-free pings of the train scene, at the default budget
    **0 false detections with the tone path off, 22 with it on (all 22 the tone's)**; at 3 a ping 14 and 37. Expected
@@ -1307,17 +1307,17 @@ here is **ours** (simulated records made in the tests, the shared CPU, host back
 
 ### GL.3 What it costs: the extra blind interval per beam (from `plan_tone`; platform 1.5 m/s along the line)
 
-The lobe's ridge lies |v| lambda / d from the beam's in radial speed over ground (2.31 m/s on popoto_long_range at
+The lobe's ridge lies |v| lambda / d from the beam's in radial speed over ground (2.31 m/s on flank_long_range at
 6.5 kHz, 2.28 on flank_32 at 10.5 kHz): CLOSING targets on port beams (negative bearings), OPENING on starboard (the
 mirror). Hidden: m/s of the beam's hypotheses notched by a lobe and not by the beam's own notch (+-0.38 m/s on
-popoto_long_range at 6.5 kHz, +-0.25 on flank_32 at 10.5 kHz). Headings hidden: the share of all headings of a target at
+flank_long_range at 6.5 kHz, +-0.25 on flank_32 at 10.5 kHz). Headings hidden: the share of all headings of a target at
 that speed whose radial speed over ground falls in the lobes' notches (the beam's own notch excluded; the own notch
 alone hides 12 % at 2 m/s and 3 % at 8 m/s at 6.5 kHz, LS.3). Inside +-22 degrees nothing is added. Ours; scratch
 script on `core.live_tone_stage`, c 1500 m/s, `max_range_rate_m_s` 3 (8 gives the same rows).
 
 | Array, tone | Bearing (deg, either side) | Visible lobe: direction deg, ridge m/s from the beam's +- notch | Endfire response, ridge +- notch | Hidden m/s | Headings hidden at 2 m/s | at 8 m/s |
 | --- | --- | --- | --- | --- | --- | --- |
-| popoto_long_range 6.5 kHz | 40 | 63.6, 2.31 +- 0.38 | -33.9 dB, 2.46 +- 0.35 | 0.87 | 8.5 % | 3.7 % |
+| flank_long_range 6.5 kHz | 40 | 63.6, 2.31 +- 0.38 | -33.9 dB, 2.46 +- 0.35 | 0.87 | 8.5 % | 3.7 % |
 | | 36 | 71.9, 2.31 +- 0.38 | -6.4 dB, 2.38 +- 0.35 | 0.75 | 8.5 % | 3.3 % |
 | | 34 | 78.3, 2.31 +- 0.38 | -1.1 dB, 2.34 +- 0.35 | 0.81 | 8.5 % | 3.2 % |
 | | 32 | none | -0.2 dB, 2.29 +- 0.35 | 0.69 | 7.2 % | 2.9 % |
@@ -1332,7 +1332,7 @@ script on `core.live_tone_stage`, c 1500 m/s, `max_range_rate_m_s` 3 (8 gives th
 | | 22 and less | none | under -40 dB | 0 | 0 | 0 |
 
 At 2 m/s the lobe band (2.11 to 2.31 m/s +- the notch) is the target coming nearly straight in (or out): 7 to 16 % of
-headings on popoto_long_range; at 8 m/s 3 to 4 %. A 2 m/s `large_submerged` closing bow-on at -36 degrees is not
+headings on flank_long_range; at 8 m/s 3 to 4 %. A 2 m/s `large_submerged` closing bow-on at -36 degrees is not
 reported by the tone; the sweep path still detects it (test (c)). The interval scales with the own speed (|v| lambda / d)
 and vanishes on a still platform.
 
@@ -1354,9 +1354,9 @@ for bit; on the device (CUDA, skipped here) power and detections against the hos
 ### GL.5 Default-off and no-lobe proof
 
 sha256 of the report lines without processing_seconds (D3's method), host backend, a build of the base `d54deb9`
-against this branch: flank_patrol and popoto_12km, 2 pings, defaults, `doppler: {mode: off}` and `range_doppler:
+against this branch: flank_patrol and flank_12km, 2 pings, defaults, `doppler: {mode: off}` and `range_doppler:
 ownship`, both engines (12 of 12 equal, and equal to D8's flank_patrol hashes); the tone path on records with no lobe
-added (flank_32 CW 8 kHz under way and still, flank_32 10.5 kHz still, popoto_long_range 5 kHz under way), both
+added (flank_32 CW 8 kHz under way and still, flank_32 10.5 kHz still, flank_long_range 5 kHz under way), both
 engines' report lines and the stage's power, ratio and detections (12 of 12 equal). 24 of 24.
 
 ### GL.6 Both paths: what each does and the test that holds it
@@ -1365,7 +1365,7 @@ engines' report lines and the stage's power, ratio and detections (12 of 12 equa
 | --- | --- | --- |
 | plain sweep (default) | off and `mode: off` are the chain as before, byte for byte | `test_live_cpp.py::test_the_doppler_bank_is_off_by_default_and_off_is_as_before`; hash proofs (D3, D8, GL.5; scratch, not tests) |
 | plain sweep | no Doppler field on the report line (sweep ping and train ping), no rate for a mover | **new** `test_doppler_paths.py::test_the_default_chain_reports_no_doppler_field_and_gives_a_mover_no_rate` |
-| plain sweep | a train compressed whole (D-237: 0 of 6 on `popoto_12km_doppler`); the replica untouched | **new** `test_doppler_paths.py::test_the_default_chain_compresses_a_train_whole_and_pays_for_it`; `test_doppler_tone.py` train test |
+| plain sweep | a train compressed whole (D-237: 0 of 6 on `flank_12km_doppler`); the replica untouched | **new** `test_doppler_paths.py::test_the_default_chain_compresses_a_train_whole_and_pays_for_it`; `test_doppler_tone.py` train test |
 | plain sweep | a short CW: the C++ chain refuses it, the Python chain maps nonsense (a divergence, D3.1 item 7) | `test_doppler_tone.py::test_a_cw_mover_is_missed_today_and_found_by_the_tone_bank_with_its_range_rate` |
 | plain sweep | still and moving targets detected, tracked, the engines equal | `test_live_cpp.py` (the parity tests), `test_live.py` |
 | plain sweep | `range_doppler` ownship / full | `test_live_cpp.py::test_range_doppler_*` |
@@ -1408,7 +1408,7 @@ every false detection with the notch off is `lobe_ridge`, none with it).
 ### GL.8 Why the notch did not remove the train scene's false detections on the GPU (2026-11-27): the simulator
 
 The coordinator's GPU run (Hugging Face job 6b0911926c5d61fff1888f01, branch `notch` at `f1c5d2d`, L4, cuda; ours):
-`popoto_12km_large_submerged_tone`, 4 target-free pings, default budget: 22 false tone detections with the lobe notch
+`flank_12km_large_submerged_tone`, 4 target-free pings, default budget: 22 false tone detections with the lobe notch
 off, **25 with it on**. The cause is **not the chain**. It is the simulator.
 - **The simulator's monostatic boundary reverberation shifts each azimuth sector by its Doppler at the record's centre
   frequency** (`python/gpusonar/sim/reverb.py`, `_series_numpy`: `doppler = 2 (v . u) fc / c`; the C++ generator the
@@ -1419,7 +1419,7 @@ off, **25 with it on**. The cause is **not the chain**. It is the simulator.
   from the physical ridge, at the notch's edge (+-0.38), where the scaled ridge's far side is cut. The alternating run
   (CW pings: the record's centre IS the tone, so the simulated Doppler is right) on the same job reports **0 false tone
   detections in 6 tone pings with the notch on**, on the device. Before the notch the CPU run had 3 to 5 a tone ping (LS.1).
-- Evidence, host (scratch reproduction: popoto_long_range, 1.5 m/s along the line, a flat bottom 50 m below, the
+- Evidence, host (scratch reproduction: flank_long_range, 1.5 m/s along the line, a flat bottom 50 m below, the
   simulator's reverberation): the strongest rate of the beam at +-60 degrees is -1.33 / +1.33 m/s on a CW record (own
   ridge -+1.30) and -0.98 / +1.04 on the train (0.815 x 1.30 = 1.06); with the notch on the train gives 17 tone
   detections at +-1.0 to 1.12 m/s at 31 to 39 degrees (10 off), the GPU's pattern.
@@ -1442,7 +1442,7 @@ off, **25 with it on**. The cause is **not the chain**. It is the simulator.
 
 Appended; nothing above was rewritten. The owner's baseline (2026-11-27) is the plain sweep with every Doppler option off,
 and the transmitter is a free design choice. The trade study's transmit table found that the shipped linear sweep's peak
-loss on a mover grows with the pulse as fast as its energy (section 0 of `docs/design/popoto_trade_study.md`). This
+loss on a mover grows with the pulse as fast as its energy (section 0 of `docs/design/flank_trade_study.md`). This
 package asks whether a hyperbolic sweep (`transmit.waveform: {type: sampled, source: hfm}`, already in the simulator) makes
 "plain filter, long pulse" work with no bank. Every number is **ours** (simulation; closed forms derived here); commands
 and every field: `docs/tasks/hfm_doppler_eval.json`. No default moves; no chain file changed.
@@ -1553,7 +1553,7 @@ while the zero-speed margin rises 9.1 dB). The HFM keeps the zero-speed margin w
 so its energy is bought on movers too. Cost a ping (C++, host, this CPU): plain 0.9 to 1.2 s for every pulse and either
 waveform; the 1 s bank 42.5 s (45 hypotheses a beam).
 
-### HFM.5 The trade study (`tools/popoto_trade_study.py --report`, section 0a, derived; old sections byte-identical)
+### HFM.5 The trade study (`tools/flank_trade_study.py --report`, section 0a, derived; old sections byte-identical)
 
 Each transmit option's planner margin less the closed-form peak loss closing at 2 and 8 m/s, LFM and HFM. Least energy
 that holds both `large_submerged` and `ship` at 12 km on a mover with NO bank, deep water with the apl_1994 bubble law
@@ -1575,7 +1575,7 @@ less with the LFM (HFM.4), so the LFM columns are pessimistic by 2 to 10 dB, the
 ### HFM.6 Not run on this CPU: the GPU job (`GPUSONAR_JOB=doppler`, `GPUSONAR_DOPPLER_RUNS=hfm12`)
 
 `tools/doppler_gpu_runs.sh` sub-run `hfm12` (only when named; default limit 150 min, `GPUSONAR_DOPPLER_TIMEOUT_HFM12`):
-`tools/doppler_bank_eval.py popoto_12km_large_submerged --max-rate 8 --background 2 --truth-at reflection --gate-range-m
+`tools/doppler_bank_eval.py flank_12km_large_submerged --max-rate 8 --background 2 --truth-at reflection --gate-range-m
 250 --backend cuda --sim-backend cuda --cache $OUT/cache` with, in order: HFM 1 s `--off-only`; HFM 4 s `--off-only`;
 HFM and LFM 4 s at 190.98 dB rms `--off-only` (the 1 s pulse's energy, 196.72 dB re 1 uPa^2 s at 1 m); LFM 1 s and 4 s
 `--combine cfar` (plain and bank; 45 and 173 hypotheses a beam). The 4 s runs at 197 dB carry +6.02 dB of energy over 1 s.
@@ -1606,7 +1606,7 @@ crossing target through the chain; several seeds.
 
 HFM.1 item 1 and HFM.6 say the 12 km scene was not run. It has been: Hugging Face job
 6b091ba66c5d61fff188a75c, branch `txstudy` at `9bb1b62`, NVIDIA L4, simulator and chain on the
-device, C++ engine, `popoto_12km_large_submerged`, 6 pings, 2 background pings; the JSON is in the
+device, C++ engine, `flank_12km_large_submerged`, 6 pings, 2 background pings; the JSON is in the
 approved dataset under `doppler_hfm12` (not committed). Ours; one seed. These records carry the
 simulator's centre-frequency reverberation Doppler (D-249).
 
@@ -1633,7 +1633,7 @@ m/s (as D-232 found). Next: the deep site at sea state 4 or 5 with both sweeps (
 
 GL.8's counts were made with the simulator's centre-frequency reverberation Doppler. With the
 per-frequency law the default (D-251) and the notch, on the device (job 6b0947c354072e8b71697a5a,
-tree `81364e0`, `popoto_12km_large_submerged_tone`, 4 target-free pings, default budget, both
+tree `81364e0`, `flank_12km_large_submerged_tone`, 4 target-free pings, default budget, both
 engines): tone path off 1 false detection; on with the lobe notch off 17, all on a lobe's ridge; on
 with the notch (auto) 0. At 3 a ping: off 16; on with the notch 25, of which 3 are the tone's. Not
 shown: more pings, the far-sidelobe case on a real scene.
@@ -1643,7 +1643,7 @@ shown: more pings, the far-sidelobe case on a real scene.
 ### D5.1 What failed, is uncertain or was not run (read first)
 
 1. **The defect is not shown removed on the scenes that showed it.** `flank_patrol_doppler_tone` (D-241) and
-   `popoto_12km_large_submerged` with alternating pings (D-243) need eigenray simulation that does not finish on this
+   `flank_12km_large_submerged` with alternating pings (D-243) need eigenray simulation that does not finish on this
    CPU, and no cached records of them exist here. The GPU job's `tone` and `ls12` sub-runs now take a second pass with
    the option on (section D5.4); not run.
 2. **Free-field forms do not reproduce it** (labelled: `--set fidelity=free_field --set reverberation=[]`, not a
@@ -1666,8 +1666,8 @@ shown: more pings, the far-sidelobe case on a real scene.
    0.05 m/s default is assumed, unconfirmed). The design adds one classifier rule (D5.2: the existing rules cannot read
    the filter).
 6. Off is the chain as before: 10 of 10 report hashes (processing_seconds removed) equal a build of the base
-   `c77190e`, with the defaults and with `tracker.range_rate: off` said explicitly: `flank_patrol` and `popoto_12km`
-   (3 pings each, defaults), the tone path on `popoto_12km_doppler` (3 pings) and on alternating synthetic pings (8,
+   `c77190e`, with the defaults and with `tracker.range_rate: off` said explicitly: `flank_patrol` and `flank_12km`
+   (3 pings each, defaults), the tone path on `flank_12km_doppler` (3 pings) and on alternating synthetic pings (8,
    still and under way), each in both engines.
 
 ### D5.2 Design
@@ -1749,17 +1749,17 @@ options). `test_doppler_gpu_job.py`: the eval tool's switch and the second passe
 `GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=tone,ls12` (tools/gpu_job.sh with GPUSONAR_ORACLES=1 for Bellhop): the `tone`
 sub-run runs `flank_patrol_doppler_tone` as before (-> `doppler_tone_eval.json`) and then again on the same cached
 pings with `--tracker-range-rate update --background 0` (-> `doppler_tone_eval_rate.json`); `ls12` adds the same second
-pass to `popoto_12km_large_submerged_tone` and to the alternating 12 pings of `popoto_12km_large_submerged`
+pass to `flank_12km_large_submerged_tone` and to the alternating 12 pings of `flank_12km_large_submerged`
 (`ls12_tone_train_rate.json`, `ls12_tone_alternate12_rate.json`; its default limit 80 -> 110 min). Each JSON gives per
 target the class ping by ping (`kinds`), `first_mover_ping`, and the last ping's speed, true speed and velocity error:
 the before -> after of D-241's small vehicle and D-243's oblique target in one job.
 
 ## Deep site at 12 km: the transmit table's noise-limited claims through the simulator and the chain (2026-11-27, branch `deepsea`, issue `sonar-rctz`; prepared, the device run not yet made)
 
-Appended; nothing above was rewritten. The trade study's transmit table (`docs/design/popoto_trade_study.md` sections 0
+Appended; nothing above was rewritten. The trade study's transmit table (`docs/design/flank_trade_study.md` sections 0
 and 0a; D-247) rests on the deep, noise-limited site, but the only real-scene run (HFM.8) was the reverberation-limited
 shelf. The owner has since set the requirement's sea state (D-255): the **baseline** is the shipped face (1 s, 197 dB)
-up to sea state 3; an **alternate**, `configs/builds/popoto_face_3x32_ss5.yaml` (the same face with 4 s at 200 dB, the
+up to sea state 3; an **alternate**, `configs/builds/flank_face_3x32_ss5.yaml` (the same face with 4 s at 200 dB, the
 least energy with a single listed projector that holds both classes at sea state 5 with the bubble law: +2.0 / +2.9 dB
 by the planner), at sea state 5. This section is the acceptance check of both. Every number is **ours**.
 
@@ -1792,12 +1792,12 @@ by the planner), at sea state 5. This section is the acceptance check of both. E
 
 ### DS.2 The scenes (`configs/scenarios/`, opt-in, new files)
 
-`popoto_12km_deep` (the planning site `deep_no_bottom_return` by name) and `popoto_12km_deep_sea_state_5`
+`flank_12km_deep` (the planning site `deep_no_bottom_return` by name) and `flank_12km_deep_sea_state_5`
 (`deep_no_bottom_return_sea_state_5` by name, the apl_1994 law); sea states 3 and 4 by `--set environment.sea_state=N`.
 Image-source paths, direct and surface image only: the cheapest tier that carries the surface path, its roughness, the
 bubble loss and the site's noise, and the planner's own paths ("direct path and surface image (no bottom return),
 isovelocity"); no Bellhop is needed (the water has no profile). The three-row face at 225 m under way at 1.5 m/s;
-`popoto_12km_large_submerged`'s three hulls unchanged, a ship at +29.2 degrees (range rate -3.65 m/s) and a +25 dB point
+`flank_12km_large_submerged`'s three hulls unchanged, a ship at +29.2 degrees (range rate -3.65 m/s) and a +25 dB point
 moving with the platform (range rate 0: the planner's zero-speed prediction for every waveform). Cost on this CPU:
 17 s a ping (1 s linear, 96 channels), 567 s a ping (4 s hyperbolic, sampled).
 
@@ -1813,9 +1813,9 @@ crossing hull +2.53 against +1.76 (3 of 3), and the closing hull, the oblique hu
 ### DS.4 The stale outputs of D-251 (issue `sonar-rar0`; `tools/regen_stale.py --list`)
 
 Stale (a moving platform and boundary reverberation), rerun by the `regen` sub-run: `doppler_bank_eval.json`'s
-`popoto_far_mover` and `popoto_12km`; `doppler_d3_eval.json`'s two `cfar_scenes` and `tone_p12`;
+`flank_far_mover` and `flank_12km`; `doppler_d3_eval.json`'s two `cfar_scenes` and `tone_p12`;
 `doppler_large_submerged_eval.json`'s `bank`, `alternate` and `train_one_ping`; `doppler_baseline.json`'s runs with a
-moving platform (`fp_v15`, `fp_v15_lfm`, `fm_*`, `k12_*`, `sp_scene`, `rs_mono`, `rs_bi`); `docs/design/popoto_12km.json`
+moving platform (`fp_v15`, `fp_v15_lfm`, `fm_*`, `k12_*`, `sp_scene`, `rs_mono`, `rs_bi`); `docs/design/flank_12km.json`
 whole. Not stale: every part from `flank_patrol` (platform still; one ping's record SHA-256 equal under `doppler:
 per_frequency` and `doppler: centre` here), the noise-only and planner parts. Kept as they were and not reproducible at
 this tree: `tone_p12_wholetrain` (before 51d2b12 and 80df69d) and the first run's truth summary (LS.1 item 7).
@@ -1825,7 +1825,7 @@ numbers come back exactly); `examples/classify_rules_eval_quick.md` rerun: uncha
 
 ## Deep site at 12 km: measured (appended 2026-11-27; jobs 6b0a02346c5d61fff18a11a1, 6b0a02356c5d61fff18a11a4; nothing above rewritten)
 
-NVIDIA L4, tree `deepsea` at `1166ca6`, simulator and chain on cuda, `popoto_12km_deep_sea_state_5` at sea states 3, 4,
+NVIDIA L4, tree `deepsea` at `1166ca6`, simulator and chain on cuda, `flank_12km_deep_sea_state_5` at sea states 3, 4,
 5 (`--set environment.sea_state`), 6 pings and 4 target-free pings a case, the C++ chain (the Python chain on `ss3_lfm1`:
 equal to 6e-7 dB and the same detections). Ours; one seed; site illustrative; class values assumed. Every figure:
 `docs/tasks/doppler_deep12_eval.json` (`tools/deep12_eval.py`). Held: detected on half the pings or more (the design's
@@ -1916,7 +1916,7 @@ point's agreement.
   the crossing hull 5 of 6 (bank 5, linear 4), the point +2.17 dB (bank +1.29); at the plain chain's cost. What it costs:
   no bank; a range bias of 3 T = 12 m per m/s at 4 s (-67 m at 5.6 m/s closing); its 1 / f^2 spectrum on a projector
   whose response across 4-6 kHz is not known. It does not accept the resolved hull at sea state 5 either. The config
-  (`configs/builds/popoto_face_3x32_ss5.yaml`) still carries the linear sweep: the owner's choice.
+  (`configs/builds/flank_face_3x32_ss5.yaml`) still carries the linear sweep: the owner's choice.
 
 ### DM.4 Every case and target, worst first (measured less predicted)
 
@@ -2050,26 +2050,26 @@ the old runs; they are not separated.
    **no longer tracked at the last ping** (was `uncertain`, 17.5 m from the truth; both engines), with the tone path off
    and on; its detections are as before (3 of 3 sweep pings, 3 of 3 tone pings, rates -5.602 / -5.582 / -5.595 m/s). Not
    investigated.
-2. `doppler_d3_eval.json` `tone_p12` (`popoto_12km_doppler`, D3): the background is now 4 pings (the committed one had 2,
+2. `doppler_d3_eval.json` `tone_p12` (`flank_12km_doppler`, D3): the background is now 4 pings (the committed one had 2,
    the recorded command says 4): tone path off 1 -> 4 false detections at the default budget (0.5 -> 1.0 a ping), 11 -> 30
    at 3 a ping (5.5 -> 7.5 a ping); tone path on 0 -> 0 at the default budget, 8 -> 24 at 3 a ping (24 attributed: 21 the
    sweep's, 3 the tone's, none on a lobe's ridge). The ship as before: 0 of 6 with the default chain, 6 of 6 with the
    tone path, the rate on 1 ping (-0.573 m/s), snr within 0.1 dB.
-3. `combine: cfar` background at 3 a ping (D3.2): `popoto_12km` off 20 -> 16, cfar 7 -> 12; `popoto_far_mover` off 18 -> 16,
-   cfar 17 -> 11; `popoto_12km_large_submerged` off 20 -> 16, cfar 7 -> 8. At the default budget 0 -> 0 everywhere.
-4. Margins (9.4, D3.2, LS.3), both engines equal as before: `popoto_12km` ship off 9.11 -> 9.11, max 5.57 -> 5.57, cfar
-   9.63 -> 9.63 dB; `popoto_far_mover` ship 12.35 -> 12.36, max 8.84 -> 8.83, cfar 13.65 -> 13.63; large submerged off
+3. `combine: cfar` background at 3 a ping (D3.2): `flank_12km` off 20 -> 16, cfar 7 -> 12; `flank_far_mover` off 18 -> 16,
+   cfar 17 -> 11; `flank_12km_large_submerged` off 20 -> 16, cfar 7 -> 8. At the default budget 0 -> 0 everywhere.
+4. Margins (9.4, D3.2, LS.3), both engines equal as before: `flank_12km` ship off 9.11 -> 9.11, max 5.57 -> 5.57, cfar
+   9.63 -> 9.63 dB; `flank_far_mover` ship 12.35 -> 12.36, max 8.84 -> 8.83, cfar 13.65 -> 13.63; large submerged off
    7.98 -> 7.99 (closing), 9.22 -> 9.22 (oblique), 11.41 -> 11.38 (crossing), cfar 8.78 -> 8.81, 10.08 -> 10.09,
    12.00 -> 11.99; classes as before (the crossing hull `static` with cfar). The train ping (LS.3): closing snr 17.8 -> 17.9
    (bank off), 18.5 -> 18.3 (tone path); crossing 24.5 -> 24.3; tone margins and rates as before.
-5. The bank's cost (9.5): the regenerated scenes' times are now the L4's, not this CPU's: `popoto_12km` C++ 0.020 s plain,
+5. The bank's cost (9.5): the regenerated scenes' times are now the L4's, not this CPU's: `flank_12km` C++ 0.020 s plain,
    0.098 s with the bank (5.0 times; the CPU's 25 times, table 9.5, is no longer in the file), cfar 0.108 s (5.8 times);
-   `popoto_far_mover` 0.060 / 0.348 s (5.8 times; CPU 51), cfar 0.376 s (6.3 times).
+   `flank_far_mover` 0.060 / 0.348 s (5.8 times; CPU 51), cfar 0.376 s (6.3 times).
 6. `doppler_baseline.json` (section 3.2): within 0.1 dB everywhere but `sst_pursuit`'s bank 12.7 -> 12.5 dB (gain over its
-   zero hypothesis 28.3 -> 28.1); `popoto_12km` 24.0 / 25.9 (the trade study's +1.9 dB bank credit, unchanged),
-   `popoto_far_mover` 27.2 / 27.8, the flank under way (`fp_v15*`) as before; the reverberation spectra (2.1) the same
+   zero hypothesis 28.3 -> 28.1); `flank_12km` 24.0 / 25.9 (the trade study's +1.9 dB bank credit, unchanged),
+   `flank_far_mover` 27.2 / 27.8, the flank under way (`fp_v15*`) as before; the reverberation spectra (2.1) the same
    peaks, two -10 dB edges moved by 0.4 and 0.06 Hz.
-7. `docs/design/popoto_12km.json` (RESULTS "The 12 km study, rerun"): every case's pings detected, median SNR and track
+7. `docs/design/flank_12km.json` (RESULTS "The 12 km study, rerun"): every case's pings detected, median SNR and track
    ping as before (winter sand two rows 31.4 -> 31.5 dB; Bellhop two rows "several possible elevations" on 5 -> 4 pings);
    class cases: the same detections and classes; speed errors moved by up to 0.5 m/s (the cylinder -1.95 -> -1.17 m/s);
    the Bellhop submerged mover's reported depth 27 -> 9 m (sigma 2.5 km, truth 60 m inside two sigma, as before).
@@ -2146,9 +2146,9 @@ where detected on every ping (`ss3_hfm2` +6.12 against +5.80; `ss5_hfm4p203` +5.
 - **What a decision would change** (the owner's; none made here):
   - a hyperbolic sweep in a build: `python/gpusonar/buildspec.py` first (its `projector.waveform.type` takes `lfm` or `cw`
     only: an `hfm` type writing `{type: sampled, source: hfm}` into the generated sonar, with tests); then the build
-    (`configs/builds/popoto_face_3x32.yaml` for the baseline, `popoto_face_3x32_ss5.yaml` for the alternate) and
-    `tools/build_from_spec.py --write-shipped` (`configs/sonars/popoto_long_range_3row*.yaml` with the window opening at the
-    new blind range, `configs/deploy/popoto_vehicle_elevation*.yaml`); then the generated documents (`docs/DESIGN.md`,
+    (`configs/builds/flank_face_3x32.yaml` for the baseline, `flank_face_3x32_ss5.yaml` for the alternate) and
+    `tools/build_from_spec.py --write-shipped` (`configs/sonars/flank_long_range_3row*.yaml` with the window opening at the
+    new blind range, `configs/deploy/flank_vehicle_elevation*.yaml`); then the generated documents (`docs/DESIGN.md`,
     `docs/handoff/hardware_builds.json`, `docs/design/projector_requirements.json`, the depth plan) and every result of the
     three-row face. The chain needs no change for the hyperbolic sweep (HFM.3); the bank refuses it;
   - the bank in the baseline instead: the deployment file's `chain.doppler: {mode: sweep_bank, combine: cfar}`, which reverses
@@ -2158,17 +2158,17 @@ where detected on every ping (`ss3_hfm2` +6.12 against +5.80; `ss5_hfm4p203` +5.
 ## The baseline becomes the 2 s hyperbolic sweep (D-256; 2026-11-28, branch `hfmbase`, issue `sonar-7h6q`)
 
 Appended; nothing above was rewritten. The owner (D-256): the 12 km long-range baseline transmits a hyperbolic sweep of 2 s at
-197 dB rms, 4-6 kHz, plain matched filter, every Doppler option off. Configured in `configs/sonars/popoto_long_range.yaml`
-(POP-3's file) and the face builds `configs/builds/popoto_face_{1,2,3}x32.yaml` (`projector.waveform.type: hfm`, a new type of
+197 dB rms, 4-6 kHz, plain matched filter, every Doppler option off. Configured in `configs/sonars/flank_long_range.yaml`
+(FLK-3's file) and the face builds `configs/builds/flank_face_{1,2,3}x32.yaml` (`projector.waveform.type: hfm`, a new type of
 the build spec that writes `{type: sampled, source: hfm}`). Every number below is **ours**; the CPU runs are quick forms.
 
 ### HB.1 What got worse, is uncertain or was not run (read first)
 
 1. **Nothing inside 1.5 km.** The window opens at c T / 2 = 1500 m (750 m before). The three row and elevation scenes that
-   showed the stacked rows at about 1 km (`popoto_elevation_free`, `popoto_elevation_shallow`, `popoto_elevation_rehearsal`)
+   showed the stacked rows at about 1 km (`flank_elevation_free`, `flank_elevation_shallow`, `flank_elevation_rehearsal`)
    now state the former 1 s linear sweep by override, targets kept; the face builds' own simulated trials moved their near
    target from 1000 m to 1700 m. The stacked rows' elevation at 12 km with the new baseline is shown only by
-   `tests/python/test_buildspec.py` (`popoto_12km_3row`, image-source and Bellhop: detected and tracked on both engines);
+   `tests/python/test_buildspec.py` (`flank_12km_3row`, image-source and Bellhop: detected and tracked on both engines);
    no depth figure at 12 km was measured here. Whether a short-range mode is wanted (a short pulse for the first
    kilometres) is a question for the owner.
 2. **A range bias on movers the plain filter cannot remove**: f_stop T / B = 6 m per m/s of range rate (closing reads
@@ -2180,7 +2180,7 @@ the build spec that writes `{type: sampled, source: hfm}`). Every number below i
    target 6 of 6, the resolved hulls by **+1.28 (closing) and +0.73 dB (oblique): thin**; sea state 4 not held (`ss4_hfm2`).
    `ss3_baseline` (the shipped sonar with no waveform set) is not run yet: GPU job below.
 4. **The face's own simulated rehearsal fails its depth check at the new near range.** `tools/build_from_spec.py
-   popoto_face_3x32 --self-test`: free field and the board stream pass; the rehearsal (100 m of water, a target at 60 m,
+   flank_face_3x32 --self-test`: free field and the board stream pass; the rehearsal (100 m of water, a target at 60 m,
    now 1.7 km out) gives depths 28, 35 m and none on its three pings where 60 is true (C++ and Python alike): not honest.
    With the 1 s linear sweep at 1.7 km it gives no depth on any ping; at the former 1000 m with that sweep it is honest
    (59, 60, 63 m). So it is the geometry the blind range forces, not the sweep. Not fixed; the multipath-sigma tests keep
@@ -2215,55 +2215,55 @@ predicted change is (6 - 2.5) m per m/s x the range rate (the HFM's bias less th
 
 | Scene (target, range rate) | Detected | Margin (dB) | Range error (m), change predicted | Tracked (class) | False, 1 target-free ping |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_face_2row_shallow` (target, -0.20 m/s) | 3 -> 3 of 3 | 19.45 -> 21.00 | -0.5 -> -1.0 (-0.7) | yes -> yes (uncertain) | 0 -> 0 |
-| `popoto_12km_two_ships` (ship_b, -0.37) | 3 -> 3 | 5.56 -> 7.40 | -0.4 -> -1.6 (-1.3) | yes -> yes | 0 -> 0 |
-| `popoto_12km_two_ships` (ship_a, -0.37) | 3 -> 3 | 8.21 -> 11.28 | -2.1 -> -3.1 (-1.3) | yes -> yes | |
-| `popoto_12km_2row` (ship, -0.37) | 3 -> 3 | 10.51 -> 13.54 | -2.2 -> -3.3 (-1.3) | yes -> yes | 0 -> 0 |
-| `popoto_12km_3row` (ship, -0.37) | 3 -> 3 | 12.33 -> 15.49 | -1.2 -> +0.1 (-1.3) | yes -> yes | 0 -> 0 |
-| `popoto_12km` (ship, -0.37) | 3 -> 3 | 8.08 -> 11.57 | -2.2 -> -3.1 (-1.3) | yes -> yes | 0 -> 0 |
+| `flank_face_2row_shallow` (target, -0.20 m/s) | 3 -> 3 of 3 | 19.45 -> 21.00 | -0.5 -> -1.0 (-0.7) | yes -> yes (uncertain) | 0 -> 0 |
+| `flank_12km_two_ships` (ship_b, -0.37) | 3 -> 3 | 5.56 -> 7.40 | -0.4 -> -1.6 (-1.3) | yes -> yes | 0 -> 0 |
+| `flank_12km_two_ships` (ship_a, -0.37) | 3 -> 3 | 8.21 -> 11.28 | -2.1 -> -3.1 (-1.3) | yes -> yes | |
+| `flank_12km_2row` (ship, -0.37) | 3 -> 3 | 10.51 -> 13.54 | -2.2 -> -3.3 (-1.3) | yes -> yes | 0 -> 0 |
+| `flank_12km_3row` (ship, -0.37) | 3 -> 3 | 12.33 -> 15.49 | -1.2 -> +0.1 (-1.3) | yes -> yes | 0 -> 0 |
+| `flank_12km` (ship, -0.37) | 3 -> 3 | 8.08 -> 11.57 | -2.2 -> -3.1 (-1.3) | yes -> yes | 0 -> 0 |
 
 The gallery's long-range scenes, `tools/gallery.py --quick --backend host --no-animation` (4 pings, 16 arrivals), worst first:
 
 | Scene | Detections a ping | Ship tracked; position error (m) | Peak over median, 32 hydrophones (dB) | Classes | Seconds (simulation and chain) |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_env_deep_silt_1000m` | 2,2,3,3 -> 1,1,1,2 | no -> no (a track 301 m off, before and after) | 11.9 -> 11.9 | mover 1, multipath 1 -> mover 1 | 31 -> 205 |
-| `popoto_env_summer_mud_60m` | 0 -> 0 (the summer shadow) | no -> no | 12.4 -> 12.5 | none -> none | 29 -> 248 |
-| `popoto_12km` | 1,2,2,1 -> 1,1,2,3 | yes, 1.3 -> 2.9 | 23.2 -> 28.3 | mover -> mover | 62 -> 362 |
-| `popoto_env_gravel_30m` | 1,1,1,1 -> 1,1,1,1 | yes, 16.9 -> 18.4 | 34.6 -> 35.2 | mover -> mover | 46 -> 355 |
-| `popoto_env_winter_sand_200m` | 4,5,5,5 -> 4,5,5,5 | yes, 8.3 -> 8.6 | 31.2 -> 33.6 | mover 1, multipath 4 -> the same | 41 -> 346 |
+| `flank_env_deep_silt_1000m` | 2,2,3,3 -> 1,1,1,2 | no -> no (a track 301 m off, before and after) | 11.9 -> 11.9 | mover 1, multipath 1 -> mover 1 | 31 -> 205 |
+| `flank_env_summer_mud_60m` | 0 -> 0 (the summer shadow) | no -> no | 12.4 -> 12.5 | none -> none | 29 -> 248 |
+| `flank_12km` | 1,2,2,1 -> 1,1,2,3 | yes, 1.3 -> 2.9 | 23.2 -> 28.3 | mover -> mover | 62 -> 362 |
+| `flank_env_gravel_30m` | 1,1,1,1 -> 1,1,1,1 | yes, 16.9 -> 18.4 | 34.6 -> 35.2 | mover -> mover | 46 -> 355 |
+| `flank_env_winter_sand_200m` | 4,5,5,5 -> 4,5,5,5 | yes, 8.3 -> 8.6 | 31.2 -> 33.6 | mover 1, multipath 4 -> the same | 41 -> 346 |
 
 Unchanged by construction (their transmit hashed equal before and after: type, band, length, levels, replica, window): the
-scenes that state their own pulse (`popoto_12km_large_submerged` and the three elevation scenes, now by override; the trains
-`popoto_12km_doppler`, `popoto_12km_large_submerged_tone`, `popoto_far_mover_doppler`), every 0.1 s static and test-AUV scene, the
-27.5 kHz Popoto scenes, `popoto_far_mover` (6-10 kHz). FLS, SAS and flank_32: no resolved config changed; one simulated ping each
-of `point_grid_flank_32`, `point_grid_fls_300k`, `point_grid_sas_auv`, `point_grid_popoto_8` hashed equal before and after.
+scenes that state their own pulse (`flank_12km_large_submerged` and the three elevation scenes, now by override; the trains
+`flank_12km_doppler`, `flank_12km_large_submerged_tone`, `flank_far_mover_doppler`), every 0.1 s static and test-AUV scene, the
+27.5 kHz Flank scenes, `flank_far_mover` (6-10 kHz). FLS, SAS and flank_32: no resolved config changed; one simulated ping each
+of `point_grid_flank_32`, `point_grid_fls_300k`, `point_grid_sas_auv`, `point_grid_flank_8` hashed equal before and after.
 
-### HB.3 The planner, the trade study, POP-3
+### HB.3 The planner, the trade study, FLK-3
 
 - Free field, the ship-sized +25 dB at 12 km (`buildspec.performance`): one row's SNR 14.6 -> 17.6 dB; margin 1 / 2 / 3 rows
   -1.1 / +1.4 / +2.9 -> **+1.9 / +4.4 / +5.9 dB** (detection probability 0.22 / 0.87 / 0.99 -> 0.94 / 1.00 / 1.00): +3.01 dB of
   energy, the thresholds 0.019 / 0.014 / 0.012 dB lower for the window from 1.5 km.
-- The depth plan (`docs/design/popoto_depth_planner.json`, three rows, recommended own depth): +3.0 dB at the noise-limited
+- The depth plan (`docs/design/flank_depth_planner.json`, three rows, recommended own depth): +3.0 dB at the noise-limited
   sites, +1.6 to +2.9 at the reverberation-limited ones; held at the same 4 of 6 sites by both classes; at
   `deep_no_bottom_return_sea_state_5` -4.0 / -3.1 dB (`large_submerged` / `ship`; -7.1 / -6.1 before); `summer_60m_mud_profile`
   -1.7 / -93.1 (-4.7 / -96.1). Every site equals the trade study's `2 s 197 dB` column within 0.001 dB.
 - The trade study's section 0 marks `2 s 197 dB` as shipped (hyperbolic) and `1 s 197 dB` as shipped until D-256; the grid
   sections 1 to 6 stay of the 1 s sweep they were run at, now said so; the requirement sentence follows the shipped option
   (deep site up to sea state 3 with the bubble law, 4 without it).
-- POP-3: `met` true and the status "partly met" as before (the summer mud's shadow is held by neither design); the cell now
+- FLK-3: `met` true and the status "partly met" as before (the summer mud's shadow is held by neither design); the cell now
   reads the baseline as measured holding every target at sea state 3 (thin), sea state 4 not held, and the alternate a
   placeholder needing a larger transmitter not yet identified.
 
 ### HB.4 The GPU job (not run here)
 
-- The full gallery: `GPUSONAR_JOB=gallery` (the long-range scenes with the 2 s sweep; `docs/handoff/examples/live_popoto_12km_*`
+- The full gallery: `GPUSONAR_JOB=gallery` (the long-range scenes with the 2 s sweep; `docs/handoff/examples/live_flank_12km_*`
   and `docs/figures`).
 - The deep-site acceptance of the baseline from its own config: `GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=deep12
   GPUSONAR_DOPPLER_DEEP12_CASES=ss3_baseline,ss4_baseline,ss5_baseline,ss3_lfm1`, then `tools/deep12_eval.py DIR --json
   docs/tasks/doppler_deep12_eval.json` (keep the committed rows: merge), which makes `acceptance.baseline` the measured
   `ss3_baseline` instead of its stand-in `ss3_hfm2`.
 - The main target on the shelf with the baseline: `GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=hfm12 GPUSONAR_DOPPLER_HFM12_BASELINE=only`
-  (`popoto_12km_large_submerged`, which keeps its 1 s linear sweep as the bank's scene, with the 2 s hyperbolic sweep set).
+  (`flank_12km_large_submerged`, which keeps its 1 s linear sweep as the bank's scene, with the 2 s hyperbolic sweep set).
 
 ## The short-range mode (2026-11-28, branch `shortmode`, issue `sonar-9ed5`; opt-in)
 
@@ -2272,9 +2272,9 @@ a sonar's `short_range` block sends the same sweep cut to 0.25 s in its own slot
 the options not chosen and their numbers, is `docs/design/short_range_mode.md`. Worst first: it costs the long mode 18 %
 of its update rate (cycle 23.2 s instead of 18.93 s). Its short pulse has 9.0 dB less energy. The simulator does not model
 one ping's echoes arriving in the next ping's window. `xl_auv` at +5 dB barely meets at the hand-over. On
-`popoto_short_range_mode` (free field, both engines equal): the object at 800 m is seen on 5 of 5 short pings and on no
+`flank_short_range_mode` (free field, both engines equal): the object at 800 m is seen on 5 of 5 short pings and on no
 baseline ping; a mover crossing 1.5 km is one track; the 12 km ship's detections equal the baseline's at the same transmit
-times. The rows' elevation at 1 km works on the short pings (`popoto_elevation_short_range`). *(Amended in D-269
+times. The rows' elevation at 1 km works on the short pings (`flank_elevation_short_range`). *(Amended in D-269
 `40b88ebd` and D-271 `084ff30c` on `claude/post-d267-audit-fixes`: observable-window tracking classifies the 12 km ship
 `"mover"` and 800 m object `"static"` instead of `"uncertain"`, retains near tracks at `every: 3` at 93 % of the long
 update rate, holds `8 m/s` overlap movers across `42 m` HFM steps, and simulates cross-ping echoes and boundary
@@ -2285,25 +2285,25 @@ by at most `+0.077 dB` at `r_prev = R + 3.19 km`.)*
 
 `GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=regen` on an NVIDIA L4 (tree `169a7e5f`, simulator and chain identical at
 `bd3fa6f0` for all single-row and non-elevation Doppler scenes; `tools/regen_stale.py`), plus CPU regeneration of
-`docs/design/popoto_depth_planner.{json,png}`, `docs/design/popoto_trade_study.{json,md}` (`shelf_with_measured_gain` +
+`docs/design/flank_depth_planner.{json,png}`, `docs/design/flank_trade_study.{json,md}` (`shelf_with_measured_gain` +
 `--report`), and `docs/DESIGN.md` under D-272's default `propagation.reflection_phase: exp_plus_iwt` (`M-1`, `+Phi` /
 `+1j` sub-critical reflection and Bellhop `.arr` phase). Old (`d120c44d` / D-260) -> new (`bd3fa6f0` / D-273), worst
 first, both engines equal:
 
 1. **Worse or shifted margins.**
-   - `doppler_large_submerged_eval.json` `bank` (`popoto_12km_large_submerged`, `combine: cfar`, 6 pings): bank `off`
+   - `doppler_large_submerged_eval.json` `bank` (`flank_12km_large_submerged`, `combine: cfar`, 6 pings): bank `off`
      mean margin `7.99 -> 7.83 dB` (`closing`, `mover`), `9.22 -> 8.65 dB` (`oblique`, `mover`), `11.38 -> 11.16 dB`
      (`crossing`, `mover -> static`), all `6/6` detected and tracked; bank `on` (`cfar`) `8.81 -> 9.06 dB` (`closing`,
      `mover`), `10.09 -> 9.57 dB` (`oblique`, `mover`), `11.99 -> 11.67 dB` (`crossing`, **`static -> mover`**, so all
      three hulls are now classified `mover` with `cfar`). Target-free background (4 pings): `0 / 0` at default budget,
      `16 / 8` at `3.0` (unchanged).
-   - `doppler_baseline.json` (`tools/doppler_study.py margin`): `k12_scene` (`popoto_12km`, 1 s LFM) zero-Doppler
+   - `doppler_baseline.json` (`tools/doppler_study.py margin`): `k12_scene` (`flank_12km`, 1 s LFM) zero-Doppler
      `24.05 -> 25.15 dB`, bank `25.94 -> 25.27 dB` (`gain_db` `+1.89 -> +0.12 dB`); `k12_cwhann` (1 s Hann CW)
      zero-Doppler `-12.20 -> -15.94 dB`, bank `34.73 -> 32.37 dB` (`gain_db` `+46.93 -> +48.31 dB`); `sp_scene`
      (`sst_pursuit`) unchanged (`-15.56` / `12.50 dB`).
-   - `doppler_bank_eval.json` and `doppler_d3_eval.json` (`cfar_scenes`): `popoto_far_mover` ship `off` `12.36 ->
+   - `doppler_bank_eval.json` and `doppler_d3_eval.json` (`cfar_scenes`): `flank_far_mover` ship `off` `12.36 ->
      12.82 dB`, `max` `8.83 -> 8.80 dB` (`net` `-3.53 -> -4.02 dB`), `cfar` `13.63 -> 13.61 dB` (`net` `+1.28 ->
-     +0.79 dB`); `popoto_12km` (1 s LFM override) ship `off` `9.11 -> 9.14 dB`, `max` `5.57 -> 5.66 dB` (`net` `-3.54 ->
+     +0.79 dB`); `flank_12km` (1 s LFM override) ship `off` `9.11 -> 9.14 dB`, `max` `5.57 -> 5.66 dB` (`net` `-3.54 ->
      -3.49 dB`), `cfar` `9.63 -> 9.70 dB` (`net` `+0.52 -> +0.56 dB`); all `6/6` detected, tracked `mover`, background
      counts unchanged (`0 / 0` default; `16 / 11` and `16 / 12` at `3.0`).
 2. **Better.**
@@ -2312,16 +2312,16 @@ first, both engines equal:
      path `on` on `6/6` pings — resolving D-260's item 1 regression above); `oblique` (`6/6`, `static`) and `crossing`
      (`3/3`, `uncertain`) as before. On `train_one_ping`, `oblique` with tone path `off` moves `0 -> 1` ping detected
      (`1/1` on all three hulls off and on).
-   - `popoto_depth_planner.json` and `popoto_trade_study.{json,md}` under `exp_plus_iwt`: on `shelf_100m_sand`,
-     `popoto_face_3x32` `xl_auv` (`+5 dB`) reach rises from `2.56 km` (`65 m` own depth, `-4.62 dB` at `12 km` under
+   - `flank_depth_planner.json` and `flank_trade_study.{json,md}` under `exp_plus_iwt`: on `shelf_100m_sand`,
+     `flank_face_3x32` `xl_auv` (`+5 dB`) reach rises from `2.56 km` (`65 m` own depth, `-4.62 dB` at `12 km` under
      `legacy_d36`) to **`4.90 km`** (`5 m` own depth, `-2.95 dB` at `12 km`; **`8.80 km`** and `-2.24 dB` with `3.38 dB`
      measured row gain; `10.36 km` noise-only). Across the 6 illustrative sites, `large_submerged` is now held at **5 of
      6** (only `deep_no_bottom_return_sea_state_5` `-4.0 dB` misses; `summer_60m_mud_profile` moves above `0 dB` for deep
      submerged targets while `ship` stays held at **4 of 6**, `-93.1 dB` in `summer_60m_mud_profile`).
 3. **Unchanged.**
-   - `doppler_d3_eval.json` `tone_p12` (`popoto_12km_doppler`): ship `0/6` off, `6/6` tracked `mover` on; 4 target-free
+   - `doppler_d3_eval.json` `tone_p12` (`flank_12km_doppler`): ship `0/6` off, `6/6` tracked `mover` on; 4 target-free
      pings `4 / 0` at default budget and `30 / 24` at `3.0` (`0` on a lobe's ridge).
-   - `docs/design/popoto_12km.json`: `by_rows` and `classes` detections, median SNRs and classes unchanged (run with the
+   - `docs/design/flank_12km.json`: `by_rows` and `classes` detections, median SNRs and classes unchanged (run with the
      1 s sweep override encoded in `regen_stale.py`, matching D-260's study definition).
 
 
@@ -2339,6 +2339,6 @@ ours, one seed, 6 pings a case). Worse or changed first:
   other case keeps its verdicts; no false detection at the default budget in any target-free ping.
 - Margins moved by up to 1.3 dB a target on one seed (`docs/tasks/face3x40_deep12_eval.json` saw up to 1.1 dB a seed for the
   same move on the 3 x 40). A one-seed difference of this size is not a trend.
-- The planner's predictions moved with the regenerated trade study (`docs/design/popoto_trade_study.json`, transmit table:
+- The planner's predictions moved with the regenerated trade study (`docs/design/flank_trade_study.json`, transmit table:
   `large_submerged` at sea state 3 +5.38 -> +4.32 dB, own depth 445 -> 325 m). `docs/tasks/deep12_round3_predictions.json`
   is the record of what was predicted before the run and was not rewritten (D-323, D-325).

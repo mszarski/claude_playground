@@ -22,14 +22,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 C = 1500.0                                   # the builds' nominal sound speed (buildspec, acoustics.NOMINAL_SOUND_SPEED)
 HFM_2S = {"type": "hfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0, "window_alpha": 0.1,
           "source_level_db_rms": 197.0}
-FACES = ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32")      # the stages of the 12 km face: the baseline
-LINEAR_BUILDS = {"popoto_static_2x32": 0.1, "popoto_static_3x32": 0.1, "popoto_testauv_1x32": 0.1}
+FACES = ("flank_face_1x32", "flank_face_2x32", "flank_face_3x32")      # the stages of the 12 km face: the baseline
+LINEAR_BUILDS = {"flank_static_2x32": 0.1, "flank_static_3x32": 0.1, "flank_testauv_1x32": 0.1}
 # Scenes on a long-range sonar that keep the former 1 s linear sweep by explicit statement, and why (their files say so too).
 LINEAR_SCENES = {
-    "popoto_12km_large_submerged": "the sweep bank's scene (D4, D-243, HFM.8): the bank takes a linear sweep only",
-    "popoto_elevation_free": "row and elevation geometry at about 1 km: inside the 2 s pulse's 1.5 km blind range",
-    "popoto_elevation_shallow": "row and elevation geometry at 1 km: inside the 2 s pulse's 1.5 km blind range",
-    "popoto_elevation_rehearsal": "the elevation rehearsal at about 1 km: inside the 2 s pulse's 1.5 km blind range",
+    "flank_12km_large_submerged": "the sweep bank's scene (D4, D-243, HFM.8): the bank takes a linear sweep only",
+    "flank_elevation_free": "row and elevation geometry at about 1 km: inside the 2 s pulse's 1.5 km blind range",
+    "flank_elevation_shallow": "row and elevation geometry at 1 km: inside the 2 s pulse's 1.5 km blind range",
+    "flank_elevation_rehearsal": "the elevation rehearsal at about 1 km: inside the 2 s pulse's 1.5 km blind range",
 }
 
 
@@ -50,7 +50,7 @@ def _with_waveform(name, waveform):
 # --- the build spec's `hfm` type ------------------------------------------------------------------------------------
 
 def test_spec_hfm_type_writes_the_analytic_hyperbolic_sweep():
-    spec = _with_waveform("popoto_face_3x32", {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1})
+    spec = _with_waveform("flank_face_3x32", {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1})
     assert not [i for i in bs.validate(spec) if i.level == "error"]
     w = bs.sonar_config(spec)["transmit"]["waveform"]
     assert {k: w[k] for k in HFM_2S} == HFM_2S and "source" not in w
@@ -59,7 +59,7 @@ def test_spec_hfm_type_writes_the_analytic_hyperbolic_sweep():
     assert rec.transmit.waveform.type == core.WaveformType.Hfm and rec.transmit.waveform.duration == pytest.approx(2.0)
     assert len(rec.transmit.waveform.replica) == 0                                        # closed-form analytic HFM (schema 1.1.0)
     assert bs.window_range(spec)[0] == pytest.approx(0.5 * C * 2.0) == 1500.0             # the window opens at the blind range
-    bad = _with_waveform("popoto_face_3x32", {"type": "chirp", "duration_s": 2.0})
+    bad = _with_waveform("flank_face_3x32", {"type": "chirp", "duration_s": 2.0})
     assert any(i.level == "error" and i.where == "projector.waveform" and "hfm" in i.message for i in bs.validate(bad))
     with pytest.raises(ValueError, match="lfm, hfm, cw"):
         bs.waveform_type_keys("chirp")
@@ -68,8 +68,8 @@ def test_spec_hfm_type_writes_the_analytic_hyperbolic_sweep():
 def test_what_the_pulse_derives_follows_the_two_second_hyperbolic_sweep():
     """Blind range c T / 2, ping interval 2 r_max / c + T, duty, energy a ping SL + 10 log10 T, the detector's threshold;
     against the former 1 s linear sweep of the same face."""
-    hfm = bs.derive(_with_waveform("popoto_face_3x32", {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1}))
-    lfm = bs.derive(_with_waveform("popoto_face_3x32", {"type": "lfm", "duration_s": 1.0, "window_alpha": 0.1}))
+    hfm = bs.derive(_with_waveform("flank_face_3x32", {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1}))
+    lfm = bs.derive(_with_waveform("flank_face_3x32", {"type": "lfm", "duration_s": 1.0, "window_alpha": 0.1}))
     assert hfm["pulse_s"] == 2.0 and hfm["blind_range_m"] == pytest.approx(1500.0) and lfm["blind_range_m"] == pytest.approx(750.0)
     assert hfm["window_m"] == [1500.0, 12700.0] and lfm["window_m"] == [750.0, 12700.0]
     assert hfm["ping_interval_s"] == pytest.approx(2.0 * 12700.0 / C + 2.0)                # 18.93 s
@@ -80,12 +80,12 @@ def test_what_the_pulse_derives_follows_the_two_second_hyperbolic_sweep():
     assert float(eq_h.snr(12000.0) - eq_l.snr(12000.0)) == pytest.approx(10.0 * np.log10(2.0), abs=1e-9)
     # The detector: the shorter window (1.5 to 12.7 km) needs a little less; the shape of the sweep does not enter.
     assert -0.1 < g_h["threshold_db"] - g_l["threshold_db"] <= 0.0
-    same = bs.derive(_with_waveform("popoto_face_3x32", {"type": "lfm", "duration_s": 2.0, "window_alpha": 0.1}))
+    same = bs.derive(_with_waveform("flank_face_3x32", {"type": "lfm", "duration_s": 2.0, "window_alpha": 0.1}))
     assert bs.detection(hfm)["threshold_db"] == pytest.approx(bs.detection(same)["threshold_db"], abs=1e-3)    # 1.3e-4 dB apart (the template's records)
 
 
 def test_a_linear_sweep_over_the_hyperbolic_base_is_stated_whole():
-    """The 0.1 s builds and the alternate extend popoto_long_range, whose waveform is analytic HFM: their generated files
+    """The 0.1 s builds and the alternate extend flank_long_range, whose waveform is analytic HFM: their generated files
     state `type: lfm`, so they resolve to an analytic linear sweep and nothing of the HFM."""
     for name, pulse in LINEAR_BUILDS.items():
         spec = bs.load(name)
@@ -104,7 +104,7 @@ def test_a_linear_sweep_over_the_hyperbolic_base_is_stated_whole():
 def test_the_shipped_long_range_sonar_is_a_two_second_hyperbolic_sweep_at_197_db():
     """D-256 + sonar-o6tv: analytic 2 s HFM at 197 dB rms, plain matched filter, range_doppler full by default."""
     from gpusonar import live
-    w = load_sonar_config("popoto_long_range")["transmit"]["waveform"]
+    w = load_sonar_config("flank_long_range")["transmit"]["waveform"]
     assert {k: w[k] for k in HFM_2S} == HFM_2S and "source" not in w
     for name in FACES:
         spec = bs.load(name)
@@ -117,7 +117,7 @@ def test_the_shipped_long_range_sonar_is_a_two_second_hyperbolic_sweep_at_197_db
             assert load_sonar_config(variant)["receive"]["window"]["range"][0] == 1500.0, variant
         rec = SonarModel.load(sonar).make_record(core.Pose())
         assert rec.transmit.waveform.type == core.WaveformType.Hfm and rec.transmit.waveform.duration == pytest.approx(2.0)
-    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"]
     assert "doppler" not in chain and live.chain_range_doppler(chain) == "full"
 
 
@@ -139,7 +139,7 @@ def test_no_long_range_scene_puts_a_target_inside_its_pulse():
     inside = []
     for name in list_configs("scenarios"):
         cfg = load_scenario_config(name)
-        if not isinstance(cfg.get("sonar"), str) or not cfg["sonar"].startswith(("popoto_long_range", "popoto_face_1row")):
+        if not isinstance(cfg.get("sonar"), str) or not cfg["sonar"].startswith(("flank_long_range", "flank_face_1row")):
             continue
         sonar_cfg = load_sonar_config(cfg["sonar"], cfg.get("sonar_overrides"))
         w = sonar_cfg["transmit"]["waveform"]
@@ -161,10 +161,10 @@ def test_the_alternate_transmits_four_second_hfm_at_203_db_with_unconfirmed_sour
     """Q68 (D-260): the sea-state-5 alternate upgrades from the former 4 s 200 dB LFM placeholder to 4.0 s analytic HFM at
     203.0 dB rms. Its source: until 2026-12-03 an `unconfirmed` `2 x Massa TR-1075D` pair (`projector.model` null); since then the
     owner's vertical stack of two Neptune T170 rings (`projector.model` names it; 203 dB at 19.1 % duty `unconfirmed`)."""
-    spec = bs.load("popoto_face_3x32_ss5")
+    spec = bs.load("flank_face_3x32_ss5")
     assert spec["projector"]["waveform"] == {"type": "hfm", "duration_s": 4.0, "window_alpha": 0.1}
     assert spec["projector"]["source_level_db_rms"] == 203.0 and spec["projector"]["model"] == "2 x Neptune T170 (vertical stack)"
-    text = (ROOT / "configs" / "builds" / "popoto_face_3x32_ss5.yaml").read_text()
+    text = (ROOT / "configs" / "builds" / "flank_face_3x32_ss5.yaml").read_text()
     assert "2 x Neptune T170 (vertical stack)" in text and "unconfirmed" in text and "2 x Massa TR-1075D" in text
     assert "2 x Neptune T170 (vertical stack)" in (ROOT / "docs" / "DESIGN.md").read_text()
 
@@ -186,7 +186,7 @@ def test_deep12_baseline_case_is_the_shipped_sonar_and_the_former_baseline_a_nam
 
 def _small_hfm_record():
     """An empty record of the shipped long-range sonar (the 2 s analytic hyperbolic sweep), at baseband over a short window."""
-    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}})
+    sonar = SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}})
     rec = sonar.make_record(core.Pose())
     assert rec.transmit.waveform.type == core.WaveformType.Hfm
     return rec
@@ -200,7 +200,7 @@ def test_both_engines_correct_analytic_hfm_range_doppler_by_default_and_honour_o
     from gpusonar import detect
     from gpusonar.live import LiveChain
     from gpusonar.sim import Scene, make_pose, simulate_ping
-    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [1800.0, 2300.0]}}})
+    sonar = SonarModel.load("flank_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [1800.0, 2300.0]}}})
     b = np.radians(20.0)
     u_los = np.array([np.sin(b), np.cos(b), 0.0])
     v_own = np.array([1.5, 0.0, 0.0])
@@ -241,7 +241,7 @@ def test_both_engines_refuse_explicit_range_doppler_on_a_sampled_pulse_and_auto_
     """D-256 + sonar-o6tv: on a sampled pulse (WaveformType.Arbitrary), explicit range_doppler ownship/full is refused in
     both engines; unset range_doppler resolves to off so an Arbitrary record processes cleanly."""
     from gpusonar.live import LiveChain
-    sampled_sonar = SonarModel.load("popoto_long_range",
+    sampled_sonar = SonarModel.load("flank_long_range",
                                     {"transmit": {"waveform": {"type": "sampled", "source": "hfm", "duration": 2.0}},
                                      "receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}})
     rec = sampled_sonar.make_record(core.Pose())
@@ -257,14 +257,14 @@ def test_both_engines_refuse_explicit_range_doppler_on_a_sampled_pulse_and_auto_
 
 @pytest.mark.skipif(__import__("gpusonar.sim", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 def test_both_engines_compress_the_shipped_hyperbolic_record_alike():
-    """popoto_12km with the shipped sonar (2 s analytic hyperbolic sweep), its eigenrays thinned to 16 arrivals and 2 pings:
+    """flank_12km with the shipped sonar (2 s analytic hyperbolic sweep), its eigenrays thinned to 16 arrivals and 2 pings:
     the two engines give the same detections and tracks, and the ship is detected on every ping."""
     import warnings
     from gpusonar.live import LiveChain
     from gpusonar.sim import run_scenario
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = run_scenario("popoto_12km", {"pings": {"count": 2}, "propagation": {"max_arrivals": 16}})
+        res = run_scenario("flank_12km", {"pings": {"count": 2}, "propagation": {"max_arrivals": 16}})
     assert res.records[0].transmit.waveform.type == core.WaveformType.Hfm and res.records[0].transmit.waveform.duration == pytest.approx(2.0)
     out = {}
     for engine in ("python", "cpp"):

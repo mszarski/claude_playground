@@ -29,7 +29,7 @@ def test_a_site_named_by_sea_state_states_the_tables_wind():
 
 def test_every_sea_state_and_wind_printed_together_agree_with_the_table():
     found = 0
-    for rel in ("configs/builds/environments/illustrative.yaml", "tools/popoto_depth_planner.py", "docs/DESIGN.md"):
+    for rel in ("configs/builds/environments/illustrative.yaml", "tools/flank_depth_planner.py", "docs/DESIGN.md"):
         for state, wind in pairs((ROOT / rel).read_text()):
             found += 1
             assert wind == acoustics.sea_state_wind_speed(state), f"{rel}: sea state {state} printed with {wind} m/s"

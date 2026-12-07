@@ -434,7 +434,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_ocean_front",
+   "scenario": "flank_12km_ocean_front",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -690,7 +690,7 @@
    "bellhop_program": null
   },
   {
-   "scenario": "popoto_env_deep_silt_1000m",
+   "scenario": "flank_env_deep_silt_1000m",
    "frequency_hz": 5000.0,
    "max_range_m": 11201.0,
    "grid": [
@@ -826,7 +826,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_env_winter_sand_200m",
+   "scenario": "flank_env_winter_sand_200m",
    "frequency_hz": 5000.0,
    "max_range_m": 9201.0,
    "grid": [
@@ -1130,7 +1130,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_env_gravel_30m",
+   "scenario": "flank_env_gravel_30m",
    "frequency_hz": 5000.0,
    "max_range_m": 4201.0,
    "grid": [
@@ -1266,7 +1266,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_trial_2000m",
+   "scenario": "flank_trial_2000m",
    "frequency_hz": 27500.0,
    "max_range_m": 2301.0,
    "grid": [
@@ -1402,7 +1402,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_trial_1000m",
+   "scenario": "flank_trial_1000m",
    "frequency_hz": 27500.0,
    "max_range_m": 1301.0,
    "grid": [
@@ -1676,7 +1676,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_two_ships",
+   "scenario": "flank_12km_two_ships",
    "frequency_hz": 5000.0,
    "max_range_m": 14001.0,
    "grid": [
@@ -1812,7 +1812,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km",
+   "scenario": "flank_12km",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -1948,7 +1948,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_2row",
+   "scenario": "flank_12km_2row",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -2084,7 +2084,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_3row",
+   "scenario": "flank_12km_3row",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -2220,7 +2220,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_doppler",
+   "scenario": "flank_12km_doppler",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -2356,7 +2356,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_env_summer_mud_60m",
+   "scenario": "flank_env_summer_mud_60m",
    "frequency_hz": 5000.0,
    "max_range_m": 5201.0,
    "grid": [
@@ -2907,7 +2907,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_large_submerged",
+   "scenario": "flank_12km_large_submerged",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -3043,7 +3043,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_12km_large_submerged_tone",
+   "scenario": "flank_12km_large_submerged_tone",
    "frequency_hz": 5300.0,
    "max_range_m": 13201.0,
    "grid": [
@@ -3995,7 +3995,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_far_mover",
+   "scenario": "flank_far_mover",
    "frequency_hz": 8000.0,
    "max_range_m": 7201.0,
    "grid": [
@@ -4131,7 +4131,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_far_mover_doppler",
+   "scenario": "flank_far_mover_doppler",
    "frequency_hz": 8000.0,
    "max_range_m": 7201.0,
    "grid": [
@@ -4539,7 +4539,7 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
-   "scenario": "popoto_trial_100m",
+   "scenario": "flank_trial_100m",
    "frequency_hz": 27500.0,
    "max_range_m": 401.0,
    "grid": [

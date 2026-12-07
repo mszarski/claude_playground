@@ -8,8 +8,8 @@
     tools/calibrate_sim.py fls --oculus dive12.oculus --scenario my_oculus_dive --undo-tvg-spreading 20.0
     tools/calibrate_sim.py fls --aris dive12.aris --scenario my_aris_dive --display-db-span 80.0
   Sparse 1..N hydrophones (e.g. a 4-channel recorder in .h5 or .wav + sidecar .yaml), active or passive:
-    tools/calibrate_sim.py hydrophones --wav rec4ch.wav --sidecar rec4ch.yaml --scenario popoto_trial_100m --out-overrides cal.yaml
-    tools/calibrate_sim.py hydrophones --wav passive4ch.wav --sidecar rec4ch.yaml --scenario popoto_passive_moving_ships --passive --out-overrides cal.yaml
+    tools/calibrate_sim.py hydrophones --wav rec4ch.wav --sidecar rec4ch.yaml --scenario flank_trial_100m --out-overrides cal.yaml
+    tools/calibrate_sim.py hydrophones --wav passive4ch.wav --sidecar rec4ch.yaml --scenario flank_passive_moving_ships --passive --out-overrides cal.yaml
   A SAS image (.npy power, or a picture; --display-db MIN MAX if the picture is linear in dB):
     tools/calibrate_sim.py sas --image mosaic.png --pixel 0.03 --display-db -15 25
 

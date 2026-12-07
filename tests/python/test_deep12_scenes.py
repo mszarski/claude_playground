@@ -1,7 +1,7 @@
 """The trade study's noise-limited site through the simulator (issue sonar-rctz; docs/tasks/DOPPLER.md "Deep site at 12 km"):
 
-    popoto_12km_deep               the planning site deep_no_bottom_return (5 m/s, no bubble law), by name
-    popoto_12km_deep_sea_state_5   the planning site deep_no_bottom_return_sea_state_5 (sea state 5, the apl_1994 law), by name;
+    flank_12km_deep               the planning site deep_no_bottom_return (5 m/s, no bubble law), by name
+    flank_12km_deep_sea_state_5   the planning site deep_no_bottom_return_sea_state_5 (sea state 5, the apl_1994 law), by name;
                                    sea states 3 and 4 by --set environment.sea_state=N
 
 What is held here, so that a measured margin can be set against the planner's (gpusonar.depthplan.plan, the trade study's
@@ -15,7 +15,7 @@ What is held here, so that a measured margin can be set against the planner's (g
 - absorption at the band centre IS the planner's (Ainslie-McColm at 12 C, 50 m); across the band it is not (printed);
 - the surface: the rough surface's height and the bubble loss at one bounce are the planner's lloyd.Surface's;
 - the paths: direct and surface image only (image_source, no bottom), the planner's "direct path and surface image";
-- the geometry: the array at the own depth of the ship's best 12 km margin in the depth plan (docs/design/popoto_depth_planner.json, `margin_planned`), the targets'
+- the geometry: the array at the own depth of the ship's best 12 km margin in the depth plan (docs/design/flank_depth_planner.json, `margin_planned`), the targets'
   range rates as the header states;
 - one thinned ping runs on both synthesis engines, equal to test_sampled_engine.py's tolerance.
 """
@@ -38,7 +38,7 @@ from gpusonar.sonar import SonarModel
 from test_sampled_engine import assert_same
 from test_yaml_numbers import numberish_strings
 
-DEEP, SS5 = "popoto_12km_deep", "popoto_12km_deep_sea_state_5"
+DEEP, SS5 = "flank_12km_deep", "flank_12km_deep_sea_state_5"
 SITE = {DEEP: "deep_no_bottom_return", SS5: "deep_no_bottom_return_sea_state_5"}
 LABELS = ("closing", "oblique", "crossing", "ship", "point")
 ROOT = config_dir().parent
@@ -59,7 +59,7 @@ def _cases():
 
 
 def _budget():
-    return bs.derive(bs.load("popoto_face_3x32"))
+    return bs.derive(bs.load("flank_face_3x32"))
 
 
 @pytest.mark.parametrize("name", [DEEP, SS5])
@@ -70,7 +70,7 @@ def test_the_scene_loads_and_takes_its_site_by_name(name):
     assert raw["environment"]["base"] == SITE[name]                       # the planning site itself, not a copy of its values
     cfg = load_scenario_config(name)
     assert cfg["name"] == name and cfg["fidelity"] == "image_source" and [it["label"] for it in cfg["scene"]] == list(LABELS)
-    assert cfg["sonar"] == "popoto_long_range_3row"
+    assert cfg["sonar"] == "flank_long_range_3row"
     env, site = cfg["environment"], _site(SITE[name])
     assert env["wind_speed"] == pytest.approx(depthplan.wind_of(site))
     assert env.get("bubble_model") == site.get("bubble_model")
@@ -153,7 +153,7 @@ def test_the_surface_is_the_planners(case):
 
 
 def test_the_array_is_at_the_planners_own_depth_and_the_targets_as_stated():
-    P = json.loads((ROOT / "docs" / "design" / "popoto_depth_planner.json").read_text())["builds"]["popoto_face_3x32"]["plans"]
+    P = json.loads((ROOT / "docs" / "design" / "flank_depth_planner.json").read_text())["builds"]["flank_face_3x32"]["plans"]
     for name in (DEEP, SS5):
         cfg = load_scenario_config(name, expand=False)
         z = cfg["platform"]["position"][2]
@@ -177,7 +177,7 @@ def test_the_array_is_at_the_planners_own_depth_and_the_targets_as_stated():
         cls = classes["ship" if it["label"] == "ship" else "large_submerged"]
         assert total == pytest.approx(min(np.atleast_1d(cls["target_strength_db"])), abs=0.02), it["label"]
         assert cls["depth_m"][0] <= c[2] <= cls["depth_m"][1], it["label"]
-    base = load_scenario_config("popoto_12km_large_submerged", expand=False)
+    base = load_scenario_config("flank_12km_large_submerged", expand=False)
     assert [it for it in cfg["scene"] if it["label"] in ("closing", "oblique", "crossing")] == base["scene"]
 
 
@@ -190,7 +190,7 @@ def test_a_deep_scene_runs_a_ping_on_both_engines(name, label):
     cfg["scene"] = [it for it in cfg["scene"] if it["label"] == label]
     p = np.mean(np.asarray(cfg["scene"][0]["positions"], float), axis=0)
     r = float(np.linalg.norm(p - np.asarray(cfg["platform"]["position"], float)))
-    cfg["sonar"] = "popoto_long_range"
+    cfg["sonar"] = "flank_long_range"
     cfg["sonar_overrides"] = {"array": {"count": 2}, "receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [r - 60.0, r + 60.0]}}}
     a = run_scenario(copy.deepcopy(cfg), engine="cpp").records[0]
     b = run_scenario(copy.deepcopy(cfg), engine="numpy").records[0]

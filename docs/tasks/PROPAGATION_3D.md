@@ -101,7 +101,7 @@ section 3):
   - Walls and tilted planes in `image_source` would give FLS and SAS their missing 3-D multipath
     at a small fraction of the cost (section 4, option F).
 
-**What 3-D propagation would change: long-range work (Popoto, flank array) over relief that slopes
+**What 3-D propagation would change: long-range work (flank array) over relief that slopes
 across the bearing, beyond a few water depths.** Measured against Bellhop3D (D-149,
 `tests/python/test_seamount_3d.py`):
 
@@ -161,7 +161,7 @@ which the owner keeps, opt-in, after `sonar-d7sw`):
    cap 64) would discard most of their energy unless the reader merges them first. This is the
    main technical risk of option A.
 4. **A dense 3-D lookup does not fit on disk.** Measured here: 18,850 receivers wrote 1.1 GB of
-   ASCII arrivals. The `popoto_12km` grid (range step 40 m, depth step 2 m, to 13.2 km) over a ±30°
+   ASCII arrivals. The `flank_12km` grid (range step 40 m, depth step 2 m, to 13.2 km) over a ±30°
    sector at 1° is about 1.0 M receivers, or about 60 GB at the same density (estimate). A
    provider must ask only for the receivers it needs: Bellhop3D's irregular-grid option, which its
    documentation says "has not been used much" (confirmed, `doc/bellhop3d.htm`). It also needs
@@ -186,7 +186,7 @@ which the owner keeps, opt-in, after `sonar-d7sw`):
 | Piece | Where | What it does | Right | Wrong or missing |
 | --- | --- | --- | --- | --- |
 | `BellhopProvider` | `python/gpusonar/sim/bellhop.py` | Runs `bellhop.exe` (GPL-3, separate process; `GPUSONAR_BELLHOP`). It keeps one arrivals lookup per source depth on a (range, depth) grid (`ranges`, `depths`: `range_step`, default `max_range / 200`; `depth_step`, default `depth / 50`). Lookup is to the nearest node, with a first-order delay correction `(dr cos a + dz sin a) / c` from the node to the point (D-36 conjugation, D-111 local speed) | Against KRAKEN at 8 kHz: at most 0.21 dB, 1 to 10 km (RES, `test_kraken_crosscheck.py`). Against PyRAM: 500 m windows within 1.42 dB, depth means within 0.44 dB (D-149) | One environment for every bearing ("rings about the sonar", D-110). Launch and arrival vectors lie in the vertical plane of the bearing (`unit` in `eigenrays`): no out-of-plane azimuth |
-| Arrival keeping | same, `eigenrays` | Arrivals within `arrival_floor_db` (20) of the strongest, up to `max_arrivals_cap` (64), or a stated `max_arrivals`. It warns and records `truncation` and `dropped_energy` (D-39, D-105, D-137) | Says what it drops | `popoto_env_gravel_30m` drops 14 % (`sonar-9b8`) |
+| Arrival keeping | same, `eigenrays` | Arrivals within `arrival_floor_db` (20) of the strongest, up to `max_arrivals_cap` (64), or a stated `max_arrivals`. It warns and records `truncation` and `dropped_energy` (D-39, D-105, D-137) | Says what it drops | `flank_env_gravel_30m` drops 14 % (`sonar-9b8`) |
 | `along_profile` | same | A copy of the provider whose `env.bathymetry` is the depth profile along one bearing; Bellhop traces over it (`'A~'` bottom, `.bty` file) | In-plane relief, including blocking by the relief | Used **only** by the reverberation over relief (`sim/reverb_relief.py`, D-73), one run per azimuth sector. It is N × 2-D about one ground point: a bistatic pair raises `NotImplementedError`. Target echoes do not use it: `simulator.py` calls `two_way_paths` with the base provider (`make_provider`), whose bed is the same on every bearing |
 | What consumes eigenrays | `propagation.two_way_paths` (NumPy, and C++ `core.sim_two_way_paths`), `reverb.py`, `reverb_relief.py`, `timespread.TimeSpreadProvider`, `lloyd.py`, `depthplan.py` | `EigenraySet`: delay, amplitude, `launch` and `arrival` as **3-D unit vectors**, bounce counts, `valid`, `sound_speed` | The interface already carries 3-D directions, so a 3-D provider fills the same arrays. The synthesis kernels (`core.synthesize_into`, host and CUDA) take apparent positions and amplitudes and never see the lookup. The live chains (`live.py`, `libs/live`) read records, not providers | `TimeSpreadProvider` and the Lambert weighting in `two_way_paths` take a boundary's grazing angle from the arrival's z component, which assumes a horizontal boundary |
 | Bellhop3D oracle | `tests/python/bellhop3d_oracle.py`, `test_seamount_3d.py` | `bellhop3d.exe` (Acoustics Toolbox 8b4682b, `tools/build_oracles.sh`; `GPUSONAR_BELLHOP3D`) in run type `I` (incoherent TL), Gaussian beams `B`, modes `2` (N × 2-D) and `3` (3-D), fan 121 × 361 (elevation ±30°, azimuth ±60°), bed on a 25 m grid of 361 × 401 nodes | Fixes the size of the 3-D effect: 3-D minus N × 2-D is +3.0 to +3.6 dB over the flanks and −1.1 to −1.2 dB beside them (D-149) | `test_our_n_by_2d_tier_over_the_seamount` holds the gap as a **characterisation**: ours must be more than 2.0 dB too loud over the flanks. Our tier against Bellhop3D N × 2-D: `abs(...) < 3.5` dB |
@@ -307,23 +307,23 @@ These are point values (one receiver), not range averages:
 | flank_target_10km | 10000 | 50 | 66.06 | 66.06 | 66.06 | | | |
 | flank_target_1km | 1000 | 50 | 52.09 | 52.09 | 52.09 | | | |
 | flank_target_5km | 5000 | 50 | 61.50 | 61.50 | 61.50 | | | |
-| popoto_12km (also `_2row`, `_3row`) | 12027 | 4 | 67.23 | 67.17 | 67.17 | | | |
-| popoto_12km_two_ships | 12027 | 4 | 67.23 | 67.17 | 67.17 | | | |
-| popoto_env_deep_silt_1000m | 10032 | 4 | 72.62 | 72.62 | 72.62 | | | |
-| popoto_env_gravel_30m | 3105 | 3 | 53.51 | 52.87 | 52.76 | | | |
-| popoto_env_summer_mud_60m | 4079 | 4 | 88.97 | 88.85 | 88.73 | | | |
-| popoto_env_winter_sand_200m | 8040 | 4 | 64.19 | 64.19 | 64.05 | | | |
-| popoto_far_mover | 6053 | 4 | 62.94 | 62.74 | 62.73 | | | |
-| popoto_trial_1000m | 1000 | 15 | 48.52 | 48.52 | 48.52 | | | |
-| popoto_trial_100m | 100 | 15 | 35.69 | 35.69 | 35.68 | | | |
-| popoto_trial_2000m | 2000 | 15 | 52.92 | 52.91 | 52.91 | | | |
+| flank_12km (also `_2row`, `_3row`) | 12027 | 4 | 67.23 | 67.17 | 67.17 | | | |
+| flank_12km_two_ships | 12027 | 4 | 67.23 | 67.17 | 67.17 | | | |
+| flank_env_deep_silt_1000m | 10032 | 4 | 72.62 | 72.62 | 72.62 | | | |
+| flank_env_gravel_30m | 3105 | 3 | 53.51 | 52.87 | 52.76 | | | |
+| flank_env_summer_mud_60m | 4079 | 4 | 88.97 | 88.85 | 88.73 | | | |
+| flank_env_winter_sand_200m | 8040 | 4 | 64.19 | 64.19 | 64.05 | | | |
+| flank_far_mover | 6053 | 4 | 62.94 | 62.74 | 62.73 | | | |
+| flank_trial_1000m | 1000 | 15 | 48.52 | 48.52 | 48.52 | | | |
+| flank_trial_100m | 100 | 15 | 35.69 | 35.69 | 35.68 | | | |
+| flank_trial_2000m | 2000 | 15 | 52.92 | 52.91 | 52.91 | | | |
 | ssp_front_static_trial_2row | 2600 | 60 | 59.16 | 57.97 | 57.78 | | | |
 | ssp_front_testauv_trial_1row | 500 | 15 | 46.50 | 45.89 | 44.59 | | | |
 | ssp_thermocline_static_trial_3row | 2600 | 60 | 58.72 | 57.81 | 57.06 | | | |
 
 Read with care: "shipped" minus "all arrivals" is the stated selection (`max_arrivals: 12` in the
 fjord and `ssp_*` scenarios: up to 2.5 dB at `fjord_static_trial_2row`; the cap of 64 at
-`popoto_env_gravel_30m`: 0.64 dB, the 14 % of `sonar-9b8`). It is a scenario choice of D-105, not
+`flank_env_gravel_30m`: 0.64 dB, the 14 % of `sonar-9b8`). It is a scenario choice of D-105, not
 part of `sonar-6c8`, and is not proposed for change here. The three `ssp_*` scenarios (water that
 changes with range, no bathymetry) show arrivals 0.2 to 1.3 dB quieter than the TL run at their
 targets: one receiver each, not investigated further (follow-up).
@@ -417,7 +417,7 @@ Beams and resolution cells (ours, λ / aperture at band centre):
 | --- | --- | --- |
 | `fls_120k` | 0.93° | 4.9 m at 300 m |
 | `flank_32` at 8 kHz | 3.6° | 312 m at 5 km |
-| `popoto_long_range` at 5 kHz | 3.6° | 750 m at 12 km |
+| `flank_long_range` at 5 kHz | 3.6° | 750 m at 12 km |
 | `sas_auv`, `sas_minsas120` | ~2 cm along track | ~2 cm |
 
 | Family (scenarios) | Tier | Band | Ranges | Depth, geometry | Relief in the scenario | 3-D effect as shipped | Over relief in real water | Basis |
@@ -426,10 +426,10 @@ Beams and resolution cells (ours, λ / aperture at band centre):
 | FLS free-field: `fls_120k_cluttered_seabed`, `_rough_surface`, `seafloor_objects_fls`, `fls_glints_on_sediment`, `fls_highlight_target_aspect`, `harbour_fls_750k`, pool scenes (`pool_fls_*`, `pool_wires_l12_5d`) | `free_field` | 110 kHz to 6.25 MHz | 0.4–300 m | 40–60 m, harbour and pool | quay wall, pool walls as scatterers | none (no multipath at all) | Wall multipath: ghost targets "in the fan" (`SCENARIOS.md`). An image source off the wall, exact in water of one speed | `SCENARIOS.md` "What no scenario has yet" |
 | SAS: `wreck_sas`, `minefield_sas`, `stripmap_points`, `sas_minsas_*` (4), rail scenes (4) | `free_field` | 180–220 and 310–350 kHz | 38–68 m slant | 12–15 m altitude, 10–23° grazing; the surface is not modelled | flat seabed (a `seafloor` can take `bathymetry`, unused here) | none | Direct paths: relief is in the scatterer positions already (D-73, one description). Multipath off a sloping bank: an image off a tilted plane. Refraction: delay error below 1e-10 s over 50 m | formula; c/G |
 | Buried: `buried_cylinder`, `buried_objects` | `sediment` | 10–30 kHz | a few m | flat interface | none | none | Not a propagation-3-D question (a refracted ray into sediment) | — |
-| Flank short, SST and staged trials: `flank_sst_*`, `sst_*`, `popoto_elevation_*`, `popoto_face_2row_shallow`, `popoto_testauv_*`, `popoto_static_*` (all at `image_source` or `free_field`) | `image_source` or `free_field` | 6–10, 20–35, 4–6, 38–48 kHz | 0.04–3.75 km | 20–1275 m, flat | none | none | Over relief they would need the eigenray tier first; N × 2-D is within 0.07 dB to 1.8 km over the seamount | D-149 near-range agreement |
+| Flank short, SST and staged trials: `flank_sst_*`, `sst_*`, `flank_elevation_*`, `flank_face_2row_shallow`, `flank_testauv_*`, `flank_static_*` (all at `image_source` or `free_field`) | `image_source` or `free_field` | 6–10, 20–35, 4–6, 38–48 kHz | 0.04–3.75 km | 20–1275 m, flat | none | none | Over relief they would need the eigenray tier first; N × 2-D is within 0.07 dB to 1.8 km over the seamount | D-149 near-range agreement |
 | Flank eigenray: `flank_target_1km`, `_5km`, `_10km`, `flank_patrol` | `eigenray` | 6–10 kHz | 0.6–10.4 km | 100 m, sonar 30 m deep, coastal sand | flat | **none** (axisymmetric) | **0 to 4 dB** on bearings over relief beyond about 2 km: 3.0–3.6 dB at 3.5–6.5 km over 12° flanks at 8 kHz (measured, D-149). For shelf slopes of 1° or less: φ of 0.17° a bounce at 5° grazing; size in dB not measured | measured (seamount); formula otherwise |
-| Popoto 27.5 kHz: `popoto_trial_100m`, `_1000m`, `_2000m`, `popoto_far_mover` | `eigenray` | 20–35 kHz | 0.02–6.8 km | 30 m and 100 m, flat | flat | **none** | As above; not measured at 27.5 kHz | formula |
-| Popoto 12 km and environments: `popoto_12km`, `_2row`, `_3row`, `_two_ships`, `popoto_env_*` (4) | `eigenray` | 4–6 kHz | 2.3–13.6 km | 30–1000 m, flat (`slope_1000m_silt_profile` is flat despite its name: `configs/builds/environments/illustrative.yaml`) | flat | **none** | The largest exposure: many bottom bounces in 30–200 m water over 12 km. On a uniform 1° cross-slope at 5° grazing in 100 m water (about one bounce per 2.3 km): about 0.9° of turning and about 110 m at 12 km, against a 750 m cell. Over a seamount-like feature: 3 to 4 dB (8 kHz measured; 5 kHz not) | formula; measured at 8 kHz |
+| Flank 27.5 kHz: `flank_trial_100m`, `_1000m`, `_2000m`, `flank_far_mover` | `eigenray` | 20–35 kHz | 0.02–6.8 km | 30 m and 100 m, flat | flat | **none** | As above; not measured at 27.5 kHz | formula |
+| Flank 12 km and environments: `flank_12km`, `_2row`, `_3row`, `_two_ships`, `flank_env_*` (4) | `eigenray` | 4–6 kHz | 2.3–13.6 km | 30–1000 m, flat (`slope_1000m_silt_profile` is flat despite its name: `configs/builds/environments/illustrative.yaml`) | flat | **none** | The largest exposure: many bottom bounces in 30–200 m water over 12 km. On a uniform 1° cross-slope at 5° grazing in 100 m water (about one bounce per 2.3 km): about 0.9° of turning and about 110 m at 12 km, against a 750 m cell. Over a seamount-like feature: 3 to 4 dB (8 kHz measured; 5 kHz not) | formula; measured at 8 kHz |
 | Staged trials with range profiles: `fjord_*` (3), `ssp_*` (3) | `eigenray` | 38–48 kHz | 0.09–2.75 km | 30–100 m; fjord sills as one profile on every bearing | range-only profile | **none** (axisymmetric by construction) | A real fjord has side walls and sills that cross the bearing obliquely: steep, so 3-D is plausible (owner question 2). Walls as walls are an image-source question | formula |
 
 ## 4. Options
@@ -497,12 +497,12 @@ Estimates from these numbers (not measured):
 - A 3-D run per source position costs about a minute at this fan. N × 2-D with Bellhop's
   automatic beams over the same 29 bearings costs about 2.5 minutes. **Tracing is not the
   problem; output and arrival counts are.**
-- At about 170 bytes an ASCII arrival line and about 360 arrivals a receiver, a dense `popoto_12km`
+- At about 170 bytes an ASCII arrival line and about 360 arrivals a receiver, a dense `flank_12km`
   sector lookup (about 1.0 M receivers) is about 60 GB. An irregular grid at, say, 10^4
   scatterer and reverberation-cell positions is about 0.6 GB ASCII, and less binary.
 - Memory in Bellhop3D grows with receivers × the largest arrival count (it stores arrivals per
   receiver: `Arr3D(itheta, id, ir, ...)` in `ArrMod.f90`). Not measured.
-- With a moving platform, multiply by the pings or by track segments. `popoto_12km` has six
+- With a moving platform, multiply by the pings or by track segments. `flank_12km` has six
   pings 26 m apart (1.5 m/s × 17.3 s).
 - Faster tracer: bellhopcxx3d (GPL-3, multithreaded, CUDA build possible; `OPEN_SOURCE.md` 2c
   and 3.6). Its 3-D accuracy against the Fortran is not checked here, and its README notes an open
@@ -819,7 +819,7 @@ All 5 3-D propagation and multipath Bucket 3 items below (together with the 8 se
 | Issue ID | Priority & State | Physical Gap & Measured Magnitude | Target Files & Verification Oracles |
 |---|---|---|---|
 | `sonar-rcq` | P3 (`closed` in `D-202`, umbrella) | Completed scoping (`P0`, `sonar-6c8` closed) + cross-slope warning (`P1`, `phi = atan(tan g sin 2 alpha)`, `ours`) + opt-in `eigenray3d` tier (`P2–P6`, `Bellhop3DProvider` hat `241 x 361` scaled to `'I'` TL run): captures `-3.8 dB` seamount-flank horizontal refraction (`flank_seamount_3d`), `+6.16 dB` canyon ducting (`flank_canyon_3d`), and `0.002 dB` level-bed parity (`flank_level_3d`). (`sonar-cu1g` tracks widening `cross_slope_report` across the Fresnel/beam footprint so axial canyons warn.) | `python/gpusonar/sim/bellhop3d.py`, `python/gpusonar/sim/bathymetry.py`, `python/gpusonar/sim/reverb_relief.py`, `configs/scenarios/flank_seamount_3d.yaml`; `tests/python/test_seamount_3d.py`, `tests/python/test_bellhop3d_reader.py`, `tests/python/test_bellhop3d_provider.py`, `tests/python/test_3d_scenarios.py` |
-| `sonar-3rnh` | P3 (`open`) | **Boundary reverberation over 3-D relief in `eigenray3d` & channelling arrival-vs-TL audit:** (1) `Bellhop3DProvider` currently evaluates Cartesian `bearings x depths x ranges` and refuses runs exceeding `max_file_mb = 300 MB` (`~30,000` receivers), blocking seabed scattering grids (`10^4–10^5` cells); add `Bellhop3D` irregular receiver-grid mode (`'I'` in `doc/bellhop3d.htm`, `confirmed` option) or polar ring-batching at `z = D(x_c, y_c)` and wire `relief_aware = True` in `reverb_relief.py` (within `2 dB` of 3-D point scatterers); (2) audit why merged hat-beam arrivals differ from `'I'` TL by **`10.4 dB`** in `flank_canyon_3d` (`1.4–3.3 dB` on seamount/sill), check azimuth-fan convergence (`181 -> 721`), and add moving-platform / `popoto_long_range` `4–6 kHz` 3-D cases. | `python/gpusonar/sim/bellhop3d.py`, `python/gpusonar/sim/reverb_relief.py`, `python/gpusonar/sim/simulator.py`; `tests/python/test_bellhop3d_provider.py`, `tests/python/test_eigenray3d_scenario.py`, `tests/python/test_3d_scenarios.py` |
+| `sonar-3rnh` | P3 (`open`) | **Boundary reverberation over 3-D relief in `eigenray3d` & channelling arrival-vs-TL audit:** (1) `Bellhop3DProvider` currently evaluates Cartesian `bearings x depths x ranges` and refuses runs exceeding `max_file_mb = 300 MB` (`~30,000` receivers), blocking seabed scattering grids (`10^4–10^5` cells); add `Bellhop3D` irregular receiver-grid mode (`'I'` in `doc/bellhop3d.htm`, `confirmed` option) or polar ring-batching at `z = D(x_c, y_c)` and wire `relief_aware = True` in `reverb_relief.py` (within `2 dB` of 3-D point scatterers); (2) audit why merged hat-beam arrivals differ from `'I'` TL by **`10.4 dB`** in `flank_canyon_3d` (`1.4–3.3 dB` on seamount/sill), check azimuth-fan convergence (`181 -> 721`), and add moving-platform / `flank_long_range` `4–6 kHz` 3-D cases. | `python/gpusonar/sim/bellhop3d.py`, `python/gpusonar/sim/reverb_relief.py`, `python/gpusonar/sim/simulator.py`; `tests/python/test_bellhop3d_provider.py`, `tests/python/test_eigenray3d_scenario.py`, `tests/python/test_3d_scenarios.py` |
 | `sonar-7iy` | P3 (`open`) | **Pre-cell bottom-bounce legs & separated TX/RX bistatic ground points in `reverb_relief.py` (`D-73`):** `_leg` drops eigenrays with `n_bottom > 0` before the scattering cell, leaving relief reverberation **`5–6 dB` too low** beyond `5 H` water depths over reflective beds (`ours`), and `BellhopProvider.along_profile` raises `NotImplementedError` when TX and RX ground points separate by `> 1 m`. Retain up-range bottom-bounce arrivals with local facet normal grazing `sin theta_cell = max(0, -arrival . n_facet)` (matching `reverb.py` on a level bed to `< 0.3 dB` and a rotated tilted plane) and trace separate TX and RX radial slices when `\|x_TX - x_RX\|_xy > 0`. | `python/gpusonar/sim/reverb_relief.py`, `python/gpusonar/sim/bellhop.py`; `tests/python/test_reverb_relief.py`, `tests/python/test_reverb_bistatic.py` |
 | `sonar-pup` | P4 (`open`) | **Azimuthally / bearing-varying 3-D sound-speed fronts `c(x, y, z)` (`STATUS.md` item 26):** Replace axisymmetric `c(r, z)` rings with per-azimuth `(r, z; theta_k)` SSP sections in `BellhopProvider.along_profile` (N×2-D) and 3-D hexahedral `.ssp` (`'H'` option, `confirmed` in Acoustics Toolbox) in `Bellhop3DProvider` (`Delta c = 5 m/s` front at `45°` turns rays `tan psi Delta c / c approx 0.19°`, `~20 m` at `6 km`, `ours`), asserting single-sector fronts leave opposite bearings bit-identical. | `python/gpusonar/environment.py`, `python/gpusonar/sim/bellhop.py`, `python/gpusonar/sim/bellhop3d.py`, `python/gpusonar/sim/reverb_relief.py`; `tests/python/test_ssp_range.py`, `tests/python/test_reverb_relief.py` |
 | `sonar-ya2c` | P2 (`open`) | **SAS seabed multipath trade-off (`D-201`):** In `configs/scenarios/sas_auv_multipath.yaml` vs `configs/scenarios/sas_auv_multipath_free.yaml`, the coherent mixed direct+bed-bounce (`db` + `bd`) path focuses at each proud target's foot **`+2.7 to +6.6 dB` brighter** than the direct echo (surface copies `-12 to -24 dB`, seabed median `+2.9 dB`), cutting gallery sharpness **`178,767 -> 63,747`**, whereas all shipped SAS gallery scenes (`sas_minsas_*`, `wreck_sas`, `minefield_sas`) are `free_field`. State `free_field` scope wherever SAS sharpness is quoted, decide with the owner on multipath SAS twins, and evaluate vertical-interferometric or sub-aperture multipath suppression in `python/gpusonar/recon/sas.py`. | `configs/scenarios/sas_auv_multipath.yaml`, `configs/scenarios/sas_auv_multipath_free.yaml`, `python/gpusonar/recon/sas.py`, `docs/SCENARIOS.md`, `docs/RESULTS.md`; `tests/python/test_multipath_scenes.py`, `tests/python/test_image_planes.py` |

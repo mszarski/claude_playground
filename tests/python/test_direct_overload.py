@@ -36,7 +36,7 @@ ENV = {"sound_speed": C, "temperature": 12.0, "salinity": 35.0}
 FS = 102400.0
 
 
-def sonar(samples=4096, start=0.0, count=8, direct=True, overload=None, wave=None, transmit=None, receive=None, base="popoto_long_range_3row"):
+def sonar(samples=4096, start=0.0, count=8, direct=True, overload=None, wave=None, transmit=None, receive=None, base="flank_long_range_3row"):
     """The three-row face with the projector 4 m from the array's centre, in its plane, and a short pulse. The shipped face
     puts the projector at the bottom centre of the face since 2026-12-03 (the owner; [0, 0, 1]); these front-end tests were
     written for the in-plane geometry, so they state it as an override (`transmit.lever_arm: [4, 0, 0]`)."""
@@ -99,8 +99,8 @@ def test_direct_arrival_has_each_elements_own_spreading_delay_and_phase():
 
 def test_keys_absent_or_off_change_nothing(tmp_path):
     scene = Scene().add_points([[10.0, 60.0, 10.0]], target_strength_db=0.0)
-    plain = SonarModel.load("popoto_long_range_3row", {"array": {"count": 8}, "receive": {"window": {"range": [0.0, 20.0]}}})
-    off = SonarModel.load("popoto_long_range_3row", {"array": {"count": 8}, "transmit": {"direct_path": False},
+    plain = SonarModel.load("flank_long_range_3row", {"array": {"count": 8}, "receive": {"window": {"range": [0.0, 20.0]}}})
+    off = SonarModel.load("flank_long_range_3row", {"array": {"count": 8}, "transmit": {"direct_path": False},
                                                       "receive": {"window": {"range": [0.0, 20.0]}}})
     a = ping(plain, scene, adc=True, noise_rms=1e-4, rng=np.random.default_rng(3))
     with taps.sim_capture(tmp_path):
@@ -108,7 +108,7 @@ def test_keys_absent_or_off_change_nothing(tmp_path):
     assert np.array_equal(a.samples.array, b.samples.array)
     assert list(taps.read_sim_taps(tmp_path)) == list(taps.SIM_STAGES)                    # no new simulator stage either
     # An overload block with every stage switched off is the receiver as it was.
-    none = SonarModel.load("popoto_long_range_3row", {"array": {"count": 8}, "receive": {
+    none = SonarModel.load("flank_long_range_3row", {"array": {"count": 8}, "receive": {
         "window": {"range": [0.0, 20.0]}, "overload": {"adc": {"clip": False}}}})
     truth = {}
     c = ping(none, scene, adc=True, noise_rms=1e-4, rng=np.random.default_rng(3), truth=truth)
@@ -319,7 +319,7 @@ def test_state_is_carried_from_the_transmit_into_a_window_that_opens_after_it():
 
 
 def test_overload_figures_of_the_three_row_face_match_the_sonar_equation():
-    model = SonarModel.load("popoto_long_range_3row", {"transmit": {"direct_path": True, "waveform": {"duration": 0.02}},
+    model = SonarModel.load("flank_long_range_3row", {"transmit": {"direct_path": True, "waveform": {"duration": 0.02}},
                                                        "receive": {"window": {"range": [0.0, 20.0]}, "overload": {}}})
     truth = {}
     rec = ping(model, truth=truth, pose=make_pose())
@@ -422,7 +422,7 @@ def near(found, range_m):
 
 @pytest.fixture(scope="module")
 def slow_scenario():
-    return run_scenario(load_scenario_config("popoto_testauv_direct_overload", {"pings": {"count": 1}}))
+    return run_scenario(load_scenario_config("flank_testauv_direct_overload", {"pings": {"count": 1}}))
 
 
 def test_close_target_is_lost_inside_the_recovery_interval(slow_scenario):
@@ -440,7 +440,7 @@ def test_close_target_is_lost_inside_the_recovery_interval(slow_scenario):
 
 @pytest.mark.parametrize("variant", ["gain_switch", "fast"])
 def test_close_target_is_restored_by_gain_switching_or_a_faster_recovery(variant):
-    result = run_scenario(load_scenario_config(f"popoto_testauv_direct_overload_{variant}", {"pings": {"count": 1}}))
+    result = run_scenario(load_scenario_config(f"flank_testauv_direct_overload_{variant}", {"pings": {"count": 1}}))
     truth = result.front_end[0]
     found = detections(result)
     assert near(found, 151.0) and near(found, 350.4)
@@ -452,7 +452,7 @@ def test_close_target_is_restored_by_gain_switching_or_a_faster_recovery(variant
 
 
 def test_both_engines_give_the_same_overloaded_record(slow_scenario):
-    other = run_scenario(load_scenario_config("popoto_testauv_direct_overload", {"pings": {"count": 1}}), engine="numpy")
+    other = run_scenario(load_scenario_config("flank_testauv_direct_overload", {"pings": {"count": 1}}), engine="numpy")
     a, b = slow_scenario.records[0].samples.array, other.records[0].samples.array
     assert np.abs(a - b).max() < 1e-4 * 2.61
     for key in ("peak_db_re_adc_limit", "last_overload_time", "clipped_fraction"):
@@ -461,12 +461,12 @@ def test_both_engines_give_the_same_overloaded_record(slow_scenario):
 
 def test_direct_sound_study_tool(tmp_path):
     out = tmp_path / "study.json"
-    done = subprocess.run([sys.executable, str(ROOT / "tools" / "direct_sound_study.py"), "popoto_testauv_1row", "--pulses", "0.02",
+    done = subprocess.run([sys.executable, str(ROOT / "tools" / "direct_sound_study.py"), "flank_testauv_1row", "--pulses", "0.02",
                            "--sets", "clip_only", "dead_10ms_tau_10ms", "--out", str(out)],
                           capture_output=True, text=True, env={"PYTHONPATH": str(ROOT / "python"), "PATH": "/usr/bin:/bin"})
     assert done.returncode == 0, done.stderr
-    study = json.loads(out.read_text())["popoto_testauv_1row"]
-    model = SonarModel.load("popoto_testauv_1row")
+    study = json.loads(out.read_text())["flank_testauv_1row"]
+    model = SonarModel.load("flank_testauv_1row")
     r = np.linalg.norm(model.positions - np.array([0.0, 0.0, 0.3]), axis=1)
     want = 197.0 + 20 * np.log10(np.sqrt(2.0)) - 20 * np.log10(r) - 208.0 + 43.0 - 20 * np.log10(2.61)          # the peak of the RMS source level
     table = study["hydrophones"]

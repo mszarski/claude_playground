@@ -1043,7 +1043,7 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
                 # sonar-kvjc, finding 4: the environment's bubble law at each surface bounce of the time-spread paths,
                 # as the planners take it. Filled when the scene does not type the loss (`site` says so explicitly;
                 # an explicit null leaves it out). No shipped scene moves: the one with a law and time_spread.surface
-                # (popoto_12km_deep_sea_state_5) types the same law by hand (docs/SYSTEM_SUMMARY.md).
+                # (flank_12km_deep_sea_state_5) types the same law by hand (docs/SYSTEM_SUMMARY.md).
                 if not env.get("bubble_model"):
                     raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: time_spread.surface.bubble_loss_db: site needs environment.bubble_model")
                 surf["bubble_loss_db"] = {"model": str(env["bubble_model"])}

@@ -106,7 +106,7 @@ cfg = load_scenario_config("my_dive", load_yaml("my_dive_cal.yaml"))
 ## Sparse `1..N` hydrophone logs (active & passive)
 
 When a real trial only records a handful of hydrophones (for instance a **4-hydrophone**
-`.wav` + sidecar `.yaml` or a 4-channel subset of a flank/Popoto `.h5` container), narrow
+`.wav` + sidecar `.yaml` or a 4-channel subset of a flank `.h5` container), narrow
 horizontal fan beamforming (`recon.fan_image`) is unavailable (`docs/tasks/REAL_DATA.md`
 Sec. 2.1). `calibrate_hydrophones` and `calibrate_passive_hydrophones` calibrate directly on
 `1..N` channels:
@@ -114,11 +114,11 @@ Sec. 2.1). `calibrate_hydrophones` and `calibrate_passive_hydrophones` calibrate
 ```bash
 # Active 4-hydrophone .wav + sidecar .yaml (or --log FILE.h5 --channels 0,1,2,3)
 tools/calibrate_sim.py hydrophones --wav rec4ch.wav --sidecar rec4ch.yaml \
-  --scenario popoto_trial_100m --out-overrides hydro_cal.yaml --plot hydro_fit.png
+  --scenario flank_trial_100m --out-overrides hydro_cal.yaml --plot hydro_fit.png
 
 # Passive 4-hydrophone .wav + sidecar .yaml (ambient noise + vessel radiator TDOA)
 tools/calibrate_sim.py hydrophones --wav passive4ch.wav --sidecar passive4ch.yaml \
-  --scenario popoto_passive_moving_ships --passive \
+  --scenario flank_passive_moving_ships --passive \
   --noise-model-out fitted_noise.h5 --out-overrides passive_cal.yaml
 ```
 

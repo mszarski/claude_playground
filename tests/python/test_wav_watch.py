@@ -19,7 +19,7 @@ PING_TIMES = [0.05, 0.25]
 
 def _sidecar(directory, name, wav, **overrides):
     cfg = {
-        "array_id": "popoto_8", "mode": "flank", "file": wav,
+        "array_id": "flank_8", "mode": "flank", "file": wav,
         "elements": {"count": 8, "pitch": 0.027, "axis": [1, 0, 0]},
         "transmit": {"waveform": {"type": "lfm", "f_start": 20000, "f_stop": 35000, "duration": 0.01},
                      "lever_arm": [0.0, 0.0, 0.5]},

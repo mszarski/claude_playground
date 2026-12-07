@@ -237,7 +237,7 @@ def test_a_site_bubble_law_is_taken_by_time_spread_and_said_without_it():
         assert out["time_spread"]["surface"]["wind_speed"] == 8.0
     out, said = _apply({"name": "s", "fidelity": "image_source", "time_spread": {"surface": True}}, bubbly)
     assert not said and out["time_spread"]["surface"]["bubble_loss_db"] == {"model": "apl_1994"}
-    # a scene that repeats the law by hand (popoto_12km_deep_sea_state_5) is honoured and not said
+    # a scene that repeats the law by hand (flank_12km_deep_sea_state_5) is honoured and not said
     out, said = _apply({"name": "s", "fidelity": "image_source", "time_spread": {"surface": {"bubble_loss_db": {"model": "apl_1994"}}}}, bubbly)
     assert not said
     with pytest.raises(ValueError, match=r"bubble_loss_db"):                          # a typed loss that is not the site's law

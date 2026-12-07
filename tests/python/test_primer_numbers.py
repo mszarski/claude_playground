@@ -1,7 +1,7 @@
 """Recompute the physics numbers that the 2026-12-03 audit corrected in the documents, and hold the documents to them.
 
 Each test derives a number from first principles or from a repository function and checks that the document states it
-(the corrected text: docs/POPOTO_PHYSICS_PRIMER.md, docs/PHYSICS_NOTES.md, docs/FLS_3D_DESIGN.md, docs/METAL.md). Fast:
+(the corrected text: docs/FLANK_PHYSICS_PRIMER.md, docs/PHYSICS_NOTES.md, docs/FLS_3D_DESIGN.md, docs/METAL.md). Fast:
 NumPy only, no oracles, no figures.
 """
 
@@ -14,12 +14,12 @@ import pytest
 from gpusonar import acoustics, buildspec
 
 ROOT = Path(__file__).resolve().parents[2]
-PRIMER = (ROOT / "docs" / "POPOTO_PHYSICS_PRIMER.md").read_text(encoding="utf-8")
+PRIMER = (ROOT / "docs" / "FLANK_PHYSICS_PRIMER.md").read_text(encoding="utf-8")
 NOTES = (ROOT / "docs" / "PHYSICS_NOTES.md").read_text(encoding="utf-8")
 FLS3D = (ROOT / "docs" / "FLS_3D_DESIGN.md").read_text(encoding="utf-8")
 METAL = (ROOT / "docs" / "METAL.md").read_text(encoding="utf-8")
 C = 1500.0
-ROWS_UP = np.array([0.0, 0.55, 1.50])          # popoto_face_3x32 rows [-0.75, -0.20, +0.75] m, measured from the bottom row
+ROWS_UP = np.array([0.0, 0.55, 1.50])          # flank_face_3x32 rows [-0.75, -0.20, +0.75] m, measured from the bottom row
 
 
 def _fwhm_deg(z, lam):
@@ -191,7 +191,7 @@ def test_fls_330k_3d_horizontal_beamwidth():
 
 
 @pytest.mark.parametrize("label,range_m,f_max,cycles", [
-    ("Popoto face builds", 12700.0, 6000.0, 0.0057),
+    ("Flank face builds", 12700.0, 6000.0, 0.0057),
     ("fls_170k", 450.0, 180.0e3, 0.0054),
     ("sas_minsas120", 200.0, 350.0e3, 0.0052),
     ("fls_750k", 50.0, 850.0e3, 0.0032),

@@ -51,8 +51,8 @@ the live chain, a default or the record format (`docs/RECORD_FORMAT.md`) was cha
   lies about 20 dB under the reverberation at 1.4 s (prototype page, lowest panel; ours): the per-channel matched
   filter shows no echo; the array gain is what finds it. A page therefore shows the echoes alone (the simulator's
   tap) beside the record, and a beamformed view belongs in V6 (live-chain taps).
-- **Most bands are not audible.** Of the 96 scenarios, the flank array (6-10 kHz) and the long-range Popoto
-  designs (4-6 kHz) are; the 27.5 kHz Popoto boards, every FLS (110 kHz to 6.25 MHz) and SAS (180 kHz to 3.7 MHz)
+- **Most bands are not audible.** Of the 96 scenarios, the flank array (6-10 kHz) and the long-range Flank
+  designs (4-6 kHz) are; the 27.5 kHz Flank boards, every FLS (110 kHz to 6.25 MHz) and SAS (180 kHz to 3.7 MHz)
   band are not. Making them audible changes them (section 4.3).
 - **A 3-D viewer is an assumption about who looks.** The owner approved a dependency and HTML output; whether the
   pages are for engineers debugging or for a demonstration still decides the defaults (question 1).
@@ -118,9 +118,9 @@ eigenrays under them and marks the taps' pairs in the arrival stems (prototype: 
 | Forward-looking sonar (14) | free 8, image 6 (2 general planes) | FLS, 110 kHz to 6.25 MHz | 4 transit/traffic scenes: surface and bottom images with Rayleigh losses; pool and harbour scenes: walls are scene objects (straight rays) |
 | SAS and buried objects (12) | free 9, sediment 2, image 1 | SAS, 10 to 350 kHz and 1.7-3.7 MHz | `sas_auv_multipath`: flat images; buried: refracted ray (V2); the rest straight; one ping of a stripmap is not the SAS picture (V5 shows the track) |
 | Flank array, 32 hydrophones (19, with `flank_patrol_doppler_tone`) | eigenray 11, eigenray3d 6, image 2 | 6-10 kHz | Bellhop rays with bounces (11), 3-D rays later (6), SST spread scenes (2) |
-| TR 0702 validation, ASIAEX (5) | image 4, free 1 | flank_32 and popoto_8 | images; one-way sources (`sst_asiaex`, `asiaex_dahl_2004`, `sst_pursuit`) need a one-way leg drawn (V2) |
-| Popoto 27.5 kHz and first long-range (5) | eigenray 5 | 20-35 kHz | Bellhop rays |
-| The 12 km design (9) | eigenray 9 | 4-6 kHz | Bellhop rays over 4 to 12 km; profiles with ducts (`popoto_env_*`) |
+| TR 0702 validation, ASIAEX (5) | image 4, free 1 | flank_32 and flank_8 | images; one-way sources (`sst_asiaex`, `asiaex_dahl_2004`, `sst_pursuit`) need a one-way leg drawn (V2) |
+| Flank 27.5 kHz and first long-range (5) | eigenray 5 | 20-35 kHz | Bellhop rays |
+| The 12 km design (9) | eigenray 9 | 4-6 kHz | Bellhop rays over 4 to 12 km; profiles with ducts (`flank_env_*`) |
 | Stacked rows (4) | free 1, image 3 | 4-6 kHz | images; the rows' elevation is the point (3-D helps) |
 | Staged builds (5) | image 4, free 1 | 4-6 kHz | images |
 | Direct sound and overload (3) | image 3 | 4-6 kHz | images; the projector's direct arrival (a leg the trace does not draw yet, V2) |
@@ -190,7 +190,7 @@ free-field page says that no surface or bottom is in the propagation.
 
 `samples` `[C, N]`, `sample_kind` 0 real passband or 1 complex baseband, `sample_rate`, `center_frequency` (the
 removed carrier for baseband), `start_time` (`docs/RECORD_FORMAT.md`). Across the 96 scenarios (ours, from the
-sonar configs): flank and Popoto real at 32 to 102.4 kHz or baseband at 8 to 20 kHz; FLS real at 0.5 to 50 MHz or
+sonar configs): flank real at 32 to 102.4 kHz or baseband at 8 to 20 kHz; FLS real at 0.5 to 50 MHz or
 baseband at 40 to 400 kHz; SAS real at 1 or 50 MHz or baseband at 60 to 100 kHz. Bands: 4-6 kHz (27 files),
 6-10 kHz (22), 20-35 kHz (5), FLS 110 kHz to 6.25 MHz (19), SAS 10 kHz to 3.7 MHz (17).
 
@@ -208,9 +208,9 @@ baseband at 40 to 400 kHz; SAS real at 1 or 50 MHz or baseband at 60 to 100 kHz.
 
 | Way | Used when | What it misrepresents |
 | --- | --- | --- |
-| as is (real passband at its own rate) | flank 6-10 kHz, Popoto 4-6 kHz, real | nothing; players may refuse 64 or 102.4 kHz files |
+| as is (real passband at its own rate) | flank 6-10 kHz and 4-6 kHz, real | nothing; players may refuse 64 or 102.4 kHz files |
 | remodulate (baseband back on its carrier, resampled to 2.5 x the top of the band) | the same bands, baseband | interpolation only |
-| shift (band moved so its centre sits at 2 kHz; 3.6 kHz kept) | 20-35 kHz Popoto, FLS, SAS | equal shift in Hz: Doppler keeps its size in Hz, not its ratio; of a wide band only 3.6 kHz is kept, so the sweep's range resolution is lost |
+| shift (band moved so its centre sits at 2 kHz; 3.6 kHz kept) | 20-35 kHz Flank, FLS, SAS | equal shift in Hz: Doppler keeps its size in Hz, not its ratio; of a wide band only 3.6 kHz is kept, so the sweep's range resolution is lost |
 | time-stretch (play at fs / k) | option (not built) | lowers every frequency by k and lengthens by k; keeps ratios and the sweep's shape |
 
 WAV per hydrophone: 32-bit float, mono, the method written in the result (`write_wav`; `taps.export_wav` writes
@@ -281,7 +281,7 @@ carries the per-hydrophone WAV (base64, or beside it) and plays from the slider'
 
 ### 5.4 What 3-D adds, per mode
 
-- Flank and Popoto at the `eigenray` tier: the array's line and rows, several targets' bearings, the beam fan, the
+- Flank at the `eigenray` tier: the array's line and rows, several targets' bearings, the beam fan, the
   bed and surface as planes, the ping going out and back. The rays themselves are 2-D sections: in 3-D they are
   decoration over the 2-D section, said so on the page.
 - `eigenray3d` (6): real 3-D: rays bent across the bearing by a seamount, a ridge, a canyon. This is where 3-D
@@ -307,7 +307,7 @@ scenario failing does not stop `--all`; each prints one JSON line with its timin
 | --- | --- | --- | --- | --- |
 | `sst_echo_level` | image | 0.02 s | 0.00 s | 1.3 s |
 | `buried_cylinder` | sediment | 1.7 s | 0.05 s | 0.9 s |
-| `popoto_trial_100m` | eigenray | 4.1 s | 1.0 s | 1.5 s |
+| `flank_trial_100m` | eigenray | 4.1 s | 1.0 s | 1.5 s |
 | `seafloor_objects_fls` | free | 5.3 s | 0.01 s | 1.3 s |
 | `fls_120k_transit` | image | 13 s | 0.02 s | 1.9 s |
 | `flank_target_1km` | eigenray | 18 s | 2.3 s | 2.6 s |
@@ -364,7 +364,7 @@ power (dB, decimated)} | null, detections[], tracks[] (with cov and history when
 null}`. The viewer then draws, per ping, the power map in the plan view, detections as marks, tracks with
 covariance ellipses and their history, gates as circles, and the truth's targets. Acceptance for V6: the viewer
 reads a `sonar_live.py --scenario NAME --taps DIR` run of either engine; the new taps are opt-in, off by default,
-equal in both engines on `popoto_12km` and `flank_patrol` (`test_live_cpp.py`), and the report line is unchanged.
+equal in both engines on `flank_12km` and `flank_patrol` (`test_live_cpp.py`), and the report line is unchanged.
 
 ## 9. Staged plan
 
@@ -419,10 +419,10 @@ What looks wrong or is weak:
 What failed or is missing first:
 
 - **Four scenarios have no picture on this CPU**: `flank_patrol_doppler`, `flank_patrol_doppler_tone`,
-  `flank_patrol_doppler_underway`, `popoto_12km_doppler` (a 1 s tone and a sweep as one sampled pulse train,
+  `flank_patrol_doppler_underway`, `flank_12km_doppler` (a 1 s tone and a sweep as one sampled pulse train,
   synthesised with its reverberation in NumPy) gave no page within 11 min (15 min for the first; ours). Their pages
   say so and name the command for the GPU job (`tools/scenario_view.py NAME --out DIR`, CUDA synthesis). Not thinned:
-  the cost is the pulse and the reverberation, not a scene density. `popoto_far_mover_doppler` (538 s) made it.
+  the cost is the pulse and the reverberation, not a scene density. `flank_far_mover_doppler` (538 s) made it.
 - **`eigenray3d` is a projection.** Its section draws 2-D Bellhop rays on the 3-D bed's vertical section along each
   target's bearing, matched to Bellhop3D's eigenrays by bounce counts and labelled "PROJECTION" on the page; an
   eigenray with no 2-D ray of its bounce counts is not drawn and counted on the page (`flank_ridge_3d` 4 of 34,
@@ -450,7 +450,7 @@ What a page shows now (`viz/page2d.py`, `viz/trace.py`, `viz/beams.py`, `viz/cat
   bounces (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`), the refracted ray with its interface crossing and the
   evanescent region hatched below the critical angle (sediment), Bellhop's rays over a range-dependent bed (fjord,
   `_nx2d`), the 2-D projection of `eigenray3d`; one-way legs from each source (`sst_asiaex`, `asiaex_dahl_2004`); the
-  projector's direct sound (`popoto_testauv_direct_overload*`).
+  projector's direct sound (`flank_testauv_direct_overload*`).
 - monostatic sonars: the back legs are drawn dashed and offset by 0.6 % of the depth span, said in the title.
   The 6 strongest eigenrays of each leg in colour, the rest thin and grey (`--all-rays`: all).
 - boundaries and medium: the bed flat, tilted, by range or as a 3-D section; the surface's rms-height band, wind and
@@ -477,7 +477,7 @@ family under `docs/figures/scenes/` with its index (section 6.3); the rest stay 
 What failed, is missing or is uncertain first:
 
 - **Four scenarios have 3-D pages without eigenrays**: `flank_patrol_doppler`, `flank_patrol_doppler_tone`,
-  `flank_patrol_doppler_underway`, `popoto_12km_doppler` (no trace: their one-ping run timed out on this CPU, section
+  `flank_patrol_doppler_underway`, `flank_12km_doppler` (no trace: their one-ping run timed out on this CPU, section
   12). Their pages are built from `trace.static_trace` (geometry, boundaries, beams, models; no simulation) and say
   "NO EIGENRAYS" with the GPU-job command: `PYTHONPATH=python python3 tools/scenario_view.py NAME --out DIR --3d`.
 - **Bellhop3D's rays are found by shooting, not read from the provider's run.** Bellhop3D writes a ray file only for
@@ -560,11 +560,11 @@ What failed, cannot be heard or is uncertain first:
   time_stretch`) makes the same record 1.16 s long (factor 391) with the whole band; it is an option, not the default
   (made for four FLS and SAS scenes as a demonstration, section 14.3). Recommendation for the owner: time stretch by
   default for records under about 0.5 s.
-- **Six scenarios have no sound** on this CPU: `flank_bank_3d` (417 s to simulate the ping, over the run's 330 s limit), `popoto_far_mover_doppler` (538 s), and the four with no trace at all (`flank_patrol_doppler`, `flank_patrol_doppler_tone`, `flank_patrol_doppler_underway`, `popoto_12km_doppler`, section 12). Their pages say so and name the GPU-job command
+- **Six scenarios have no sound** on this CPU: `flank_bank_3d` (417 s to simulate the ping, over the run's 330 s limit), `flank_far_mover_doppler` (538 s), and the four with no trace at all (`flank_patrol_doppler`, `flank_patrol_doppler_tone`, `flank_patrol_doppler_underway`, `flank_12km_doppler`, section 12). Their pages say so and name the GPU-job command
   (`PYTHONPATH=python python3 tools/scenario_view.py NAME --out DIR --3d`).
 - **Parts are before the ADC.** The parts (echoes, reverberation items, noise, ...) are the simulator's taps before the
   hardware gain's quantisation; they sum to the record to float rounding where the record has no ADC, and to the ADC's
-  rounding where it has one (over the run: 73 of 90 records have no ADC and sum to below -500 dB; with an ADC the residual is -126 to -17 dB of the record's rms, worst `point_grid_p4_2v` at -17 dB, a record near the ADC's step). With an overload front end (the three `popoto_testauv_direct_overload*` scenes)
+  rounding where it has one (over the run: 73 of 90 records have no ADC and sum to below -500 dB; with an ADC the residual is -126 to -17 dB of the record's rms, worst `point_grid_p4_2v` at -17 dB, a record near the ADC's step). With an overload front end (the three `flank_testauv_direct_overload*` scenes)
   the parts are before the clipping.
 - **Heterodyne and the delay between hydrophones.** The envelope's delay is kept exactly; the carrier's phase is that of
   the shifted frequency, so a delay the ear hears as a phase difference (below about 1.5 kHz) is not the true one. As
@@ -588,7 +588,7 @@ What failed, cannot be heard or is uncertain first:
   `NAME.audio/`: `hNNN.KIND.TAG.wav` (TAG `rec`, `het2000`, `xK`), a stereo pair, per hydrophone `hNNN.js`
   (matched-filter envelope and spectrogram of each kind) and `manifest.json` / `manifest.js` (method, numbers, files,
   gains, arrivals, the time mapping). The prototype's `hydrophone_audio` / `write_wav` are kept.
-- Methods (thresholds ours): as recorded when the band's top is at or under 16 kHz (flank 6-10 kHz, Popoto 4-6 kHz),
+- Methods (thresholds ours): as recorded when the band's top is at or under 16 kHz (flank 6-10 kHz and 4-6 kHz),
   at the smallest standard rate of at least 2.2 x the top (16 or 24 kHz; baseband records on their own carrier);
   heterodyne otherwise, the band's centre to 2 kHz, 3.6 kHz kept (nothing under 200 Hz, nothing folds through 0 Hz),
   16 kHz output; time stretch by K (default the smallest whole number bringing the top under 16 kHz), 48 kHz output.
@@ -640,7 +640,7 @@ What failed, cannot be heard or is uncertain first:
   record's levels between hydrophones (2e-3) and the stereo pair equals the two mono files; page sizes with sound;
   headless Chromium: the lit hydrophones at three times equal those computed from the trace, the page's sound follows
   the selector, no console error.
-- By proxy over the full run (ours, 2026-11-27): every WAV of the parts' first hydrophone has 0.9999 or more of its energy inside the stated kept band (worst `fls_170k_transit` arrival 6) and the stated duration; no sample clipped; on `popoto_12km` (as recorded, 4-6 kHz) the echoes' centroid is 4.95 kHz and the single arrival's envelope peaks 45 ms after its trace delay of 16.06 s (inside its pulse); on `fls_120k_transit` (heterodyne, shift 118.0008 kHz) every kind's centroid lies at 1.8 to 2.0 kHz. Found wrong or empty: (1) the four `rail_*` scenes' records last 0.27 ms, under one frequency bin of the kept 3.6 kHz: their heterodyned files are silent (all zero; 272 files); the plan now carries a WARNING (`listen_plan` `warning`, on the page and in the INFO comment) and they were made again with it; (2) of the 8 strongest pairs of the strongest target, some single arrivals are silent in 12 FLS and SAS scenes (72 files): the trace ranks pairs by spreading and reflection only, while the synthesis weights a patch object's pairs by Lambert's law with the patch's normal (zero for a face turned away) and drops occluded or beam-floored paths; (3) the overload scenes' parts are before the front end, so they sum to the record within +28 dB only (the clipping is the point of those scenes)).
+- By proxy over the full run (ours, 2026-11-27): every WAV of the parts' first hydrophone has 0.9999 or more of its energy inside the stated kept band (worst `fls_170k_transit` arrival 6) and the stated duration; no sample clipped; on `flank_12km` (as recorded, 4-6 kHz) the echoes' centroid is 4.95 kHz and the single arrival's envelope peaks 45 ms after its trace delay of 16.06 s (inside its pulse); on `fls_120k_transit` (heterodyne, shift 118.0008 kHz) every kind's centroid lies at 1.8 to 2.0 kHz. Found wrong or empty: (1) the four `rail_*` scenes' records last 0.27 ms, under one frequency bin of the kept 3.6 kHz: their heterodyned files are silent (all zero; 272 files); the plan now carries a WARNING (`listen_plan` `warning`, on the page and in the INFO comment) and they were made again with it; (2) of the 8 strongest pairs of the strongest target, some single arrivals are silent in 12 FLS and SAS scenes (72 files): the trace ranks pairs by spreading and reflection only, while the synthesis weights a patch object's pairs by Lambert's law with the patch's normal (zero for a face turned away) and drops occluded or beam-floored paths; (3) the overload scenes' parts are before the front end, so they sum to the record within +28 dB only (the clipping is the point of those scenes)).
 
 ## 15. Package V6 as done (2026-11-27): the live chain in the same viewer, and part A's fixes
 
@@ -660,14 +660,14 @@ What failed, cannot be shown or is uncertain first:
   ("the receive window is shorter than three range cells", the default 1 m cell against a pool's few metres). Their
   pages say no chain was run. SAS, rail and buried scenes are imaged along a track, not run through a line-array chain:
   their pages say "not applicable".
-- **`popoto_env_summer_mud_60m` gives no detection on any of its 6 pings** with the deployment file's chain
-  (`configs/deploy/popoto_vehicle.yaml`); the other popoto scenes give one track on their ship. Not investigated here
+- **`flank_env_summer_mud_60m` gives no detection on any of its 6 pings** with the deployment file's chain
+  (`configs/deploy/flank_vehicle.yaml`); the other flank scenes give one track on their ship. Not investigated here
   (follow-up).
-- **Quick forms.** Every multi-ping scene but the two `popoto_env` scenes ran in the gallery's `--quick` thinning (4
+- **Quick forms.** Every multi-ping scene but the two `flank_env` scenes ran in the gallery's `--quick` thinning (4
   pings, thinned scatterers or `max_arrivals`), labelled on each page. `flank_patrol` as written (6 pings) did not
   finish its simulation in 330 s here; it ran as its gallery quick form (4 pings). Full runs belong to the GPU job:
   `PYTHONPATH=python python3 tools/scenario_view.py NAME --chain --3d --chain-full --chain-engine both --out DIR
-  --traces TRACES` for `flank_patrol`, the six FLS transit and traffic scenes and the four popoto scenes run quick.
+  --traces TRACES` for `flank_patrol`, the six FLS transit and traffic scenes and the four flank scenes run quick.
 - **The detector's profile on the page is approximate**: the map is block maxima of the cell map (a block of 1 to 2
   bearings and up to a few cells), the background block means, and the thresholds the plan's nominal factor per
   statistic over the background (the end-of-map training correction left out); a detection is decided on the native
@@ -720,7 +720,7 @@ What each new opt-in tap adds (both engines, `LiveChain(taps={"chain": [...]})`,
 
 Read only and equal: the report lines' sha256 (without `processing_seconds`) are equal with the taps off and on, both
 engines, and equal to a build of the base `67d962b` (the method of `docs/tasks/DOPPLER.md` D3): `fls_120k_transit` and
-`popoto_12km`, 4 pings each, chain defaults: 12 of 12 (python `9284067c...` and `24aecc80...`, cpp `95346e54...` and
+`flank_12km`, 4 pings each, chain defaults: 12 of 12 (python `9284067c...` and `24aecc80...`, cpp `95346e54...` and
 `7b31641b...`). The two engines' taps agree (`test_the_two_chains_taps_are_equal`: ids and flags exact, numbers 1e-5;
 the C++ Student's t quantile 1e-5) and the two trackers' taps to 1e-8. Cost of the taps when on: within the noise of
 this shared CPU (`fls_120k_cluttered_seabed` 12.45 against 12.38 s a ping; `flank_patrol` 4.11 against 3.93 s). No
@@ -751,15 +751,15 @@ Every number below is **ours**: Hugging Face Job `6b0f647454072e8b71760e82` (`a1
 
 ```bash
 PYTHONPATH=python python3 tools/scenario_view.py \
-  flank_patrol_doppler flank_patrol_doppler_underway flank_patrol_doppler_tone popoto_12km_doppler \
+  flank_patrol_doppler flank_patrol_doppler_underway flank_patrol_doppler_tone flank_12km_doppler \
   --3d --backend cuda --engine cpp --audio side --three embed --out /tmp/doppler_audio_out
 ```
 
 What remains unverified or outside git first:
 
 - **No human listening check has been run.** All `228` WAV files across the four Doppler scenes (`57` per scene: `32` whole-record hydrophone WAVs `h000..h031`, `2 x 4` part WAVs on `h000, h031` for `echoes`, `reverberation_0_bottom`, `reverberation_1_surface`, and `noise`, `2 x 8` synthesis-ranked single-arrival WAVs `arrival_0..arrival_7` on `h000, h031`, plus `stereo_h000_h031.whole.rec.wav`) were verified quantitatively by proxy only (sample rate, duration, clipping count, peak dBFS, per-kind RMS dBFS, and pre-ADC tap sum residual).
-- **Large trace and WAV directories are not committed (`docs/handoff/OUTPUTS.md`).** Each Doppler scene produces `6.3–32.5 MB` of `.trace.json` and `10.8–14.5 MB` of `.audio/` WAVs (`54.4 MB` of audio across the four scenes); only `docs/figures/scenes/popoto_trial_100m.audio/` remains committed in git.
-- **`popoto_12km_doppler` hits `max_arrivals_cap = 64`:** Bellhop's `13.2 km` waveguide returns more than `64` arrivals within `20 dB` of the strongest (`1.4 %` of a point's arrival energy omitted, `RuntimeWarning` emitted as designed by `D-105`).
+- **Large trace and WAV directories are not committed (`docs/handoff/OUTPUTS.md`).** Each Doppler scene produces `6.3–32.5 MB` of `.trace.json` and `10.8–14.5 MB` of `.audio/` WAVs (`54.4 MB` of audio across the four scenes); only `docs/figures/scenes/flank_trial_100m.audio/` remains committed in git.
+- **`flank_12km_doppler` hits `max_arrivals_cap = 64`:** Bellhop's `13.2 km` waveguide returns more than `64` arrivals within `20 dB` of the strongest (`1.4 %` of a point's arrival energy omitted, `RuntimeWarning` emitted as designed by `D-105`).
 
 ### 16.1 Verified full-rate CUDA timings, ray counts, and audio diagnostics (`job 6b0f647454072e8b71760e82`)
 
@@ -770,18 +770,18 @@ All four tone-and-sweep scenes that previously timed out on CPU (`> 11–15 min`
 | `flank_patrol_doppler` | `38.32 s` | `5.82 s` | `12.91 s` | `27.19 s` | `0.16 s` | `379 / 379` (`5,984`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.72 MB` / `193.8 kB` / `826.4 kB` / `14.53 MB` | `-5.72 .. -1.00` | `-26.61` / `-18.81` / `-23.39` / `-23.57` / `-14.91` / `-12.39` | `-529.65 dB` |
 | `flank_patrol_doppler_underway` | `37.46 s` | `5.84 s` | `12.37 s` | `26.82 s` | `0.16 s` | `379 / 379` (`5,984`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.72 MB` / `197.4 kB` / `826.4 kB` / `14.53 MB` | `-4.59 .. -1.00` | `-25.18` / `-18.89` / `-25.36` / `-21.22` / `-13.97` / `-12.40` | `-529.66 dB` |
 | `flank_patrol_doppler_tone` | `36.98 s` | `5.75 s` | `12.73 s` | `26.97 s` | `0.17 s` | `364 / 364` (`5,524`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.33 MB` / `191.1 kB` / `826.4 kB` / `14.53 MB` | `-3.70 .. -1.00` | `-23.92` / `-19.56` / `-24.19` / `-22.31` / `-14.68` / `-10.96` | `-529.59 dB` |
-| `popoto_12km_doppler` | `33.09 s` | `37.57 s` | `26.58 s` | `40.83 s` | `0.38 s` | `640 / 640` (`20,480`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `3.8708 s`) | `32.46 MB` / `166.7 kB` / `821.2 kB` / `10.81 MB` | `-3.51 .. -1.00` | `-15.61` / `-18.12` / `-17.46` / `-16.71` / `-14.07` / `-11.10` | `-531.19 dB` |
+| `flank_12km_doppler` | `33.09 s` | `37.57 s` | `26.58 s` | `40.83 s` | `0.38 s` | `640 / 640` (`20,480`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `3.8708 s`) | `32.46 MB` / `166.7 kB` / `821.2 kB` / `10.81 MB` | `-3.51 .. -1.00` | `-15.61` / `-18.12` / `-17.46` / `-16.71` / `-14.07` / `-11.10` | `-531.19 dB` |
 
 Per-kind normalisation gains (`gains_db`, dB from record unit to full scale, loudest channel at `-1.00 dBFS`):
 - `flank_patrol_doppler`: `whole +44.05`, `reverberation_0_bottom +48.25`, `reverberation_1_surface +53.54`, `echoes +72.43`, `noise +79.30`, `arrival_0..7 +109.79 dB` (all mono WAV RMS in `-26.93 .. -12.38 dBFS`).
 - `flank_patrol_doppler_underway`: `whole +45.25`, `reverberation_0_bottom +46.34`, `reverberation_1_surface +55.77`, `echoes +71.79`, `noise +80.24`, `arrival_0..7 +109.77 dB` (all mono WAV RMS in `-25.36 .. -12.40 dBFS`).
 - `flank_patrol_doppler_tone`: `whole +45.69`, `reverberation_0_bottom +46.98`, `reverberation_1_surface +54.12`, `echoes +71.92`, `noise +79.54`, `arrival_0..7 +112.34 dB` (all mono WAV RMS in `-25.06 .. -10.95 dBFS`).
-- `popoto_12km_doppler`: `whole +56.16`, `noise +57.80`, `reverberation_0_bottom +72.62`, `echoes +76.35`, `reverberation_1_surface +81.98`, `arrival_0..7 +116.08 dB` (all mono WAV RMS in `-18.12 .. -11.10 dBFS`, confirming `popoto_12km_doppler` is ambient-noise-dominated rather than reverberation-dominated).
+- `flank_12km_doppler`: `whole +56.16`, `noise +57.80`, `reverberation_0_bottom +72.62`, `echoes +76.35`, `reverberation_1_surface +81.98`, `arrival_0..7 +116.08 dB` (all mono WAV RMS in `-18.12 .. -11.10 dBFS`, confirming `flank_12km_doppler` is ambient-noise-dominated rather than reverberation-dominated).
 
 ### 16.2 Non-rail `< 0.5 s` `D-253` time-stretch default verification
 
 `python/gpusonar/viz/audio.py` (`default_method`, `stretch_factor`, `listen_plan`) already implements `D-253`'s rule with no code change needed:
 - Every shipped scenario shorter than `0.5 s` whose band top exceeds `16 kHz` (**29 non-rail scenarios** across FLS `110 kHz–6.25 MHz`, SAS `180 kHz–3.73 MHz`, sub-bottom `buried_cylinder` / `buried_objects` `10–30 kHz` at `x40` -> `0.119 s` capped by `STRETCH_MIN_CENTRE_HZ = 500 Hz`, and `sst_sediment_reverb` `20 kHz` at `x3` -> `0.506 s`, in addition to the 4 `rail_*` scenes at `x1833` -> `0.500 s`) selects `method == "time_stretch"` under `auto` with zero warnings and non-silent PCM16 WAVs (`tests/python/test_scene_audio.py::test_every_non_rail_short_ultrasonic_scenario_defaults_to_d253_time_stretch` and `test_non_rail_short_scenes_write_time_stretched_non_silent_audio`).
-- Audible `< 0.5 s` scenarios (`sst_asiaex` `47.7 ms` and `asiaex_dahl_2004` `53.5 ms`, `8 kHz <= 16 kHz`) stay `as_recorded`, and the single committed audio directory `docs/figures/scenes/popoto_trial_100m.audio/` (`20–35 kHz`, `record_duration_s = 0.9409 s >= 0.5 s`) stays `heterodyne` (`het2000`).
+- Audible `< 0.5 s` scenarios (`sst_asiaex` `47.7 ms` and `asiaex_dahl_2004` `53.5 ms`, `8 kHz <= 16 kHz`) stay `as_recorded`, and the single committed audio directory `docs/figures/scenes/flank_trial_100m.audio/` (`20–35 kHz`, `record_duration_s = 0.9409 s >= 0.5 s`) stays `heterodyne` (`het2000`).
 
 
