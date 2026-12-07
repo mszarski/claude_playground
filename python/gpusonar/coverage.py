@@ -266,13 +266,23 @@ def _note_text(note) -> str:
 
 def site_reverberation(env: dict, frequency_hz: float, where: str = "environment") -> dict:
     """`coverage.reverberation` of a site (`gpusonar.environment.boundary_scattering`, the one rule): {items, frequency_hz,
-    note} with what is included and how, or {note: "not included: ..."} when neither boundary's scattering follows from
-    what the site states. The items are written out in full (a deployment file is read by people and by the chain)."""
+    note[, k_shape]} with what is included and how, or {note: "not included: ..."} when neither boundary's scattering follows
+    from what the site states. The items are written out in full (a deployment file is read by people and by the chain)."""
     from . import environment
     found = environment.boundary_scattering(env, float(frequency_hz), where)
     if not found["items"]:
         return {"note": "not included: " + "; ".join(f"{side}: {found['notes'][side][len('not included: '):]}" for side in ("bottom", "surface"))}
-    return {"items": found["items"], "frequency_hz": float(frequency_hz), "note": environment.scattering_note(found)}
+    out = {"items": found["items"], "frequency_hz": float(frequency_hz), "note": environment.scattering_note(found)}
+    e = environment.normalise(env, where, strict=False)
+    ks = e.get("reverberation_k_shape")
+    if ks is None:
+        for item in found["items"]:
+            if item.get("k_shape") is not None:
+                ks = item["k_shape"]
+                break
+    if ks is not None and math.isfinite(float(ks)):
+        out["k_shape"] = float(ks)
+    return out
 
 
 def missing_site(cfg: dict | None) -> list:

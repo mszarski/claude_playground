@@ -134,12 +134,15 @@ def test_python_detector_plan_and_budget_refuse_an_unknown_chain_key(record):
 
 def test_reverberation_statistics_name_the_nearest_key():
     """sonar-6fc: a reverberation item's `statistics` refuses a key it does not read (before: passed over, so a
-    misspelt `cell_azimuth_deg` left the default cell), with the keys of the density form among those read."""
+    misspelt `cell_azimuth_deg` left the default cell), with the keys of the density and world-texture forms among those read."""
     from gpusonar.sim import reverb
-    assert reverb.STATISTICS_KEYS == ("model", "shape", "scatterers_per_m2", "patches_per_m2", "cell_time",
-                                      "cell_azimuth_deg")
-    reverb.check_statistics({"model": "k", "patches_per_m2": 0.3, "cell_time": 1e-3, "cell_azimuth_deg": 2.0})
+    assert reverb.STATISTICS_KEYS == ("model", "shape", "k_shape", "scatterers_per_m2", "patches_per_m2", "cell_time",
+                                      "cell_azimuth_deg", "correlation_length_m", "decorrelation_time_s", "world_seed")
+    reverb.check_statistics({"model": "k", "patches_per_m2": 0.3, "cell_time": 1e-3, "cell_azimuth_deg": 2.0,
+                             "correlation_length_m": 6.0, "decorrelation_time_s": 4.0})
     with pytest.raises(ValueError, match=refused("statistics.", "cell_azimuth", "cell_azimuth_deg")):
         reverb.check_statistics({"model": "k", "shape": 2.0, "cell_azimuth": 2.0})
     with pytest.raises(ValueError, match=refused("statistics.", "patches_per_m", "patches_per_m2")):
         reverb.check_statistics({"model": "k", "patches_per_m": 0.3})
+    with pytest.raises(ValueError, match=refused("statistics.", "correlation_length", "correlation_length_m")):
+        reverb.check_statistics({"model": "k", "shape": 2.0, "correlation_length": 5.0})

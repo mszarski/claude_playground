@@ -395,7 +395,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     items = list(reverberation or []) if transmit else []
     taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
     _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
-                             prepared=_overlap.prepared())
+                             prepared=_overlap.prepared(), scenario_time=float(scenario_time))
     _overlap.finish(record)                                   # each item's series in order, the echoes in, then the series
     cross_cfg = check_cross_ping(cross_ping)
     cross_applied = 0
@@ -586,7 +586,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
 
 def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, items: list, env: dict,
                              provider, absorption_model: str, rng: np.random.Generator | None,
-                             backend, engine: str | None, *, tap_items: bool = False, prepared: list | None = None) -> None:
+                             backend, engine: str | None, *, tap_items: bool = False, prepared: list | None = None,
+                             scenario_time: float = 0.0) -> None:
     """Synthesise boundary reverberation items for `tx_sonar`'s band into `record`."""
     from .. import taps
     from . import reverb
@@ -594,8 +595,13 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
         w = tx_sonar.waveform_config
         fc = 0.5 * (float(w["f_start"]) + float(w.get("f_stop", w["f_start"])))
         alpha = float(acoustics.absorption(fc, *site.water(env), absorption_model))
+        side = site._reverb_boundary(item)
         item, strength, offset = reverberation_item_strength(item, fc, env, provider)
-        extra = {}
+        extra = {"scenario_time": float(scenario_time)}
+        if side is not None:
+            extra["boundary"] = side
+        if item.get("wind_speed") is not None or env.get("wind_speed") is not None:
+            extra["wind_speed"] = float(item.get("wind_speed", env.get("wind_speed")))
         if item.get("geometry") is not None:
             extra["geometry"] = str(item["geometry"])
         if item.get("n_elevation") is not None:
@@ -610,6 +616,14 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
                 m["range"], m["offset_db"], m.get("azimuth_deg"), m.get("origin", (0.0, 0.0)))
         if item.get("statistics") is not None:
             extra["statistics"] = dict(item["statistics"])
+        if item.get("k_shape") is not None:
+            extra["k_shape"] = float(item["k_shape"])
+        if item.get("correlation_length_m") is not None:
+            extra["correlation_length_m"] = item["correlation_length_m"]
+        if item.get("decorrelation_time_s") is not None:
+            extra["decorrelation_time_s"] = float(item["decorrelation_time_s"])
+        if item.get("world_seed") is not None:
+            extra["world_seed"] = int(item["world_seed"])
         if item.get("guard") is not None:
             extra["guard"] = float(item["guard"])
         if item.get("band_taper") is not None:
@@ -776,7 +790,7 @@ def _synthesize_cross_ping_into(
             ghost.geometry = g_geo
             _add_reverberation_items(
                 ghost, prev_sonar, reverberation_items, env, provider,
-                absorption_model, rng, backend, engine, tap_items=False)
+                absorption_model, rng, backend, engine, tap_items=False, scenario_time=prev_t)
 
         if hasattr(provider, "set_ping"):
             provider.set_ping(scenario_time, float(np.hypot(rx_pose.velocity[0], rx_pose.velocity[1])))
@@ -912,6 +926,9 @@ def simulate_collection(sonar: SonarModel, scene: Scene, *, n_pings: int, interv
     nominal = np.tile(start, (n_pings, 1))
     nominal[:, 0] += speed * t[:-1]
 
+    if any(_uses_world_k_texture(it) for it in (ping_kwargs.get("reverberation") or [])):
+        col_seed_base = int(np.random.default_rng([int(rng.integers(0, 2**31 - 1)), 0x4B57]).integers(0, 2**62 - 1))
+        ping_kwargs = {**ping_kwargs, "reverberation": _with_world_seeds(ping_kwargs["reverberation"], col_seed_base)}
     records = []
     for i in range(n_pings):
         v_true = np.zeros(3) if stop_and_go else (truth[i + 1] - truth[i]) / interval
@@ -933,6 +950,28 @@ def simulate_collection(sonar: SonarModel, scene: Scene, *, n_pings: int, interv
         rec.navigation = nav
         records.append(rec)
     return Collection(records, truth, nominal if not nav_knows_disturbance else truth[:-1], t[:-1], scene)
+
+
+def _uses_world_k_texture(item: dict) -> bool:
+    if item.get("k_shape") is not None:
+        return True
+    st = item.get("statistics") or {}
+    return any(st.get(k) is not None for k in ("k_shape", "correlation_length_m", "decorrelation_time_s", "world_seed"))
+
+
+def _with_world_seeds(items: list | None, base_seed: int) -> list | None:
+    """Attach a deterministic per-item `world_seed` derived from `base_seed` for world-frame K-texture items
+    that do not specify their own, so all pings of one scenario or collection share the same seabed field."""
+    if not items:
+        return items
+    out = []
+    for idx, it in enumerate(items):
+        if _uses_world_k_texture(it) and it.get("world_seed") is None and (it.get("statistics") or {}).get("world_seed") is None:
+            w_rng = np.random.default_rng([int(base_seed) & 0xFFFFFFFF, 0x4B544558, int(idx)])
+            out.append({**it, "world_seed": int(w_rng.integers(0, 2**63 - 1))})
+        else:
+            out.append(it)
+    return out
 
 
 @dataclass
@@ -1022,6 +1061,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
     n_sub = len(sonar.mux_groups)
     # A rail moves between pings and stands still during each one.
     stop_and_go = bool(plat.get("stop_and_go", False))
+    reverb_run_items = _with_world_seeds(cfg.get("reverberation"), int(cfg.get("seed", 0)))
     ping_kwargs = dict(
         provider=provider, absorption_model=cfg.get("absorption", site.DEFAULT_ABSORPTION),
         noise_rms=float(rx_cfg.get("noise_rms", 0.0)), adc=bool(rx_cfg.get("adc", True)),
@@ -1030,7 +1070,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         noise_options={k: v for k, v in (rx_cfg.get("ambient_noise") or {}).items() if k in ("coherence", "spectrum")},
         fitted_noise=(rx_cfg.get("ambient_noise") if (rx_cfg.get("ambient_noise") or {}).get("model") == "fitted" else None),
         sources=sources, transmit=bool(pings.get("transmit", True)),
-        reverberation=cfg.get("reverberation"),
+        reverberation=reverb_run_items,
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,
         per_path_targets=bool((cfg.get("synthesis") or {}).get("per_path_targets", True)),
         per_path_shadows=bool((cfg.get("synthesis") or {}).get("per_path_shadows", True)))

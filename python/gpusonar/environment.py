@@ -88,6 +88,10 @@ FIELDS = {
     "surface_scattering": ("map or false", "", False, "the sea surface's scattering for reverberation, as `bottom_scattering`: {model: chapman_harris}, {model: bubble_layer_surface}, ...; the wind is "
                            "the site's (`wind_speed_m_s`). false: none. Left out: Chapman-Harris at the site's wind (`boundary_scattering`)", "",
                            "Chapman-Harris at the site's wind; without a wind, reverberation from the surface is NOT INCLUDED and every output says why"),
+    "reverberation_k_shape": ("num", "", False, "K-distribution shape parameter nu (> 0) for spatially correlated reverberation clutter texture (Abraham and Lyons 2002; left out or null: Rayleigh, nu = inf)",
+                              "reverberation tail fit at the site", "leave it out: Rayleigh reverberation (nu = inf)"),
+    "reverberation_correlation_length_m": ("num or [Lx, Ly]", "m", False, "horizontal world-frame correlation length (m) of K-distributed reverberation clutter patches",
+                                           "seabed / wave spatial scale", "leave it out: twice the mid-window resolution cell (at least 5 m seabed, 15 m surface)"),
     "illustrative": ("bool", "", False, "true: nobody measured this environment; it is an example", "", "true"),
     "note": ("str", "", False, "where the values come from, in words", "", "leave it out"),
     "overrides": ("map", "", False, "{field: reason}: fields of this environment stated on purpose although another field implies a different value (a nominal sound speed beside a temperature)", "", "leave it out"),
@@ -100,10 +104,12 @@ FIELDS = {
 # {family: linear, surface_speed_m_s, gradient_per_s}.
 # The fields the depth planner reads (the build layer's guide lists these; gpusonar.depthplan.ENVIRONMENT_FIELDS).
 PLANNING_FIELDS = ("name", "title", "water_depth_m", "bottom", "wind_speed_m_s", "sea_state", "rms_wave_height_m", "bubble_model", "sound_speed_m_s",
-                   "profile", "own_depth_limits_m", "bottom_clearance_m", "bottom_scattering", "surface_scattering", "illustrative", "note")
+                   "profile", "own_depth_limits_m", "bottom_clearance_m", "bottom_scattering", "surface_scattering",
+                   "reverberation_k_shape", "reverberation_correlation_length_m", "illustrative", "note")
 # Older spellings of the scenario layer, accepted everywhere an environment is read.
 ALIASES = {"water_depth": "water_depth_m", "sound_speed": "sound_speed_m_s", "temperature": "temperature_c", "salinity": "salinity_psu",
-           "wind_speed": "wind_speed_m_s", "rms_wave_height": "rms_wave_height_m", "depth": "reference_depth_m"}
+           "wind_speed": "wind_speed_m_s", "rms_wave_height": "rms_wave_height_m", "depth": "reference_depth_m",
+           "k_shape": "reverberation_k_shape"}
 PROFILE_FAMILIES = ("munk", "linear")
 SURFACE_REVERB_MODELS = ("chapman_harris", "kraus_surface", "bubble_layer_surface")
 BOTTOM_REVERB_MODELS = ("lambert", "searay_bottom", "fluid_sediment")
@@ -342,6 +348,17 @@ def problems(envs, named: bool = True) -> list:
                 out.append((f"{where}.{key}", f"is {e[key]!r}; a number"))
         if e.get("sound_speed_m_s") is not None and _num(e["sound_speed_m_s"]) and not 1300.0 <= e["sound_speed_m_s"] <= 1700.0:
             out.append((f"{where}.sound_speed_m_s", f"{e['sound_speed_m_s']} m/s is not a speed of sound in water (1300 to 1700)"))
+        if e.get("reverberation_k_shape") is not None:
+            ks = e["reverberation_k_shape"]
+            if not (_num(ks) and not np.isnan(float(ks)) and float(ks) > 0.0):
+                out.append((f"{where}.reverberation_k_shape", f"is {ks!r}; a positive number (> 0), or null for Rayleigh"))
+        if e.get("reverberation_correlation_length_m") is not None:
+            cl = e["reverberation_correlation_length_m"]
+            ok_cl = (_num(cl) and np.isfinite(float(cl)) and float(cl) > 0.0) or (
+                isinstance(cl, (list, tuple)) and len(cl) == 2 and all(_num(x) and np.isfinite(float(x)) and float(x) > 0.0 for x in cl)
+            )
+            if not ok_cl:
+                out.append((f"{where}.reverberation_correlation_length_m", f"is {cl!r}; a positive number or [Lx, Ly] in metres"))
         if e.get("absorption") is not None and e["absorption"] not in (*acoustics._MODELS, "none"):
             out.append((f"{where}.absorption", f"{e['absorption']!r}: one of {', '.join(acoustics._MODELS)}, none"))
         if e.get("overrides") is not None and not (isinstance(e["overrides"], dict) and all(k in FIELDS for k in e["overrides"])):
@@ -367,6 +384,8 @@ def _scattering_problems(side: str, value, env: dict) -> list:
         out.append("a Lambert bottom needs mu_db (dB) or a sediment with a Lambert parameter (rock, pebbles): there is no default strength")
     if side == "bottom" and env.get("bottom") is None:
         out.append("bottom scattering needs the site's bottom and water_depth_m")
+    if value.get("k_shape") is not None and not (_num(value["k_shape"]) and not np.isnan(float(value["k_shape"])) and float(value["k_shape"]) > 0.0):
+        out.append(f"k_shape: is {value['k_shape']!r}; a positive number (> 0), or null for Rayleigh")
     return out
 
 
@@ -596,7 +615,9 @@ def resolve(env, depth: float = 0.0, strict: bool = False, where: str = "environ
     legacy = {"temperature_c": "temperature", "salinity_psu": "salinity", "reference_depth_m": "depth", "ph": "ph",
               "water_depth_m": "water_depth", "frame_origin_lla": "frame_origin_lla", "rms_wave_height_m": "rms_wave_height",
               "bottom": "bottom", "bubble_model": "bubble_model", "absorption": "absorption", "shipping": "shipping", "name": "name",
-              "bottom_scattering": "bottom_scattering", "surface_scattering": "surface_scattering"}
+              "bottom_scattering": "bottom_scattering", "surface_scattering": "surface_scattering",
+              "reverberation_k_shape": "reverberation_k_shape",
+              "reverberation_correlation_length_m": "reverberation_correlation_length_m"}
     for canon, key in legacy.items():
         if e.get(canon) is not None:
             out[key] = copy.deepcopy(e[canon])
@@ -1089,6 +1110,11 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             if model == "fluid_sediment" and isinstance(bottom, str) and "sediment" not in item and not all(k in item for k in ("rho", "nu", "delta", "w2", "gamma2", "sigma2")):
                 item["sediment"] = bottom
                 site.filled.append(f"{where}.sediment")
+            if env.get("reverberation_k_shape") is not None and (item.get("statistics") or {}).get("model") != "k":
+                site.take(item, "k_shape", env["reverberation_k_shape"], f"{where}.k_shape", "environment.reverberation_k_shape")
+            if env.get("reverberation_correlation_length_m") is not None:
+                site.take(item, "correlation_length_m", env["reverberation_correlation_length_m"],
+                          f"{where}.correlation_length_m", "environment.reverberation_correlation_length_m")
             item.pop("boundary", None)
             items.append(item)
         cfg["reverberation"] = items
