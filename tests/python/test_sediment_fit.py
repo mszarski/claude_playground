@@ -1017,3 +1017,45 @@ def test_without_a_row_a_call_is_todays_bit_for_bit():
         common = dict(sound_speed=C, roughness_model="perturbation", n_starts=3, **extra, **geo(sand))
         _fit_equal(sediment_fit.fit(g, f, y, **common),
                    sediment_fit.fit(g, f, y, sediment=None, sediment_file=None, row_prior=True, **common))
+
+
+def test_volume_model_option_in_fit_and_cli(tmp_path):
+    """`volume_model` defaults to 'stockhausen' (bit-identical when omitted) and supports opt-in volume models such as
+    'spectral_3d' in both `sediment_fit.fit` and `tools/fit_sediment.py --volume-model`."""
+    sand = bottom.sediment("medium_sand")
+    g, f, y = synthetic(sand, np.arange(10.0, 51.0, 5.0), [30e3, 100e3], 0.2, 7)
+    default_fit = sediment_fit.fit(g, f, y, sound_speed=C, n_starts=3, **geo(sand))
+    explicit_fit = sediment_fit.fit(g, f, y, sound_speed=C, n_starts=3, volume_model="stockhausen", **geo(sand))
+    _fit_equal(default_fit, explicit_fit)
+
+    # Synthetic backscatter generated with spectral_3d volume + small_slope roughness recovers w2 and gamma2.
+    spec = dict(w3=2.0e-4, gamma3=3.4, mu=-0.8, rho_rk=-0.5, anisotropy_z=1.5, cutoff_k0=2.0)
+    angles = np.arange(10.0, 56.0, 5.0)
+    gg, ff = np.meshgrid(angles, [30e3, 90e3])
+    gg, ff = gg.ravel(), ff.ravel()
+    yy = np.array([float(bottom.backscattering_strength_db(np.radians(a), fr, C, volume_model="spectral_3d",
+                                                           **sand, **spec)) for a, fr in zip(gg, ff)])
+    hold = dict(spec, sigma2=sand["sigma2"])
+    fit_s3 = sediment_fit.fit(gg, ff, yy, sound_speed=C, n_starts=4, volume_model="spectral_3d", hold=hold, **geo(sand))
+    assert fit_s3.volume_model == "spectral_3d" and fit_s3.rms_residual_db < 1e-3
+    assert fit_s3.params["w2"] == pytest.approx(sand["w2"], rel=2e-3)
+    assert fit_s3.params["gamma2"] == pytest.approx(sand["gamma2"], abs=2e-3)
+    assert "spectral_3d volume model" in fit_s3.yaml_row("s3", "synthetic")
+
+    # CLI --volume-model flag works end to end.
+    csv_path = tmp_path / "s3.csv"
+    csv_path.write_text("grazing_deg,frequency_hz,bs_db\n" + "".join(f"{a},{b},{float(c)!r}\n" for a, b, c in zip(gg, ff, yy)))
+    hold_args = [x for k, v in hold.items() for x in ("--hold", f"{k}={v}")]
+    run = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "fit_sediment.py"), "--data", str(csv_path),
+         "--rho", str(sand["rho"]), "--nu", str(sand["nu"]), "--delta", str(sand["delta"]),
+         "--volume-model", "spectral_3d", "--starts", "3", "--name", "s3_cli", "--source", "synthetic"] + hold_args,
+        capture_output=True, text=True, env={"PYTHONPATH": str(ROOT / "python"), "PATH": "/usr/bin:/bin"},
+    )
+    assert run.returncode == 0, run.stderr
+    row = yaml.safe_load(run.stdout)["s3_cli"]
+    assert row["w2"] == pytest.approx(sand["w2"], rel=2e-3) and "spectral_3d volume model" in row["source"]
+
+    with pytest.raises(ValueError, match="did you mean 'spectral_3d'"):
+        sediment_fit.fit(g, f, y, sound_speed=C, volume_model="spectral3d", **geo(sand))
+

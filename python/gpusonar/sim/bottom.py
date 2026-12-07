@@ -693,16 +693,56 @@ def large_scale_slope(frequency: float, sound_speed: float, *, w2: float, gamma2
     return float(np.sqrt(np.pi * w2 * kc ** (4.0 - gamma2) / (4.0 - gamma2))), float(kc)
 
 
-def _slope_average(fn, ti, ts, phi, slope: float, nodes: int):
+SLOPE_AVERAGES = ("isotropic_2d", "book_1d")
+
+
+def _check_slope_average(slope_average: str) -> str:
+    if slope_average not in SLOPE_AVERAGES:
+        import difflib
+        near = difflib.get_close_matches(str(slope_average), SLOPE_AVERAGES, n=1)
+        raise ValueError(f"unknown slope_average {slope_average!r}" + (f"; did you mean {near[0]!r}?" if near else "")
+                         + f" (one of {SLOPE_AVERAGES})")
+    return slope_average
+
+
+def _slope_average(fn, ti, ts, phi, slope: float, nodes: int, slope_average: str = "isotropic_2d"):
     """Average fn(local ti, local ts, phi) over a Gaussian large-scale slope (rms `slope` per
-    axis); facets the incident or the scattered wave cannot see contribute nothing."""
+    axis); facets the incident or the scattered wave cannot see contribute nothing.
+    `slope_average`: "isotropic_2d" (default, 2-D Gauss-Hermite) or "book_1d" (J&R (13.80) 1-D in-plane)."""
+    _check_slope_average(slope_average)
     x, w = np.polynomial.hermite_e.hermegauss(int(nodes))             # weight exp(-x^2 / 2)
     w = w / w.sum()
     total = np.zeros(ti.shape)
+    if slope_average == "book_1d":
+        for xu, wu in zip(x, w):
+            delta = np.arctan(slope * xu)
+            li = ti + delta
+            ls = ts - delta * np.cos(phi)
+            lit = (li > 0.0) & (ls > 0.0)
+            li, ls = np.clip(li, 1e-6, 0.5 * np.pi), np.clip(ls, 1e-6, 0.5 * np.pi)
+            total += wu * np.where(lit, fn(li, ls, phi), 0.0)
+        return total
     for xu, wu in zip(x, w):
         for xv, wv in zip(x, w):
             li = ti + np.arctan(slope * xu)
             ls = ts - np.arctan(slope * (xu * np.cos(phi) + xv * np.sin(phi)))
+            lit = (li > 0.0) & (ls > 0.0)
+            li, ls = np.clip(li, 1e-6, 0.5 * np.pi), np.clip(ls, 1e-6, 0.5 * np.pi)
+            total += wu * wv * np.where(lit, fn(li, ls, phi), 0.0)
+    return total
+
+
+def _slope_average_bisector(fn, ti, ts, phi, slope: float, nodes: int):
+    """2-D isotropic Gaussian slope quadrature with the slope axes aligned to the horizontal bisector
+    of incident and scattered directions, preserving exact discrete reciprocity under ti <-> ts."""
+    x, w = np.polynomial.hermite_e.hermegauss(int(nodes))
+    w = w / w.sum()
+    ch, sh = np.cos(0.5 * phi), np.sin(0.5 * phi)
+    total = np.zeros(ti.shape)
+    for xu, wu in zip(x, w):
+        for xv, wv in zip(x, w):
+            li = ti + np.arctan(slope * (xu * ch - xv * sh))
+            ls = ts - np.arctan(slope * (xu * ch + xv * sh))
             lit = (li > 0.0) & (ls > 0.0)
             li, ls = np.clip(li, 1e-6, 0.5 * np.pi), np.clip(ls, 1e-6, 0.5 * np.pi)
             total += wu * wv * np.where(lit, fn(li, ls, phi), 0.0)
@@ -799,38 +839,74 @@ def _shadowed(average, ti, ts, phi, slope: float, shadowing: str):
     return average * wagner_bistatic_shadowing(ti, ts, phi, math.sqrt(2.0) * slope)
 
 
+_warned_composite_validity: set = set()
+
+
+def _warn_composite_validity(model_key: str, ti, ts, k: float, slope: float, kc: float) -> None:
+    """One-shot UserWarning per model ('composite', 'combined') when J&R (2007) (13.78) bounds are crossed
+    (confirmed, docs/references/jackson_richardson_2007/04_scattering_models.md Sec. 2.6 and Sec. 3.1).
+    Does not alter numerical outputs (0 ULP)."""
+    if model_key in _warned_composite_validity or ti.size == 0:
+        return
+    reasons = []
+    if slope >= 0.1:
+        reasons.append(f"large-scale per-axis rms slope sigma_sL = {slope:.4g} >= 0.1")
+    min_g = float(np.min(np.minimum(ti, ts)))
+    if min_g <= np.radians(20.0):
+        reasons.append(f"grazing min(ti, ts) = {np.degrees(min_g):.3g} deg <= 20 deg (theta_inc >= 70 deg)")
+    max_bragg = float(np.max(2.0 * k * np.cos(0.5 * (ti + ts))))
+    if kc >= max_bragg:
+        reasons.append(f"cutoff Kc = {kc:.4g} rad/m >= Bragg 2 k cos(theta) = {max_bragg:.4g} rad/m")
+    if reasons:
+        _warned_composite_validity.add(model_key)
+        import warnings
+        warnings.warn(f"bottom roughness ({model_key}): outside J&R (13.78) composite-roughness validity "
+                      f"({'; '.join(reasons)}); evaluated as given. This warning is given once per model.",
+                      UserWarning, stacklevel=3)
+
+
 def composite_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                        delta: float, w2: float, gamma2: float, azimuth=np.pi, small_scale_kh: float = 0.5,
-                       slope_nodes: int = 12, shadowing: str = "wagner", layers=None, **_ignored):
+                       slope_nodes: int = 12, shadowing: str = "wagner", slope_average: str = "isotropic_2d",
+                       layers=None, **_ignored):
     """Perturbation cross section of the small-scale relief (K > Kc) averaged over the slopes
     of the large-scale relief (composite roughness). For low and moderate grazing angles.
     `shadowing`: "wagner" (the default since C1 of docs/references/bottom_mourad_jackson_1989.md)
     multiplies the average by Wagner's shadow function, `wagner_bistatic_shadowing` with the total
     slope sqrt(2) x per-axis (J&R (2007) (13.80)-(13.83) and Mourad and Jackson (1989) (23)-(26) both
-    print it); "none" is the model before C1, bit for bit."""
+    print it); "none" is the model before C1, bit for bit. `slope_average`: "isotropic_2d" (default, 2-D
+    Gaussian slope quadrature) or "book_1d" (J&R (13.80) 1-D in-plane Gaussian slope quadrature)."""
+    _check_slope_average(slope_average)
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
     k = 2.0 * np.pi * float(frequency) / float(sound_speed)
     slope, kc = large_scale_slope(frequency, sound_speed, w2=w2, gamma2=gamma2, small_scale_kh=small_scale_kh)
+    _warn_composite_validity("composite", ti, ts, k, slope, kc)
 
     def small_scale(li, ls, ph):
         factor, q = _perturbation_factor(li, ls, ph, k, rho, nu, delta, layers=layers,
                                          frequency=frequency, sound_speed=sound_speed)
         return factor * np.where(q >= kc, _power_law(q, w2, gamma2), 0.0)
-    return _shadowed(_slope_average(small_scale, ti, ts, phi, slope, slope_nodes), ti, ts, phi, slope, shadowing)
+    return _shadowed(_slope_average(small_scale, ti, ts, phi, slope, slope_nodes, slope_average=slope_average),
+                     ti, ts, phi, slope, shadowing)
 
 
 def combined_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                       delta: float, w2: float, gamma2: float, azimuth=np.pi, small_scale_kh: float = 0.5,
-                      slope_nodes: int = 12, shadowing: str = "wagner", layers=None, **_ignored):
+                      slope_nodes: int = 12, shadowing: str = "wagner", slope_average: str = "isotropic_2d",
+                      layers=None, **_ignored):
     """The small-slope cross section averaged over the large-scale slopes: Kirchhoff near the
     specular direction, perturbation theory at intermediate angles, composite roughness at
-    small grazing angles. `shadowing` as for `composite_strength` (default "wagner"; "none" is the
-    model before C1, bit for bit)."""
+    small grazing angles. `shadowing` and `slope_average` as for `composite_strength` (defaults
+    "wagner" and "isotropic_2d"; `shadowing="none"` is the model before C1, bit for bit)."""
+    _check_slope_average(slope_average)
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
-    slope, _ = large_scale_slope(frequency, sound_speed, w2=w2, gamma2=gamma2, small_scale_kh=small_scale_kh)
+    k = 2.0 * np.pi * float(frequency) / float(sound_speed)
+    slope, kc = large_scale_slope(frequency, sound_speed, w2=w2, gamma2=gamma2, small_scale_kh=small_scale_kh)
+    _warn_composite_validity("combined", ti, ts, k, slope, kc)
     par = dict(rho=rho, nu=nu, delta=delta, w2=w2, gamma2=gamma2, **({} if layers is None else {"layers": layers}))
     return _shadowed(_slope_average(lambda li, ls, ph: small_slope_strength(li, ls, frequency, sound_speed, azimuth=ph, **par),
-                                    ti, ts, phi, slope, slope_nodes), ti, ts, phi, slope, shadowing)
+                                    ti, ts, phi, slope, slope_nodes, slope_average=slope_average),
+                     ti, ts, phi, slope, shadowing)
 
 
 # --- Williams and Jackson (1998): the published bistatic roughness model (opt-in) -----------------
@@ -945,7 +1021,8 @@ def _warn_large_gamma2(roughness_model: str, gamma2: float) -> None:
 
 def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                        delta: float, w2: float, gamma2: float, azimuth=np.pi, roughness_model: str | None = None,
-                       small_scale_kh: float = 0.5, shadowing: str | None = None, layers=None, **_ignored):
+                       small_scale_kh: float = 0.5, shadowing: str | None = None,
+                       slope_average: str = "isotropic_2d", layers=None, **_ignored):
     """Cross section per unit area and solid angle from interface roughness. `azimuth` is the
     angle between the horizontal directions of the incident and scattered waves: pi for
     backscatter, 0 for forward scatter. `roughness_model`: "small_slope" (the default,
@@ -957,9 +1034,11 @@ def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: f
     perturbation result is used and a warning says so once (naming "small_slope" raises).
     `shadowing` ("wagner" | "none"; None = the model's own default): Wagner's shadow function, carried by
     "composite" and "combined" (default "wagner" there) and by "mourad_jackson_1989"; the other models have
-    none, so naming "wagner" with them is an error. Above gamma2 = 3.7 the models of `LARGE_GAMMA2_MODELS` warn once
-    each (Jackson and Briggs 1992, p. 974; `LARGE_GAMMA2`); the values are unchanged."""
+    none, so naming "wagner" with them is an error. `slope_average` ("isotropic_2d" | "book_1d"): the Gaussian
+    large-scale slope quadrature for "composite" and "combined". Above gamma2 = 3.7 the models of
+    `LARGE_GAMMA2_MODELS` warn once each (Jackson and Briggs 1992, p. 974; `LARGE_GAMMA2`); the values are unchanged."""
     global _warned_no_small_slope
+    _check_slope_average(slope_average)
     if roughness_model is None:
         roughness_model = DEFAULT_ROUGHNESS_MODEL
         if not 2.0 < gamma2 < 4.0:
@@ -987,9 +1066,9 @@ def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: f
         return small_slope_strength(*args, **par)
     shade = {} if shadowing is None else {"shadowing": shadowing}
     if roughness_model == "composite":
-        return composite_strength(*args, small_scale_kh=small_scale_kh, **shade, **par)
+        return composite_strength(*args, small_scale_kh=small_scale_kh, slope_average=slope_average, **shade, **par)
     if roughness_model == "combined":
-        return combined_strength(*args, small_scale_kh=small_scale_kh, **shade, **par)
+        return combined_strength(*args, small_scale_kh=small_scale_kh, slope_average=slope_average, **shade, **par)
     if roughness_model == MOURAD_JACKSON_1989:
         return mourad_jackson_1989_roughness(*args, **shade, **par)
     if roughness_model == WILLIAMS_JACKSON_1998:
@@ -1001,20 +1080,27 @@ def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: f
                      + f"; one of {known}")
 
 
-VOLUME_MODELS = ("stockhausen", "mourad_jackson_1989", "williams_jackson_1998")
+SPECTRAL_3D = "spectral_3d"
+
+VOLUME_MODELS = ("stockhausen", "mourad_jackson_1989", "williams_jackson_1998", "spectral_3d")
 """`volume_model`: "stockhausen" (the default: the flat-interface volume term below, Stockhausen (1963) as
 generalised for absorption; J&R (14.7)-(14.9); [MJ89] (39) corrected), "mourad_jackson_1989" (that term
-averaged over the large-scale slope and shadowed, [MJ89] (38); backscatter only, opt-in) or
+averaged over the large-scale slope and shadowed, [MJ89] (38); backscatter only, opt-in),
 "williams_jackson_1998" (opt-in, any geometry: the same transmission through the interface with a volume cross
 section from a 3-D heterogeneity spectrum that depends on the bistatic angles, [WJ] (20)-(22);
-`williams_jackson_1998_volume`). The last is named after its paper, like the 1989 pair, rather than "spectral":
-it is (21) with the paper's signed mu, i.e. J&R (14.10) with rho_rk = -1 and an isotropic power law (no L_c, no
-Lambda), not the general (14.10) the plan's G-15 lists."""
+`williams_jackson_1998_volume`), or "spectral_3d" (opt-in, any geometry: J&R (14.10), (14.13)-(14.19),
+(14.26)-(14.28) with general density-compressibility correlation `rho_rk` in [-1, 1], vertical anisotropy
+`anisotropy_z` > 0 and outer-scale cutoff `cutoff_k0` >= 0, plus optional large-scale slope averaging and
+Wagner shadowing per J&R Sect. 14.1.2; `spectral_3d_volume`)."""
 
 VOLUME_SPECTRAL_KEYS = ("w3", "gamma3", "mu")
-"""The parameters of `volume_model="williams_jackson_1998"` ([WJ] (7)-(9)): w3 the volume spectral strength in
-m^(3 - gamma3) (`w3_from_cm3` from the paper's cm^3), gamma3 its exponent, mu the ratio of the compressibility
-to the density fluctuation, SIGNED as the paper prints it (Table I: -0.69, -2.44). No class values exist."""
+"""The required spectral parameters of `volume_model` "williams_jackson_1998" and "spectral_3d" ([WJ] (7)-(9);
+J&R (14.26)-(14.28)): w3 the volume spectral strength in m^(3 - gamma3) (`w3_from_cm3` from cm^3), gamma3 its
+exponent, mu the ratio of the compressibility to the density fluctuation (SIGNED as [WJ] Table I prints it:
+-0.69, -2.44; `spectral_3d` takes |mu| as the fluctuation magnitude ratio with `rho_rk` giving the correlation).
+No class values exist."""
+
+SPECTRAL_3D_OPTIONAL_KEYS = ("rho_rk", "anisotropy_z", "cutoff_k0")
 
 
 def w3_from_cm3(strength_cm3: float, gamma3: float) -> float:
@@ -1045,6 +1131,45 @@ def williams_jackson_1998_volume_cross_section(grazing_in, grazing_out, frequenc
     bracket = mu * kappa2 + np.cos(ti) * np.cos(ts) * np.cos(phi) - p_i * p_s
     with np.errstate(divide="ignore"):
         return 0.5 * np.pi * k**4 * np.abs(bracket) ** 2 * _power_law(dk, w3, gamma3)
+
+
+def _check_spectral_3d_params(rho_rk: float, anisotropy_z: float, cutoff_k0: float) -> tuple[float, float, float]:
+    rho_rk_f = float(rho_rk)
+    aniso_f = float(anisotropy_z)
+    k0_f = float(cutoff_k0)
+    if not (np.isfinite(rho_rk_f) and -1.0 <= rho_rk_f <= 1.0):
+        raise ValueError(f"spectral_3d: rho_rk = {rho_rk_f:g} must lie in [-1, 1]")
+    if not (np.isfinite(aniso_f) and aniso_f > 0.0):
+        raise ValueError(f"spectral_3d: anisotropy_z = {aniso_f:g} must be > 0")
+    if not (np.isfinite(k0_f) and k0_f >= 0.0):
+        raise ValueError(f"spectral_3d: cutoff_k0 = {k0_f:g} must be >= 0")
+    return rho_rk_f, aniso_f, k0_f
+
+
+def spectral_3d_volume_cross_section(grazing_in, grazing_out, frequency: float, sound_speed: float, *, nu: float,
+                                     delta: float, w3: float, gamma3: float, mu: float, rho_rk: float = -1.0,
+                                     anisotropy_z: float = 1.0, cutoff_k0: float = 0.0, azimuth=np.pi, **_ignored):
+    """J&R (2007) eqs. (14.10), (14.13)-(14.19), (14.26)-(14.28) (confirmed, docs/references/jackson_richardson_2007/
+    04_scattering_models.md Sec. 2.9): Born 3-D volume scattering cross section per unit volume (1/m) for correlated
+    density and compressibility fluctuations (`rho_rk` in [-1, 1], fluctuation ratio |`mu`|) with a 3-D power-law
+    heterogeneity spectrum carrying vertical anisotropy `anisotropy_z` > 0 and outer-scale cutoff `cutoff_k0` >= 0
+    (rad/m). At `(rho_rk=-1.0, anisotropy_z=1.0, cutoff_k0=0.0)` with `mu < 0` (or `|mu|`), equals
+    `williams_jackson_1998_volume_cross_section`."""
+    rho_rk_f, aniso_f, k0_f = _check_spectral_3d_params(rho_rk, anisotropy_z, cutoff_k0)
+    ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
+    k = 2.0 * np.pi * float(frequency) / float(sound_speed)
+    kappa2 = ((1.0 + 1j * float(delta)) / float(nu)) ** 2
+    p_i, p_s = _vertical(kappa2, np.cos(ti)), _vertical(kappa2, np.cos(ts))
+    dk_h2 = (k ** 2) * np.maximum(np.cos(ti) ** 2 + np.cos(ts) ** 2 - 2.0 * np.cos(ti) * np.cos(ts) * np.cos(phi), 0.0)
+    dk_z = k * (p_i + p_s).real
+    dk_eff2 = dk_h2 + (aniso_f * dk_z) ** 2 + k0_f ** 2
+    w_rr = np.where(dk_eff2 > 0.0, aniso_f * float(w3) / (np.sqrt(np.maximum(dk_eff2, 1e-300)) ** float(gamma3)), 0.0)
+    d_dipole = np.cos(ti) * np.cos(ts) * np.cos(phi) - p_i * p_s
+    mu_abs = abs(float(mu))
+    quad = ((mu_abs ** 2) * (np.abs(kappa2) ** 2)
+            + 2.0 * rho_rk_f * mu_abs * np.real(kappa2 * np.conj(d_dipole))
+            + np.abs(d_dipole) ** 2)
+    return 0.5 * np.pi * (k ** 4) * np.maximum(quad, 0.0) * w_rr
 
 
 def _through_interface(ti, ts, k: float, rho: float, nu: float, delta: float, sigma_vol):
@@ -1081,36 +1206,86 @@ def williams_jackson_1998_volume(grazing_in, grazing_out, frequency: float, soun
     return _through_interface(ti, ts, k, rho, nu, delta, sigma_vol)
 
 
+def spectral_3d_volume(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
+                       delta: float, w3: float | None = None, gamma3: float | None = None, mu: float | None = None,
+                       rho_rk: float = -1.0, anisotropy_z: float = 1.0, cutoff_k0: float = 0.0, azimuth=np.pi,
+                       slope_average: str | None = None, w2: float | None = None, gamma2: float | None = None,
+                       small_scale_kh: float = 0.5, slope_nodes: int = 12, shadowing: str = "wagner", **_ignored):
+    """J&R (2007) (14.8) with (14.10) (`spectral_3d_volume_cross_section`) transmitted through the sediment interface,
+    with optional large-scale Gaussian slope averaging (`slope_average` in `SLOPE_AVERAGES`, requiring `w2` and
+    `gamma2`) and Wagner bistatic shadowing (`shadowing`) per J&R Sect. 14.1.2 (confirmed)."""
+    missing = [n for n, v in (("w3", w3), ("gamma3", gamma3), ("mu", mu)) if v is None]
+    if missing:
+        raise ValueError(f"volume_model 'spectral_3d' needs w3, gamma3 and mu (missing {missing}): "
+                         "no class values exist for them (Williams and Jackson 1998 print two sites; J&R 2007 Table 14.1 "
+                         "sites only): give them, or name a site row with a `volume_spectral:` block "
+                         "(williams_jackson_1998_panama_city; bottom.volume_spectral)")
+    _check_spectral_3d_params(rho_rk, anisotropy_z, cutoff_k0)
+    ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
+    k = 2.0 * np.pi * float(frequency) / float(sound_speed)
+
+    def flat(li, ls, ph):
+        sv = spectral_3d_volume_cross_section(li, ls, frequency, sound_speed, nu=nu, delta=delta, w3=float(w3),
+                                              gamma3=float(gamma3), mu=float(mu), rho_rk=rho_rk,
+                                              anisotropy_z=anisotropy_z, cutoff_k0=cutoff_k0, azimuth=ph)
+        return _through_interface(li, ls, k, rho, nu, delta, sv)
+
+    if slope_average is None:
+        return flat(ti, ts, phi)
+    _check_slope_average(slope_average)
+    if w2 is None or gamma2 is None:
+        raise ValueError("spectral_3d_volume with slope_average needs w2 and gamma2")
+    slope, _ = large_scale_slope(frequency, sound_speed, w2=float(w2), gamma2=float(gamma2), small_scale_kh=small_scale_kh)
+    if slope_average == "isotropic_2d":
+        avg = _slope_average_bisector(flat, ti, ts, phi, slope, slope_nodes)
+    else:
+        avg = _slope_average(flat, ti, ts, phi, slope, slope_nodes, slope_average=slope_average)
+    return _shadowed(avg, ti, ts, phi, slope, shadowing)
+
+
 def volume_spectral(name: str, path=None) -> dict:
-    """{w3 (m^(3 - gamma3)), gamma3, mu} of a named row's `volume_spectral: {w3_cm3, gamma3, mu}` block (configs/
-    sediments.yaml; today only williams_jackson_1998_panama_city, [WJ] Table I): the parameters of
-    `volume_model="williams_jackson_1998"`. A row without the block is refused: no class values exist for them."""
+    """{w3 (m^(3 - gamma3)), gamma3, mu} (plus optional spectral_3d keys if present) of a named row's
+    `volume_spectral: {w3_cm3, gamma3, mu}` block (configs/sediments.yaml; today williams_jackson_1998_panama_city,
+    [WJ] Table I). A row without the block is refused: no class values exist for them."""
     entry = _entry(name, path)
     if "volume_spectral" not in entry:
         raise ValueError(f"sediment {name!r} has no `volume_spectral:` block: no class values exist for w3, gamma3 and mu "
                          "(Williams and Jackson 1998 print two sites; J&R 2007 Table 14.1 sites only), so volume_model "
-                         "'williams_jackson_1998' needs them given, or a site row that has them "
+                         "'williams_jackson_1998' or 'spectral_3d' needs them given, or a site row that has them "
                          "(williams_jackson_1998_panama_city)")
     block = {k: float(v) for k, v in entry["volume_spectral"].items()}
-    return {"w3": w3_from_cm3(block["w3_cm3"], block["gamma3"]) if "w3_cm3" in block else block["w3"],
-            "gamma3": block["gamma3"], "mu": block["mu"]}
+    out = {"w3": w3_from_cm3(block["w3_cm3"], block["gamma3"]) if "w3_cm3" in block else block["w3"],
+           "gamma3": block["gamma3"], "mu": block["mu"]}
+    for k in SPECTRAL_3D_OPTIONAL_KEYS:
+        if k in block:
+            out[k] = block[k]
+    return out
 
 
 def item_volume_spectral(item: dict) -> dict:
-    """For a scenario item (`reverberation` `fluid_sediment`, `seafloor` `fluid_sediment`): {w3, gamma3, mu} as floats
-    when its `volume_model` is "williams_jackson_1998", the item's own values completed from its named `sediment`'s
+    """For a scenario item (`reverberation` `fluid_sediment`, `seafloor` `fluid_sediment`): {w3, gamma3, mu} (and
+    optional `rho_rk`, `anisotropy_z`, `cutoff_k0` for `spectral_3d`) as floats when its `volume_model` is
+    "williams_jackson_1998" or "spectral_3d", the item's own values completed from its named `sediment`'s
     `volume_spectral:` block (`volume_spectral`); {} for any other volume model. Refused, naming the reason, when the
     three cannot all be found (no class values exist)."""
-    if item.get("volume_model") != WILLIAMS_JACKSON_1998:
+    vm = item.get("volume_model")
+    if vm not in (WILLIAMS_JACKSON_1998, SPECTRAL_3D):
         return {}
     given = {k: float(item[k]) for k in VOLUME_SPECTRAL_KEYS if k in item}
     if len(given) < len(VOLUME_SPECTRAL_KEYS):
         if "sediment" not in item:
-            raise ValueError(f"volume_model 'williams_jackson_1998' needs w3, gamma3 and mu (missing "
+            raise ValueError(f"volume_model {vm!r} needs w3, gamma3 and mu (missing "
                              f"{[k for k in VOLUME_SPECTRAL_KEYS if k not in given]}): no class values exist for them "
                              "(Williams and Jackson 1998 print two sites); give them, or name a site row with a "
                              "`volume_spectral:` block (sediment: williams_jackson_1998_panama_city)")
         given = dict(volume_spectral(item["sediment"], item.get("sediment_file")), **given)
+    if vm == SPECTRAL_3D:
+        for k in SPECTRAL_3D_OPTIONAL_KEYS:
+            if k in item:
+                given[k] = float(item[k])
+    else:
+        for k in SPECTRAL_3D_OPTIONAL_KEYS:
+            given.pop(k, None)
     return given
 
 
@@ -1243,8 +1418,9 @@ def volume_strength(grazing_in, grazing_out, frequency: float, sound_speed: floa
     when opt-in `layers` is given).
     `volume_model` (`VOLUME_MODELS`): None or "stockhausen" is this term; "mourad_jackson_1989" is
     `mourad_jackson_1989_volume` (backscatter only; needs w2 and gamma2, which `strength` passes);
-    "williams_jackson_1998" is `williams_jackson_1998_volume` (any geometry; needs w3, gamma3, mu; `sigma2` unused)."""
-    if sigma2 is None and volume_model != WILLIAMS_JACKSON_1998:
+    "williams_jackson_1998" is `williams_jackson_1998_volume` (any geometry; needs w3, gamma3, mu; `sigma2` unused);
+    "spectral_3d" is `spectral_3d_volume` (any geometry; J&R (14.10) with general rho_rk, anisotropy_z, cutoff_k0)."""
+    if sigma2 is None and volume_model not in (WILLIAMS_JACKSON_1998, SPECTRAL_3D):
         raise ValueError(f"volume_model {volume_model or 'stockhausen'!r} needs sigma2")
     if volume_model is not None and volume_model != "stockhausen":
         if volume_model == MOURAD_JACKSON_1989:
@@ -1253,6 +1429,9 @@ def volume_strength(grazing_in, grazing_out, frequency: float, sound_speed: floa
         if volume_model == WILLIAMS_JACKSON_1998:
             return williams_jackson_1998_volume(grazing_in, grazing_out, frequency, sound_speed, rho=rho, nu=nu, delta=delta,
                                                 **_ignored)
+        if volume_model == SPECTRAL_3D:
+            return spectral_3d_volume(grazing_in, grazing_out, frequency, sound_speed, rho=rho, nu=nu, delta=delta,
+                                      **_ignored)
         import difflib
         near = difflib.get_close_matches(str(volume_model), VOLUME_MODELS, n=1)
         raise ValueError(f"unknown volume_model {volume_model!r}" + (f"; did you mean {near[0]!r}?" if near else "")
@@ -1773,6 +1952,6 @@ def named_backscattering_strength_db(name: str, grazing, frequency: float, sound
     Lambert law for rock and pebbles (which has no frequency dependence)."""
     if "empirical_backscatter" in _entry(name, path):
         return lambert_backscatter_db(grazing, empirical_backscatter(name, path)["mu_db"])
-    if model.get("volume_model") == WILLIAMS_JACKSON_1998 and any(k not in model for k in VOLUME_SPECTRAL_KEYS):
+    if model.get("volume_model") in (WILLIAMS_JACKSON_1998, SPECTRAL_3D) and any(k not in model for k in VOLUME_SPECTRAL_KEYS):
         model = dict(volume_spectral(name, path), **model)          # the row's `volume_spectral:` block; refused without
     return backscattering_strength_db(grazing, frequency, sound_speed, **dict(sediment(name, path), **model))

@@ -152,6 +152,8 @@ def main(argv=None) -> int:
     ap.add_argument("--roughness-model", default=sediment_fit.DEFAULT_ROUGHNESS_MODEL, choices=bottom.ROUGHNESS_MODELS + bottom.OPT_IN_ROUGHNESS_MODELS,
                     help=f"roughness model of the fit (default {sediment_fit.DEFAULT_ROUGHNESS_MODEL}; "
                          "perturbation was the default before A10)")
+    ap.add_argument("--volume-model", default=sediment_fit.DEFAULT_VOLUME_MODEL, choices=bottom.VOLUME_MODELS,
+                    help=f"volume model of the fit (default {sediment_fit.DEFAULT_VOLUME_MODEL})")
     ap.add_argument("--name", default="fitted_sediment", help="name of the output row")
     ap.add_argument("--source", required=True, help="where the data come from (goes into the row's status and source)")
     ap.add_argument("--starts", type=int, default=12)
@@ -211,11 +213,13 @@ def main(argv=None) -> int:
         opt.update(sediment=args.sediment, sediment_file=args.sediment_file, row_prior=not args.no_prior_bounds)
     if args.hold:
         opt["hold"] = parse_hold(args.hold)
+    if args.volume_model != sediment_fit.DEFAULT_VOLUME_MODEL:
+        opt["volume_model"] = args.volume_model
     result = sediment_fit.fit(grazing, frequency, bs, sound_speed=args.sound_speed, sigma_db=sigma,
                               fit_geoacoustic=args.fit_geoacoustic, roughness_model=args.roughness_model,
                               n_starts=args.starts, **geo, **opt)
     # The extended report: an opt-in argument given, or a prior applied (the row's default included).
-    extended = bool(set(opt) - {"sediment", "sediment_file", "row_prior"}) or args.report_covariance or result.bounds is not None
+    extended = bool(set(opt) - {"sediment", "sediment_file", "row_prior", "volume_model"}) or args.report_covariance or result.bounds is not None
     if result.bounds is not None:
         bounds_used = None                      # stated below, from the result
     elif args.no_prior_bounds:

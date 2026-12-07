@@ -432,3 +432,157 @@ def test_wagner_shadowing_would_not_change_the_surface_facet_term():
         near = 10 * np.log10(np.maximum(facet, 1e-300) / facet.max()) > -30.0
         shade = bottom.wagner_backscatter_shadowing(g[near], math.sqrt(mean_square_slope(wind)))
         assert np.all(np.abs(10 * np.log10(shade)) < 1e-6), wind
+
+
+# --- SIM-4 (sonar-cct8, sonar-uc2c): 3-D spectral volume scattering, book_1d slope quadrature, J&R (13.78) warnings ---
+
+
+def test_wagner_shadowing_matches_pi_minus_half_not_misprinted_plus_half():
+    """Wagner (1967) eq. (22) and Mourad-Jackson (1989) eq. (25) print B = [pi^(-1/2) exp(-v^2) - v erfc(v)] / (4 v)
+    (confirmed); J&R (2007) (13.82) misprints pi^(+1/2). Verify exact formula match and rejection of pi^(+1/2)."""
+    s = 0.2
+    g = np.radians([2.0, 5.0, 10.0, 20.0])
+    v = np.tan(g) / s
+    b_true = (math.pi ** -0.5 * np.exp(-v ** 2) - v * np.vectorize(math.erfc)(v)) / (4.0 * v)
+    r_true = (1.0 - np.exp(-2.0 * b_true)) / (2.0 * b_true)
+    b_misprint = (math.pi ** +0.5 * np.exp(-v ** 2) - v * np.vectorize(math.erfc)(v)) / (4.0 * v)
+    r_misprint = (1.0 - np.exp(-2.0 * b_misprint)) / (2.0 * b_misprint)
+    got = bottom.wagner_backscatter_shadowing(g, s)
+    assert np.allclose(got, r_true, rtol=1e-13, atol=0.0)
+    assert abs(10.0 * np.log10(got[0] / r_misprint[0])) > 3.0
+
+
+def test_composite_validity_warnings_and_book_1d_slope_average():
+    """J&R (13.78) composite validity bounds (sigma_sL < 0.1, grazing > 20 deg / theta_inc < 70 deg, Kc < 2 k cos theta)
+    emit a one-shot UserWarning per model without changing values (0 ULP), and slope_average='book_1d' matches
+    'isotropic_2d' in backscatter and in the smooth limit."""
+    silt = bottom.sediment("very_fine_silt")
+    sand = bottom.sediment("medium_sand")
+    # 1. Valid moderate-grazing smooth case (30 kHz, very fine silt, 35 deg): silent!
+    g_ok = np.radians([30.0, 45.0])
+    bottom._warned_composite_validity.clear()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        c_ok = bottom.composite_strength(g_ok, g_ok, 30e3, C, **silt)
+        cb_ok = bottom.combined_strength(g_ok, g_ok, 30e3, C, **silt)
+    assert np.all(c_ok > 0.0) and np.all(cb_ok > 0.0)
+
+    # 2. Violation of sigma_sL >= 0.1 (medium sand, 100 kHz: sigma_sL = 0.157 >= 0.1 at 35 deg): one-shot per model.
+    g_mid = np.radians([35.0])
+    bottom._warned_composite_validity.clear()
+    with pytest.warns(UserWarning, match=r"J&R \(13\.78\).*sigma_sL"):
+        v1 = bottom.composite_strength(g_mid, g_mid, 100e3, C, **sand)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        v1_repeat = bottom.composite_strength(g_mid, g_mid, 100e3, C, **sand)
+    assert np.array_equal(v1, v1_repeat)
+    with pytest.warns(UserWarning, match=r"J&R \(13\.78\).*sigma_sL"):
+        bottom.combined_strength(g_mid, g_mid, 100e3, C, **sand)
+
+    # 3. Violation of grazing <= 20 deg (theta_inc >= 70 deg) when sigma_sL < 0.1 and Kc < Bragg.
+    bottom._warned_composite_validity.clear()
+    with pytest.warns(UserWarning, match=r"J&R \(13\.78\).*grazing"):
+        bottom.composite_strength(np.radians([10.0]), np.radians([35.0]), 30e3, C, **silt)
+
+    # 4. Violation of Kc >= 2 k cos(theta) near vertical (medium sand, 30 kHz, 86 deg: sigma_sL = 0.076 < 0.1).
+    bottom._warned_composite_validity.clear()
+    with pytest.warns(UserWarning, match=r"J&R \(13\.78\).*cutoff Kc"):
+        bottom.composite_strength(np.radians([86.0]), np.radians([86.0]), 30e3, C, **sand)
+
+    # 5. slope_average="book_1d" agrees with "isotropic_2d" in backscatter (cross-slope does not enter) and in smooth limit.
+    ti, ts, phi = np.radians([12.0, 25.0, 40.0]), np.radians([18.0, 25.0, 35.0]), np.radians([180.0, 60.0, 30.0])
+    iso_smooth = bottom.roughness_strength(ti, ts, F, C, azimuth=phi, roughness_model="composite",
+                                           slope_average="isotropic_2d", **SMOOTH)
+    b1d_smooth = bottom.roughness_strength(ti, ts, F, C, azimuth=phi, roughness_model="composite",
+                                           slope_average="book_1d", **SMOOTH)
+    assert np.allclose(b1d_smooth, iso_smooth, rtol=1e-6)
+    g_back = np.radians([5.0, 15.0, 35.0])
+    assert np.allclose(
+        bottom.composite_strength(g_back, g_back, 30e3, C, slope_average="book_1d", **sand),
+        bottom.composite_strength(g_back, g_back, 30e3, C, slope_average="isotropic_2d", **sand),
+        rtol=1e-12,
+    )
+    assert np.allclose(
+        bottom.combined_strength(g_back, g_back, 30e3, C, slope_average="book_1d", **sand),
+        bottom.combined_strength(g_back, g_back, 30e3, C, slope_average="isotropic_2d", **sand),
+        rtol=1e-12,
+    )
+    with pytest.raises(ValueError, match="did you mean 'book_1d'"):
+        bottom.roughness_strength(g_back, g_back, 30e3, C, roughness_model="composite", slope_average="book1d", **sand)
+
+
+def test_spectral_3d_matches_williams_jackson_1998_at_isotropic_anticorrelated_limit():
+    """At (rho_rk=-1.0, anisotropy_z=1.0, cutoff_k0=0.0, mu=-0.69), spectral_3d matches williams_jackson_1998_volume
+    to < 1e-13 across backscatter and out-of-plane bistatic geometries."""
+    eck = dict(rho=1.18, nu=0.991, delta=0.00186)
+    vol = dict(w3=bottom.w3_from_cm3(0.00013, 4.0), gamma3=4.0, mu=-0.69)
+    ti, ts, phi = np.meshgrid(np.radians([5.0, 15.0, 30.0, 65.0]),
+                              np.radians([8.0, 20.0, 50.0]),
+                              np.radians([0.0, 25.0, 90.0, 140.0, 180.0]), indexing="ij")
+    ti, ts, phi = ti.ravel(), ts.ravel(), phi.ravel()
+    wj_cs = bottom.williams_jackson_1998_volume_cross_section(ti, ts, 40e3, C, azimuth=phi, nu=eck["nu"], delta=eck["delta"], **vol)
+    s3_cs = bottom.spectral_3d_volume_cross_section(ti, ts, 40e3, C, azimuth=phi, nu=eck["nu"], delta=eck["delta"],
+                                                    rho_rk=-1.0, anisotropy_z=1.0, cutoff_k0=0.0, **vol)
+    assert np.allclose(s3_cs, wj_cs, rtol=1e-13, atol=1e-15)
+    wj_v = bottom.volume_strength(ti, ts, 40e3, C, azimuth=phi, volume_model="williams_jackson_1998", **eck, **vol)
+    s3_v = bottom.volume_strength(ti, ts, 40e3, C, azimuth=phi, volume_model="spectral_3d",
+                                  rho_rk=-1.0, anisotropy_z=1.0, cutoff_k0=0.0, **eck, **vol)
+    assert np.allclose(s3_v, wj_v, rtol=1e-13, atol=1e-15)
+
+
+def test_spectral_3d_exact_bistatic_reciprocity_flat_and_slope_averaged():
+    """Helmholtz bistatic reciprocity spectral_3d_volume(ti, ts, azimuth=phi) == spectral_3d_volume(ts, ti, azimuth=phi)
+    to < 1e-13 for both flat and slope-averaged evaluations across generalrho_rk, anisotropy_z, and cutoff_k0."""
+    par = dict(rho=1.5, nu=0.98, delta=0.01, w2=4.0e-5, gamma2=3.25)
+    vol = dict(w3=5.0e-4, gamma3=3.3, mu=0.85, rho_rk=-0.35, anisotropy_z=2.4, cutoff_k0=12.0)
+    for ti_d, ts_d, phi_d in ((8.0, 35.0, 0.0), (12.0, 42.0, 55.0), (6.0, 60.0, 125.0), (18.0, 50.0, 180.0)):
+        ti, ts, phi = np.radians(ti_d), np.radians(ts_d), np.radians(phi_d)
+        a_flat = bottom.spectral_3d_volume(ti, ts, 35e3, C, azimuth=phi, **par, **vol)
+        b_flat = bottom.spectral_3d_volume(ts, ti, 35e3, C, azimuth=phi, **par, **vol)
+        assert float(a_flat) == pytest.approx(float(b_flat), rel=1e-13, abs=0.0)
+        a_slp = bottom.spectral_3d_volume(ti, ts, 35e3, C, azimuth=phi, slope_average="isotropic_2d", **par, **vol)
+        b_slp = bottom.spectral_3d_volume(ts, ti, 35e3, C, azimuth=phi, slope_average="isotropic_2d", **par, **vol)
+        assert float(a_slp) == pytest.approx(float(b_slp), rel=1e-13, abs=0.0)
+    # In-plane book_1d reciprocity (phi = 0 and phi = pi) to < 1e-13, and smooth limit matches flat.
+    for phi in (0.0, np.pi):
+        ti, ts = np.radians(15.0), np.radians(40.0)
+        a_1d = bottom.spectral_3d_volume(ti, ts, 35e3, C, azimuth=phi, slope_average="book_1d", **par, **vol)
+        b_1d = bottom.spectral_3d_volume(ts, ti, 35e3, C, azimuth=phi, slope_average="book_1d", **par, **vol)
+        assert float(a_1d) == pytest.approx(float(b_1d), rel=1e-13, abs=0.0)
+    smooth_par = dict(par, w2=1e-12)
+    assert float(bottom.spectral_3d_volume(np.radians(20.0), np.radians(35.0), 35e3, C, azimuth=np.radians(60.0),
+                                           slope_average="isotropic_2d", **smooth_par, **vol)) == pytest.approx(
+        float(bottom.spectral_3d_volume(np.radians(20.0), np.radians(35.0), 35e3, C, azimuth=np.radians(60.0),
+                                        **smooth_par, **vol)), rel=1e-5)
+
+
+def test_spectral_3d_forward_vs_backscatter_correlation_shift_and_bounds():
+    """J&R Fig. 14.3 mud inputs (35 kHz, rho 1.5, nu 0.98, delta 0.01, gamma3 3.0, w3 5e-4, mu 1.0) at ti = ts = 20 deg:
+    forward scatter (phi = 0) minus backscatter (phi = pi) shifts by > 6 dB (measured ~15.0 dB: -4.05 dB at rho_rk = -1
+    vs +10.96 dB at rho_rk = 0), and invalid parameters raise ValueError."""
+    mud = dict(rho=1.5, nu=0.98, delta=0.01, w3=5.0e-4, gamma3=3.0, mu=1.0)
+    g = np.radians(20.0)
+    fwd_neg = float(bottom.volume_strength(g, g, 35e3, C, azimuth=0.0, volume_model="spectral_3d", rho_rk=-1.0, **mud))
+    bck_neg = float(bottom.volume_strength(g, g, 35e3, C, azimuth=np.pi, volume_model="spectral_3d", rho_rk=-1.0, **mud))
+    fwd_unc = float(bottom.volume_strength(g, g, 35e3, C, azimuth=0.0, volume_model="spectral_3d", rho_rk=0.0, **mud))
+    bck_unc = float(bottom.volume_strength(g, g, 35e3, C, azimuth=np.pi, volume_model="spectral_3d", rho_rk=0.0, **mud))
+    ratio_neg_db = 10.0 * math.log10(fwd_neg / bck_neg)
+    ratio_unc_db = 10.0 * math.log10(fwd_unc / bck_unc)
+    assert ratio_neg_db < -3.5 and ratio_unc_db > 10.0
+    assert (ratio_unc_db - ratio_neg_db) > 6.0
+
+    # Outer-scale cutoff reduces low-k forward scatter more than high-k backscatter; anisotropy_z scales vertical Bragg.
+    fwd_cut = float(bottom.volume_strength(g, g, 35e3, C, azimuth=0.0, volume_model="spectral_3d",
+                                           rho_rk=0.0, cutoff_k0=200.0, **mud))
+    assert fwd_cut < fwd_unc
+    item = bottom.item_volume_spectral({"volume_model": "spectral_3d", "sediment": "williams_jackson_1998_panama_city",
+                                        "rho_rk": -0.5, "anisotropy_z": 1.8, "cutoff_k0": 5.0})
+    assert item["rho_rk"] == -0.5 and item["anisotropy_z"] == 1.8 and item["cutoff_k0"] == 5.0
+
+    with pytest.raises(ValueError, match="rho_rk"):
+        bottom.spectral_3d_volume_cross_section(g, g, 35e3, C, rho_rk=-1.2, **{k: mud[k] for k in ("nu", "delta", "w3", "gamma3", "mu")})
+    with pytest.raises(ValueError, match="anisotropy_z"):
+        bottom.spectral_3d_volume_cross_section(g, g, 35e3, C, anisotropy_z=0.0, **{k: mud[k] for k in ("nu", "delta", "w3", "gamma3", "mu")})
+    with pytest.raises(ValueError, match="cutoff_k0"):
+        bottom.spectral_3d_volume_cross_section(g, g, 35e3, C, cutoff_k0=-0.1, **{k: mud[k] for k in ("nu", "delta", "w3", "gamma3", "mu")})
+

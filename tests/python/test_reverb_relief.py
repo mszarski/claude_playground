@@ -412,9 +412,116 @@ def test_bellhop_bank_on_one_bearing_changes_that_bearing_only():
     facing = (times[::20][: len(ratio[0])] > 2 * 150.0 / C - 0.02) & (times[::20][: len(ratio[0])] < 2 * 200.0 / C)
     assert ratio[0][facing].max() > 3.0                                # the up-slope, 150 to 200 m
     assert np.abs(ratio[0][:3]).max() < 0.1                            # before the bank
-    with pytest.raises(NotImplementedError, match="N x 2-D"):
-        reverb_relief.directional_power(provider, np.array([50.0, 0.0, 5.0]), rx, bathymetry.make_bathymetry(bank),
-                                        times, sectors(4), frequency=F, mu_db=MU_DB)
+
+
+def test_multi_bounce_include_restores_waveguide_energy_and_keeps_direct_shadow():
+    """`bottom_bounces="include"` (and `include_multi_bounce=True`) retains up-range waveguide
+    bottom-bounce eigenrays, matching `reverb_bistatic.directional_power` within < 1.0 dB across
+    1 H .. 10 H (where `"exclude"` drops 5-6 dB beyond 5 H), while keeping Horizon shadowing
+    strictly on unbounced direct/surface-only legs."""
+    h = 50.0
+    both = ImageSourceProvider(C, surface_z=0.0, bottom_z=h, max_order=6, surface_coefficient=-1.0,
+                               bottom_coefficient=0.5)
+    times = np.arange(0.06, 0.68, 1e-3)                                # ~45 m (< 1 H) to 510 m (> 10 H)
+    az = sectors(12)
+    ref = reverb_bistatic.directional_power(both, RX, RX, h, times, az, frequency=F, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    level = bathymetry.make_bathymetry(lambda x, y: h + 0.0 * x)
+    inc = reverb_relief.directional_power(both, RX, RX, level, times, az, frequency=F, mu_db=MU_DB,
+                                          bottom_bounces="include")["power"].sum(axis=(0, 1))
+    inc_flag = reverb_relief.directional_power(both, RX, RX, level, times, az, frequency=F, mu_db=MU_DB,
+                                               include_multi_bounce=True)["power"].sum(axis=(0, 1))
+    exc = reverb_relief.directional_power(both, RX, RX, level, times, az, frequency=F, mu_db=MU_DB,
+                                          bottom_bounces="exclude")["power"].sum(axis=(0, 1))
+    np.testing.assert_array_equal(inc_flag, inc)
+    # Across r = 2 H .. 8 H (and out to 10 H): "include" matches flat waveguide within < 1.0 dB (< 0.05 dB),
+    # while "exclude" loses > 5 dB beyond 5 H.
+    t_mid = 0.5 * C * times
+    span_2_8 = (t_mid >= 2.0 * h) & (t_mid <= 8.0 * h)
+    diff_db = 10.0 * np.log10(blocks(inc[span_2_8], 25) / blocks(ref[span_2_8], 25))
+    assert np.abs(diff_db).max() < 1.0, diff_db
+    far = (t_mid >= 5.5 * h) & (t_mid <= 9.5 * h)
+    loss_exc_db = 10.0 * np.log10(blocks(ref[far], 25) / blocks(exc[far], 25))
+    assert loss_exc_db.max() > 5.0, loss_exc_db
+    # Over the near-field ridge: where both direct (z=+20 m, shadow to 330 m) and surface-image
+    # (z=-20 m, shadow to 110 * 70 / 50 = 154 m) legs are blocked, "exclude" is completely dark
+    # while multi-bounce waveguide legs ("include") step over the ridge unshadowed.
+    bed = ridge()
+    r_times = np.arange(0.04, 0.70, 1e-3)
+    r_exc = reverb_relief.directional_power(both, RX, RX, bed, r_times, sectors(36), frequency=F, mu_db=MU_DB,
+                                            bottom_bounces="exclude")["power"][0].sum(axis=0)
+    r_inc = reverb_relief.directional_power(both, RX, RX, bed, r_times, sectors(36), frequency=F, mu_db=MU_DB,
+                                            bottom_bounces="include")["power"][0].sum(axis=0)
+    full_dark = (r_times >= 0.17) & (r_times <= 0.20)                   # 127..150 m: both direct and surface-only shadowed
+    assert r_exc[full_dark].max() == 0.0 and r_inc[full_dark].min() > 0.0
+    shadow_win = (r_times >= 0.22) & (r_times <= 0.40)                  # 165..300 m: direct still shadowed, multi-bounce >5x higher
+    assert r_inc[shadow_win].sum() > 5.0 * r_exc[shadow_win].sum()
+    with pytest.raises(ValueError, match="include"):
+        reverb_relief.directional_power(FF, RX, RX, bed, times, az, frequency=F, bottom_bounces="bad")
+
+
+def test_separated_bistatic_along_profile_reciprocity_and_monostatic_limit():
+    """Separated horizontal TX and RX (|tx[:2] - rx[:2]| = 40.0 m) with an `along_profile`
+    ray-tracing provider (`OwnRaysProvider`) traces TX and RX radial slices independently,
+    satisfies tx <-> rx reciprocity (< 0.25 dB), and converges to monostatic as |tx[:2] - rx[:2]| -> 0."""
+    from gpusonar.sim.own_rays import OwnRaysProvider
+    f_low = 4000.0
+    env = OceanEnvironment(depth=55.0, sound_speed=C, bottom_speed=1600.0, bottom_density=1.8, bottom_attenuation=0.5)
+    provider = OwnRaysProvider(env, f_low, max_range=500.0, range_step=10.0, depth_step=1.0, own_rays=161, own_step=15.0)
+    bed = bathymetry.plane(40.0, (0.03, -0.02))
+    rx = np.array([0.0, 0.0, 6.0])
+    tx = np.array([32.0, 24.0, 9.0])                                   # |tx[:2] - rx[:2]| = 40.0 m
+    assert np.hypot(*(tx[:2] - rx[:2])) == pytest.approx(40.0)
+    times = np.arange(0.08, 0.44, 2e-3)
+    az = sectors(18)
+    fwd = reverb_relief.directional_power(provider, tx, rx, bed, times, az, frequency=f_low, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    rev = reverb_relief.directional_power(provider, rx, tx, bed, times, az, frequency=f_low, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    rec_db = 10.0 * np.log10(blocks(fwd, 15)[1:-1] / blocks(rev, 15)[1:-1])
+    assert np.abs(rec_db).max() < 0.25, rec_db
+    # Convergence to monostatic as horizontal separation shrinks (40 m -> 2 m -> 0 m).
+    mono = reverb_relief.directional_power(provider, rx, rx, bed, times, sectors(12), frequency=f_low, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    near = reverb_relief.directional_power(provider, np.array([1.6, 1.2, 6.0]), rx, bed, times, sectors(12),
+                                           frequency=f_low, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    far_sep = reverb_relief.directional_power(provider, np.array([32.0, 24.0, 6.0]), rx, bed, times, sectors(12),
+                                              frequency=f_low, mu_db=MU_DB)["power"].sum(axis=(0, 1))
+    err_near = np.abs(10.0 * np.log10(blocks(near, 15)[1:-1] / blocks(mono, 15)[1:-1])).max()
+    err_far = np.abs(10.0 * np.log10(blocks(far_sep, 15)[1:-1] / blocks(mono, 15)[1:-1])).max()
+    assert err_near < 0.15 and err_near <= err_far
+
+
+def test_batched_bellhop3d_relief_reverberation():
+    """`Bellhop3DProvider.batched_eigenrays` + `reverb_relief.directional_power` partitions 3-D
+    bed facets into sub-blocks <= `max_receivers_per_run` without exceeding `max_file_mb`, and
+    preserves `bottom_bounces` ('include' vs 'exclude')."""
+    from gpusonar.sim.bellhop3d import Bellhop3DError, Bellhop3DProvider, find_bellhop3d
+    if find_bellhop3d() is None:
+        pytest.skip("Bellhop3D not installed (GPUSONAR_BELLHOP3D)")
+    env = OceanEnvironment(depth=65.0, sound_speed=C, bottom_speed=1650.0, bottom_density=1.8, bottom_attenuation=0.5)
+    bed = bathymetry.plane(45.0, (0.035, -0.015))
+    # 4 bearings x 3 depths x 6 ranges = 72 receivers (0.72 MB > max_file_mb=0.64 MB), split into 2 blocks <= 64.
+    kw = dict(bathymetry=bed, range_step=60.0, depth_step=5.0, bearing_step=20.0, n_alpha=241, n_beta=37,
+              azimuth_span=60.0, grid_step=50.0, max_file_mb=0.64)
+    src = np.array([0.0, 0.0, 15.0])
+    az = np.radians([0.0, 20.0, 40.0, 60.0])
+    rings = np.arange(150.0, 510.0, 60.0)
+    gx = (rings[None, :] * np.cos(az)[:, None]).ravel()
+    gy = (rings[None, :] * np.sin(az)[:, None]).ravel()
+    facet_pts = np.column_stack([gx, gy, bed.depth(gx, gy) - 2.5])
+    p_unbatched = Bellhop3DProvider(env, 4000.0, max_range=540.0, **kw)
+    with pytest.raises(Bellhop3DError, match="over max_file_mb"):
+        p_unbatched.eigenrays(src, facet_pts)
+    p = Bellhop3DProvider(env, 4000.0, max_range=540.0, **kw)
+    es = p.batched_eigenrays(src, facet_pts, max_receivers_per_run=64)
+    assert es.valid.any() and len(p.runs) >= 2
+    assert all(r["receivers"] <= 64 for r in p.runs)
+    # End-to-end through reverb_relief.directional_power on a fresh provider, preserving "include" vs "exclude".
+    p_rel = Bellhop3DProvider(env, 4000.0, max_range=540.0, **kw)
+    times = np.arange(0.20, 0.72, 4e-2)
+    inc = reverb_relief.directional_power(p_rel, src, src, bed, times, az, frequency=4000.0, mu_db=MU_DB,
+                                          min_range=120.0, max_range=480.0, ring_width=60.0, bottom_bounces="include")
+    exc = reverb_relief.directional_power(p_rel, src, src, bed, times, az, frequency=4000.0, mu_db=MU_DB,
+                                          min_range=120.0, max_range=480.0, ring_width=60.0, bottom_bounces="exclude")
+    assert len(p_rel.runs) >= 2 and all(r["receivers"] <= 64 for r in p_rel.runs)
+    assert np.isfinite(inc["power"]).all() and inc["power"].sum() > exc["power"].sum() > 0.0
 
 
 def test_differing_element_patterns_are_reported():

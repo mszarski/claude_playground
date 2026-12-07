@@ -721,3 +721,341 @@ def empirical_surface_strength(model: str, wind_speed: float, frequency: float, 
                 stacklevel=2)
         return bistatic_strength(law, bistatic_rule)
     return bistatic_strength(lambda g: np.minimum(law(g), bubble_saturation_db(g, frequency)), bistatic_rule)
+
+
+# --- Dahl (1999) asymmetric bistatic sea-surface model & ultrasonic Bragg-capillary model ----------
+
+
+def dahl_1999_bubble_bistatic(grazing_in, grazing_out, wind_speed: float, frequency: float,
+                              sound_speed: float = NOMINAL_SOUND_SPEED, extinction: str | None = "dahl_1997"):
+    """Bistatic near-surface bubble-layer scattering cross section per unit area and solid angle,
+    Dahl, J. Acoust. Soc. Am. 105(4), 2155-2169 (1999) [D99], eq. (13) (`confirmed`,
+    `docs/references/surface_bistatic_dahl_1999_mcdaniel_1986.md` Sec. 2.3):
+
+        sigma_b(t_i, t_s) = (beta_I / 4 pi) (delta_r / delta)
+                            * [ (1 - exp(-2 (b_i + b_s))) / (b_i + b_s)
+                              + (exp(-2 b_i) - exp(-2 b_s)) / (b_s - b_i) ],
+        b_i = beta_I / sin(t_i),  b_s = beta_I / sin(t_s).
+
+    Written in `(min(b_i, b_s), max(b_i, b_s))` with `expm1` so that `t_i == t_s` has no 0/0
+    cancellation, large optical depths cannot overflow, and swapping `(grazing_in, grazing_out)`
+    is bit-identical (0 ULP Helmholtz reciprocity)."""
+    ti, ts = np.broadcast_arrays(
+        np.maximum(np.asarray(grazing_in, dtype=float), MIN_GRAZING),
+        np.maximum(np.asarray(grazing_out, dtype=float), MIN_GRAZING),
+    )
+    beta_i = 0.0 if extinction in (None, "none") else bubble_layer_optical_depth(wind_speed, frequency, sound_speed, extinction)
+    if beta_i <= 0.0:
+        return np.zeros_like(ti)
+    sin_lo = np.minimum(np.sin(ti), np.sin(ts))
+    sin_hi = np.maximum(np.sin(ti), np.sin(ts))
+    # Larger sin -> smaller slant optical depth b.
+    b_lo = beta_i / sin_hi
+    b_hi = beta_i / sin_lo
+    b_sum = b_lo + b_hi
+    delta = b_hi - b_lo
+    term1 = np.where(b_sum > 0.0, -np.expm1(-2.0 * b_sum) / np.where(b_sum > 0.0, b_sum, 1.0), 2.0)
+    term2 = np.exp(-2.0 * b_lo) * np.where(
+        delta > 0.0, -np.expm1(-2.0 * delta) / np.where(delta > 0.0, delta, 1.0), 2.0
+    )
+    prefactor = (beta_i / (4.0 * np.pi)) * (BUBBLE_RERADIATION_DAMPING / bubble_damping_constant(frequency))
+    return prefactor * (term1 + term2)
+
+
+def _bistatic_cox_munk_facets(ti, ts, az, s2: float):
+    """3-D bistatic Kirchhoff geometric-optics (Cox-Munk) facet cross section (`azimuth = pi`
+    backscatter, `azimuth = 0` forward specular). Written symmetrically in `(ti, ts)` so swapping
+    incident and scattered grazing angles is 0 ULP reciprocal, and `az = pi, ti = ts` reduces to
+    `facet_backscatter`."""
+    c_lo, c_hi = np.minimum(np.cos(ti), np.cos(ts)), np.maximum(np.cos(ti), np.cos(ts))
+    s_lo, s_hi = np.minimum(np.sin(ti), np.sin(ts)), np.maximum(np.sin(ti), np.sin(ts))
+    qh2 = (c_hi - c_lo) ** 2 + 2.0 * c_lo * c_hi * (1.0 - np.cos(az))
+    qz = np.maximum(s_lo + s_hi, 1e-12)
+    tan_tilt_sq = qh2 / (qz * qz)
+    with np.errstate(over="ignore", under="ignore"):
+        return (1.0 + tan_tilt_sq) ** 2 / (4.0 * np.pi * s2) * np.exp(-tan_tilt_sq / s2)
+
+
+def _wagner_lambda(grazing, s2: float):
+    """Wagner (1967) JASA 41, 138-147, eq. (22) slope-shadowing parameter `Lambda(v)` (`v = tan(t) / sqrt(s2)`)."""
+    from scipy.special import erfc
+
+    v = np.maximum(np.tan(np.clip(grazing, 1e-6, 0.5 * np.pi - 1e-6)) / math.sqrt(max(s2, 1e-12)), 1e-9)
+    with np.errstate(under="ignore"):
+        lam = 0.5 * (np.exp(-(v * v)) / (math.sqrt(math.pi) * v) - erfc(v))
+    return np.maximum(lam, 0.0)
+
+
+def dahl_1999_bistatic_strength(wind_speed: float, frequency: float, sound_speed: float = NOMINAL_SOUND_SPEED,
+                                extinction: str | None = "dahl_1997", subtract_coherent: bool = False):
+    """Callable `strength(grazing_in, grazing_out, azimuth=np.pi)` implementing the Dahl (1999)
+    asymmetric bistatic sea-surface scattering law (`[D99]` JASA 105(4), 2155-2169, eqs. 11-13,
+    `confirmed`; Cox-Munk bistatic rough-interface facet stand-in `ours`, since [D99]'s blended
+    buoy spectrum is not printed):
+
+        sigma(t_i, t_s, phi) = alpha_b(t_i, t_s) * sigma_r(t_i, t_s, phi) + sigma_b(t_i, t_s),
+        alpha_b(t_i, t_s)    = exp(-beta_I * (1 / sin t_i + 1 / sin t_s))                 (12)
+
+    with `phi = pi` backscatter and `phi = 0` in-plane forward scatter (`reverb_bistatic.takes_azimuth`
+    sees 3 positional arguments). When `subtract_coherent=True`, applies reciprocal Wagner (1967)
+    bistatic facet shadowing `1 / (1 + Lambda(t_i) + Lambda(t_s))` and scales by the incoherent
+    energy budget `1 - max(|R_coh(t_i)|^2, |R_coh(t_s)|^2)` so hemisphere-integrated scattered
+    energy plus coherent reflection `|R_coh|^2` never exceeds passive surface energy balance `<= 1.0`."""
+    from ..acoustics import mean_square_slope, rms_wave_height
+
+    u = max(float(wind_speed), 0.0)
+    f = float(frequency)
+    c = float(sound_speed)
+    s2 = mean_square_slope(u)
+    beta_i = 0.0 if extinction in (None, "none") else bubble_layer_optical_depth(u, f, c, extinction)
+    k = 2.0 * np.pi * f / c
+    h = rms_wave_height(u)
+    a_ratio = BUBBLE_RERADIATION_DAMPING / max(bubble_damping_constant(f), 1e-12)
+    # Only active below ~1.22 kHz (where a_ratio > 0.5): keeps hemisphere integral <= 1 - |R_coh|^2.
+    energy_guard = (a_ratio + 0.25 / a_ratio) if a_ratio > 0.5 else 1.0
+
+    def strength(grazing_in, grazing_out, azimuth=np.pi):
+        gi = np.asarray(grazing_in, dtype=float)
+        gs = np.asarray(grazing_out, dtype=float)
+        ti_f, ts_f, az = np.broadcast_arrays(
+            np.clip(gi, 1e-6, 0.5 * np.pi),
+            np.clip(gs, 1e-6, 0.5 * np.pi),
+            np.asarray(azimuth, dtype=float),
+        )
+        sigma_r = _bistatic_cox_munk_facets(ti_f, ts_f, az, s2)
+        if subtract_coherent:
+            t_lo, t_hi = np.minimum(ti_f, ts_f), np.maximum(ti_f, ts_f)
+            sigma_r = sigma_r / (1.0 + _wagner_lambda(t_lo, s2) + _wagner_lambda(t_hi, s2))
+        if beta_i > 0.0:
+            ti_b = np.maximum(np.broadcast_to(gi, ti_f.shape), MIN_GRAZING)
+            ts_b = np.maximum(np.broadcast_to(gs, ti_f.shape), MIN_GRAZING)
+            sin_lo = np.minimum(np.sin(ti_b), np.sin(ts_b))
+            sin_hi = np.maximum(np.sin(ti_b), np.sin(ts_b))
+            alpha_b = np.exp(-beta_i * (1.0 / sin_lo + 1.0 / sin_hi))
+            sigma_b = dahl_1999_bubble_bistatic(ti_b, ts_b, u, f, c, extinction=extinction)
+        else:
+            alpha_b = 1.0
+            sigma_b = 0.0
+        total = alpha_b * sigma_r + sigma_b
+        if subtract_coherent:
+            s_hi = np.maximum(np.sin(ti_f), np.sin(ts_f))
+            s_lo = np.minimum(np.sin(ti_f), np.sin(ts_f))
+            r2_max = np.maximum(np.exp(-((2.0 * k * h * s_lo) ** 2)), np.exp(-((2.0 * k * h * s_hi) ** 2)))
+            total = (1.0 - r2_max) * total / energy_guard
+        return total
+
+    return strength
+
+
+def _mcdaniel_1993_omnidirectional_spectrum(wavenumber, wind_speed: float):
+    """Omnidirectional sea-surface elevation spectrum `W~(K)` [m^3] (`sigma^2 = int W~(K) dK`)
+    from McDaniel, J. Acoust. Soc. Am. 94(4), 1905-1922 (1993) [McD93] eqs. (22)-(25) (`confirmed`
+    `<= 60 kHz` in `docs/references/surface_papers_mcdaniel_dahl.md` Sec. 2.5; neutral-drag
+    `u*(U_10)` relation and `> 70 kHz` capillary/viscous use `ours`)."""
+    k_m = np.maximum(np.asarray(wavenumber, dtype=float), 1e-4)
+    u = max(float(wind_speed), 0.0)
+    if u <= 1e-6:
+        return np.zeros_like(k_m)
+    # Open-ocean neutral Charnock/Wu drag law (`ours`: [McD93] does not print u*(U_10)).
+    cd10 = (0.8 + 0.065 * min(u, 30.0)) * 1.0e-3
+    u_star_cms = max(math.sqrt(cd10) * u * 100.0, 0.2)
+    # Pierson (1976) capillary-gravity + Cox viscous cutoff, [McD93] eq. (24) in cgs (cm^-1, cm^3).
+    g_cgs = GRAVITY * 100.0
+    tau_cgs = (SURFACE_TENSION * 1.0e3) / (g_cgs * (WATER_DENSITY * 1.0e-3))  # ~0.0724 cm^2
+    p_exp = min(max(5.0 - math.log10(u_star_cms), 1.5), 5.5)
+
+    def _capillary_m3(k_rad_m):
+        k_cm = np.asarray(k_rad_m, dtype=float) * 1.0e-2
+        num = 0.875 * (2.0 * np.pi) ** (p_exp - 1.0) * (1.0 + 3.0 * (k_cm**2) * tau_cgs)
+        den = (g_cgs ** (0.5 * (p_exp - 1.0))) * np.maximum(k_cm + (k_cm**3) * tau_cgs, 1e-30) ** (0.5 * (p_exp + 1.0))
+        w_pierson_cm3 = num / den
+        with np.errstate(over="ignore", divide="ignore"):
+            w_visc_cm3 = 7.04e-3 * (u_star_cms**3) / np.maximum(k_cm, 1e-6) ** 9
+        return np.minimum(w_pierson_cm3, w_visc_cm3) * 1.0e-6
+
+    # Fully developed Donelan et al. (1985) gravity range, [McD93] eq. (23) (U_10 / C_p = 0.8).
+    uc = 0.8
+    kp = GRAVITY / (1.2 * u * u)
+    alpha_d = 0.006 * (uc**0.55)
+    gamma_d = 1.7
+    s_d = 0.08 * (1.0 + 4.0 / (uc**3))
+
+    def _donelan_m3(k_rad_m):
+        kr = np.maximum(np.asarray(k_rad_m, dtype=float), 1e-6)
+        gamma_exp = np.exp(-((np.sqrt(kr / kp) - 1.0) ** 2) / (2.0 * s_d * s_d))
+        return alpha_d * np.exp(-((kp / kr) ** 2)) * (gamma_d**gamma_exp) / ((kr**2.5) * math.sqrt(kp))
+
+    k_join = 94.2  # 0.942 cm^-1 in rad/m, [McD93] eqs. (24)-(25)
+    k_10kp = 10.0 * kp
+    w_cap = _capillary_m3(k_m)
+    if k_10kp >= k_join:
+        return w_cap * np.exp(-((kp / k_m) ** 2))
+    w_d = _donelan_m3(k_m)
+    w_at_10kp = float(_donelan_m3(k_10kp))
+    w_at_join = float(_capillary_m3(k_join))
+    q_slope = math.log(max(w_at_10kp, 1e-300) / max(w_at_join, 1e-300)) / math.log(k_10kp / k_join)
+    w_mid = w_at_join * (k_m / k_join) ** q_slope
+    return np.where(k_m <= k_10kp, w_d, np.where(k_m >= k_join, w_cap, w_mid))
+
+
+def _ultrasonic_bubble_optical_depth(wind_speed: float, frequency: float, sound_speed: float,
+                                     extinction: str | None) -> float:
+    """Bubble-layer vertical optical depth `beta_I` extended cleanly into the ultrasonic FLS band
+    (`> 70 kHz`, `100-850 kHz`, `ours`). Inside `hall_novarini`'s `10 um-1 mm` population (`<= 326 kHz`)
+    this is `bubble_layer_depth_integral`; above `326 kHz` (`a_R < 10 um`), continues the sub-`r_ref`
+    microbubble tail smoothly with surface-tension dissolution roll-off `exp(-(R_MIN / a_R - 1))`
+    so `326-850 kHz` stays continuous and non-zero."""
+    if extinction in (None, "none"):
+        return 0.0
+    u = max(float(wind_speed), 0.0)
+    if u <= 0.0:
+        return 0.0
+    f = float(frequency)
+    if extinction == "hall_novarini":
+        a0 = float(resonant_radius(f, 0.0))
+        if a0 >= R_MIN:
+            return bubble_layer_depth_integral(f, u, sound_speed)
+        scale = 0.4 if u <= 7.5 else 0.4 + 0.115 * (u - 7.5)
+        z = np.linspace(0.0, 30.0 * scale, 2001)
+        k = 2.0 * np.pi * f / float(sound_speed)
+        a = resonant_radius(f, z)
+        r_ref = 54.4e-6 + 1.984e-6 * z
+        taper = np.exp(-np.maximum(R_MIN / np.maximum(a, 1e-7) - 1.0, 0.0))
+        n_ext = 1.6e10 * ((r_ref / a) ** 4) * taper * ((u / 13.0) ** 3) * np.exp(-z / scale)
+        beta = 2.0 * (np.pi**2) * (a**2) * n_ext / k
+        return float(np.trapezoid(beta, z))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return bubble_layer_optical_depth(u, f, sound_speed, extinction)
+
+
+def bragg_capillary_surface_strength(wind_speed: float, frequency: float,
+                                     sound_speed: float = NOMINAL_SOUND_SPEED,
+                                     extinction: str | None = "hall_novarini",
+                                     whitecap_onset_m_s: float = 3.5):
+    """Opt-in diagnostic two-scale Bragg-capillary + whitecap-gated microbubble sea-surface
+    scattering strength `strength(grazing_in, grazing_out, azimuth=np.pi)` for high-frequency and
+    ultrasonic FLS studies (`100-850 kHz`).
+
+    Provenance (`ours` / diagnostic composite):
+    - McDaniel 1993 eqs. 4, 8, 22-25 confirmed <= 60 kHz, > 70 kHz extrapolated ours
+      (`docs/references/surface_papers_mcdaniel_dahl.md` Secs. 2.2, 2.5);
+    - 3-D bistatic two-scale tilt & two-leg bubble extinction from Dahl 1999 eqs. 7, 10, 12-13
+      (`confirmed` at 30 kHz; ultrasonic use `ours`);
+    - Smooth whitecap-onset factor `1 / (1 + (whitecap_onset_m_s / max(u, 1e-6))**4)` (`ours`)
+      applied to the bubble-plume optical depth `beta_I`, suppressing low-wind (`U_10 <= 3.5 m/s`)
+      microbubble overprediction where wave breaking has not set in."""
+    from ..acoustics import large_scale_mean_square_slope, mean_square_slope
+
+    u = max(float(wind_speed), 0.0)
+    f = float(frequency)
+    c = float(sound_speed)
+    k = 2.0 * np.pi * f / c
+    s2_total = mean_square_slope(u)
+    s2_large = large_scale_mean_square_slope(u, warn=False) if u > 0.0 else 0.0
+    onset = float(whitecap_onset_m_s)
+    if u <= 0.0:
+        w_whitecap = 0.0
+    elif onset <= 0.0:
+        w_whitecap = 1.0
+    else:
+        w_whitecap = 1.0 / (1.0 + (onset / max(u, 1.0e-6)) ** 4)
+    beta_raw = _ultrasonic_bubble_optical_depth(u, f, c, extinction)
+    beta_eff = w_whitecap * beta_raw
+
+    def strength(grazing_in, grazing_out, azimuth=np.pi):
+        gi = np.asarray(grazing_in, dtype=float)
+        gs = np.asarray(grazing_out, dtype=float)
+        ti_f, ts_f, az = np.broadcast_arrays(
+            np.clip(gi, 1e-6, 0.5 * np.pi),
+            np.clip(gs, 1e-6, 0.5 * np.pi),
+            np.asarray(azimuth, dtype=float),
+        )
+        # Symmetric 3-D horizontal Bragg wavenumber K_B = q_h (backscatter: 2 k cos theta).
+        c_lo, c_hi = np.minimum(np.cos(ti_f), np.cos(ts_f)), np.maximum(np.cos(ti_f), np.cos(ts_f))
+        s_lo, s_hi = np.minimum(np.sin(ti_f), np.sin(ts_f)), np.maximum(np.sin(ti_f), np.sin(ts_f))
+        qh = k * np.sqrt((c_hi - c_lo) ** 2 + 2.0 * c_lo * c_hi * (1.0 - np.cos(az)))
+        k_bragg = np.maximum(qh, 1.0e-3)
+        w_omni = _mcdaniel_1993_omnidirectional_spectrum(k_bragg, u)
+        psi_2d = w_omni / (2.0 * np.pi * k_bragg)
+        # Two-scale tilt expectation <sin^2(t_i + d_i) sin^2(t_s - d_s)> ([D99] eqs. 7, 10; [McD93] eq. 8).
+        sin2_lo, sin2_hi = s_lo * s_lo, s_hi * s_hi
+        cos2_lo, cos2_hi = c_lo * c_lo, c_hi * c_hi
+        sc_lo = np.minimum(np.sin(ti_f) * np.cos(ti_f), np.sin(ts_f) * np.cos(ts_f))
+        sc_hi = np.maximum(np.sin(ti_f) * np.cos(ti_f), np.sin(ts_f) * np.cos(ts_f))
+        t1 = s2_large * (
+            0.5 * (sin2_lo * cos2_hi + sin2_hi * cos2_lo)
+            - 2.0 * sc_lo * sc_hi * np.cos(az)
+            - sin2_lo * sin2_hi
+        )
+        tilt_factor = np.maximum(sin2_lo * sin2_hi + t1 + 0.375 * (s2_large**2) * cos2_lo * cos2_hi, 0.0)
+        sigma_bragg = 4.0 * (k**4) * tilt_factor * psi_2d
+        sigma_facet = _bistatic_cox_munk_facets(ti_f, ts_f, az, s2_total)
+
+        if beta_eff > 0.0:
+            ti_b = np.maximum(np.broadcast_to(gi, ti_f.shape), MIN_GRAZING)
+            ts_b = np.maximum(np.broadcast_to(gs, ti_f.shape), MIN_GRAZING)
+            sin_b_lo = np.minimum(np.sin(ti_b), np.sin(ts_b))
+            sin_b_hi = np.maximum(np.sin(ti_b), np.sin(ts_b))
+            alpha_b = np.exp(-beta_eff * (1.0 / sin_b_lo + 1.0 / sin_b_hi))
+            b_lo = beta_eff / sin_b_hi
+            b_hi = beta_eff / sin_b_lo
+            b_sum = b_lo + b_hi
+            delta = b_hi - b_lo
+            term1 = np.where(b_sum > 0.0, -np.expm1(-2.0 * b_sum) / np.where(b_sum > 0.0, b_sum, 1.0), 2.0)
+            term2 = np.exp(-2.0 * b_lo) * np.where(
+                delta > 0.0, -np.expm1(-2.0 * delta) / np.where(delta > 0.0, delta, 1.0), 2.0
+            )
+            pref = (beta_eff / (4.0 * np.pi)) * (BUBBLE_RERADIATION_DAMPING / bubble_damping_constant(f))
+            sigma_b = pref * (term1 + term2)
+        else:
+            alpha_b = 1.0
+            sigma_b = 0.0
+        return alpha_b * (sigma_facet + sigma_bragg) + sigma_b
+
+    return strength
+
+
+SURFACE_REVERB_MODELS = (
+    "chapman_harris",
+    "kraus_surface",
+    "bubble_layer_surface",
+    "dahl_1999_bistatic",
+    "bragg_capillary",
+)
+
+
+def surface_reverberation_strength(item: dict, frequency: float, sound_speed: float = NOMINAL_SOUND_SPEED):
+    """Resolve a sea-surface reverberation configuration `item` (`model` in `SURFACE_REVERB_MODELS`)
+    to its linear scattering-strength callable."""
+    model = item.get("model")
+    u = float(item["wind_speed"])
+    if model in _EMPIRICAL_SURFACE_LAWS:
+        return empirical_surface_strength(model, u, frequency, item.get("cap"), item.get("bistatic_rule", "geometric_mean"))
+    if model == "bubble_layer_surface":
+        return bubble_layer_surface_strength(
+            u,
+            frequency,
+            sound_speed,
+            item.get("extinction", "dahl_1997"),
+            bool(item.get("facet_attenuation", True)),
+            item.get("bistatic_rule", "geometric_mean"),
+        )
+    if model == "dahl_1999_bistatic":
+        return dahl_1999_bistatic_strength(
+            u,
+            frequency,
+            sound_speed,
+            item.get("extinction", "dahl_1997"),
+            bool(item.get("subtract_coherent", False)),
+        )
+    if model == "bragg_capillary":
+        return bragg_capillary_surface_strength(
+            u,
+            frequency,
+            sound_speed,
+            item.get("extinction", "hall_novarini"),
+            float(item.get("whitecap_onset_m_s", 3.5)),
+        )
+    raise ValueError(f"unknown surface reverberation model {model!r}; one of {', '.join(SURFACE_REVERB_MODELS)}")
+

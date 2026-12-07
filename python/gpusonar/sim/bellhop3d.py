@@ -464,10 +464,13 @@ class Bellhop3DProvider(EigenrayProvider):
                  grid_step: float = 12.5, max_arrivals: int | None = None, arrival_floor_db: float = 20.0,
                  max_arrivals_cap: int = 64, wind_speed: float = 0.0, max_file_mb: float = 300.0,
                  track_tolerance: float = 1.0, timeout: float = 3600.0,
-                 reflection_phase: str = "exp_plus_iwt"):
+                 reflection_phase: str = "exp_plus_iwt", tl_run_type: str = "I"):
         from .bathymetry import make_bathymetry, Bathymetry
         from .propagation import _check_reflection_phase
         self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray3d: reflection_phase")
+        if tl_run_type not in ("I", "C", "none"):
+            raise ValueError(f"eigenray3d: tl_run_type {tl_run_type!r} must be 'I', 'C', or 'none'")
+        self.tl_run_type = tl_run_type
         if getattr(env, "ssp_range", None) is not None:
             raise ValueError("eigenray3d: water that changes with range (ssp_range) is not supported; the 3-D tier takes one profile")
         if getattr(env, "altimetry", None) is not None:
@@ -498,6 +501,7 @@ class Bellhop3DProvider(EigenrayProvider):
         self.program = None                              # path of the Bellhop3D program last run (sonar-6wai)
         self.program_args = None                         # the arguments it was given (sonar-vuey; [] for Fortran)
         self._cache: dict = {}
+        self._shared_arr: dict | None = None
 
     # -- nodes ---------------------------------------------------------------------------------------------------
     def _key(self, source):
@@ -562,8 +566,14 @@ class Bellhop3DProvider(EigenrayProvider):
         if self.env.bottom_shear_speed:                                           # elastic (A8)
             bottom += (self.env.bottom_shear_speed, self.env.bottom_shear_attenuation or 0.0)
         use_brc = bool(getattr(self.env, "brc", False) or getattr(self.env, "layers", None) is not None)
+        run_types = ("a",) if self.tl_run_type == "none" else ("a", self.tl_run_type)
+        arr_key = (key, tuple(int(v) for v in th), tuple(int(v) for v in zs), tuple(int(v) for v in rs))
         out = {}
-        for run_type in ("a", "I"):
+        for run_type in run_types:
+            if run_type == "a" and self._shared_arr is not None and arr_key in self._shared_arr:
+                out["a"], prev_meta = self._shared_arr[arr_key]
+                self.runs.append(dict(prev_meta))
+                continue
             with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop3d_") as tmp:
                 write_bty3d(os.path.join(tmp, "run.bty"), bed, gx, gy)
                 if use_brc:
@@ -578,24 +588,69 @@ class Bellhop3DProvider(EigenrayProvider):
                 if run_type == "a":
                     path = os.path.join(tmp, "run.arr")
                     out["a"] = read_arrivals3d(path, reflection_phase=self.reflection_phase)
-                    self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path), program=exe,
-                                          program_args=list(self.program_args)))
+                    meta = dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path), program=exe,
+                                program_args=list(self.program_args))
+                    self.runs.append(meta)
+                    if self._shared_arr is not None:
+                        self._shared_arr[arr_key] = (out["a"], dict(meta))
                 else:
-                    out["I"] = _read_tl(os.path.join(tmp, "run.shd"))
+                    out[run_type] = _read_tl(os.path.join(tmp, "run.shd"))
                     self.runs[-1]["seconds_tl"] = time.time() - t0
-        arr, tl = out["a"], out["I"]
+        arr = out["a"]
+        tl = None if self.tl_run_type == "none" else out[self.tl_run_type]
         d_alpha = np.radians((self.angles[1] - self.angles[0]) / (self.n_alpha - 1))
         d_beta = np.radians((beta[1] - beta[0]) / (self.n_beta - 1))
         cache = self._cache.setdefault(key, {})
         for k in arr.keys():
             m = merge_arrivals(arr, k, d_alpha, d_beta)
-            e_m, e_tl = float(np.sum(np.abs(m.amplitude) ** 2)), float(tl[k]) ** 2
-            if e_m > 0.0:
-                scale = np.sqrt(e_tl / e_m) if e_tl > 0.0 else 0.0
-                m.amplitude = m.amplitude * scale
-                if scale > 0.0:
-                    self.energy_correction_db = max(self.energy_correction_db, abs(20.0 * np.log10(scale)))
+            if tl is not None:
+                e_m, e_tl = float(np.sum(np.abs(m.amplitude) ** 2)), float(tl[k]) ** 2
+                if e_m > 0.0:
+                    scale = np.sqrt(e_tl / e_m) if e_tl > 0.0 else 0.0
+                    m.amplitude = m.amplitude * scale
+                    if scale > 0.0:
+                        self.energy_correction_db = max(self.energy_correction_db, abs(20.0 * np.log10(scale)))
             cache[(int(th[k[0]]), int(zs[k[1]]), int(rs[k[2]]))] = m
+
+    def batched_eigenrays(self, source, points, *, max_receivers_per_run: int = 2048):
+        """As `eigenrays`, partitioning uncached `(bearing, depth, range)` nodes into compact bearing/range/depth
+        sub-blocks whose Cartesian product never exceeds `max_receivers_per_run` or `max_file_mb`."""
+        if int(max_receivers_per_run) < 1:
+            raise ValueError("eigenray3d: max_receivers_per_run must be at least 1")
+        file_cap = max(1, int(self.max_file_mb * 1e6 // BYTES_PER_RECEIVER))
+        cap = min(int(max_receivers_per_run), file_cap)
+        src = np.asarray(source, dtype=float)
+        pts = np.atleast_2d(np.asarray(points, dtype=float))
+        if len(pts) == 0:
+            return self.eigenrays(src, pts)
+        key = self._key(src)
+        it, iz, ir = self._nodes(np.array(key), pts)
+        cache = self._cache.setdefault(key, {})
+        missing_set = sorted({(int(it[i]), int(iz[i]), int(ir[i])) for i in range(len(pts))
+                              if (int(it[i]), int(iz[i]), int(ir[i])) not in cache})
+        if missing_set:
+            nodes_arr = np.asarray(missing_set, dtype=int)
+            max_th_span = max(1, int(np.floor(90.0 / max(self.bearing_step, 1e-6))))
+            th_min = int(nodes_arr[:, 0].min())
+            sector_id = (nodes_arr[:, 0] - th_min) // (max_th_span + 1)
+            queue = [nodes_arr[sector_id == sid] for sid in np.unique(sector_id)]
+            while queue:
+                sub = queue.pop(0)
+                keep = [idx for idx in range(len(sub))
+                        if (int(sub[idx, 0]), int(sub[idx, 1]), int(sub[idx, 2])) not in cache]
+                if not keep:
+                    continue
+                sub = sub[keep]
+                th_u, zs_u, rs_u = np.unique(sub[:, 0]), np.unique(sub[:, 1]), np.unique(sub[:, 2])
+                if len(th_u) * len(zs_u) * len(rs_u) <= cap:
+                    self._trace(key, sub[:, 0], sub[:, 1], sub[:, 2])
+                    continue
+                candidates = [(len(th_u), 2, 0, th_u), (len(rs_u), 1, 2, rs_u), (len(zs_u), 0, 1, zs_u)]
+                _, _, ax, u = max(candidates, key=lambda item: (item[0], item[1]))
+                mid = u[len(u) // 2 - 1]
+                queue.insert(0, sub[sub[:, ax] > mid])
+                queue.insert(0, sub[sub[:, ax] <= mid])
+        return self.eigenrays(src, pts)
 
     # -- eigenrays -----------------------------------------------------------------------------------------------
     def eigenrays(self, source, points):
@@ -664,3 +719,37 @@ class Bellhop3DProvider(EigenrayProvider):
             out.n_bottom[i, :n] = m.n_bottom[order]
             out.valid[i, :n] = True
         return out
+
+
+def audit_canyon_tl_scaling(env, frequency: float, max_range: float, bathymetry, source, points, **kw) -> dict:
+    """Compare raw merged hat-beam arrival power `sum |a_m|^2`, incoherent ('I') shade power, and coherent ('C')
+    shade power from `Bellhop3DProvider` on `(source, points)` so azimuthal caustic folding in a canyon/trough vs
+    coherent multi-mode interference nulls are separated quantitatively."""
+    opts = dict(kw)
+    opts.pop("tl_run_type", None)
+    batch_cap = opts.pop("max_receivers_per_run", None)
+    src = np.asarray(source, dtype=float)
+    pts = np.atleast_2d(np.asarray(points, dtype=float))
+    shared: dict = {}
+    powers = {}
+    for mode in ("none", "I", "C"):
+        prov = Bellhop3DProvider(env, frequency, max_range, bathymetry=bathymetry, tl_run_type=mode, **opts)
+        prov._shared_arr = shared
+        es = (prov.batched_eigenrays(src, pts, max_receivers_per_run=int(batch_cap))
+              if batch_cap is not None else prov.eigenrays(src, pts))
+        powers[mode] = np.sum(np.where(es.valid, np.abs(es.amplitude) ** 2, 0.0), axis=1)
+    pw_raw, pw_inc, pw_coh = powers["none"], powers["I"], powers["C"]
+    floor = 1e-300
+    lit_raw = (pw_inc > floor) & (pw_raw > floor)
+    raw_vs_inc = np.where(lit_raw, 10.0 * np.log10(np.maximum(pw_raw, floor) / np.maximum(pw_inc, floor)), 0.0)
+    lit_coh = (pw_inc > floor) & (pw_coh > floor)
+    coh_vs_inc = np.where(lit_coh, 10.0 * np.log10(np.maximum(pw_coh, floor) / np.maximum(pw_inc, floor)), 0.0)
+    return dict(
+        raw_vs_incoherent_max_db=float(np.max(np.abs(raw_vs_inc))) if len(raw_vs_inc) else 0.0,
+        coherent_vs_incoherent_max_db=float(np.max(np.abs(coh_vs_inc))) if len(coh_vs_inc) else 0.0,
+        per_point_raw_vs_incoherent_db=raw_vs_inc,
+        per_point_coherent_vs_incoherent_db=coh_vs_inc,
+        raw_power=pw_raw,
+        incoherent_power=pw_inc,
+        coherent_power=pw_coh,
+    )
