@@ -2252,6 +2252,11 @@ class LiveChain:
         self.tracker.tap = "tracker" in self._chain_taps             # opt-in, read only
         self.resolved = json.loads(d["json"])
 
+    def _sample_range(self, row_rec, r_map: float, bearing: float) -> float:
+        if self._imaging is None or not np.isfinite(r_map):
+            return float(r_map)
+        return float(self._imaging.sample_range(row_rec, float(r_map), float(bearing)))
+
     def _apply_grating_veto(self, record, hits: list, rows, subs) -> tuple[list, int]:
         """Opt-in sub-band split grating-lobe veto (sonar-68e):
         Urick (1983) Ch. 3 & Van Trees (2002) Optimum Array Processing Ch. 2 (confirmed: array spatial aliasing places a
@@ -2330,7 +2335,8 @@ class LiveChain:
         vetoed = 0
         for det in hits:
             r_det = float(det.centroid_range) if np.isfinite(det.centroid_range) else float(det.range)
-            two_way = 2.0 * r_det / c
+            r_sample = self._sample_range(geoms[0][0], r_det, float(det.bearing)) if geoms else r_det
+            two_way = 2.0 * r_sample / c
             pos_f = (two_way - float(s.start_time)) * float(s.sample_rate)
             centre = int(np.floor(pos_f + 0.5)) if pos_f >= 0.0 else int(np.ceil(pos_f - 0.5))
             first = centre - n_fft // 2
@@ -2662,7 +2668,7 @@ class LiveChain:
                 if float(cfg["cfar"]["hull_span_m"]) > 0.0:
                     if h.arrivals:
                         return float(max(h.arrivals, key=lambda a: a[1])[0])
-                    if np.isfinite(h.first_range):
+                    if self._imaging is None and np.isfinite(h.first_range):
                         return float(h.first_range)
                 return h.centroid_range if np.isfinite(h.centroid_range) else h.range
             el_range = [_el_at(h) for h in hits]
@@ -2688,7 +2694,12 @@ class LiveChain:
                 limit_water = (through["depth"], through["speed"])
                 if el_cfg["sector_from_rays"] is not None:
                     el_cfg = dict(el_cfg, _sector_profile=(through["depth"], through["speed"]))
-            got = elevation.estimate(record, rows, subs, [(el_range[i], hits[i].bearing, hits[i].first_range) for i in order], background, frame,
+            el_ref_rec = subs[0] if subs else record
+            el_hits = [(self._sample_range(el_ref_rec, el_range[i], hits[i].bearing),
+                        hits[i].bearing,
+                        self._sample_range(el_ref_rec, hits[i].first_range, hits[i].bearing))
+                       for i in order]
+            got = elevation.estimate(record, rows, subs, el_hits, background, frame,
                                      el_cfg, noise_weight=sum(elevation.weight_power(len(r), window) for r in rows),
                                      range_cell=cfg["range_cell_m"], backend=self.backend)
             for i, e in zip(order, got):
@@ -3098,11 +3109,14 @@ class LiveChain:
             if ladder["decorrelation"] > 0.0:
                 report["profile"]["cast_distance_m"] = float(ladder["cast_distance"])
         if self._multipath is not None:        # hook: adds report members only
+            mp_ref_rec = subs[0] if subs else record
+            mp_sr_fn = (lambda r_m, b: self._sample_range(mp_ref_rec, r_m, b)) if self._imaging is not None else None
             self._multipath.annotate(record, report, origin, hits, local, self._origin, rows=rows,
                                      surface_z=el_cfg["surface_z"] if el_cfg is not None else 0.0,
                                      water=water if el_cfg is not None else None, backend=self.backend, profile=rays_water,
                                      outside_water=hit_outside_water,
-                                     bearing_gate=float(getattr(self, "_multipath_bearing", float("nan"))))
+                                     bearing_gate=float(getattr(self, "_multipath_bearing", float("nan"))),
+                                     sample_range_fn=mp_sr_fn)
         if self._coverage is not None:         # hook: one member of the report line, refreshed when something changed
             report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water) + "}"))
         if cfg.get("cuda_graph"):

@@ -373,7 +373,11 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
     limited to where sound can come from, on both engines: the elevation is an unambiguous shallow arrival (< 8 deg), the
     corrected bearing stays on the cone bearing, and the target is tracked."""
     from gpusonar.config import load_scenario_config, load_yaml
-    records = run_scenario(load_scenario_config("ssp_thermocline_static_trial_3row")).records
+    # 1. Historical default-fan Bellhop run (`n_beams: 0`) where the shallow direct arrival was under-sampled so the steep
+    #    +16.0 deg grating lobe beat the physical arrival unless elevation.sector_from_rays gated it out:
+    coarse_records = run_scenario(
+        load_scenario_config("ssp_thermocline_static_trial_3row", {"propagation": {"paths": "bellhop", "n_beams": 0}})
+    ).records
     deploy = load_yaml(str(Path(__file__).resolve().parents[2] / "configs" / "deploy" / "flank_static_3row.yaml"))["chain"]
     # Changed with the owner's decision to switch the key on in every stacked-row deployment file: the shipped file now HAS
     # it, so "the finding" is the shipped chain with the key taken out, and the shipped file itself is one of the fixed runs.
@@ -381,7 +385,7 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
     before = copy.deepcopy(deploy)
     before["elevation"].pop("sector_from_rays")
     with LiveChain(dict(before, engine="cpp", backend="host")) as chain:
-        shipped = chain.run([r.copy() for r in records])
+        shipped = chain.run([r.copy() for r in coarse_records])
     shipped_best = [max(rep["detections"], key=lambda x: x["snr_db"]) for rep in shipped]
     assert all(abs(d["elevation_deg"]) > 15.0 for d in shipped_best)                 # steep grating lobe without sector_from_rays
     got = {}
@@ -389,7 +393,7 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
         cfg = copy.deepcopy(deploy)
         cfg["elevation"] = dict(cfg["elevation"], sector_from_rays={})
         with LiveChain(dict(cfg, engine=engine, backend="host")) as chain:
-            got[engine] = chain.run([r.copy() for r in records])
+            got[engine] = chain.run([r.copy() for r in coarse_records])
         for rep, sb in zip(got[engine], shipped_best):
             d = max(rep["detections"], key=lambda x: x["snr_db"])
             ref_bearing = sb["cone_bearing_deg"] if sb.get("cone_bearing_deg") is not None else sb["bearing_deg"]
@@ -397,3 +401,12 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
         assert any(abs(t["range_m"] - 2613.0) < 40.0 and t["kind"] != "multipath" for t in got[engine][-1]["tracks"]), engine
     for a, b in zip(got["cpp"], got["python"]):
         assert max(a["detections"], key=lambda x: x["snr_db"])["elevation_deg"] == pytest.approx(max(b["detections"], key=lambda x: x["snr_db"])["elevation_deg"], abs=0.3)
+
+    # 2. Shipped converged ssp_thermocline_static_trial_3row (D-361 paths: own, n_beams: 5320): unambiguous shallow
+    #    elevation (< 8 deg) across both engines.
+    shipped_records = run_scenario(load_scenario_config("ssp_thermocline_static_trial_3row", {"pings": {"count": 1}})).records
+    for engine in ("cpp", "python"):
+        with LiveChain(dict(deploy, engine=engine, backend="host")) as chain:
+            reps = chain.run([r.copy() for r in shipped_records])
+        d = max(reps[0]["detections"], key=lambda x: x["snr_db"])
+        assert abs(d["elevation_deg"]) < 8.0 and not d["elevation_ambiguous"], (engine, d)

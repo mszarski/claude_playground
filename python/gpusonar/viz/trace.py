@@ -356,8 +356,26 @@ def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_path
     elif with_paths and tier == "eigenray3d":
         env2 = section_env(p, origin, target)
     if env2 is not None:
-        n_beams = getattr(p, "n_beams", 0) if tier == "eigenray" else 0
+        is_own = False
+        if tier == "eigenray":
+            from ..sim import own_rays as _own
+            is_own = isinstance(p, _own.OwnRaysProvider)
+            if is_own:
+                n_beams = int(p.own_rays) if p.own_rays else _own.default_ray_count(
+                    p.env, p.frequency, float(p.ranges[-1]), p.angles
+                )
+            else:
+                n_beams = int(getattr(p, "n_beams", 0) or 0)
+        else:
+            n_beams = 0
         br = bellhop_rays(env2, p.frequency, float(origin[2]), float(target[2]), rng, p.angles, n_beams)
+        if is_own:
+            valid_k = np.flatnonzero(eig.valid[s])
+            if len(valid_k):
+                ldegs = [float(np.degrees(np.arcsin(np.clip(eig.launch[s, k, 2], -1, 1)))) for k in valid_k]
+                own_br = _own.trace_polylines(env2, p.frequency, float(origin[2]), rng, ldegs,
+                                              step=p.own_step, bed=p.own_bed)
+                br = (list(br) + own_br) if br is not None else own_br
     general = isinstance(p, prop.ImageSourceProvider) and p.general
     if with_paths and general:
         nodes = plane_nodes(p, points if points is not None else np.asarray(target, float)[None], eig.delay.shape[1])

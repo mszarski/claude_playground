@@ -9,8 +9,10 @@
 #include <stdexcept>
 
 #include "sonar/core/parallel.hpp"
+#include "sonar/live/chain.hpp"
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/environment.hpp"
+#include "sonar/recon/backproject_kernel.hpp"
 #include "sonar/sim/refraction.hpp"
 
 namespace sonar::live {
@@ -840,6 +842,47 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_for_grid(const PingRec
 std::shared_ptr<const ImagingTable> ImagingProfile::table_for_grid(const PingRecord& record, const MapGeometry& g,
                                                                    const std::vector<double>& fine_ranges) {
   return table_from_spec(imaging_table_spec_for_grid(record, g.origin, g.dirs, fine_ranges, surface_z_), record);
+}
+
+double ImagingProfile::sample_range(const PingRecord& row_rec, double r_map, double bearing) const {
+  if (!std::isfinite(r_map) || !std::isfinite(bearing) || cache_.empty()) return r_map;
+  const double c = row_rec.environment.sound_speed;
+  if (!(std::isfinite(c) && c > 0.0)) return r_map;
+  Vec3d centre{}, ref{}, tx{};
+  sensor_reference_points(row_rec, centre, ref, tx);
+  const MapGeometry g = map_geometry(row_rec, {bearing}, false);
+  if (g.dirs.empty()) return r_map;
+  const Vec3d x = g.origin + g.dirs[0] * r_map;
+  if (!finite_vec3(x)) return r_map;
+  const auto covers_sensor = [](const recon::BpProfileTable& p, double sz) {
+    if (p.zs_exact != 0) {
+      for (int i = 0; i < p.n_zs; ++i) {
+        if (std::abs(sz - p.zs_nodes[i]) <= 1e-4) return true;
+      }
+      return false;
+    }
+    if (p.n_zs > 1) {
+      const double us = (sz - p.zs0) / p.dzs;
+      return us >= 0.0 && us <= static_cast<double>(p.n_zs - 1);
+    }
+    return std::abs(sz - p.zs0) <= 1e-4;
+  };
+  const recon::BpProfileTable* best = nullptr;
+  for (const auto& entry : cache_) {
+    const recon::BpProfileTable& p = entry.second->view;
+    if (std::abs(p.c_ref - c) <= 1e-9 && covers_sensor(p, tx.z) && covers_sensor(p, ref.z)) {
+      best = &p;
+      break;
+    }
+  }
+  if (best == nullptr) best = &cache_.front().second->view;
+  double dsin0 = 0.0, dsin1 = 0.0;
+  const double t0 = recon::profile_time(*best, tx, x, dsin0);
+  const double t1 = recon::profile_time(*best, ref, x, dsin1);
+  const double e0 = std::isfinite(t0) ? (t0 - norm(x - tx) / best->c_ref) : 0.0;
+  const double e1 = std::isfinite(t1) ? (t1 - norm(x - ref) / best->c_ref) : 0.0;
+  const double r_sample = r_map + 0.5 * c * (e0 + e1);
+  return r_sample > 0.0 ? r_sample : r_map;
 }
 
 }  // namespace sonar::live
