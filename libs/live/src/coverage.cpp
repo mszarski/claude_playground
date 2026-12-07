@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include "sonar/core/parallel.hpp"
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/raytrace.hpp"
 
@@ -29,45 +30,95 @@ double sinc(double x) {
 struct Leg {
   double t;
   cd coh;          // the coherent pressure re 1 m
+  cd phase;        // exp(-i * 2 * pi * fc * t)
   double power;    // everything that arrives, as power
   bool pair;       // direct or once surface-reflected: adds as a pressure
   bool direct;
 };
 
+struct LegPrecomp {
+  MultipathOptions surface;
+  bool const_surf_loss = false;
+  double const_flat_surf = 0.0;
+  double const_flat_surf_sq = 0.0;
+  double k_rough = 0.0;
+  double omega = 0.0;
+  bool fast_fluid_bottom = false;
+  cd fluid_n_sq{0.0, 0.0};
+
+  LegPrecomp(const CoverageOptions& o, double fc, double c_top, double c_bot) {
+    surface.surface_loss_db = o.surface_loss_db;
+    surface.surface_loss_grazing = o.surface_loss_grazing;
+    surface.surface_loss_table_db = o.surface_loss_table_db;
+    const_surf_loss = o.surface_loss_grazing.empty();
+    if (const_surf_loss) {
+      const_flat_surf = o.surface_coefficient * std::pow(10.0, -o.surface_loss_db / 20.0);
+      const_flat_surf_sq = const_flat_surf * const_flat_surf;
+    }
+    k_rough = 2.0 * (2.0 * kPi * fc / c_top) * o.surface_rms_height;
+    omega = -2.0 * kPi * fc;
+    fast_fluid_bottom = o.bottom && (o.bottom_shear_speed == 0.0) && (o.bottom_speed > 0.0);
+    if (fast_fluid_bottom) {
+      const double delta = o.bottom_attenuation / (40.0 * kPi * std::log10(std::exp(1.0)));
+      const cd c_b = o.bottom_speed / cd(1.0, delta);
+      const cd n_c = c_bot / c_b;
+      fluid_n_sq = n_c * n_c;
+    }
+  }
+};
+
 // The arrivals of one leg at a point, strongest first, at most `most`.
-void leg(const RayFan& fan, std::size_t i_range, double z, const CoverageOptions& o, double fc, double c_top, double c_bot, std::vector<RayArrival>& raw,
-         std::vector<Leg>& out) {
+void leg(const RayFan& fan, std::size_t i_range, double z, const CoverageOptions& o, const LegPrecomp& pre,
+         double c_top, double c_bot, std::vector<RayArrival>& raw, std::vector<Leg>& out) {
   raw.clear();
   out.clear();
   fan.arrivals(i_range, z, raw);
-  MultipathOptions surface;                      // the table's interpolation is that module's
-  surface.surface_loss_db = o.surface_loss_db;
-  surface.surface_loss_grazing = o.surface_loss_grazing;
-  surface.surface_loss_table_db = o.surface_loss_table_db;
   for (const RayArrival& q : raw) {
     if (q.n_bottom > 0 && !o.bottom) continue;
     cd coh = q.amplitude;
     double power = q.amplitude * q.amplitude;
     if (q.n_surface > 0) {
-      const double gamma = 2.0 * (2.0 * kPi * fc / c_top) * o.surface_rms_height * std::sin(q.grazing_surface);
-      const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(surface, q.grazing_surface) / 20.0);
+      const double cos_gs = std::min(q.p * c_top, 1.0);
+      const double sin_gs = std::sqrt(std::max(0.0, 1.0 - cos_gs * cos_gs));
+      const double gamma = pre.k_rough * sin_gs;
+      const double flat = pre.const_surf_loss
+                              ? pre.const_flat_surf
+                              : (o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(pre.surface, q.grazing_surface) / 20.0));
+      const double flat_sq = pre.const_surf_loss ? pre.const_flat_surf_sq : (flat * flat);
       coh *= std::pow(flat * std::exp(-0.5 * gamma * gamma), q.n_surface);
-      power *= std::pow(flat * flat, q.n_surface);
+      if (flat_sq != 1.0) power *= std::pow(flat_sq, q.n_surface);
     }
     if (q.n_bottom > 0) {
-      const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
-                                       o.bottom_shear_attenuation);
-      coh *= std::pow(r, q.n_bottom);
-      power *= std::pow(std::norm(r), q.n_bottom);
+      if (pre.fast_fluid_bottom) {
+        const double cos_gb = std::min(q.p * c_bot, 1.0);
+        const double cos_sq = cos_gb * cos_gb;
+        const double sin_gb = std::sqrt(std::max(0.0, 1.0 - cos_sq));
+        const double zr = pre.fluid_n_sq.real() - cos_sq;
+        const double zi = pre.fluid_n_sq.imag();
+        const double mag = std::hypot(zr, zi);
+        const double u0 = std::sqrt(std::max(0.0, 0.5 * (mag + zr)));
+        const double u_re = zi >= 0.0 ? u0 : -u0;
+        const double v_im = std::sqrt(std::max(0.0, 0.5 * (mag - zr)));
+        const double ms = o.bottom_density * sin_gb;
+        const double den = (ms + u_re) * (ms + u_re) + v_im * v_im;
+        // conj((ms - (u + i v)) / (ms + (u + i v))) = ((ms^2 - u^2 - v^2) + i (2 ms v)) / ((ms + u)^2 + v^2)
+        const cd r((ms * ms - u_re * u_re - v_im * v_im) / den, (2.0 * ms * v_im) / den);
+        const double norm_r = ((ms - u_re) * (ms - u_re) + v_im * v_im) / den;
+        coh *= std::pow(r, q.n_bottom);
+        power *= std::pow(norm_r, q.n_bottom);
+      } else {
+        const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
+                                         o.bottom_shear_attenuation);
+        coh *= std::pow(r, q.n_bottom);
+        power *= std::pow(std::norm(r), q.n_bottom);
+      }
     }
-    // Which arrivals add as pressures (CoverageOptions::echo_coherent): the four images about the target, at most one
-    // surface and one bottom reflection (their coherent part; what roughness scatters out stays power), or, as before,
-    // only the direct and the once-surface-reflected path.
     const bool pair = q.n_surface <= 1 && q.n_bottom <= (o.echo_coherent ? 1 : 0);
-    out.push_back({q.time, coh, power, pair, q.n_bottom == 0 && q.n_surface == 0});
+    out.push_back({q.time, coh, cd(0.0, 0.0), power, pair, q.n_bottom == 0 && q.n_surface == 0});
   }
   std::stable_sort(out.begin(), out.end(), [](const Leg& a, const Leg& b) { return a.power > b.power; });
   if (static_cast<std::int64_t>(out.size()) > o.max_arrivals) out.resize(static_cast<std::size_t>(std::max<std::int64_t>(o.max_arrivals, 1)));
+  for (Leg& l : out) l.phase = std::polar(1.0, pre.omega * l.t);
 }
 
 // A fan that is dense where the far ranges need it and reaches the steep rays the near ones need.
@@ -334,46 +385,133 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     int n = 0;
   };
   const std::size_t n_grid = o.reverb_grazing.size();
+  const double grid_lo = n_grid > 0 ? o.reverb_grazing.front() : 0.0;
+  const double grid_hi = n_grid > 0 ? o.reverb_grazing.back() : 0.0;
+  const double grid_inv_step = (n_grid > 1 && grid_hi > grid_lo)
+                                   ? (static_cast<double>(n_grid - 1) / (grid_hi - grid_lo))
+                                   : 0.0;
   auto locate = [&](double g, std::size_t& i, double& u) {
     const std::vector<double>& grid = o.reverb_grazing;
-    if (!(g > grid.front())) {
+    if (!(g > grid_lo)) {
       i = 0;
       u = 0.0;
-    } else if (g >= grid.back()) {
+    } else if (g >= grid_hi) {
       i = n_grid - 2;
       u = 1.0;
     } else {
-      i = static_cast<std::size_t>(std::upper_bound(grid.begin(), grid.end(), g) - grid.begin()) - 1;
+      std::size_t idx = grid_inv_step > 0.0
+                            ? std::min<std::size_t>(static_cast<std::size_t>((g - grid_lo) * grid_inv_step), n_grid - 2)
+                            : 0;
+      if (g < grid[idx] || g >= grid[idx + 1]) {
+        if (idx > 0 && g >= grid[idx - 1] && g < grid[idx]) {
+          --idx;
+        } else if (idx + 2 < n_grid && g >= grid[idx + 1] && g < grid[idx + 2]) {
+          ++idx;
+        } else {
+          idx = static_cast<std::size_t>(std::upper_bound(grid.begin(), grid.end(), g) - grid.begin()) - 1;
+        }
+      }
+      i = idx;
       u = (g - grid[i]) / (grid[i + 1] - grid[i]);
     }
   };
   std::vector<RayArrival> raw;
   std::vector<Path> a, b;
+  const bool const_surf_loss = o.surface_loss_grazing.empty();
+  const double const_flat_surf = const_surf_loss ? (o.surface_coefficient * std::pow(10.0, -o.surface_loss_db / 20.0)) : 0.0;
+  const double const_flat_surf_sq = const_flat_surf * const_flat_surf;
+  const bool fast_fluid_bottom = o.bottom && (o.bottom_shear_speed == 0.0) && (o.bottom_speed > 0.0);
+  cd fluid_n_sq(0.0, 0.0);
+  if (fast_fluid_bottom) {
+    const double delta = o.bottom_attenuation / (40.0 * kPi * std::log10(std::exp(1.0)));
+    const cd c_b = o.bottom_speed / cd(1.0, delta);
+    const cd n_c = c_bot / c_b;
+    fluid_n_sq = n_c * n_c;
+  }
+  auto bottom_power_factor = [&](const RayArrival& q) -> double {
+    if (fast_fluid_bottom) {
+      const double cos_g = std::min(q.p * c_bot, 1.0);
+      const double cos_sq = cos_g * cos_g;
+      const double sin_g = std::sqrt(std::max(0.0, 1.0 - cos_sq));
+      const double zr = fluid_n_sq.real() - cos_sq;
+      const double zi = fluid_n_sq.imag();
+      const double mag = std::hypot(zr, zi);
+      const double u0 = std::sqrt(std::max(0.0, 0.5 * (mag + zr)));
+      const double u_re = zi >= 0.0 ? u0 : -u0;
+      const double v_sq = std::max(0.0, 0.5 * (mag - zr));
+      const double ms = o.bottom_density * sin_g;
+      const double norm_r = ((ms - u_re) * (ms - u_re) + v_sq) / ((ms + u_re) * (ms + u_re) + v_sq);
+      return std::pow(norm_r, q.n_bottom);
+    }
+    const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation,
+                                     o.bottom_shear_speed, o.bottom_shear_attenuation);
+    return std::pow(std::norm(r), q.n_bottom);
+  };
+  auto make_reverb_queries = [&](double src_z) {
+    std::vector<double> qz;
+    if (bottom) qz.push_back(water_depth - 1e-3 * std::max(water_depth, 1.0));
+    if (surface) qz.push_back(1e-3);
+    for (const VolSheet& vs : vol_sheets) {
+      double z = vs.z;
+      if (std::abs(z - src_z) < 1e-4) z = src_z + 1e-3;
+      if (water_depth > 0.0) z = std::clamp(z, 1e-3, water_depth - 1e-3 * std::max(water_depth, 1.0));
+      else z = std::max(z, 1e-3);
+      qz.push_back(z);
+    }
+    return qz;
+  };
+  const std::vector<double> rx_queries = make_reverb_queries(array_depth);
+  const std::vector<double> tx_queries = one ? std::vector<double>{} : make_reverb_queries(projector_depth);
+
+  const double t_cut = (static_cast<double>(n_bins) + 1.0) * bin;
+  const double neg_ln10_alpha = -std::log(10.0) * (alpha * c_path / 10.0);
+
+  const double z_q_bot = water_depth > 0.0 ? (water_depth - 1e-3 * std::max(water_depth, 1.0)) : 1e-3;
+  const double z_q_surf = 1e-3;
+
   // The paths of one fan that reach the boundary at ring k going towards it, as powers (the coefficients of the
   // boundaries met before it, as in leg(): a rough surface's scattered part stays in the power).
-  auto paths = [&](const RayFan& fan, std::size_t k, bool on_bottom, std::vector<Path>& got) {
+  auto paths_from_raw = [&](const std::vector<RayArrival>& raw_buf, bool on_bottom, std::vector<Path>& got) {
     got.clear();
-    raw.clear();
-    const double z = on_bottom ? water_depth - 1e-3 * std::max(water_depth, 1.0) : 1e-3;
-    fan.arrivals(k, z, raw);
-    for (const RayArrival& q : raw) {
+    double max_pw = 0.0;
+    for (const RayArrival& q : raw_buf) {
       if (on_bottom ? !(q.s_end > 0.0) : !(q.s_end < 0.0)) continue;
       if (q.n_bottom > 0 && !o.bottom) continue;
+      if (!(q.time < t_cut)) continue;
       double power = q.amplitude * q.amplitude;
       if (q.n_surface > 0) {
-        const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, q.grazing_surface) / 20.0);
-        power *= std::pow(flat * flat, q.n_surface);
+        if (const_surf_loss) {
+          if (const_flat_surf_sq != 1.0) power *= std::pow(const_flat_surf_sq, q.n_surface);
+        } else {
+          const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, q.grazing_surface) / 20.0);
+          power *= std::pow(flat * flat, q.n_surface);
+        }
       }
-      if (q.n_bottom > 0) {
-        const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
-                                         o.bottom_shear_attenuation);
-        power *= std::pow(std::norm(r), q.n_bottom);
-      }
-      Path path{q.time, power * std::pow(10.0, -alpha * c_path * q.time / 10.0), on_bottom ? q.grazing_bottom : q.grazing_surface};
+      if (q.n_bottom > 0) power *= bottom_power_factor(q);
+      const double atten_pw = power * std::exp(neg_ln10_alpha * q.time);
+      if (!(atten_pw > 0.0)) continue;
+      max_pw = std::max(max_pw, atten_pw);
+      Path path{q.time, atten_pw, on_bottom ? q.grazing_bottom : q.grazing_surface};
       locate(path.grazing, path.cell, path.frac);
       path.n = q.n_surface + q.n_bottom;
       got.push_back(path);
     }
+    if (got.size() > 1) {
+      const double floor_pw = max_pw * 1.0e-18;  // -180 dB below strongest path at ring k (< float64 epsilon)
+      std::size_t keep = 0;
+      for (std::size_t idx = 0; idx < got.size(); ++idx) {
+        if (got[idx].power >= floor_pw) got[keep++] = got[idx];
+      }
+      got.resize(keep);
+      std::sort(got.begin(), got.end(), [](const Path& x, const Path& y) { return x.t < y.t; });
+    }
+  };
+  auto paths = [&](const RayFan& fan, std::size_t k, bool on_bottom,
+                   std::vector<RayArrival>& raw_buf, std::vector<Path>& got) {
+    raw_buf.clear();
+    const double z = on_bottom ? z_q_bot : z_q_surf;
+    fan.arrivals(k, z, raw_buf);
+    paths_from_raw(raw_buf, on_bottom, got);
   };
   auto vol_paths = [&](const RayFan& fan, std::size_t k, double z_in, bool one_sided, std::vector<Path>& got) {
     got.clear();
@@ -390,19 +528,20 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
       if (q.n_bottom > 0 && !o.bottom) continue;
       double power = q.amplitude * q.amplitude;
       if (q.n_surface > 0) {
-        const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, q.grazing_surface) / 20.0);
-        power *= std::pow(flat * flat, q.n_surface);
+        if (const_surf_loss) {
+          if (const_flat_surf_sq != 1.0) power *= std::pow(const_flat_surf_sq, q.n_surface);
+        } else {
+          const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, q.grazing_surface) / 20.0);
+          power *= std::pow(flat * flat, q.n_surface);
+        }
       }
-      if (q.n_bottom > 0) {
-        const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
-                                         o.bottom_shear_attenuation);
-        power *= std::pow(std::norm(r), q.n_bottom);
-      }
+      if (q.n_bottom > 0) power *= bottom_power_factor(q);
       Path path{q.time, power * std::pow(10.0, -alpha * c_path * q.time / 10.0), 0.0};
       path.n = q.n_surface + q.n_bottom;
       got.push_back(path);
     }
   };
+
   // The scattered energy against delay of every pair of paths with at most `cap` boundary reflections each way: into
   // `low` the pairs with at most `split` each way, into `high` the rest.
   auto accumulate = [&](int cap, int split, std::vector<double>& low, std::vector<double>& high) {
@@ -410,34 +549,67 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     high.assign(n_bins, 0.0);
     if (bottom || surface || !vol_sheets.empty()) {
       const double rise = own + (water_depth > 0.0 ? 2.0 * water_depth * cap + water_depth : 2.0 * own);
+      const double inv_bin = 1.0 / bin;
       const std::vector<double> fan_angles = launches(rise, rings.front(), rings.back(), o.ray_fan);
-      const RayFan rx(prof, array_depth, rings, fan_angles, cap);
-      const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0) : RayFan(prof, projector_depth, rings, fan_angles, cap);
+      const RayFan rx(prof, array_depth, rings, fan_angles, cap, rx_queries);
+      const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0)
+                                : RayFan(prof, projector_depth, rings, fan_angles, cap, tx_queries);
       const RayFan& tx = one ? rx : tx_own;
-      for (int side = 0; side < 2; ++side) {
-        const bool on_bottom = side == 0;
-        if (on_bottom ? !bottom : !surface) continue;
-        const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
-        for (std::size_t k = 0; k < rings.size(); ++k) {
-          paths(rx, k, on_bottom, b);
-          if (b.empty()) continue;
-          if (one) a = b; else paths(tx, k, on_bottom, a);
-          const double area = rings[k] * d_rho;      // per radian of azimuth
-          for (const Path& p : a) {
-            // The table's two rows about this path's grazing angle, blended once (bilinear, clamped at the grid's ends): then
-            // each pair is a blend of two numbers of that row.
-            const double* r0 = table.data() + p.cell * n_grid;
-            const double* r1 = r0 + n_grid;
-            const double pw = p.power * area;
-            for (const Path& q : b) {
-              const double t = p.t + q.t;
-              const auto at = static_cast<std::size_t>(t / bin);
-              if (at >= n_bins) continue;
-              const std::size_t j = q.cell;
-              const double v = q.frac;
-              const double strength = (1.0 - p.frac) * ((1.0 - v) * r0[j] + v * r0[j + 1]) + p.frac * ((1.0 - v) * r1[j] + v * r1[j + 1]);
-              (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power * strength;
+      if (bottom || surface) {
+        static constexpr std::int64_t kChunks = 8;
+        const std::size_t n_ring_total = rings.size();
+        std::vector<std::vector<double>> chunk_low(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
+        std::vector<std::vector<double>> chunk_high(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
+        parallel_for_host(kChunks, [&](std::int64_t c_idx) {
+          const auto uc = static_cast<std::size_t>(c_idx);
+          const std::size_t k0 = (uc * n_ring_total) / static_cast<std::size_t>(kChunks);
+          const std::size_t k1 = ((uc + 1) * n_ring_total) / static_cast<std::size_t>(kChunks);
+          std::vector<double>& c_low = chunk_low[uc];
+          std::vector<double>& c_high = chunk_high[uc];
+          std::vector<RayArrival> loc_raw;
+          std::vector<Path> loc_a, loc_b;
+          std::vector<double> row_p(n_grid);
+          for (int side = 0; side < 2; ++side) {
+            const bool on_bottom = side == 0;
+            if (on_bottom ? !bottom : !surface) continue;
+            const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
+            for (std::size_t k = k0; k < k1; ++k) {
+              paths(rx, k, on_bottom, loc_raw, loc_b);
+              if (loc_b.empty()) continue;
+              const std::vector<Path>* a_ptr = &loc_b;
+              if (!one) {
+                paths(tx, k, on_bottom, loc_raw, loc_a);
+                if (loc_a.empty()) continue;
+                a_ptr = &loc_a;
+              }
+              const double area = rings[k] * d_rho;  // per radian of azimuth
+              for (const Path& p : *a_ptr) {
+                const double t_rem = t_cut - p.t;
+                if (loc_b.front().t >= t_rem) break;  // both *a_ptr and loc_b are sorted by ascending .t
+                const double* r0 = table.data() + p.cell * n_grid;
+                const double* r1 = r0 + n_grid;
+                const double pf1 = 1.0 - p.frac, pf = p.frac;
+                for (std::size_t g_i = 0; g_i < n_grid; ++g_i) {
+                  row_p[g_i] = pf1 * r0[g_i] + pf * r1[g_i];
+                }
+                const double pw = p.power * area;
+                for (const Path& q : loc_b) {
+                  if (q.t >= t_rem) break;
+                  const double t = p.t + q.t;
+                  const auto at = static_cast<std::size_t>(t * inv_bin);
+                  if (at >= n_bins) continue;
+                  const std::size_t j = q.cell;
+                  const double strength = row_p[j] + q.frac * (row_p[j + 1] - row_p[j]);
+                  (std::max(p.n, q.n) > split ? c_high : c_low)[at] += pw * q.power * strength;
+                }
+              }
             }
+          }
+        });
+        for (std::size_t uc = 0; uc < static_cast<std::size_t>(kChunks); ++uc) {
+          for (std::size_t bi = 0; bi < n_bins; ++bi) {
+            low[bi] += chunk_low[uc][bi];
+            high[bi] += chunk_high[uc][bi];
           }
         }
       }
@@ -718,7 +890,7 @@ bool set_coverage_option(CoverageOptions& o, const std::string& key, const std::
   }
   else if (k == "workers") {
     const std::int64_t w = i();
-    if (w < 1) throw std::invalid_argument(key + ": must be at least 1");
+    if (w < 0) throw std::invalid_argument(key + ": must be at least 0 (0: auto, >= 1: explicit workers)");
     o.workers = w;
   }
   else return false;
@@ -744,22 +916,24 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
   const auto bounces = static_cast<int>(std::max<std::int64_t>(o.max_bounces, 1));
   const double rise = own + deepest + (o.bottom && water_depth > 0.0 ? 2.0 * water_depth * bounces : 2.0 * std::max(own, deepest));
   const std::vector<double> fan_angles = launches(rise, ranges.front(), ranges.back(), o.ray_fan);
-  const RayFan rx(prof, array_depth, ranges, fan_angles, bounces);
+  const RayFan rx(prof, array_depth, ranges, fan_angles, bounces, depths);
   const bool one = std::abs(projector_depth - array_depth) < 1e-6;
-  const RayFan tx_own = one ? RayFan(prof, array_depth, {ranges.front()}, std::vector<double>{-0.1, 0.1}, 0) : RayFan(prof, projector_depth, ranges, fan_angles, bounces);
+  const RayFan tx_own = one ? RayFan(prof, array_depth, {ranges.front()}, std::vector<double>{-0.1, 0.1}, 0)
+                            : RayFan(prof, projector_depth, ranges, fan_angles, bounces, depths);
   const RayFan& tx = one ? rx : tx_own;
-  std::vector<RayArrival> raw;
-  std::vector<Leg> a, b;
-  std::vector<double> tau, when, power;
-  std::vector<cd> coherent;
-  std::vector<char> is_pair;
-  for (std::size_t d = 0; d < n_d; ++d) {
+  const LegPrecomp leg_pre(o, sonar.f_centre, c_top, c_bot);
+  parallel_for_host(static_cast<std::int64_t>(n_d), [&](std::int64_t d_idx) {
+    const auto d = static_cast<std::size_t>(d_idx);
+    std::vector<RayArrival> raw;
+    std::vector<Leg> a, b;
+    std::vector<double> tau, when, power;
+    std::vector<cd> coherent;
     for (std::size_t i = 0; i < n_r; ++i) {
       const std::size_t at = d * n_r + i;
       const double r_rx = std::hypot(ranges[i], depths[d] - array_depth), r_tx = std::hypot(ranges[i], depths[d] - projector_depth);
       f.slant[at] = std::sqrt(r_rx * r_tx);
-      leg(rx, i, depths[d], o, sonar.f_centre, c_top, c_bot, raw, b);
-      if (one) a = b; else leg(tx, i, depths[d], o, sonar.f_centre, c_top, c_bot, raw, a);
+      leg(rx, i, depths[d], o, leg_pre, c_top, c_bot, raw, b);
+      if (one) a = b; else leg(tx, i, depths[d], o, leg_pre, c_top, c_bot, raw, a);
       if (a.empty() || b.empty()) continue;
       bool da = false, db = false;
       cd sum = 0.0;
@@ -767,7 +941,7 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
       for (const Leg& q : a) da = da || q.direct;
       for (const Leg& q : b) {
         db = db || q.direct;
-        sum += q.coh * std::polar(1.0, -2.0 * kPi * sonar.f_centre * q.t);
+        sum += q.coh * q.phase;
         all += q.power;
       }
       f.direct[at] = da && db;
@@ -777,34 +951,63 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
       tau.clear();
       coherent.clear();
       power.clear();
-      is_pair.clear();
-      for (const Leg& p : a) {
-        for (const Leg& q : b) {
-          const double t = p.t + q.t;
-          const cd c = p.coh * q.coh * std::polar(1.0, -2.0 * kPi * sonar.f_centre * t);
-          const bool pair = p.pair && q.pair;
-          tau.push_back(t);
-          is_pair.push_back(pair);
-          coherent.push_back(pair ? c : cd(0.0, 0.0));
-          power.push_back(pair ? std::max(p.power * q.power - std::norm(c), 0.0) : p.power * q.power);
+      if (one) {
+        const std::size_t m_legs = b.size();
+        for (std::size_t pi = 0; pi < m_legs; ++pi) {
+          const Leg& p = b[pi];
+          {
+            const cd c = (p.coh * p.coh) * (p.phase * p.phase);
+            const double pw = p.pair ? std::max(p.power * p.power - std::norm(c), 0.0) : p.power * p.power;
+            tau.push_back(p.t + p.t);
+            coherent.push_back(p.pair ? c : cd(0.0, 0.0));
+            power.push_back(pw);
+          }
+          for (std::size_t qi = pi + 1; qi < m_legs; ++qi) {
+            const Leg& q = b[qi];
+            const cd c = (p.coh * q.coh) * (p.phase * q.phase);
+            const bool pair = p.pair && q.pair;
+            const double pw = pair ? std::max(p.power * q.power - std::norm(c), 0.0) : p.power * q.power;
+            tau.push_back(p.t + q.t);
+            coherent.push_back(pair ? (2.0 * c) : cd(0.0, 0.0));
+            power.push_back(2.0 * pw);
+          }
+        }
+      } else {
+        for (const Leg& p : a) {
+          for (const Leg& q : b) {
+            const double t = p.t + q.t;
+            const cd c = (p.coh * q.coh) * (p.phase * q.phase);
+            const bool pair = p.pair && q.pair;
+            tau.push_back(t);
+            coherent.push_back(pair ? c : cd(0.0, 0.0));
+            power.push_back(pair ? std::max(p.power * q.power - std::norm(c), 0.0) : p.power * q.power);
+          }
         }
       }
       when = tau;
       std::sort(when.begin(), when.end());
+      when.erase(std::unique(when.begin(), when.end()), when.end());
       const std::size_t n_t = when.size();
+      const double two_over_bw = 2.0 / sonar.bandwidth;
       for (std::size_t k = 0; k + 1 < n_t; ++k) {
-        if (when[k + 1] - when[k] < 2.0 / sonar.bandwidth) {
-          for (double u : {0.25, 0.5, 0.75}) when.push_back(when[k] + u * (when[k + 1] - when[k]));
+        const double gap = when[k + 1] - when[k];
+        if (gap < two_over_bw) {
+          when.push_back(when[k] + 0.25 * gap);
+          when.push_back(when[k] + 0.50 * gap);
+          when.push_back(when[k] + 0.75 * gap);
         }
       }
       double best = 0.0, t_best = kNaN;
+      const std::size_t n_tau = tau.size();
+      const double bw = sonar.bandwidth;
       for (double t : when) {
         cd amp = 0.0;
         double p = 0.0;
-        for (std::size_t k = 0; k < tau.size(); ++k) {
-          const double s = sinc(sonar.bandwidth * (t - tau[k]));
+        for (std::size_t k = 0; k < n_tau; ++k) {
+          const double x = bw * (t - tau[k]);
+          const double s = (x == 0.0) ? 1.0 : sinc(x);
           amp += coherent[k] * s;
-          p += power[k] * s * s;
+          p += power[k] * (s * s);
         }
         const double v = std::norm(amp) + p;
         if (v > best || std::isnan(t_best)) t_best = t;
@@ -813,7 +1016,7 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
       f.delay[at] = t_best;
       f.factor_db[at] = 10.0 * std::log10(std::max(best * (r_rx * r_tx) * (r_rx * r_tx), 1e-300));
     }
-  }
+  });
   if (o.reverb == 1) {
     const double psi = o.reverb_beam_integral > 0.0 ? o.reverb_beam_integral : sonar.beam_integral;
     f.reverb_db = coverage_reverberation_db(water, water_depth, array_depth, projector_depth, f.delay, o, sonar, psi);
@@ -1028,12 +1231,27 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
       while (slot < candidates_->own.size() && candidates_->own[slot] != z) ++slot;
       if (slot == candidates_->own.size()) {
         candidates_->own.push_back(z);
-        candidates_->results.emplace_back();
-        missing_slots.push_back(slot);
+        if (z == array_depth) {
+          std::vector<ClassResult> copy_now = now;
+          for (ClassResult& cr : copy_now) {
+            cr.blind.clear();
+            cr.nulls.clear();
+          }
+          candidates_->results.push_back(std::move(copy_now));
+        } else {
+          candidates_->results.emplace_back();
+          missing_slots.push_back(slot);
+        }
       }
       order_slots.push_back(slot);
     }
-    if (opt_.workers > 1 && missing_slots.size() > 1) {
+    if (opt_.workers == 0 && missing_slots.size() > 1) {
+      parallel_for_host(static_cast<std::int64_t>(missing_slots.size()), [&](std::int64_t idx) {
+        const std::size_t slot = missing_slots[static_cast<std::size_t>(idx)];
+        const double z = candidates_->own[slot];
+        candidates_->results[slot] = evaluate(opt_, sonar, ranges_, water, water_now, z, z + offset, false);
+      });
+    } else if (opt_.workers > 1 && missing_slots.size() > 1) {
       const std::size_t n_threads = std::min(static_cast<std::size_t>(opt_.workers), missing_slots.size());
       std::atomic<std::size_t> next{0};
       std::vector<std::thread> pool;
@@ -1069,7 +1287,22 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   }
   // The profiles the water may also be (elevation.profile.ensemble): the span of each class's greatest range.
   std::vector<double> span_lo(now.size(), kInf), span_hi(now.size(), -kInf);
-  if (opt_.workers > 1 && water.ensemble.size() > 1) {
+  if (opt_.workers == 0 && water.ensemble.size() > 1) {
+    std::vector<std::vector<ClassResult>> members(water.ensemble.size());
+    parallel_for_host(static_cast<std::int64_t>(water.ensemble.size()), [&](std::int64_t idx) {
+      const auto u = static_cast<std::size_t>(idx);
+      MultipathProfile member;
+      member.depth = water.depth;
+      member.speed = water.ensemble[u];
+      members[u] = evaluate(opt_, sonar, ranges_, member, water_now, array_depth, projector_depth, false);
+    });
+    for (const std::vector<ClassResult>& m : members) {
+      for (std::size_t k = 0; k < m.size(); ++k) {
+        span_lo[k] = std::min(span_lo[k], m[k].max_range);
+        span_hi[k] = std::max(span_hi[k], m[k].max_range);
+      }
+    }
+  } else if (opt_.workers > 1 && water.ensemble.size() > 1) {
     std::vector<std::vector<ClassResult>> members(water.ensemble.size());
     const std::size_t n_threads = std::min(static_cast<std::size_t>(opt_.workers), water.ensemble.size());
     std::atomic<std::size_t> next{0};

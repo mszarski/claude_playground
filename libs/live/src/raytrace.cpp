@@ -9,6 +9,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include "sonar/core/parallel.hpp"
 #include "sonar/core/reflection.hpp"
 
 namespace sonar::live {
@@ -85,23 +86,52 @@ RayStepper::RayStepper(const RayProfile& profile, double z0, double launch) : pr
   }
 }
 
-RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
+RayStepper::RayStepper(const RayProfile& profile, double z0, double c0, std::size_t layer_down, std::size_t layer_up, double launch)
+    : prof_(&profile) {
+  p_ = std::cos(launch) / c0;
+  s_ = std::sin(launch);
+  z_ = z0;
+  if (s_ == 0.0) {
+    const double gi = profile.gradient[layer_down];
+    if (gi == 0.0) dead_ = true;
+    else s_ = -1e-12 * sign(gi);
+  }
+  init_layer_ = s_ > 0.0 ? layer_down : layer_up;
+  have_init_layer_ = true;
+}
+
+template <bool kWithTime>
+RayEnd RayStepper::step_to(double r_end, int max_bounces, std::int64_t max_steps) {
   RayEnd out;
-  const std::vector<double>&d = prof_->depth, &c = prof_->speed, &g_all = prof_->gradient;
+  const std::vector<double>& d = prof_->depth;
+  const std::vector<double>& c = prof_->speed;
+  const std::vector<double>& g_all = prof_->gradient;
   const double p = p_;
+  const double nan_val = std::numeric_limits<double>::quiet_NaN();
   auto knot_sa = [&](std::size_t k, double& sk, double& ak) {
     if (k < kCacheKnots) {
       const std::uint64_t bit = std::uint64_t{1} << k;
       if (!(knot_mask_ & bit)) {
         knot_s_[k] = std::sqrt(std::max(1.0 - (p * c[k]) * (p * c[k]), 0.0));
-        knot_atanh_[k] = std::atanh(knot_s_[k]);
         knot_mask_ |= bit;
       }
       sk = knot_s_[k];
-      ak = knot_atanh_[k];
+      if constexpr (kWithTime) {
+        if (!(knot_atanh_mask_ & bit)) {
+          knot_atanh_[k] = std::atanh(sk);
+          knot_atanh_mask_ |= bit;
+        }
+        ak = knot_atanh_[k];
+      } else {
+        ak = 0.0;
+      }
     } else {
       sk = std::sqrt(std::max(1.0 - (p * c[k]) * (p * c[k]), 0.0));
-      ak = std::atanh(sk);
+      if constexpr (kWithTime) {
+        ak = std::atanh(sk);
+      } else {
+        ak = 0.0;
+      }
     }
   };
   for (std::int64_t step = 0; step < max_steps && !dead_; ++step) {
@@ -115,7 +145,7 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
         k = std::min<std::int64_t>(k, std::max<std::int64_t>(0, (max_steps - 1 - step) / cyc_steps_));
         if (k > 0) {
           r_ += static_cast<double>(k) * cyc_dr_;
-          t_ += static_cast<double>(k) * cyc_dt_;
+          if constexpr (kWithTime) t_ += static_cast<double>(k) * cyc_dt_;
           ns_ += static_cast<int>(k) * cyc_ns_;
           nb_ += static_cast<int>(k) * cyc_nb_;
           turns_ += static_cast<int>(k) * cyc_turns_;
@@ -125,10 +155,11 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       }
     }
     const bool down = s_ > 0.0;
-    const std::size_t i = knot_ >= 0 ? static_cast<std::size_t>(down ? knot_ : knot_ - 1) : prof_->layer(z_, down);
+    const std::size_t i = knot_ >= 0 ? static_cast<std::size_t>(down ? knot_ : knot_ - 1)
+                                     : (have_init_layer_ ? init_layer_ : prof_->layer(z_, down));
     const double g = g_all[i], z_lo = d[i], c_lo = c[i], c_hi = c[i + 1];
-    double s_b, zb, dr, dt, atanh_sb = atanh_s_;
-    std::size_t next_k;
+    double s_b = 0.0, zb = 0.0, dr = 0.0, dt = 0.0, atanh_sb = atanh_s_;
+    std::size_t next_k = 0;
     bool reach = true, next_have_atanh = have_atanh_;
     if (g == 0.0) {
       next_k = down ? (i + 1) : i;
@@ -136,14 +167,15 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       dr = std::abs(zb - z_) * (p * c_lo) / std::abs(s_);
       if (r_ + dr >= r_end) {
         const double frac = r_end - r_;
-        return {z_ + sign(s_) * frac * std::abs(s_) / (p * c_lo), t_ + frac / (p * c_lo * c_lo), s_, ns_, nb_, turns_, true};
+        const double t_end = kWithTime ? (t_ + frac / (p * c_lo * c_lo)) : nan_val;
+        return {z_ + sign(s_) * frac * std::abs(s_) / (p * c_lo), t_end, s_, ns_, nb_, turns_, true};
       }
-      dt = dr / (p * c_lo * c_lo);
+      if constexpr (kWithTime) dt = dr / (p * c_lo * c_lo);
       s_b = s_;
     } else {
       // where it leaves the layer: the boundary ahead if it gets there before turning, else the one behind
-      const double atanh_s = have_atanh_ ? atanh_s_ : std::atanh(s_);
-      double sk, ak;
+      const double atanh_s = kWithTime ? (have_atanh_ ? atanh_s_ : std::atanh(s_)) : 0.0;
+      double sk = 0.0, ak = 0.0;
       if (down) {
         reach = p * c_hi < 1.0;
         next_k = reach ? (i + 1) : i;
@@ -163,26 +195,31 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       if (r_ + dr >= r_end) {
         const double s_e = s_ - p * g * (r_end - r_);
         const double z_end = z_lo + (std::sqrt(std::max(1.0 - s_e * s_e, 0.0)) / p - c_lo) / g;
-        return {z_end, t_ + (atanh_s - std::atanh(s_e)) / g, s_e, ns_, nb_, turns_ + static_cast<int>(s_ * s_e < 0.0), true};
+        const double t_end = kWithTime ? (t_ + (atanh_s - std::atanh(s_e)) / g) : nan_val;
+        return {z_end, t_end, s_e, ns_, nb_, turns_ + static_cast<int>(s_ * s_e < 0.0), true};
       }
       if (!reach) ++turns_;
-      dt = (atanh_s - atanh_sb) / g;
-      next_have_atanh = true;
+      if constexpr (kWithTime) {
+        dt = (atanh_s - atanh_sb) / g;
+        next_have_atanh = true;
+      }
     }
     r_ += dr;
-    t_ += dt;
+    if constexpr (kWithTime) t_ += dt;
     z_ = zb;
     s_ = s_b;
     knot_ = static_cast<std::int64_t>(next_k);
-    atanh_s_ = atanh_sb;
-    have_atanh_ = next_have_atanh;
+    if constexpr (kWithTime) {
+      atanh_s_ = atanh_sb;
+      have_atanh_ = next_have_atanh;
+    }
     if (z_ <= 0.0 && s_ < 0.0) {
       s_ = -s_;
-      atanh_s_ = -atanh_s_;
+      if constexpr (kWithTime) atanh_s_ = -atanh_s_;
       ++ns_;
     } else if (z_ >= prof_->bottom && s_ > 0.0) {
       s_ = -s_;
-      atanh_s_ = -atanh_s_;
+      if constexpr (kWithTime) atanh_s_ = -atanh_s_;
       ++nb_;
     }
     if (s_ == 0.0) {
@@ -191,8 +228,10 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       // turned on a knot was nudged up again and turned there until max_steps (ok = false).
       const bool inner = z_ > 0.0 && z_ < prof_->bottom;
       s_ = inner && !down && !reach ? 1e-12 : (z_ <= 0.0 ? 1e-12 : -1e-12);
-      atanh_s_ = s_;
-      have_atanh_ = true;
+      if constexpr (kWithTime) {
+        atanh_s_ = s_;
+        have_atanh_ = true;
+      }
     }
     ++total_steps_;
     if (ns_ + nb_ > max_bounces) {
@@ -202,7 +241,7 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
     if (!down && s_ > 0.0 && cyc_steps_ == 0) {
       if (anchor_knot_ == knot_ && anchor_s_ == s_ && r_ > anchor_r_) {
         cyc_dr_ = r_ - anchor_r_;
-        cyc_dt_ = t_ - anchor_t_;
+        if constexpr (kWithTime) cyc_dt_ = t_ - anchor_t_;
         cyc_ns_ = ns_ - anchor_ns_;
         cyc_nb_ = nb_ - anchor_nb_;
         cyc_turns_ = turns_ - anchor_turns_;
@@ -211,7 +250,7 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
         anchor_knot_ = knot_;
         anchor_s_ = s_;
         anchor_r_ = r_;
-        anchor_t_ = t_;
+        if constexpr (kWithTime) anchor_t_ = t_;
         anchor_ns_ = ns_;
         anchor_nb_ = nb_;
         anchor_turns_ = turns_;
@@ -221,13 +260,21 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
   }
   dead_ = true;
   out.z = z_;
-  out.time = std::numeric_limits<double>::quiet_NaN();
+  out.time = nan_val;
   out.s = s_;
   out.n_surface = ns_;
   out.n_bottom = nb_;
   out.turns = turns_;
   out.ok = false;
   return out;
+}
+
+RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
+  return step_to<true>(r_end, max_bounces, max_steps);
+}
+
+RayEnd RayStepper::to_geom(double r_end, int max_bounces, std::int64_t max_steps) {
+  return step_to<false>(r_end, max_bounces, max_steps);
 }
 
 RayEnd ray_trace(const RayProfile& profile, double z0, double launch, double r_end) { return RayStepper(profile, z0, launch).to(r_end); }
@@ -342,7 +389,9 @@ double transmission_loss(const std::vector<Eigenray>& rays, double frequency) {
 
 RayFan::RayFan(const RayProfile& profile, double z_source, const std::vector<double>& ranges, double max_angle, std::int64_t n, int max_bounces,
                double caustic_clip)
-    : prof_(profile), z_source_(z_source), c_source_(profile.c(z_source)), clip_(caustic_clip), n_(std::max<std::int64_t>(n, 2)), ranges_(ranges) {
+    : prof_(profile), z_source_(z_source), c_source_(profile.c(z_source)), clip_(caustic_clip),
+      layer_down_(prof_.layer(z_source, true)), layer_up_(prof_.layer(z_source, false)),
+      n_(std::max<std::int64_t>(n, 2)), ranges_(ranges) {
   const double dtheta = 2.0 * max_angle / static_cast<double>(n_);
   launch_.resize(static_cast<std::size_t>(n_));
   for (std::int64_t i = 0; i < n_; ++i) launch_[static_cast<std::size_t>(i)] = -max_angle + (static_cast<double>(i) + 0.5) * dtheta;   // never exactly horizontal
@@ -351,51 +400,626 @@ RayFan::RayFan(const RayProfile& profile, double z_source, const std::vector<dou
 
 RayFan::RayFan(const RayProfile& profile, double z_source, const std::vector<double>& ranges, const std::vector<double>& launches, int max_bounces,
                double caustic_clip)
-    : prof_(profile), z_source_(z_source), c_source_(profile.c(z_source)), clip_(caustic_clip), n_(static_cast<std::int64_t>(launches.size())),
-      ranges_(ranges), launch_(launches) {
+    : prof_(profile), z_source_(z_source), c_source_(profile.c(z_source)), clip_(caustic_clip),
+      layer_down_(prof_.layer(z_source, true)), layer_up_(prof_.layer(z_source, false)),
+      n_(static_cast<std::int64_t>(launches.size())), ranges_(ranges), launch_(launches) {
   if (n_ < 2) throw std::invalid_argument("RayFan: needs two or more launch angles");
   shoot(max_bounces);
 }
 
-void RayFan::shoot(int max_bounces) {
-  const auto n = static_cast<std::size_t>(n_);
-  ends_.resize(ranges_.size() * n);
-  for (std::size_t u = 0; u < n; ++u) {
-    RayStepper ray(prof_, z_source_, launch_[u]);
-    for (std::size_t k = 0; k < ranges_.size(); ++k) ends_[k * n + u] = ray.to(ranges_[k], max_bounces);
+RayFan::RayFan(const RayProfile& profile, double z_source, const std::vector<double>& ranges, const std::vector<double>& launches, int max_bounces,
+               const std::vector<double>& query_depths, double caustic_clip)
+    : prof_(profile), z_source_(z_source), c_source_(profile.c(z_source)), clip_(caustic_clip),
+      layer_down_(prof_.layer(z_source, true)), layer_up_(prof_.layer(z_source, false)),
+      n_(static_cast<std::int64_t>(launches.size())), ranges_(ranges), launch_(launches) {
+  if (n_ < 2) throw std::invalid_argument("RayFan: needs two or more launch angles");
+  for (double z : query_depths) {
+    if (std::isfinite(z)) query_depths_.push_back(z);
   }
-  edges_.assign(ranges_.size(), {});
-  for (std::size_t k = 0; k < ranges_.size(); ++k) {
-    const RayEnd* e = ends_.data() + k * n;
-    for (std::size_t u = 0; u + 1 < n; ++u) {
-      if ((e[u].ok || e[u + 1].ok) && !(e[u].ok && e[u + 1].ok && e[u].n_surface == e[u + 1].n_surface && e[u].n_bottom == e[u + 1].n_bottom)) {
-        refine(k, launch_[u], e[u], launch_[u + 1], e[u + 1], max_bounces, 0);
+  if (!query_depths_.empty()) {
+    std::sort(query_depths_.begin(), query_depths_.end());
+    query_depths_.erase(std::unique(query_depths_.begin(), query_depths_.end()), query_depths_.end());
+    has_query_filter_ = true;
+    z_query_min_ = query_depths_.front();
+    z_query_max_ = query_depths_.back();
+  }
+  shoot(max_bounces);
+}
+
+bool RayFan::straddles_query_depth(double za, double zb) const {
+  if (!has_query_filter_) return true;
+  const double z_lo = std::min(za, zb), z_hi = std::max(za, zb);
+  if (z_hi < z_query_min_ || z_lo > z_query_max_) return false;
+  for (double z : query_depths_) {
+    const double fa = za - z, fb = zb - z;
+    if (fa == 0.0 || fa * fb < 0.0) return true;
+  }
+  return false;
+}
+
+namespace {
+
+inline double fast_atanh_diff(double sh, double sl) {
+  const double denom = 1.0 - sh * sl;
+  if (!(denom > 1.0e-15)) return std::atanh(sh) - std::atanh(sl);
+  const double y = (sh - sl) / denom;
+  const double ay = std::abs(y);
+  if (ay <= 0.12) {
+    const double y2 = y * y;
+    return y * (1.0 + y2 * ((1.0 / 3.0) + y2 * (0.2 + y2 * ((1.0 / 7.0) + y2 * ((1.0 / 9.0) + y2 * (1.0 / 11.0))))));
+  }
+  if (ay < 0.999999999) {
+    return 0.5 * std::log((1.0 + y) / (1.0 - y));
+  }
+  return std::atanh(sh) - std::atanh(sl);
+}
+
+struct PeriodicRay {
+  static constexpr std::size_t kMaxLayers = 24;
+  const RayProfile* prof = nullptr;
+  double z0 = 0.0;
+  double c0 = 0.0;
+  std::size_t layer_down = 0;
+  std::size_t layer_up = 0;
+  double launch = 0.0;
+  double sin_t = 0.0;
+  double cos_t = 0.0;
+  double p = 0.0;
+  double r_up = 0.0;
+  double r_dn = 0.0;
+  double r_half = 0.0;
+  double z_top = 0.0;
+  double s_top = 0.0;
+  double z_bot = 0.0;
+  double s_bot = 0.0;
+  std::size_t i_top = 0;
+  std::size_t i_bot = 0;
+  std::size_t n_active = 0;
+  bool top_is_surface = false;
+  bool bot_is_bottom = false;
+  bool fast_ok = false;
+  double t_up = 0.0;
+  double t_dn = 0.0;
+  double t_half = 0.0;
+  double s_hi[kMaxLayers];
+  double z_hi[kMaxLayers];
+  double cum_r[kMaxLayers + 1];
+  double cum_t[kMaxLayers + 1];
+
+  double eval_time_from_top(double r_pos) const {
+    std::size_t m = 0;
+    while (m + 1 < n_active && r_pos > cum_r[m + 1]) ++m;
+    const std::size_t i = i_top + m;
+    const double gi = prof->gradient[i];
+    const double local_dr = std::max(0.0, r_pos - cum_r[m]);
+    if (gi == 0.0) {
+      return cum_t[m] + local_dr / (p * prof->speed[i] * prof->speed[i]);
+    }
+    const double abs_s_e = std::max(0.0, s_hi[m] - p * gi * local_dr);
+    return cum_t[m] + fast_atanh_diff(s_hi[m], abs_s_e) / gi;
+  }
+
+  void init(const RayProfile& pr, double zs, double cs, std::size_t l_dn, std::size_t l_up,
+            double angle, double sin_val, double cos_val) {
+    prof = &pr;
+    z0 = zs;
+    c0 = cs;
+    layer_down = l_dn;
+    layer_up = l_up;
+    launch = angle;
+    sin_t = sin_val;
+    cos_t = cos_val;
+    fast_ok = false;
+
+    const std::size_t K = pr.gradient.size();
+    if (K == 0 || K > kMaxLayers) return;
+    if (!(zs > 0.0 && zs < pr.bottom)) return;
+    if (!(pr.speed.front() > 0.0 && pr.speed.back() > 0.0 && cs > 0.0)) return;
+    const double abs_s0 = std::abs(sin_val);
+    if (!(abs_s0 >= 1e-11 && cos_val > 1e-6)) return;
+
+    p = cos_val / cs;
+    double knot_s[kMaxLayers + 1];
+    for (std::size_t k = 0; k <= K; ++k) {
+      const double pc = p * pr.speed[k];
+      if (std::abs(1.0 - pc) <= 1e-10) return;
+      knot_s[k] = pc < 1.0 ? std::sqrt(1.0 - pc * pc) : 0.0;
+    }
+
+    double z_cur = zs;
+    double s_cur = abs_s0;
+    double acc_up = 0.0;
+    for (std::size_t i = l_up;; --i) {
+      const double gi = pr.gradient[i];
+      if (p * pr.speed[i] < 1.0) {
+        const double s_next = knot_s[i];
+        const double dr = (gi == 0.0) ? ((z_cur - pr.depth[i]) * (p * pr.speed[i]) / s_cur)
+                                      : ((s_next - s_cur) / (p * gi));
+        acc_up += dr;
+        if (i == 0) {
+          top_is_surface = true;
+          i_top = 0;
+          z_top = 0.0;
+          s_top = s_next;
+          break;
+        }
+        z_cur = pr.depth[i];
+        s_cur = s_next;
+      } else {
+        if (gi == 0.0) return;
+        acc_up += -s_cur / (p * gi);
+        top_is_surface = false;
+        i_top = i;
+        z_top = pr.depth[i] + (1.0 / p - pr.speed[i]) / gi;
+        s_top = 0.0;
+        break;
       }
     }
+
+    z_cur = zs;
+    s_cur = abs_s0;
+    for (std::size_t i = l_dn;; ++i) {
+      const double gi = pr.gradient[i];
+      if (p * pr.speed[i + 1] < 1.0) {
+        const double s_next = knot_s[i + 1];
+        if (i + 1 == K) {
+          bot_is_bottom = true;
+          i_bot = K - 1;
+          z_bot = pr.bottom;
+          s_bot = s_next;
+          break;
+        }
+        z_cur = pr.depth[i + 1];
+        s_cur = s_next;
+      } else {
+        if (gi == 0.0) return;
+        bot_is_bottom = false;
+        i_bot = i;
+        z_bot = pr.depth[i] + (1.0 / p - pr.speed[i]) / gi;
+        s_bot = 0.0;
+        break;
+      }
+    }
+
+    if (i_bot < i_top) return;
+    n_active = i_bot - i_top + 1;
+    cum_r[0] = 0.0;
+    cum_t[0] = 0.0;
+    for (std::size_t m = 0; m < n_active; ++m) {
+      const std::size_t i = i_top + m;
+      const double gi = pr.gradient[i];
+      const double zh = (m == 0) ? z_top : pr.depth[i];
+      const double sh = (m == 0) ? s_top : knot_s[i];
+      const double zl = (i == i_bot) ? z_bot : pr.depth[i + 1];
+      const double sl = (i == i_bot) ? s_bot : knot_s[i + 1];
+      z_hi[m] = zh;
+      s_hi[m] = sh;
+      double dr = 0.0;
+      double dt = 0.0;
+      if (gi == 0.0) {
+        dr = (zl - zh) * (p * pr.speed[i]) / sh;
+        dt = dr / (p * pr.speed[i] * pr.speed[i]);
+      } else {
+        dr = (sh - sl) / (p * gi);
+        dt = fast_atanh_diff(sh, sl) / gi;
+      }
+      if (!(dr >= 0.0 && std::isfinite(dr))) return;
+      cum_r[m + 1] = cum_r[m] + dr;
+      cum_t[m + 1] = cum_t[m] + dt;
+    }
+    r_half = cum_r[n_active];
+    if (!(r_half > 1e-9 && std::isfinite(r_half))) return;
+    r_up = std::clamp(acc_up, 0.0, r_half);
+    r_dn = r_half - r_up;
+    t_half = cum_t[n_active];
+    t_up = eval_time_from_top(r_up);
+    t_dn = std::max(0.0, t_half - t_up);
+    fast_ok = true;
+  }
+
+  RayEnd eval(double r_end, int max_bounces) const {
+    if (!fast_ok) {
+      RayStepper st(*prof, z0, c0, layer_down, layer_up, launch);
+      return st.to(r_end, max_bounces);
+    }
+
+    const double nan_val = std::numeric_limits<double>::quiet_NaN();
+    const bool down0 = sin_t > 0.0;
+    const double r_first = down0 ? r_dn : r_up;
+
+    std::int64_t n_top_hits = 0;
+    std::int64_t n_bot_hits = 0;
+    double r_pos = 0.0;
+    double s_sign = 1.0;
+    std::int64_t q = 0;
+    bool before_first = false;
+    bool last_was_upper = false;
+
+    if (r_end < r_first) {
+      before_first = true;
+      r_pos = down0 ? (r_up + r_end) : (r_up - r_end);
+      s_sign = down0 ? 1.0 : -1.0;
+    } else {
+      const double rem = r_end - r_first;
+      q = static_cast<std::int64_t>(rem / r_half);
+      if (q < 0) q = 0;
+      while ((static_cast<double>(q + 1)) * r_half <= rem) ++q;
+      while (q > 0 && (static_cast<double>(q)) * r_half > rem) --q;
+      const double r_tail = std::max(0.0, rem - static_cast<double>(q) * r_half);
+      if (down0) {
+        n_bot_hits = (q + 2) / 2;
+        n_top_hits = (q + 1) / 2;
+        last_was_upper = ((q + 1) % 2 == 0);
+      } else {
+        n_top_hits = (q + 2) / 2;
+        n_bot_hits = (q + 1) / 2;
+        last_was_upper = ((q + 1) % 2 != 0);
+      }
+      if (last_was_upper) {
+        r_pos = r_tail;
+        s_sign = 1.0;
+      } else {
+        r_pos = std::max(0.0, r_half - r_tail);
+        s_sign = -1.0;
+      }
+    }
+
+    const std::int64_t ns64 = top_is_surface ? n_top_hits : 0;
+    const std::int64_t nb64 = bot_is_bottom ? n_bot_hits : 0;
+    if (ns64 + nb64 > static_cast<std::int64_t>(max_bounces)) {
+      const std::int64_t B = static_cast<std::int64_t>(max_bounces) + 1;
+      RayEnd dead_out;
+      dead_out.time = nan_val;
+      dead_out.ok = false;
+      if (top_is_surface && !bot_is_bottom) {
+        dead_out.z = 0.0;
+        dead_out.s = s_top;
+        dead_out.n_surface = static_cast<int>(B);
+        dead_out.n_bottom = 0;
+      } else if (!top_is_surface && bot_is_bottom) {
+        dead_out.z = prof->bottom;
+        dead_out.s = -s_bot;
+        dead_out.n_surface = 0;
+        dead_out.n_bottom = static_cast<int>(B);
+      } else if (down0) {
+        const bool stop_bot = (B % 2 != 0);
+        dead_out.z = stop_bot ? prof->bottom : 0.0;
+        dead_out.s = stop_bot ? -s_bot : s_top;
+        dead_out.n_bottom = static_cast<int>((B + 1) / 2);
+        dead_out.n_surface = static_cast<int>(B / 2);
+      } else {
+        const bool stop_surf = (B % 2 != 0);
+        dead_out.z = stop_surf ? 0.0 : prof->bottom;
+        dead_out.s = stop_surf ? s_top : -s_bot;
+        dead_out.n_surface = static_cast<int>((B + 1) / 2);
+        dead_out.n_bottom = static_cast<int>(B / 2);
+      }
+      return dead_out;
+    }
+
+    const int ns = static_cast<int>(ns64);
+    const int nb = static_cast<int>(nb64);
+    const int turns = static_cast<int>((top_is_surface ? 0 : n_top_hits) + (bot_is_bottom ? 0 : n_bot_hits));
+
+    std::size_t m = 0;
+    while (m + 1 < n_active && r_pos > cum_r[m + 1]) ++m;
+    const std::size_t i = i_top + m;
+    const double gi = prof->gradient[i];
+    const double local_dr = std::max(0.0, r_pos - cum_r[m]);
+
+    double z_e = 0.0;
+    double abs_s_e = 0.0;
+    double t_pos = 0.0;
+    if (gi == 0.0) {
+      abs_s_e = s_hi[m];
+      z_e = z_hi[m] + local_dr * abs_s_e / (p * prof->speed[i]);
+      t_pos = cum_t[m] + local_dr / (p * prof->speed[i] * prof->speed[i]);
+    } else {
+      abs_s_e = std::max(0.0, s_hi[m] - p * gi * local_dr);
+      z_e = prof->depth[i] + (std::sqrt(std::max(1.0 - abs_s_e * abs_s_e, 0.0)) / p - prof->speed[i]) / gi;
+      t_pos = cum_t[m] + fast_atanh_diff(s_hi[m], abs_s_e) / gi;
+    }
+    const double s_e = s_sign * abs_s_e;
+    double t_e = 0.0;
+    if (before_first) {
+      t_e = down0 ? (t_pos - t_up) : (t_up - t_pos);
+    } else {
+      const double t_first = down0 ? t_dn : t_up;
+      const double t_tail = last_was_upper ? t_pos : (t_half - t_pos);
+      t_e = t_first + static_cast<double>(q) * t_half + t_tail;
+    }
+    return {z_e, t_e, s_e, ns, nb, turns, true};
+  }
+};
+
+}  // namespace
+
+bool RayFan::can_prune_boundary_tail(double launch_a, const RayEnd& a, double launch_b, const RayEnd& b, int max_bounces) const {
+  if (!has_query_filter_) return false;
+  if (!(launch_a * launch_b > 0.0)) return false;
+  if (prof_.depth.size() < 2) return false;
+
+  // Single surface bounce tail strictly shallower than z_query_min_ inside the top layer.
+  if (std::abs(a.n_surface - b.n_surface) == 1 && a.n_bottom == b.n_bottom) {
+    if (a.ok && b.ok && a.turns != b.turns) return false;
+    if (!a.ok && !(a.z <= 0.0 && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
+    if (!b.ok && !(b.z <= 0.0 && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
+    const double z_hi = std::max(a.ok ? a.z : 0.0, b.ok ? b.z : 0.0);
+    if (!(z_hi < z_query_min_ && z_hi < prof_.depth[1])) return false;
+    const RayEnd& pre = a.n_surface < b.n_surface ? a : b;
+    const RayEnd& post = a.n_surface < b.n_surface ? b : a;
+    if (!(pre.ok && pre.s < 0.0)) return false;
+    if (post.ok && !(post.s > 0.0)) return false;
+    const double p_max = std::max(std::cos(launch_a), std::cos(launch_b)) / c_source_;
+    const double c_seg_max = std::max(prof_.speed[0], prof_.speed[0] + prof_.gradient[0] * z_hi);
+    if (!(p_max * c_seg_max < 0.999999)) return false;
+    return true;
+  }
+
+  // Single bottom bounce tail strictly deeper than z_query_max_ inside the bottom layer.
+  if (prof_.has_bottom && std::abs(a.n_bottom - b.n_bottom) == 1 && a.n_surface == b.n_surface) {
+    if (a.ok && b.ok && a.turns != b.turns) return false;
+    if (!a.ok && !(a.z >= prof_.bottom && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
+    if (!b.ok && !(b.z >= prof_.bottom && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
+    const std::size_t k_bot = prof_.depth.size() - 1;
+    const double z_lo = std::min(a.ok ? a.z : prof_.bottom, b.ok ? b.z : prof_.bottom);
+    if (!(z_lo > z_query_max_ && z_lo > prof_.depth[k_bot - 1])) return false;
+    const RayEnd& pre = a.n_bottom < b.n_bottom ? a : b;
+    const RayEnd& post = a.n_bottom < b.n_bottom ? b : a;
+    if (!(pre.ok && pre.s > 0.0)) return false;
+    if (post.ok && !(post.s < 0.0)) return false;
+    const double p_max = std::max(std::cos(launch_a), std::cos(launch_b)) / c_source_;
+    const double c_seg_max = std::max(prof_.speed[k_bot],
+                                      prof_.speed[k_bot] - prof_.gradient[k_bot - 1] * (prof_.bottom - z_lo));
+    if (!(p_max * c_seg_max < 0.999999)) return false;
+    return true;
+  }
+  return false;
+}
+
+void RayFan::shoot(int max_bounces) {
+  const auto n = static_cast<std::size_t>(n_);
+  const std::size_t n_r = ranges_.size();
+  ends_.resize(n_r * n);
+  edges_.assign(n_r, {});
+  if (n_r == 0) return;
+
+  std::vector<double> sin_fan(n), cos_fan(n);
+  std::vector<PeriodicRay> base_rays(n);
+  parallel_for_host(static_cast<std::int64_t>(n), [&](std::int64_t u_idx) {
+    const auto u = static_cast<std::size_t>(u_idx);
+    const double ang = launch_[u];
+    const double sa = std::sin(ang);
+    const double ca = std::cos(ang);
+    sin_fan[u] = sa;
+    cos_fan[u] = ca;
+    PeriodicRay& pr = base_rays[u];
+    pr.init(prof_, z_source_, c_source_, layer_down_, layer_up_, ang, sa, ca);
+    if (pr.fast_ok) {
+      for (std::size_t k = 0; k < n_r; ++k) ends_[k * n + u] = pr.eval(ranges_[k], max_bounces);
+    } else {
+      RayStepper ray(prof_, z_source_, c_source_, layer_down_, layer_up_, ang);
+      for (std::size_t k = 0; k < n_r; ++k) ends_[k * n + u] = ray.to(ranges_[k], max_bounces);
+    }
+  });
+
+  if (n < 2) return;
+
+  struct TaggedSegment {
+    std::uint32_t i_range;
+    Segment seg;
+  };
+
+  std::vector<std::vector<TaggedSegment>> pair_edges(n - 1);
+  const bool multi_layer = prof_.depth.size() >= 2;
+  const std::size_t k_bot_idx = multi_layer ? (prof_.depth.size() - 1) : 0;
+  const double c_col_max = multi_layer ? *std::max_element(prof_.speed.begin(), prof_.speed.end()) : 0.0;
+  const double top_layer_h = multi_layer ? prof_.depth[1] : 0.0;
+  const double bot_layer_h = (multi_layer && prof_.has_bottom) ? (prof_.bottom - prof_.depth[k_bot_idx - 1]) : 0.0;
+  const double d_q_top = multi_layer ? std::min(z_query_min_, 0.5 * top_layer_h) : 0.0;
+  const double d_q_bot = (multi_layer && prof_.has_bottom) ? std::min(prof_.bottom - z_query_max_, 0.5 * bot_layer_h) : 0.0;
+  const double hi_t_top = multi_layer ? std::min(std::max(2.0 * d_q_top, 0.08), 0.35 * top_layer_h) : 0.0;
+  const double hi_t_bot = (multi_layer && prof_.has_bottom)
+                              ? std::min(std::max(2.0 * d_q_bot, 0.08), 0.35 * bot_layer_h)
+                              : 0.0;
+
+  auto two_bracket_secant_w = [](double da, double db, double dq, double hi_t) -> double {
+    const double span = da + db;
+    const double hi_band = 1.5 * hi_t;
+    double w = 0.5;
+    if (da > hi_band || db > hi_band) {
+      if (da >= db) {
+        w = (da - hi_t) / span;
+      } else {
+        w = (da + hi_t) / span;
+      }
+    } else if (da >= dq) {
+      w = (da - 0.30 * dq) / span;
+    } else {
+      w = (da + 0.30 * dq) / span;
+    }
+    return std::clamp(w, 1.0e-7, 1.0 - 1.0e-7);
+  };
+
+  auto can_prune_fast = [&](double la, double ca, const RayEnd& a,
+                            double lb, double cb, const RayEnd& b) -> bool {
+    if (!has_query_filter_ || !multi_layer || !(la * lb > 0.0)) return false;
+    if (std::abs(a.n_surface - b.n_surface) == 1 && a.n_bottom == b.n_bottom) {
+      if (a.ok && b.ok && a.turns != b.turns) return false;
+      if (!a.ok && !(a.z <= 0.0 && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
+      if (!b.ok && !(b.z <= 0.0 && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
+      const double z_hi = std::max(a.ok ? a.z : 0.0, b.ok ? b.z : 0.0);
+      if (!(z_hi < z_query_min_ && z_hi < top_layer_h)) return false;
+      const RayEnd& pre = a.n_surface < b.n_surface ? a : b;
+      const RayEnd& post = a.n_surface < b.n_surface ? b : a;
+      if (!(pre.ok && pre.s < 0.0)) return false;
+      if (post.ok && !(post.s > 0.0)) return false;
+      const double p_max = std::max(ca, cb) / c_source_;
+      const double c_seg_max = std::max(prof_.speed[0], prof_.speed[0] + prof_.gradient[0] * z_hi);
+      return p_max * c_seg_max < 0.999999;
+    }
+    if (prof_.has_bottom && std::abs(a.n_bottom - b.n_bottom) == 1 && a.n_surface == b.n_surface) {
+      if (a.ok && b.ok && a.turns != b.turns) return false;
+      if (!a.ok && !(a.z >= prof_.bottom && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
+      if (!b.ok && !(b.z >= prof_.bottom && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
+      const double z_lo = std::min(a.ok ? a.z : prof_.bottom, b.ok ? b.z : prof_.bottom);
+      if (!(z_lo > z_query_max_ && z_lo > prof_.depth[k_bot_idx - 1])) return false;
+      const RayEnd& pre = a.n_bottom < b.n_bottom ? a : b;
+      const RayEnd& post = a.n_bottom < b.n_bottom ? b : a;
+      if (!(pre.ok && pre.s > 0.0)) return false;
+      if (post.ok && !(post.s < 0.0)) return false;
+      const double p_max = std::max(ca, cb) / c_source_;
+      const double c_seg_max = std::max(prof_.speed[k_bot_idx],
+                                        prof_.speed[k_bot_idx] - prof_.gradient[k_bot_idx - 1] * (prof_.bottom - z_lo));
+      return p_max * c_seg_max < 0.999999;
+    }
+    return false;
+  };
+
+  parallel_for_host(static_cast<std::int64_t>(n - 1), [&](std::int64_t u_idx) {
+    const auto u = static_cast<std::size_t>(u_idx);
+    std::vector<TaggedSegment>& local_out = pair_edges[u];
+    PeriodicRay scratch_pr;
+    PeriodicRay dyadic_rays[16];
+    std::uint32_t dyadic_ready = 0;
+
+    auto refine_pair = [&](auto& self, std::size_t k,
+                           double la, double sa, double ca, const RayEnd& a,
+                           double lb, double sb, double cb, const RayEnd& b,
+                           int level, std::uint32_t tree_id) -> void {
+      const bool same = a.ok && b.ok && a.n_surface == b.n_surface && a.n_bottom == b.n_bottom;
+      if (same) {
+        if (level > 0 && straddles_query_depth(a.z, b.z)) {
+          local_out.push_back({static_cast<std::uint32_t>(k), {la, lb, a, b}});
+        }
+        return;
+      }
+      if (level >= 26 || !(a.ok || b.ok)) return;
+      if (can_prune_fast(la, ca, a, lb, cb, b)) return;
+
+      double mid = 0.5 * (la + lb);
+      double sm = 0.0, cm = 0.0;
+      bool use_secant = false;
+
+      if (has_query_filter_ && multi_layer && (level % 8 != 7) && a.ok && b.ok && a.turns == b.turns && (la * lb > 0.0)) {
+        const double p_max = std::max(ca, cb) / c_source_;
+        const bool no_col_turn = (a.turns == 0) && (p_max * c_col_max < 0.999999);
+        if (d_q_top > 0.0 && std::abs(a.n_surface - b.n_surface) == 1 && a.n_bottom == b.n_bottom &&
+            (a.z + b.z) > 0.0) {
+          const double z_hi = std::max(a.z, b.z);
+          const bool seg_ok = no_col_turn ||
+                              (z_hi < top_layer_h &&
+                               (p_max * std::max(prof_.speed[0], prof_.speed[0] + prof_.gradient[0] * z_hi) < 0.999999));
+          if (seg_ok) {
+            const RayEnd& pre = a.n_surface < b.n_surface ? a : b;
+            const RayEnd& post = a.n_surface < b.n_surface ? b : a;
+            if (pre.s < 0.0 && post.s > 0.0) {
+              const double w = two_bracket_secant_w(a.z, b.z, d_q_top, hi_t_top);
+              mid = la + w * (lb - la);
+              use_secant = true;
+            }
+          }
+        } else if (prof_.has_bottom && d_q_bot > 0.0 && std::abs(a.n_bottom - b.n_bottom) == 1 &&
+                   a.n_surface == b.n_surface) {
+          const double da = prof_.bottom - a.z;
+          const double db = prof_.bottom - b.z;
+          const double z_lo = std::min(a.z, b.z);
+          const bool seg_ok = no_col_turn ||
+                              (z_lo > prof_.depth[k_bot_idx - 1] &&
+                               (p_max * std::max(prof_.speed[k_bot_idx],
+                                                 prof_.speed[k_bot_idx] -
+                                                     prof_.gradient[k_bot_idx - 1] * (prof_.bottom - z_lo)) <
+                                0.999999));
+          if (seg_ok && (da + db) > 0.0) {
+            const RayEnd& pre = a.n_bottom < b.n_bottom ? a : b;
+            const RayEnd& post = a.n_bottom < b.n_bottom ? b : a;
+            if (pre.s > 0.0 && post.s < 0.0) {
+              const double w = two_bracket_secant_w(da, db, d_q_bot, hi_t_bot);
+              mid = la + w * (lb - la);
+              use_secant = true;
+            }
+          }
+        }
+      }
+
+      RayEnd m;
+      std::uint32_t left_id = 0, right_id = 0;
+      if (!use_secant && tree_id > 0 && tree_id < 16) {
+        const std::uint32_t bit = 1U << tree_id;
+        PeriodicRay& dpr = dyadic_rays[tree_id];
+        if ((dyadic_ready & bit) == 0) {
+          const double vx = ca + cb;
+          const double vy = sa + sb;
+          const double inv_norm = 1.0 / std::sqrt(vx * vx + vy * vy);
+          cm = vx * inv_norm;
+          sm = vy * inv_norm;
+          dpr.init(prof_, z_source_, c_source_, layer_down_, layer_up_, mid, sm, cm);
+          dyadic_ready |= bit;
+        } else {
+          sm = dpr.sin_t;
+          cm = dpr.cos_t;
+        }
+        m = dpr.eval(ranges_[k], max_bounces);
+        if (2 * tree_id + 1 < 16) {
+          left_id = 2 * tree_id;
+          right_id = 2 * tree_id + 1;
+        }
+      } else {
+        if (use_secant) {
+          const double d = mid - la;
+          if (std::abs(d) <= 0.05) {
+            const double d2 = d * d;
+            const double cd_rot = 1.0 - 0.5 * d2 * (1.0 - (1.0 / 12.0) * d2 * (1.0 - (1.0 / 30.0) * d2));
+            const double sd_rot = d * (1.0 - (1.0 / 6.0) * d2 * (1.0 - 0.05 * d2 * (1.0 - (1.0 / 42.0) * d2)));
+            cm = ca * cd_rot - sa * sd_rot;
+            sm = sa * cd_rot + ca * sd_rot;
+          } else {
+            sm = std::sin(mid);
+            cm = std::cos(mid);
+          }
+        } else {
+          const double vx = ca + cb;
+          const double vy = sa + sb;
+          const double inv_norm = 1.0 / std::sqrt(vx * vx + vy * vy);
+          cm = vx * inv_norm;
+          sm = vy * inv_norm;
+        }
+        scratch_pr.init(prof_, z_source_, c_source_, layer_down_, layer_up_, mid, sm, cm);
+        m = scratch_pr.eval(ranges_[k], max_bounces);
+      }
+      self(self, k, la, sa, ca, a, mid, sm, cm, m, level + 1, left_id);
+      self(self, k, mid, sm, cm, m, lb, sb, cb, b, level + 1, right_id);
+    };
+
+    const double la = launch_[u], lb = launch_[u + 1];
+    const double sa = sin_fan[u], ca = cos_fan[u];
+    const double sb = sin_fan[u + 1], cb = cos_fan[u + 1];
+    for (std::size_t k = 0; k < n_r; ++k) {
+      const RayEnd& ea = ends_[k * n + u];
+      const RayEnd& eb = ends_[k * n + u + 1];
+      if ((ea.ok || eb.ok) && !(ea.ok && eb.ok && ea.n_surface == eb.n_surface && ea.n_bottom == eb.n_bottom)) {
+        refine_pair(refine_pair, k, la, sa, ca, ea, lb, sb, cb, eb, 0, 1U);
+      }
+    }
+  });
+
+  std::vector<std::size_t> counts(n_r, 0);
+  for (std::size_t u = 0; u + 1 < n; ++u) {
+    for (const TaggedSegment& ts : pair_edges[u]) ++counts[ts.i_range];
+  }
+  for (std::size_t k = 0; k < n_r; ++k) {
+    if (counts[k] > 0) edges_[k].reserve(counts[k]);
+  }
+  for (std::size_t u = 0; u + 1 < n; ++u) {
+    for (const TaggedSegment& ts : pair_edges[u]) edges_[ts.i_range].push_back(ts.seg);
   }
 }
 
-// Between two rays of different histories: halve the launch angle until the parts have one history each.
-void RayFan::refine(std::size_t i_range, double launch_a, const RayEnd& a, double launch_b, const RayEnd& b, int max_bounces, int level) {
-  const bool same = a.ok && b.ok && a.n_surface == b.n_surface && a.n_bottom == b.n_bottom;
-  if (same) {
-    if (level > 0) edges_[i_range].push_back({launch_a, launch_b, a, b});
-    return;
-  }
-  if (level >= 26 || !(a.ok || b.ok)) return;
-  const double mid = 0.5 * (launch_a + launch_b);
-  const RayEnd m = RayStepper(prof_, z_source_, mid).to(ranges_[i_range], max_bounces);
-  refine(i_range, launch_a, a, mid, m, max_bounces, level + 1);
-  refine(i_range, mid, m, launch_b, b, max_bounces, level + 1);
-}
-
-void RayFan::arrival(const Segment& seg, double r, double z, std::vector<RayArrival>& out) const {
+void RayFan::arrival(const Segment& seg, double r, double z, double c_r, double cap, std::vector<RayArrival>& out) const {
   const RayEnd &a = seg.a, &b = seg.b;
   const double fa = a.z - z, fb = b.z - z;
   if (!(fa == 0.0 || fa * fb < 0.0)) return;
-  const double c_r = prof_.c(z), c_top = prof_.speed.front(), c_bot = prof_.speed.back();
-  const double slant = std::hypot(r, z - z_source_);
-  const double cap = (clip_ / slant) * (clip_ / slant);
+  const double c_top = prof_.speed.front(), c_bot = prof_.speed.back();
   const double dz = b.z - a.z;
   const double u = dz != 0.0 ? -fa / dz : 0.0;
   // cubic Hermite in depth: dt/dz = s / c on the wavefront
@@ -405,10 +1029,11 @@ void RayFan::arrival(const Segment& seg, double r, double z, std::vector<RayArri
   q.time = (2.0 * u3 - 3.0 * u2 + 1.0) * a.time + (u3 - 2.0 * u2 + u) * dz * ma + (-2.0 * u3 + 3.0 * u2) * b.time + (u3 - u2) * dz * mb;
   const double dtheta = seg.launch_b - seg.launch_a;
   q.launch = seg.launch_a + u * dtheta;
-  q.p = std::cos(q.launch) / c_source_;
+  const double cos_launch = std::cos(q.launch);
+  q.p = cos_launch / c_source_;
   q.s_end = a.s + u * (b.s - a.s);
   const double cos_r = std::clamp(q.p * c_r, 1e-6, 1.0);                    // Snell: cos(theta) = p c
-  const double intensity = std::cos(q.launch) / (r * std::max(std::abs(dz) / dtheta, 1e-12) * cos_r);
+  const double intensity = cos_launch / (r * std::max(std::abs(dz) / dtheta, 1e-12) * cos_r);
   q.caustic = intensity > cap;
   q.amplitude = std::sqrt(std::min(intensity, cap) * c_r / c_source_);
   q.grazing_surface = std::acos(std::min(q.p * c_top, 1.0));
@@ -421,13 +1046,22 @@ void RayFan::arrival(const Segment& seg, double r, double z, std::vector<RayArri
 void RayFan::arrivals(std::size_t i_range, double z, std::vector<RayArrival>& out) const {
   const RayEnd* e = ends_.data() + i_range * static_cast<std::size_t>(n_);
   const double r = ranges_[i_range];
+  const double c_r = prof_.c(z);
+  const double slant = std::hypot(r, z - z_source_);
+  const double cap = (clip_ / slant) * (clip_ / slant);
   for (std::int64_t i = 0; i + 1 < n_; ++i) {
     const RayEnd &a = e[i], &b = e[i + 1];
     if (!(a.ok && b.ok) || a.n_surface != b.n_surface || a.n_bottom != b.n_bottom) continue;
+    const double fa = a.z - z, fb = b.z - z;
+    if (!(fa == 0.0 || fa * fb < 0.0)) continue;
     const auto ui = static_cast<std::size_t>(i);
-    arrival({launch_[ui], launch_[ui + 1], a, b}, r, z, out);
+    arrival({launch_[ui], launch_[ui + 1], a, b}, r, z, c_r, cap, out);
   }
-  for (const Segment& seg : edges_[i_range]) arrival(seg, r, z, out);
+  for (const Segment& seg : edges_[i_range]) {
+    const double fa = seg.a.z - z, fb = seg.b.z - z;
+    if (!(fa == 0.0 || fa * fb < 0.0)) continue;
+    arrival(seg, r, z, c_r, cap, out);
+  }
 }
 
 }  // namespace sonar::live

@@ -813,8 +813,8 @@ def test_stacked_elevation_and_depth_use_sample_range_under_imaging_profile():
     valid `elevation_deg`, `depth_m`, and `depth_sigma_m` across Python and C++."""
     from gpusonar.config import load_yaml
 
-    ping = _scene("popoto_live_thermocline")[0]
-    base = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    ping = _scene("flank_live_thermocline")[0]
+    base = load_yaml(DEPLOY / "flank_vehicle_elevation.yaml")["chain"]
     base = {k: v for k, v in base.items() if k not in ("sync", "coverage")}
     base["backend"] = "host"
     el_cfg = dict(base["elevation"], depth=True, ssp=LONG_PROFILE, water_depth=200.0)

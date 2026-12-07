@@ -163,8 +163,8 @@ struct CoverageOptions {
   /// default +inf = Rayleigh so all default budgets stay bit-identical).
   double reverb_k_shape = std::numeric_limits<double>::infinity();
   double reverb_k_pfa = 1.0e-6;
-  /// Threads for candidate own-depth and profile-ensemble evaluation in Coverage::update (default 1: serial).
-  std::int64_t workers = 1;
+  /// Threads for candidate own-depth and profile-ensemble evaluation in Coverage::update (0: auto host threads; 1: serial).
+  std::int64_t workers = 0;
 };
 
 /// What a chain's coverage picture must be told about its site and was not: "" when the water depth and the bottom are

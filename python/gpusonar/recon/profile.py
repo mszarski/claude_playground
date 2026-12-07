@@ -100,6 +100,19 @@ def profile_table(profile: dict, sensor_depths, c_ref: float, max_range: float, 
     zs = np.asarray(sensor_depths, dtype=float).ravel()
     if zs.size == 0 or not np.all(np.isfinite(zs)):
         raise ValueError("profile_table: needs the sensors' depths")
+    z_lo, z_hi = (float(v) for v in depth_span)
+    z_lo, z_hi = max(0.0, z_lo), min(prof.bottom, z_hi)
+    if not z_hi >= z_lo:
+        raise ValueError("profile_table: the image's depths lie outside the water")
+    if len(prof.depth) <= 64:
+        raw_depth = profile.get("depth", profile.get("depth_m"))
+        raw_speed = profile.get("speed", profile.get("speed_m_s"))
+        wd = water_depth if water_depth is not None else profile.get("water_depth", profile.get("water_depth_m"))
+        wd_arg = float("nan") if wd is None else float(wd)
+        return core.live_profile_table([float(v) for v in raw_depth], [float(v) for v in raw_speed], wd_arg,
+                                       zs.tolist(), float(c_ref), float(max_range), float(z_lo), float(z_hi),
+                                       float(dr), float(dz), float(dzs), int(max_turns), float(tol),
+                                       float(jump_tol), bool(allow_exact))
     lo, hi = float(zs.min()), float(zs.max())
     distinct = np.unique(np.round(zs, 6))
     exact = allow_exact and len(distinct) <= MAX_EXACT_DEPTHS
@@ -110,10 +123,6 @@ def profile_table(profile: dict, sensor_depths, c_ref: float, max_range: float, 
         nodes = lo + np.arange(n) * dzs
         step = dzs
     nodes = np.clip(nodes, 0.0, prof.bottom)
-    z_lo, z_hi = (float(v) for v in depth_span)
-    z_lo, z_hi = max(0.0, z_lo), min(prof.bottom, z_hi)
-    if not z_hi >= z_lo:
-        raise ValueError("profile_table: the image's depths lie outside the water")
     nz = int(np.ceil((z_hi - z_lo) / dz)) + 2
     nr = int(np.ceil(max_range / dr)) + 2
     from ..sim.refraction import ANGLE_GRID
