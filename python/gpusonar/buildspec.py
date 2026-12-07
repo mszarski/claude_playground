@@ -1204,6 +1204,8 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
         from . import coverage
         chain["coverage"] = coverage.of_build(spec, spec["operation"]["coverage"])     # raises when the site lacks water depth, bottom or wind
     op_chain = get(spec, "operation", "chain", {}) or {}
+    if op_chain.get("beamformer", "backprojection") == "backprojection":
+        chain["imaging_profile"] = {"mode": "scene"}            # D-362: uniform scene/cast/elevation profile imaging across all builds
     if window_range(spec)[1] >= LONG_RANGE_WINDOW_MIN_M and op_chain.get("cell_statistic", "multiscale") == "multiscale":
         chain["cfar"] = copy.deepcopy(LONG_RANGE_CFAR)          # D-288 / D-293 (Q67): 100 m hull; D-349 / D-360: cal_s350e7 + 60 m tail merge
     if get(spec, "operation", "site_kind", "open") == "enclosed":

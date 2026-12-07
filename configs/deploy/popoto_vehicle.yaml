@@ -23,6 +23,8 @@ nav:                             # the vehicle's navigation: JSON datagrams (gpu
 chain:                           # gpusonar/live.py; anything left out keeps its default
   bearings_deg: [-60.0, 60.0, 0.5]
   look: starboard
+  imaging_profile:
+    mode: scene
   cfar:
     hull_span_m: 100.0
     hull_highlights: 5

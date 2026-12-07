@@ -151,10 +151,10 @@ SCENE_DEPLOY_FILES = {
 
 
 def test_no_shipped_deployment_file_images_through_a_profile_by_default():
-    """D-362: shipped FLS, pool, and rehearsal deployment files enable `imaging_profile: {mode: scene}` (and Popoto
-    builds may be `auto` pre-merge or `scene` post-merge). Files without a static `ssp` / `elevation.ssp` stay inactive
-    (`False`, 0 ULP one-speed) on isovelocity records without a cast, and activate (`True`) as soon as a scene/cast/record
-    profile is supplied; under `mode: auto`, `elevation.ssp` alone never switches profile imaging on."""
+    """D-362: all shipped backprojection deployment files enable `imaging_profile: {mode: scene}` uniformly (owner 2026-12-06).
+    Files without a static `ssp` / `elevation.ssp` stay inactive (`False`, 0 ULP one-speed) on isovelocity records without a
+    cast and activate (`True`) once a scene/cast/record profile arrives; the seven 12 km face files with `elevation.ssp`
+    image through `elevation.ssp` (`< 8.85 km` refracted, `> 8.85 km` 0 ULP one-speed fallback)."""
     from gpusonar.config import load_yaml
     with_profile = []
     for path in sorted(DEPLOY.glob("*.yaml")):
@@ -162,24 +162,14 @@ def test_no_shipped_deployment_file_images_through_a_profile_by_default():
         has_el_ssp = bool((chain.get("elevation") or {}).get("ssp"))
         if has_el_ssp:
             with_profile.append(path.stem)
+        assert chain.get("imaging_profile") == {"mode": "scene"}, path.stem
         merged = live._merge(live.DEFAULTS, chain)
-        mode = merged["imaging_profile"]["mode"]
-        if path.stem in SCENE_DEPLOY_FILES:
-            assert chain.get("imaging_profile") == {"mode": "scene"}, path.stem
-        else:
-            assert mode in ("auto", "scene"), path.stem
         o = live.cpp_chain_options(chain, live.sync_reference(chain))
         text = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in live.program_options(chain).items())))
-        if mode == "auto":
-            assert live.imaging_profile_choice(merged) is None, path.stem
-            assert not any(k.startswith("imaging_profile") for k in o), path.stem
-            assert "imaging_profile" not in text, path.stem
-            want_static = False
-        else:
-            want_static = has_el_ssp
-            assert (live.imaging_profile_choice(merged) is not None) == want_static, path.stem
-            assert o["imaging_profile"] == "scene", path.stem
-            assert text["imaging_profile"] == "scene", path.stem
+        want_static = has_el_ssp
+        assert (live.imaging_profile_choice(merged) is not None) == want_static, path.stem
+        assert o["imaging_profile"] == "scene", path.stem
+        assert text["imaging_profile"] == "scene", path.stem
         o_nosync = dict(o)
         o_nosync.pop("sync", None)
         assert core.LiveChainCpp(o_nosync).imaging_profile is want_static, path.stem

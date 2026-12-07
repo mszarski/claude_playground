@@ -24,6 +24,7 @@ chain:
     water_depth_sigma_m: 5.0
     gradient_per_s: 0.017
     gradient_sigma_per_s: 0.05
+  imaging_profile: {mode: scene}
 output:
   recording: /data/sonar/popoto_%Y%m%d_%H%M%S.h5
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl
