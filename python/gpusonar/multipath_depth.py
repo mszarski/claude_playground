@@ -253,7 +253,8 @@ class ChainStage:
         self.seconds = 0.0
 
     def annotate(self, record, report: dict, origin, hits, local, frame_origin, rows=None, surface_z: float = 0.0, water=None,
-                 backend=None, profile=None, outside_water=None, bearing_gate: float = float("nan")) -> None:
+                 backend=None, profile=None, outside_water=None, bearing_gate: float = float("nan"),
+                 sample_range_fn=None) -> None:
         """`hits`: the engine's detections (range, cone bearing, first_range, extent); `local`: what it gave the tracker (range,
         bearing about the frame origin, depth alternatives). Adds members to report["detections"] and report["tracks"]."""
         import json
@@ -262,7 +263,8 @@ class ChainStage:
         mh = []
         for idx, (h, m, d) in enumerate(zip(hits, local, report["detections"])):
             # Match libs/live chain.cpp: use centroid_range when present, as MultipathHit::range does.
-            mh_range = float(h.centroid_range) if np.isfinite(getattr(h, "centroid_range", float("nan"))) else float(h.range)
+            mh_raw = float(h.centroid_range) if np.isfinite(getattr(h, "centroid_range", float("nan"))) else float(h.range)
+            mh_range = float(sample_range_fn(mh_raw, float(h.bearing))) if sample_range_fn is not None else mh_raw
             item = {"range": mh_range, "bearing": float(h.bearing), "x": float(m.range * np.sin(m.bearing)),
                     "y": float(m.range * np.cos(m.bearing)), "snr_db": float(h.snr_db)}
             if outside_water is not None and idx < len(outside_water):
@@ -270,7 +272,10 @@ class ChainStage:
             for key in ("first_range", "extent"):
                 value = getattr(h, key, None)
                 if value is not None and np.isfinite(value):
-                    item[key] = float(value)
+                    val_f = float(value)
+                    if key == "first_range" and sample_range_fn is not None:
+                        val_f = float(sample_range_fn(val_f, float(h.bearing)))
+                    item[key] = val_f
             if d.get("depth_m") is not None:
                 item.update(depth=float(d["depth_m"]) - surface_z, depth_sigma=float(d["depth_sigma_m"]),
                             depth_refraction_sigma=float(d.get("depth_refraction_sigma_m", 0.0)),

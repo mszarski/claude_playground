@@ -806,6 +806,44 @@ def test_flat_isovelocity_profile_fast_path_12km_speed_and_parity():
             assert d_flat["snr_db"] == pytest.approx(d_off["snr_db"], abs=1e-4)
 
 
+def test_stacked_elevation_and_depth_use_sample_range_under_imaging_profile():
+    """D-362: when `imaging_profile` shifts a thermocline echo on the map by >3.8 m relative to its apparent travel-time
+    range `0.5 * c_local * tau` (exceeding `elevation`'s +-1.5-cell = +-2.25 m search window), `ImagingProfile.sample_range`
+    maps the detection range back into sample coordinates so stacked-row `elevation` finds the echo and produces identical
+    valid `elevation_deg`, `depth_m`, and `depth_sigma_m` across Python and C++."""
+    from gpusonar.config import load_yaml
+
+    ping = _scene("popoto_live_thermocline")[0]
+    base = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    base = {k: v for k, v in base.items() if k not in ("sync", "coverage")}
+    base["backend"] = "host"
+    el_cfg = dict(base["elevation"], depth=True, ssp=LONG_PROFILE, water_depth=200.0)
+    cfg_on = dict(base, elevation=el_cfg, imaging_profile={"mode": "scene"})
+    cfg_off = dict(base, elevation=el_cfg, imaging_profile={"mode": "off"})
+
+    with LiveChain(dict(cfg_off, engine="cpp")) as ch_off:
+        rep_off = ch_off.process(ping.copy())
+    d_off = _first_echo(rep_off, 30.0)
+
+    reps = {}
+    for eng in ("python", "cpp"):
+        with LiveChain(dict(cfg_on, engine=eng)) as ch:
+            assert ch.imaging_profile is True
+            reps[eng] = ch.process(ping.copy())
+    for eng in ("python", "cpp"):
+        best = _first_echo(reps[eng], 30.0)
+        assert best["range_m"] - d_off["range_m"] > 2.25   # +2.39 m shift exceeds elevation's +-2.25 m sample window without sample_range
+        assert best.get("elevation_deg") is not None
+        assert best.get("depth_m") is not None
+        assert best.get("depth_sigma_m") is not None and best["depth_sigma_m"] > 0.0
+    bp = _first_echo(reps["python"], 30.0)
+    bc = _first_echo(reps["cpp"], 30.0)
+    assert bp["range_m"] == pytest.approx(bc["range_m"], abs=1e-3)
+    assert bp["elevation_deg"] == pytest.approx(bc["elevation_deg"], abs=1e-3)
+    assert bp["depth_m"] == pytest.approx(bc["depth_m"], abs=1e-3)
+    assert bp["depth_sigma_m"] == pytest.approx(bc["depth_sigma_m"], rel=1e-3)
+
+
 def test_gpu_benchmark_suite_if_requested():
     """Opt-in `l4x1` GPU latency & parity benchmark (`GPUSONAR_BENCH_IMGPROFILE=1`); skipped in normal test runs."""
     import os

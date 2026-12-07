@@ -267,6 +267,48 @@ def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, 
             "bottom": bottom}
 
 
+def trace_polylines(env: OceanEnvironment, frequency: float, source_depth: float, receiver_range: float,
+                    launch_deg, *, step: float | None = None, min_coefficient: float = 1e-6, bed: str = "linear"):
+    """Trace explicit `launch_deg` angles up to `receiver_range` using the `paths: own` RK4 stepper, returning
+    `[{"alpha_deg", "n_top", "n_bottom", "rz" [m, 2]}]` in `viz/trace.py` `read_rays` format (works without Bellhop
+    and keeps `-60..-120 dB` multi-bounce arrivals that Bellhop's `1e-3` amplitude floor drops early)."""
+    alpha_deg = np.atleast_1d(np.asarray(launch_deg, dtype=float))
+    if len(alpha_deg) == 0:
+        return []
+    r_target = max(float(receiver_range), 1.0)
+    _, med, bottom, _, _, h_max, zs = _setup(env, frequency, source_depth, [r_target], (-80.0, 80.0), 3, None, step, bed)
+    alpha = np.radians(alpha_deg)
+    n = len(alpha)
+    k = med.range_cell(np.zeros(n))
+    j = med.depth_cell(np.full(n, zs))
+    c0 = med.eval(np.zeros(n), np.full(n, zs), k, j)[0]
+    st = {"r": np.zeros(n), "z": np.full(n, zs), "xi": np.cos(alpha) / c0, "zeta": np.sin(alpha) / c0,
+          "tau": np.zeros(n), "q": np.zeros(n), "p": 1.0 / c0}
+    ns = np.zeros(n, dtype=np.int64)
+    nb = np.zeros(n, dtype=np.int64)
+    refl = np.ones(n, dtype=complex)
+    last = {"kind": np.zeros(n, dtype=np.int64), "coef": np.ones(n, dtype=complex)}
+    alive = np.ones(n, dtype=bool)
+    pts = [[(0.0, zs)] for _ in range(n)]
+    tol = 1e-9
+    for _it in range(400000):
+        idx = np.flatnonzero(alive)
+        if len(idx) == 0:
+            break
+        s0 = {key: v[idx] for key, v in st.items()}
+        ki, ji = k[idx], j[idx]
+        h = _step_limit(med, s0, ki, ji, h_max)
+        s1, h = _land(med, s0, ki, ji, h, tol)
+        for loc, gi in enumerate(idx):
+            pts[int(gi)].append((float(s1["r"][loc]), float(s1["z"][loc])))
+        for key in st:
+            st[key][idx] = s1[key]
+        _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient, last)
+        alive[idx] &= st["r"][idx] < r_target + 1.0
+    return [{"alpha_deg": float(alpha_deg[i]), "n_top": int(ns[i]), "n_bottom": int(nb[i]),
+             "rz": np.asarray(pts[i], dtype=float)} for i in range(n)]
+
+
 def _derivs(med, s, k, j):
     c, cr, cz, crz = med.eval(s["r"], s["z"], k, j)
     c2 = c * c

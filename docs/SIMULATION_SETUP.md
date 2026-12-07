@@ -223,7 +223,7 @@ Bellhop paths (the three-row face scenes are `popoto_12km_3row` and the `popoto_
 | record | baseband at 8000 Hz, window over ranges [11300, 12700] m, 24-bit ADC | `configs/sonars/popoto_long_range.yaml (+ base, + sonar_overrides)` |
 | water | c = 1496.8 m/s at the sonar, isovelocity, depth 100 m, wind 5 m/s | `environment shelf_100m_sand_12c` |
 | tier | `eigenray` (Bellhop (GPL-3, separate process)) | `configs/scenarios/popoto_12km.yaml` |
-| propagation | {'max_range': 13200.0, 'range_step': 40.0, 'depth_step': 2.0, 'wind_speed': 0.0} | `configs/scenarios/popoto_12km.yaml (filled from the environment)` |
+| propagation | {'paths': 'own', 'max_range': 13200.0, 'range_step': 40.0, 'depth_step': 2.0, 'wind_speed': 0.0} | `configs/scenarios/popoto_12km.yaml (filled from the environment)` |
 | platform | position [0, 0, 10] m, velocity [1.5, 0, 0] m/s, rpy [0, 0, 0] | `configs/scenarios/popoto_12km.yaml` |
 | pings | 6 every 19.9 s | `configs/scenarios/popoto_12km.yaml` |
 | scene: points `ship` | at [740, 12000, 4], 18 dB, velocity [-6, 0, 0] | `configs/scenarios/popoto_12km.yaml` |

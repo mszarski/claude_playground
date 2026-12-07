@@ -130,6 +130,10 @@ class ImagingProfile {
                                               const std::vector<Vec3d>& dirs, const std::vector<double>& fine_ranges);
   static std::int64_t fallback_count_for_grid(const ImagingTable& table, const PingRecord& record, const MapGeometry& g,
                                               const std::vector<double>& fine_ranges);
+  /// Apparent travel-time range 0.5 * c * tau corresponding to map range `r_map` along `bearing` on `row_rec`'s fan
+  /// (D-353/D-362: `r_map + 0.5 * c * (excess_tx + excess_rx)` from the cached table, so stages that index raw
+  /// pulse-compressed samples via `2 * r / c` — SBL gate, grating veto, elevation, multipath depth — centre on the echo).
+  double sample_range(const PingRecord& row_rec, double r_map, double bearing) const;
   /// Tables built so far (a rebuild each ping means the cache misses: a diving vehicle, a changing record speed).
   std::int64_t builds() const { return builds_; }
   /// The chain's running count of map points held straight (fallback_count of each map), taken once a ping.

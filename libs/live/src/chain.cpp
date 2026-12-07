@@ -550,7 +550,8 @@ namespace {
 // mainlobe at theta_0 is non-dispersive across frequency; sub-band consistency test ours).
 std::int64_t apply_grating_veto(const PingRecord& record, const ChainOptions& opt,
                                 const std::vector<std::vector<std::int64_t>>& stacked_rows,
-                                std::vector<Detection>& hits) {
+                                std::vector<Detection>& hits,
+                                const ImagingProfile* imaging = nullptr) {
   if (!opt.grating_veto.enabled || hits.empty()) return 0;
   const Waveform& w = record.transmit.waveform;
   if (w.type != WaveformType::Lfm && w.type != WaveformType::Hfm) return 0;
@@ -629,7 +630,8 @@ std::int64_t apply_grating_veto(const PingRecord& record, const ChainOptions& op
 
   for (const Detection& det : hits) {
     const double r_det = std::isfinite(det.centroid_range) ? det.centroid_range : det.range;
-    const double two_way = 2.0 * r_det / c;
+    const double r_sample = (imaging != nullptr && !geoms.empty()) ? imaging->sample_range(*geoms[0].rec, r_det, det.bearing) : r_det;
+    const double two_way = 2.0 * r_sample / c;
     const auto centre = static_cast<std::int64_t>(std::llround((two_way - s.start_time) * s.sample_rate));
     const std::int64_t first = centre - n_fft / 2;
 
@@ -1317,7 +1319,8 @@ Report LiveChain::process(PingRecord& record) {
       std::vector<DoaPeak> peaks;
       if (gates < opt_.sbl_max_gates) {
         ++gates;
-        const DoaFrame frame = gate_frame(line, 2.0 * centre(h) / c, n_fft);
+        const double r_gate = imaging_ ? imaging_->sample_range(line, centre(h), h.bearing) : centre(h);
+        const DoaFrame frame = gate_frame(line, 2.0 * r_gate / c, n_fft);
         // The conventional spectrum of the gate costs one pass; SBL is only worth running where
         // that spectrum stands clear of its own median, which a diffuse field's does not.
         DoaOptions solver = opt_.sbl;          // the solver runs where the rest of the chain does
@@ -1351,7 +1354,7 @@ Report LiveChain::process(PingRecord& record) {
     }
     hits = std::move(resolved);
   }
-  rep.grating_vetoed = apply_grating_veto(record, opt_, rows, hits);
+  rep.grating_vetoed = apply_grating_veto(record, opt_, rows, hits, imaging_.get());
   }   // --- the sweep path ---
   if (tone_.plan.on) {
     // D3: the tone path's detections join the sweep's (doppler.hpp merge_tone). On a ping whose pulse is the tone alone
@@ -1381,6 +1384,13 @@ Report LiveChain::process(PingRecord& record) {
   std::vector<double> profile_depth = eo.ssp_depth, profile_speed = eo.ssp_speed;   // depth along a ray instead of the straight line
   std::vector<double> limit_depth, limit_speed;   // the water the multipath term of the depth sigma is worked out in (elevation.multipath_sigma)
   double limit_range_resolution = 0.0, limit_aperture = 0.0;
+  PingRecord sample_row_meta;
+  if (imaging_ && stacked && !hits.empty()) {
+    PingRecord meta = record;
+    meta.samples = Samples{};
+    sample_row_meta = row_record(meta, rows[0]);
+  }
+  const PingRecord& sample_ref_rec = (imaging_ && stacked && !hits.empty()) ? sample_row_meta : record;
   if (stacked) {
     // Stacked rows: the elevation of the strongest detections, from the whole array.
     const ElevationFrame ef = elevation_frame(record, rows, starboard);
@@ -1425,7 +1435,9 @@ Report LiveChain::process(PingRecord& record) {
       } else {
         background.push_back(ratio[cell_at] > 0.0F ? static_cast<double>(last_power[cell_at]) / static_cast<double>(ratio[cell_at]) / looks : 0.0);
       }
-      at.push_back({el_range, hits[i].bearing, hits[i].first_range});
+      const double el_sample = imaging_ ? imaging_->sample_range(sample_ref_rec, el_range, hits[i].bearing) : el_range;
+      const double first_sample = imaging_ ? imaging_->sample_range(sample_ref_rec, hits[i].first_range, hits[i].bearing) : hits[i].first_range;
+      at.push_back({el_sample, hits[i].bearing, first_sample});
     }
     auto climb = [&]() {
       // The best rung of the sound-speed ladder this ping: fed from the record, so a replay climbs it the same way.
@@ -1886,8 +1898,10 @@ Report LiveChain::process(PingRecord& record) {
       const ReportDetection& d = rep.detections[i];
       // The centroid when the detector gave one (D-158): what this stage was built on (with first_range and extent known
       // it takes their middle anyway; an SBL detection has only its range).
-      const double mh_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
-      mh[i] = {mh_range, hits[i].bearing, hits[i].first_range, hits[i].extent, local[i].range * std::sin(local[i].bearing),
+      const double mh_raw = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
+      const double mh_range = imaging_ ? imaging_->sample_range(sample_ref_rec, mh_raw, hits[i].bearing) : mh_raw;
+      const double mh_first = imaging_ ? imaging_->sample_range(sample_ref_rec, hits[i].first_range, hits[i].bearing) : hits[i].first_range;
+      mh[i] = {mh_range, hits[i].bearing, mh_first, hits[i].extent, local[i].range * std::sin(local[i].bearing),
                local[i].range * std::cos(local[i].bearing), hits[i].snr_db, d.has_depth, d.depth_m - eo.surface_z, d.depth_sigma_m,
                d.depth_refraction_sigma_m, {}, hit_outside_water[i] != 0};
       for (double z : local[i].depth_alternatives) mh[i].depth_alternatives.push_back(fold_depth(z, water, eo.surface_z).first - eo.surface_z);

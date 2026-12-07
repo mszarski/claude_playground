@@ -1682,6 +1682,8 @@ void bind_live(py::module_& m) {
           },
           py::arg("record"), py::arg("origin"), py::arg("dirs"), py::arg("fine_ranges"),
           "O(n_b) / block-culled counterpart of `fallbacks` over `origin + dirs[b] * fine_ranges[s]`.")
+      .def("sample_range", &live::ImagingProfile::sample_range, py::arg("record"), py::arg("range_m"), py::arg("bearing"),
+           "Apparent travel-time range 0.5 * c * tau corresponding to map range `range_m` along `bearing` (D-353/D-362).")
       .def_property_readonly("builds", &live::ImagingProfile::builds, "Tables built so far.");
 
   struct PyLiveGpuMapRunner {
