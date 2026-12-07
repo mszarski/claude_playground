@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synthetic Aperture Sonar (SAS, InSAS & Sediment Penetration) Physics & Focusing Explainer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Header -->
+    <header class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2 py-0.5 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">SAS / InSAS 100–600 kHz · Δx = D/2</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">48-bit ds_float · DPCA + Ceres</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">FKt231024 3 cm Calibrated</span>
+        </div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight">
+          Synthetic Aperture Sonar (<code class="font-mono">SAS</code>, <code class="font-mono">InSAS</code> &amp; Sediment Penetration) Physics &amp; Focusing Explainer
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Range- &amp; frequency-independent <code class="font-mono">Δx = D/2</code> resolution, why <code class="font-mono">stop_and_hop</code> fails (<code class="font-mono">28 λ</code> motion), <code class="font-mono">DPCA + Ceres</code> sub-millimetre micronavigation, <code class="font-mono">-40 dB</code> shadows &amp; <code class="font-mono">sediment</code> Snell refraction, and 3-D <code class="font-mono">InSAS</code> interferometry.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+        <button id="globalPlayBtn" class="px-3 py-1.5 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+          ⏸ Pause Animation
+        </button>
+        <button id="resetCamBtn" class="px-3 py-1.5 rounded font-medium border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">
+          ↺ Reset 3-D Relief Orbit
+        </button>
+      </div>
+    </header>
+
+    <!-- 4-Tab Bar -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)] text-xs">
+      <button data-tab="tab1" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+        1 · The Δx = D/2 SAS Resolution Miracle
+      </button>
+      <button data-tab="tab2" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        2 · Non-Stop-and-Hop (28λ), ds_float &amp; DPCA
+      </button>
+      <button data-tab="tab3" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        3 · Coherent Speckle, -40 dB Shadows &amp; Sediment
+      </button>
+      <button data-tab="tab4" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        4 · 3-D InSAS Bathymetry &amp; Thermocline Focus
+      </button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: THE SAS RESOLUTION MIRACLE (dx = D/2 AT ANY RANGE & FREQ)      -->
+    <!-- ===================================================================== -->
+    <section id="tab1" class="tab-panel space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-medium text-[var(--muted-foreground)] mr-1">SAS Presets:</span>
+          <button data-f="150" data-d="6.0" class="sas-preset px-2.5 py-1 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">MinSAS 150 kHz (D=6cm → 3.0cm)</button>
+          <button data-f="300" data-d="3.0" class="sas-preset px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">Survey 300 kHz (D=3cm → 1.5cm)</button>
+          <button data-f="600" data-d="1.5" class="sas-preset px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">UHF 600 kHz (D=1.5cm → 0.75cm)</button>
+          <button data-f="100" data-d="8.0" class="sas-preset px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">Buried LF 100 kHz (D=8cm → 4.0cm)</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Target Range R</span>
+              <span id="s1RangeVal" class="font-mono font-semibold">90 m</span>
+            </div>
+            <input id="s1Range" type="range" min="15" max="150" step="1" value="90" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Element Length D</span>
+              <span id="s1ElemVal" class="font-mono font-semibold">6.0 cm</span>
+            </div>
+            <input id="s1Elem" type="range" min="1.5" max="10.0" step="0.5" value="6.0" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Acoustic Frequency f</span>
+              <span id="s1FreqVal" class="font-mono font-semibold">150 kHz</span>
+            </div>
+            <input id="s1Freq" type="range" min="100" max="600" step="10" value="150" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      <div id="s1Banner" class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 font-mono text-xs tabular-nums"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Animated Multi-Ping Synthetic Aperture <code class="font-mono">L_syn = R·λ/D</code></span>
+            <span class="font-mono text-[var(--muted-foreground)]">Smaller D → Wider θ → Longer L_syn!</span>
+          </div>
+          <canvas id="s1CanvasFlight" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Real Aperture <code class="font-mono">λR/L</code> vs Constant SAS <code class="font-mono">Δx = D/2</code></span>
+            <span class="font-mono text-[var(--muted-foreground)]">15–150 m</span>
+          </div>
+          <canvas id="s1CanvasCurve" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: STOP-AND-HOP FAILURE (28 lambda), ds_float & DPCA CERES        -->
+    <!-- ===================================================================== -->
+    <section id="tab2" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">In-Flight Motion Model</label>
+          <select id="s2Hop" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="exact">3-Iter 48-bit ds_float (&lt;0.05° err)</option>
+            <option value="hop">stop_and_hop = True (Smeared!)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">Micronavigation (<code class="font-mono">motion</code>)</label>
+          <select id="s2Dpca" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="on">DPCA + Ceres Trajectory Locked</option>
+            <option value="off">Raw Uncalibrated Sway</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">AUV Speed v</span>
+            <span id="s2VelVal" class="font-mono font-semibold">2.1 m/s</span>
+          </div>
+          <input id="s2Vel" type="range" min="0.5" max="3.0" step="0.1" value="2.1" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Target Range R</span>
+            <span id="s2RangeVal" class="font-mono font-semibold">50 m</span>
+          </div>
+          <input id="s2Range" type="range" min="15" max="100" step="1" value="50" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Cross-Track Sway σ_y</span>
+            <span id="s2SwayVal" class="font-mono font-semibold">1.80 mm</span>
+          </div>
+          <input id="s2Sway" type="range" min="0" max="5.0" step="0.1" value="1.8" class="w-full accent-[var(--primary)]" />
+        </div>
+      </div>
+
+      <div id="s2Banner" class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 font-mono text-xs tabular-nums"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">2-D Point-Spread Function (PSF) Image (<code class="font-mono">300 kHz, λ = 5 mm</code>)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Budget λ/16 = 0.31 mm</span>
+          </div>
+          <canvas id="s2CanvasPSF" class="w-full block rounded" style="height: 320px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">DPCA Overlapping Virtual Elements &amp; Aperture Phasor Wheel</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Ceres Eq. 8</span>
+          </div>
+          <canvas id="s2CanvasDPCA" class="w-full block rounded" style="height: 320px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: COHERENT SPECKLE, -40 dB SHADOWS & SEDIMENT PENETRATION        -->
+    <!-- ===================================================================== -->
+    <section id="tab3" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">Seabed Scatterer Model</label>
+          <select id="s3Scatter" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="pinned">World-Pinned Coherent Scatterers</option>
+            <option value="incoh">Per-Ping Incoherent Reverb (Wash)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Proud Target Height h</span>
+            <span id="s3HeightVal" class="font-mono font-semibold">1.2 m</span>
+          </div>
+          <input id="s3Height" type="range" min="0.3" max="2.5" step="0.1" value="1.2" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">AUV Altitude H</span>
+            <span id="s3AltVal" class="font-mono font-semibold">8.0 m</span>
+          </div>
+          <input id="s3Alt" type="range" min="4.0" max="18.0" step="0.5" value="8.0" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]"><code class="font-mono">sediment</code> Layer Type</label>
+          <select id="s3Sed" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="mud">Soft Mud (c_s = 1475 m/s &lt; c_w)</option>
+            <option value="silt">Layered Silt (c_s = 1560 m/s)</option>
+            <option value="sand">Fast Sand (c_s = 1720 m/s, θ_c=29°)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Grazing Angle θ_g</span>
+            <span id="s3GrazVal" class="font-mono font-semibold">36°</span>
+          </div>
+          <input id="s3Graz" type="range" min="10" max="65" step="1" value="36" class="w-full accent-[var(--primary)]" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Focused SAS Speckle &amp; <code class="font-mono">-40 dB</code> Acoustic Shadow Mensuration</span>
+            <span class="font-mono text-[var(--muted-foreground)]">L_s = h·R / (H - h)</span>
+          </div>
+          <canvas id="s3CanvasShadow" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Sub-Bottom <code class="font-mono">sediment</code> Tier (<code class="font-mono">ds_refracted_time_core</code> 8-Step Newton)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Buried UXO</span>
+          </div>
+          <canvas id="s3CanvasSediment" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: 3-D INSAS BATHYMETRY & THERMOCLINE AUTOFOCUS                   -->
+    <!-- ===================================================================== -->
+    <section id="tab4" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Vertical Baseline B / λ</span>
+            <span id="s4BaseVal" class="font-mono font-semibold">8.0 λ</span>
+          </div>
+          <input id="s4Base" type="range" min="3" max="15" step="0.5" value="8.0" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Interferometric Coherence γ</span>
+            <span id="s4CohVal" class="font-mono font-semibold">0.94</span>
+          </div>
+          <input id="s4Coh" type="range" min="0.45" max="0.99" step="0.01" value="0.94" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]"><code class="font-mono">sas_image</code> Thermocline Profile</label>
+          <select id="s4Thermo" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="on">Profile Correction ON (0.18 → 0.000 m)</option>
+            <option value="off">1-Speed Uncorrected (0.18 m Defocus)</option>
+          </select>
+        </div>
+        <div class="space-y-1 flex flex-col justify-center">
+          <div class="font-mono text-[var(--foreground)]">Schmidt Ocean <code class="font-mono">FKt231024</code> (<code class="font-mono">D-313</code>)</div>
+          <div class="font-mono text-[var(--muted-foreground)]">3 cm real InSAS KS: 0.310 → 0.138</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">3-D Seabed Relief Reconstructed by Dual-Row <code class="font-mono">InSAS</code> (<code class="font-mono">Drag to Orbit</code>)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Δφ = (2π/λ)B sin(θ - α)</span>
+          </div>
+          <canvas id="s4Canvas3D" class="w-full block rounded cursor-grab active:cursor-grabbing" style="height: 340px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Wrapped <code class="font-mono">[-π, +π]</code> Phase Fringes &amp; Thermocline Refocus</span>
+            <span class="font-mono text-[var(--muted-foreground)]">2π Ambiguity</span>
+          </div>
+          <canvas id="s4CanvasFringe" class="w-full block rounded" style="height: 340px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      let activeTab = 'tab1';
+      let playing = true;
+      let simTime = 0;
+      let lastTs = performance.now();
+
+      let camAz = -0.65, camEl = 0.52, camZoom = 1.0;
+      let dragging = false, lx = 0, ly = 0;
+
+      function getPal() {
+        const isLight = document.documentElement.classList.contains('light');
+        const st = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          fg: st.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: st.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+          border: st.getPropertyValue('--card-border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+          bgPlot: isLight ? '#f8fafc' : '#090d16',
+          waterTop: isLight ? '#e0f2fe' : '#082f49',
+          waterBot: isLight ? '#bae6fd' : '#020617',
+          cyan: isLight ? '#0284c7' : '#38bdf8',
+          teal: isLight ? '#0d9488' : '#2dd4bf',
+          amber: isLight ? '#d97706' : '#fbbf24',
+          rose: isLight ? '#e11d48' : '#fb7185',
+          emerald: isLight ? '#059669' : '#34d399',
+          violet: isLight ? '#7c3aed' : '#a78bfa'
+        };
+      }
+
+      function prepCanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(250, Math.floor(rect.width));
+        const h = Math.max(180, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx, w, h };
+      }
+
+      // Tabs
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = document.querySelectorAll('.tab-panel');
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          tabBtns.forEach(b => {
+            b.className = b.dataset.tab === activeTab
+              ? 'tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]';
+          });
+          tabPanels.forEach(p => p.classList.toggle('hidden', p.id !== activeTab));
+          drawAll();
+        });
+      });
+
+      document.getElementById('globalPlayBtn').addEventListener('click', e => {
+        playing = !playing;
+        e.currentTarget.textContent = playing ? '⏸ Pause Animation' : '▶ Resume Animation';
+        if (playing) lastTs = performance.now();
+      });
+      document.getElementById('resetCamBtn').addEventListener('click', () => {
+        camAz = -0.65; camEl = 0.52; camZoom = 1.0;
+        drawAll();
+      });
+
+      // =====================================================================
+      // TAB 1: D/2 RESOLUTION MIRACLE
+      // =====================================================================
+      document.querySelectorAll('.sas-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('s1Freq').value = btn.dataset.f;
+          document.getElementById('s1Elem').value = btn.dataset.d;
+          document.querySelectorAll('.sas-preset').forEach(b => {
+            b.className = b === btn
+              ? 'sas-preset px-2.5 py-1 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'sas-preset px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]';
+          });
+          drawTab1();
+        });
+      });
+      ['s1Range', 's1Elem', 's1Freq'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab1(); });
+      });
+
+      function drawTab1() {
+        const pal = getPal();
+        const R = Number(document.getElementById('s1Range').value);
+        const Dcm = Number(document.getElementById('s1Elem').value);
+        const fKhz = Number(document.getElementById('s1Freq').value);
+
+        document.getElementById('s1RangeVal').textContent = `${R} m`;
+        document.getElementById('s1ElemVal').textContent = `${Dcm.toFixed(1)} cm`;
+        document.getElementById('s1FreqVal').textContent = `${fKhz} kHz`;
+
+        const lamM = 1500 / (fKhz * 1000);
+        const Dm = Dcm / 100;
+        const thetaRad = lamM / Dm;
+        const thetaDeg = (thetaRad * 180) / Math.PI;
+        const LsynM = R * thetaRad; // R * lambda / D
+        const LphysM = 1.2; // 1.2 m physical array
+        const dxRealCm = ((lamM * R) / LphysM) * 100;
+        const dxSasCm = Dcm / 2;
+
+        document.getElementById('s1Banner').textContent =
+          `λ = ${(lamM * 1000).toFixed(2)} mm | Element BW θ = λ/D = ${thetaDeg.toFixed(1)}° | Synthetic Length L_syn = ${LsynM.toFixed(2)} m | Real Aperture (1.2m) = ${dxRealCm.toFixed(1)} cm vs SAS Δx = D/2 = ${dxSasCm.toFixed(2)} cm!`;
+
+        // Left: Top-Down Flying AUV Illuminating Target Across L_syn
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s1CanvasFlight'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const railX = 54;
+          const tgtX = 95 + (R / 150) * (w - 155);
+          const tgtY = h * 0.50;
+          const halfSynPx = Math.min(h * 0.40, Math.max(22, LsynM * 7.2));
+
+          // Synthetic aperture bracket on track
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(railX - 10, tgtY - halfSynPx);
+          ctx.lineTo(railX - 10, tgtY + halfSynPx);
+          ctx.stroke();
+
+          ctx.strokeStyle = pal.border;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(railX, 20);
+          ctx.lineTo(railX, h - 20);
+          ctx.stroke();
+
+          // Flying AUV position along track
+          const flyU = (simTime * 0.28) % 1.0;
+          const auvY = (tgtY - halfSynPx - 28) + flyU * (2 * halfSynPx + 56);
+
+          // Accumulated ping rays inside [-halfSynPx, +halfSynPx]
+          const nPings = 17;
+          for (let p = 0; p < nPings; p++) {
+            const py = (tgtY - halfSynPx) + (p / (nPings - 1)) * (2 * halfSynPx);
+            if (py <= auvY) {
+              ctx.strokeStyle = pal.isLight ? 'rgba(5,150,105,0.28)' : 'rgba(52,211,153,0.28)';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(railX, py);
+              ctx.lineTo(tgtX, tgtY);
+              ctx.stroke();
+              ctx.fillStyle = pal.emerald;
+              ctx.beginPath();
+              ctx.arc(railX, py, 2.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Instantaneous wide beam cone from AUV
+          const coneHalf = Math.min(110, halfSynPx * 1.05);
+          ctx.fillStyle = pal.isLight ? 'rgba(2,132,199,0.13)' : 'rgba(56,189,248,0.14)';
+          ctx.beginPath();
+          ctx.moveTo(railX, auvY);
+          ctx.lineTo(tgtX + 20, auvY - coneHalf);
+          ctx.lineTo(tgtX + 20, auvY + coneHalf);
+          ctx.closePath();
+          ctx.fill();
+
+          // AUV body
+          ctx.fillStyle = pal.cyan;
+          ctx.fillRect(railX - 5, auvY - 10, 10, 20);
+
+          // Target highlight shrinking smoothly from Real-Aperture blur to D/2 as pings accumulate!
+          const accFrac = Math.max(0.08, Math.min(1, (auvY - (tgtY - halfSynPx)) / (2 * halfSynPx)));
+          const blurHalf = (1 - accFrac) * 34 + 3.5;
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.ellipse(tgtX, tgtY, 4.5, blurHalf, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.emerald;
+          ctx.fillText(`L_syn = ${LsynM.toFixed(1)} m (${Math.round(accFrac * 100)}% integrated)`, railX + 12, 22);
+          ctx.fillStyle = pal.amber;
+          ctx.fillText(`Focused Δx → ${dxSasCm.toFixed(2)} cm`, tgtX - 60, tgtY - blurHalf - 8);
+        }
+
+        // Right: Resolution vs Range [15..150 m]
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s1CanvasCurve'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const padL = 44, padR = 16, padT = 24, padB = 28;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const maxCm = 140;
+          const yCm = cm => padT + (1 - Math.min(maxCm, cm) / maxCm) * ph;
+          const xRm = r => padL + ((r - 15) / 135) * pw;
+
+          // Real aperture linear degradation (rose)
+          ctx.strokeStyle = pal.rose;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          for (let r = 15; r <= 150; r += 3) {
+            const cm = ((lamM * r) / LphysM) * 100;
+            const px = xRm(r), py = yCm(cm);
+            if (r === 15) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // SAS constant D/2 flat line (emerald)
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(padL, yCm(dxSasCm));
+          ctx.lineTo(padL + pw, yCm(dxSasCm));
+          ctx.stroke();
+
+          // Current range marker
+          const curX = xRm(R);
+          ctx.strokeStyle = pal.amber;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(curX, padT);
+          ctx.lineTo(curX, padT + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.rose;
+          ctx.fillText(`Real 1.2m Array: ${dxRealCm.toFixed(1)} cm @ ${R}m`, padL + 8, padT + 18);
+          ctx.fillStyle = pal.emerald;
+          ctx.fillText(`SAS (Δx = D/2): ${dxSasCm.toFixed(2)} cm FLAT!`, padL + 8, padT + 35);
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('15m', padL, h - 8);
+          ctx.fillText('80m', xRm(80) - 12, h - 8);
+          ctx.fillText('150m', padL + pw - 32, h - 8);
+        }
+      }
+
+      // =====================================================================
+      // TAB 2: STOP-AND-HOP FAILURE + 48-BIT ds_float + DPCA CERES
+      // =====================================================================
+      ['s2Hop', 's2Dpca', 's2Vel', 's2Range', 's2Sway'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab2(); });
+      });
+
+      function drawTab2() {
+        const pal = getPal();
+        const hop = document.getElementById('s2Hop').value === 'hop';
+        const dpcaOn = document.getElementById('s2Dpca').value === 'on';
+        const v = Number(document.getElementById('s2Vel').value);
+        const R = Number(document.getElementById('s2Range').value);
+        const swayMm = Number(document.getElementById('s2Sway').value);
+
+        document.getElementById('s2VelVal').textContent = `${v.toFixed(1)} m/s`;
+        document.getElementById('s2RangeVal').textContent = `${R} m`;
+        document.getElementById('s2SwayVal').textContent = `${swayMm.toFixed(2)} mm`;
+
+        const tauMs = ((2 * R) / 1500) * 1000;
+        const moveCm = v * ((2 * R) / 1500) * 100;
+        const moveLam = (moveCm / 100) / 0.005; // lambda = 5 mm @ 300 kHz
+        const residSwayMm = dpcaOn ? Math.min(0.08, swayMm * 0.03) : swayMm;
+        const swayRad = (4 * Math.PI * (residSwayMm * 1e-3)) / 0.005;
+
+        document.getElementById('s2Banner').textContent =
+          `Round-trip τ = ${tauMs.toFixed(1)} ms | In-flight motion v·τ = ${moveCm.toFixed(1)} cm = ${moveLam.toFixed(1)} λ! | Residual Sway = ${residSwayMm.toFixed(2)} mm (${((swayRad * 180) / Math.PI).toFixed(0)}° two-way phase vs 22.5° λ/16 budget)`;
+
+        // Left: 2-D PSF Heatmap Canvas
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s2CanvasPSF'));
+          ctx.fillStyle = '#050811';
+          ctx.fillRect(0, 0, w, h);
+
+          const nx = 68, ny = 52;
+          const cw = (w - 24) / nx, ch = (h - 42) / ny;
+          const smearAlong = hop ? Math.min(18, moveLam * 0.45) : 1.0;
+          const ghostAmp = dpcaOn ? 0.02 : Math.min(0.85, swayRad * 0.18);
+
+          for (let iy = 0; iy < ny; iy++) {
+            const dy = (iy - ny / 2) / 3.2; // range axis
+            const rEnv = Math.exp(-dy * dy * 1.6);
+            for (let ix = 0; ix < nx; ix++) {
+              const dx = (ix - nx / 2) / 2.2; // along-track axis
+              let azEnv;
+              if (hop) {
+                azEnv = Math.abs(dx) < smearAlong * 0.55 ? (0.35 + 0.12 * Math.cos(dx * 2.4)) : 0.04;
+              } else {
+                const main = Math.exp(-(dx * dx) / (0.6 + (dpcaOn ? 0 : swayRad * 0.45)));
+                const ghosts = ghostAmp * (
+                  Math.exp(-Math.pow(dx - 4.5, 2) / 1.8) +
+                  Math.exp(-Math.pow(dx + 4.5, 2) / 1.8) +
+                  0.5 * Math.exp(-Math.pow(Math.abs(dx) - 8.5, 2) / 2.4)
+                );
+                azEnv = main / Math.sqrt(1 + (dpcaOn ? 0 : swayRad * 0.5)) + ghosts;
+              }
+              const val = Math.min(1, Math.max(0, rEnv * azEnv));
+              if (val > 0.02) {
+                const rCol = Math.min(255, Math.floor(val * 310));
+                const gCol = Math.min(255, Math.floor(Math.pow(val, 0.75) * 235));
+                const bCol = Math.min(255, Math.floor(Math.pow(val, 1.6) * 140 + 40));
+                ctx.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+                ctx.fillRect(12 + ix * cw, 12 + iy * ch, Math.ceil(cw), Math.ceil(ch));
+              }
+            }
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = hop || (!dpcaOn && swayMm > 0.35) ? '#fb7185' : '#34d399';
+          ctx.fillText(
+            hop
+              ? `stop_and_hop=True: Smeared across ${moveCm.toFixed(1)} cm (${moveLam.toFixed(0)} λ)!`
+              : (dpcaOn ? 'ds_float + DPCA Ceres: Diffraction-Limited 1.5 cm Spot!' : `Uncalibrated Sway (${swayMm.toFixed(1)}mm > 0.31mm): Paired Sidelobe Ghosts!`),
+            14, h - 10
+          );
+        }
+
+        // Right: DPCA Overlapping Phase Centers + Phasor Wheel
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s2CanvasDPCA'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          // Top half: Ping k vs Ping k+1 Displaced Phase Center Antenna overlap
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('DPCA: Ping k & Ping k+1 Overlapping Virtual Phase Centers (L / 2 Advance)', 14, 20);
+
+          const yP1 = 56, yP2 = 96;
+          const nEl = 8, sp = Math.min(32, (w - 140) / 11);
+          const xStart = 32;
+
+          for (let e = 0; e < nEl; e++) {
+            const x1 = xStart + e * sp;
+            const overlap = e >= 3;
+            ctx.fillStyle = overlap ? pal.emerald : pal.cyan;
+            ctx.beginPath();
+            ctx.arc(x1, yP1, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            const swayOff = dpcaOn ? 0 : Math.sin(simTime * 4) * 9;
+            const x2 = xStart + (e + 3) * sp;
+            const ov2 = e < 5;
+            ctx.fillStyle = ov2 ? pal.amber : pal.violet;
+            ctx.beginPath();
+            ctx.arc(x2, yP2 + swayOff, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (overlap) {
+              ctx.strokeStyle = dpcaOn ? pal.emerald : pal.rose;
+              ctx.setLineDash([3, 2]);
+              ctx.beginPath();
+              ctx.moveTo(x1, yP1 + 6);
+              ctx.lineTo(x1, yP2 - 6 + (dpcaOn ? 0 : Math.sin(simTime * 4) * 9));
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('Ping k', 14, yP1 - 12);
+          ctx.fillText('Ping k+1 (advanced v·T_pri)', 14, yP2 + 24);
+
+          // Bottom half: Complex Phasor Wheel across 24 Synthetic Aperture Pings
+          const cx = w * 0.5, cy = h * 0.72, rad = Math.min(w, h) * 0.21;
+          ctx.strokeStyle = pal.border;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.stroke();
+
+          for (let p = 0; p < 24; p++) {
+            let ang = 0;
+            if (hop) ang = p * 1.15 + simTime * 2;
+            else if (!dpcaOn) ang = Math.sin(p * 1.7 + simTime * 2.5) * swayRad;
+            else ang = Math.sin(p * 1.7) * 0.04;
+
+            ctx.strokeStyle = (hop || (!dpcaOn && swayMm > 0.35)) ? pal.rose : pal.emerald;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang) * rad * 0.9, cy - Math.sin(ang) * rad * 0.9);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('48-bit ds_float = hi + lo (< 0.05 ps GPU precision)', 14, h - 10);
+        }
+      }
+
+      // =====================================================================
+      // TAB 3: COHERENT SPECKLE, -40 dB SHADOWS & SEDIMENT PENETRATION
+      // =====================================================================
+      ['s3Scatter', 's3Height', 's3Alt', 's3Sed', 's3Graz'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab3(); });
+      });
+
+      function drawTab3() {
+        const pal = getPal();
+        const pinned = document.getElementById('s3Scatter').value === 'pinned';
+        const hTgt = Number(document.getElementById('s3Height').value);
+        const H = Number(document.getElementById('s3Alt').value);
+        const sed = document.getElementById('s3Sed').value;
+        const grazDeg = Number(document.getElementById('s3Graz').value);
+
+        document.getElementById('s3HeightVal').textContent = `${hTgt.toFixed(1)} m`;
+        document.getElementById('s3AltVal').textContent = `${H.toFixed(1)} m`;
+        document.getElementById('s3GrazVal').textContent = `${grazDeg}°`;
+
+        // Left: Seabed Speckle + Target Acoustic Shadow Mensuration
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s3CanvasShadow'));
+          ctx.fillStyle = '#070b14';
+          ctx.fillRect(0, 0, w, h);
+
+          const Rref = 40;
+          const shadowLenM = (hTgt * Rref) / Math.max(0.6, H - hTgt);
+          const nx = 64, ny = 42;
+          const cw = (w - 24) / nx, ch = (h - 54) / ny;
+          const tgtIx = 20, shadowCells = Math.min(nx - tgtIx - 2, Math.max(3, Math.round(shadowLenM * 1.8)));
+
+          for (let iy = 0; iy < ny; iy++) {
+            for (let ix = 0; ix < nx; ix++) {
+              const inTgt = Math.hypot(ix - tgtIx, iy - ny / 2) < 2.4;
+              const inShadow = ix > tgtIx + 1 && ix < tgtIx + shadowCells && Math.abs(iy - ny / 2) < 3.6;
+              let amp;
+              if (inTgt) {
+                amp = pinned ? 1.0 : 0.65;
+              } else if (inShadow && pinned) {
+                amp = 0.04; // Crisp -40 dB shadow!
+              } else if (pinned) {
+                // World-pinned deterministic focused Rayleigh speckle
+                const s = Math.abs(Math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453) % 1;
+                amp = 0.24 + 0.38 * s;
+              } else {
+                // Unfocused per-ping incoherent wash fills in shadow
+                const s = Math.abs(Math.sin(ix * 9.1 + iy * 17.3 + simTime * 8) * 913.7) % 1;
+                amp = inShadow ? 0.26 + 0.14 * s : 0.30 + 0.16 * s;
+              }
+              const v = Math.floor(amp * 245);
+              ctx.fillStyle = inTgt ? '#fbbf24' : `rgb(${Math.floor(v * 0.72)}, ${Math.floor(v * 0.88)}, ${v})`;
+              ctx.fillRect(12 + ix * cw, 12 + iy * ch, Math.ceil(cw), Math.ceil(ch));
+            }
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pinned ? '#34d399' : '#fb7185';
+          ctx.fillText(
+            pinned
+              ? `Crisp -40 dB Shadow L_s = ${shadowLenM.toFixed(1)} m (@ R=40m) → Solved h = ${hTgt.toFixed(1)} m!`
+              : 'Incoherent Per-Ping Reverb: Unfocusable haze washes out shadow!',
+            14, h - 14
+          );
+        }
+
+        // Right: Sub-Bottom Sediment Snell Penetration (ds_refracted_time_core 8 Newton steps)
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s3CanvasSediment'));
+          const cWater = 1500;
+          const cSed = sed === 'mud' ? 1475 : (sed === 'silt' ? 1560 : 1720);
+          const bedY = Math.floor(h * 0.48);
+
+          // Water top, Sediment bottom
+          ctx.fillStyle = pal.waterTop;
+          ctx.fillRect(0, 0, w, bedY);
+          ctx.fillStyle = pal.isLight ? '#fde68a' : '#291d0e';
+          ctx.fillRect(0, bedY, w, h - bedY);
+
+          ctx.strokeStyle = pal.amber;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, bedY);
+          ctx.lineTo(w, bedY);
+          ctx.stroke();
+
+          // Critical grazing angle cos(theta_c) = c_w / c_sed
+          const critGrazDeg = cSed > cWater ? (Math.acos(cWater / cSed) * 180) / Math.PI : 0;
+          const grazRad = (grazDeg * Math.PI) / 180;
+          const cosRefr = (Math.cos(grazRad) * cSed) / cWater;
+          const totalRefl = cosRefr >= 0.999;
+
+          const sx = 38, sy = 36;
+          const hitX = w * 0.46;
+          ctx.fillStyle = pal.cyan;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Incident water ray
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(hitX, bedY);
+          ctx.stroke();
+
+          // Buried UXO target
+          const uxoX = w * 0.74, uxoY = bedY + (h - bedY) * 0.56;
+          ctx.fillStyle = totalRefl ? pal.muted : pal.emerald;
+          ctx.beginPath();
+          ctx.ellipse(uxoX, uxoY, 18, 9, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (totalRefl) {
+            // Total internal reflection off fast sand!
+            ctx.strokeStyle = pal.rose;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(hitX, bedY);
+            ctx.lineTo(w - 28, sy + 14);
+            ctx.stroke();
+          } else {
+            const refrGraz = Math.acos(cosRefr);
+            const endX = hitX + Math.cos(refrGraz) * 145;
+            const endY = Math.min(h - 24, bedY + Math.sin(refrGraz) * 145);
+            ctx.strokeStyle = pal.emerald;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(hitX, bedY);
+            ctx.lineTo(uxoX, uxoY);
+            ctx.stroke();
+
+            // Animated pulse entering sediment
+            const u = (simTime * 0.65) % 1.0;
+            const px = u < 0.5 ? (sx + (u * 2) * (hitX - sx)) : (hitX + ((u - 0.5) * 2) * (uxoX - hitX));
+            const py = u < 0.5 ? (sy + (u * 2) * (bedY - sy)) : (bedY + ((u - 0.5) * 2) * (uxoY - bedY));
+            ctx.fillStyle = pal.amber;
+            ctx.beginPath();
+            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`c_w = 1500 m/s | c_sed = ${cSed} m/s (θ_crit = ${critGrazDeg.toFixed(1)}°)`, 14, 22);
+          ctx.fillStyle = totalRefl ? pal.rose : pal.emerald;
+          ctx.fillText(
+            totalRefl
+              ? `θ_g = ${grazDeg}° < θ_crit (${critGrazDeg.toFixed(1)}°): Post-Critical Reflection (Evanescent Only!)`
+              : `Sub-Critical Penetration: 8-Step Newton ds_refracted_time_core Focuses Buried UXO!`,
+            14, h - 12
+          );
+        }
+      }
+
+      // =====================================================================
+      // TAB 4: 3-D INSAS BATHYMETRY & THERMOCLINE AUTOFOCUS
+      // =====================================================================
+      const c4 = document.getElementById('s4Canvas3D');
+      c4.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; c4.setPointerCapture(e.pointerId); });
+      c4.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        camAz += (e.clientX - lx) * 0.008;
+        camEl = Math.max(0.12, Math.min(1.25, camEl + (e.clientY - ly) * 0.008));
+        lx = e.clientX; ly = e.clientY;
+        if (!playing) drawTab4();
+      });
+      c4.addEventListener('pointerup', () => { dragging = false; });
+      ['s4Base', 's4Coh', 's4Thermo'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab4(); });
+      });
+
+      function reliefZ(u, v) {
+        const ripples = 0.08 * Math.sin(u * 22);
+        const mound = 0.42 * Math.exp(-((u - 0.52) * (u - 0.52) + (v - 0.48) * (v - 0.48)) / 0.045);
+        const pit = -0.24 * Math.exp(-((u - 0.25) * (u - 0.25) + (v - 0.65) * (v - 0.65)) / 0.03);
+        return ripples + mound + pit;
+      }
+
+      function hueColor(phaseRad) {
+        const deg = (((phaseRad + Math.PI) / (2 * Math.PI)) * 360 + 360) % 360;
+        return `hsl(${deg.toFixed(0)}, 82%, 56%)`;
+      }
+
+      function drawTab4() {
+        const pal = getPal();
+        const Blam = Number(document.getElementById('s4Base').value);
+        const gamma = Number(document.getElementById('s4Coh').value);
+        const thermoOn = document.getElementById('s4Thermo').value === 'on';
+
+        document.getElementById('s4BaseVal').textContent = `${Blam.toFixed(1)} λ`;
+        document.getElementById('s4CohVal').textContent = gamma.toFixed(2);
+
+        // Left: 3-D Seabed Relief Mesh Colored by Bathymetric Elevation / Phase
+        {
+          const { ctx, w, h } = prepCanvas(c4);
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const cx = w * 0.5, cy = h * 0.56, sc = Math.min(w, h) * 0.36;
+          const ca = Math.cos(camAz), sa = Math.sin(camAz);
+          const ce = Math.cos(camEl), se = Math.sin(camEl);
+
+          const p3 = (x, y, z) => {
+            const x1 = x * ca - y * sa;
+            const y1 = x * sa + y * ca;
+            const z2 = y1 * se + z * ce;
+            const y2 = y1 * ce - z * se;
+            const p = 5.0 / (5.0 + y2 * 0.45);
+            return { sx: cx + x1 * sc * p, sy: cy - z2 * sc * p, depth: y2 };
+          };
+
+          const Nu = 24, Nv = 20;
+          const quads = [];
+          const phaseNoiseAmp = Math.sqrt(Math.max(0, 1 - gamma * gamma)) * 0.12;
+
+          for (let i = 0; i < Nu; i++) {
+            for (let j = 0; j < Nv; j++) {
+              const u0 = i / Nu, u1 = (i + 1) / Nu;
+              const v0 = j / Nv, v1 = (j + 1) / Nv;
+              const nJit = phaseNoiseAmp * Math.sin(i * 7.3 + j * 11.1 + simTime * 2);
+              const z00 = reliefZ(u0, v0) + nJit;
+              const z10 = reliefZ(u1, v0) + nJit;
+              const z11 = reliefZ(u1, v1) + nJit;
+              const z01 = reliefZ(u0, v1) + nJit;
+
+              const q0 = p3((u0 - 0.5) * 2.1, (v0 - 0.5) * 1.8, z00);
+              const q1 = p3((u1 - 0.5) * 2.1, (v0 - 0.5) * 1.8, z10);
+              const q2 = p3((u1 - 0.5) * 2.1, (v1 - 0.5) * 1.8, z11);
+              const q3 = p3((u0 - 0.5) * 2.1, (v1 - 0.5) * 1.8, z01);
+              quads.push({ pts: [q0, q1, q2, q3], depth: (q0.depth + q2.depth) * 0.5, zMean: (z00 + z11) * 0.5, uMean: (u0 + u1) * 0.5 });
+            }
+          }
+
+          quads.sort((a, b) => b.depth - a.depth);
+          quads.forEach(q => {
+            const wrapped = (((2 * Math.PI * Blam * (q.zMean * 0.14 + q.uMean * 0.18)) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+            ctx.fillStyle = hueColor(wrapped);
+            ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            q.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          });
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`3-D InSAS Relief + Wrapped Fringes (B = ${Blam.toFixed(1)} λ, γ = ${gamma.toFixed(2)})`, 14, 20);
+        }
+
+        // Right: 2-D Wrapped Interferogram + Thermocline Refocusing Inset
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('s4CanvasFringe'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const fringeH = Math.floor(h * 0.62);
+          const nx = 54, ny = 36;
+          const cw = (w - 24) / nx, ch = (fringeH - 28) / ny;
+          const noiseScale = Math.sqrt(Math.max(0, 1 - gamma * gamma)) * 2.6;
+
+          for (let iy = 0; iy < ny; iy++) {
+            const v = iy / ny;
+            for (let ix = 0; ix < nx; ix++) {
+              const u = ix / nx;
+              const z = reliefZ(u, v);
+              const pNoise = noiseScale * Math.sin(ix * 19.1 + iy * 31.7 + simTime * 3.0);
+              const phi = 2 * Math.PI * Blam * (u * 0.22 + z * 0.16) + pNoise;
+              const wrapped = (((phi % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+              ctx.fillStyle = hueColor(wrapped);
+              ctx.fillRect(12 + ix * cw, 22 + iy * ch, Math.ceil(cw), Math.ceil(ch));
+            }
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('2-D Interferogram Δφ ∈ [-π, +π]', 12, 16);
+
+          // Bottom Inset: sas_image Thermocline Refocusing (0.18 m -> 0.000 m, D-332 / D-337)
+          const inTop = fringeH + 10, inH = h - inTop - 12;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(12, inTop, w - 24, inH);
+
+          ctx.strokeStyle = thermoOn ? pal.emerald : pal.rose;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          const pw = w - 44;
+          for (let px = 0; px <= pw; px++) {
+            const x = ((px / pw) * 2 - 1) * 0.5; // -0.5m .. +0.5m
+            const shift = thermoOn ? 0.0 : 0.18;
+            const wid = thermoOn ? 0.025 : 0.095;
+            const env = Math.exp(-Math.pow((x - shift) / wid, 2));
+            const py = inTop + inH - 18 - env * (inH - 36);
+            if (px === 0) ctx.moveTo(22 + px, py);
+            else ctx.lineTo(22 + px, py);
+          }
+          ctx.stroke();
+
+          ctx.fillStyle = thermoOn ? pal.emerald : pal.rose;
+          ctx.fillText(
+            thermoOn
+              ? 'sas_image Profile ON: 0.000 m Offset (Razor-Sharp)'
+              : 'sas_image 1-Speed: +0.18 m Thermocline Shift & Blur!',
+            20, inTop + 16
+          );
+        }
+      }
+
+      function drawAll() {
+        if (activeTab === 'tab1') drawTab1();
+        else if (activeTab === 'tab2') drawTab2();
+        else if (activeTab === 'tab3') drawTab3();
+        else if (activeTab === 'tab4') drawTab4();
+      }
+
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (playing) {
+          simTime += dt;
+          drawAll();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', drawAll);
+      window.addEventListener('themechange', drawAll);
+      new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+
+      drawAll();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
