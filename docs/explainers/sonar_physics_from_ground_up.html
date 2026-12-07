@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonar Physics From the Ground Up — Interactive Animated Course &amp; Bit-by-Bit Pipeline</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-6xl mx-auto space-y-4">
+
+    <!-- Course Header -->
+    <header class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">GROUND-UP INTERACTIVE COURSE</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">Zero Jargon → 3-D Sonar &amp; LiveChain</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">Flank · FLS · SAS</span>
+        </div>
+        <span id="progressLabel" class="font-mono text-[var(--muted-foreground)]">Chapter 1 of 9</span>
+      </div>
+      <h1 class="text-base sm:text-xl font-bold tracking-tight">
+        Sonar Physics From the Ground Up — From Water Molecules to 3-D Imaging &amp; Bit-by-Bit <code class="font-mono">LiveChain</code>
+      </h1>
+      <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+        Start with zero sonar jargon: watch water molecules push each other, discover why ocean chemistry splits sonar into low-kHz long-range Flank and high-kHz short-range FLS/SAS, build arrays from two hydrophones up to 3-D cones, bend rays through thermoclines, and trace a single ping bit-by-bit through all 14 stages of our Simulator and GPU <code class="font-mono">LiveChain</code>.
+      </p>
+
+      <!-- 9-Chapter Progressive Navigation Strip -->
+      <nav id="chapterNav" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pt-2 border-t border-[var(--card-border)] text-xs"></nav>
+    </header>
+
+    <!-- Main Chapter Workspace -->
+    <main class="space-y-4">
+
+      <!-- 1. Plain-English Physical Picture Card -->
+      <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="chBadge" class="text-xs font-mono font-semibold text-[var(--primary)]">CHAPTER 1 · FUNDAMENTALS</span>
+          <span id="chSubtitle" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+        </div>
+        <h2 id="chTitle" class="text-base sm:text-lg font-bold"></h2>
+        <div id="chPicture" class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed space-y-2"></div>
+      </section>
+
+      <!-- 2. Interactive 60-fps Physics Animation Studio -->
+      <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 sm:p-4 space-y-3">
+        <!-- Transport Controls + Presets ("Try this!") -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--card-border)] text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btnPlay" class="px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⏸ Pause</button>
+            <button id="btnSlow" class="px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">🐢 0.25× Slow-Mo: OFF</button>
+            <button id="btnStep" class="px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">⏭ Step</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[var(--muted-foreground)] font-medium">Try this:</span>
+            <div id="presetStrip" class="flex flex-wrap items-center gap-1"></div>
+          </div>
+        </div>
+
+        <!-- Chapter 9 Extra 14-Stage Circuit Grid (shown only in Chapter 9) -->
+        <div id="stage14Panel" class="hidden space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1.5">
+              <button id="stPrevBtn" class="px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)] hover:opacity-90">← Prev Stage</button>
+              <button id="stNextBtn" class="px-2.5 py-1 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">Next Stage →</button>
+              <button id="stAutoBtn" class="px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)] hover:opacity-90">🔁 Auto-Advance: OFF</button>
+            </div>
+            <span id="stHeaderBadge" class="font-mono font-semibold text-[var(--foreground)]"></span>
+          </div>
+          <div id="stage14Grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 text-xs"></div>
+        </div>
+
+        <!-- Live Canvas -->
+        <div class="relative w-full rounded border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+          <canvas id="simCanvas" class="w-full block" style="height: 350px;"></canvas>
+        </div>
+
+        <!-- 3 Interactive Sliders -->
+        <div id="sliderGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] space-y-1">
+            <div class="flex justify-between gap-2">
+              <span id="sl0Name" class="text-[var(--muted-foreground)] font-medium"></span>
+              <span id="sl0Val" class="font-mono font-semibold tabular-nums"></span>
+            </div>
+            <input id="sl0" type="range" min="0" max="100" value="20" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] space-y-1">
+            <div class="flex justify-between gap-2">
+              <span id="sl1Name" class="text-[var(--muted-foreground)] font-medium"></span>
+              <span id="sl1Val" class="font-mono font-semibold tabular-nums"></span>
+            </div>
+            <input id="sl1" type="range" min="0" max="100" value="50" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] space-y-1">
+            <div class="flex justify-between gap-2">
+              <span id="sl2Name" class="text-[var(--muted-foreground)] font-medium"></span>
+              <span id="sl2Val" class="font-mono font-semibold tabular-nums"></span>
+            </div>
+            <input id="sl2" type="range" min="0" max="100" value="50" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+
+        <!-- 3 Live Telemetry & Plain-Word Formula Readout Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div id="m0Title" class="text-[var(--muted-foreground)]"></div>
+            <div id="m0Val" class="font-mono font-semibold text-sm mt-0.5"></div>
+          </div>
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div id="m1Title" class="text-[var(--muted-foreground)]"></div>
+            <div id="m1Val" class="font-mono font-semibold text-sm mt-0.5"></div>
+          </div>
+          <div class="p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div id="m2Title" class="text-[var(--muted-foreground)]"></div>
+            <div id="m2Val" class="font-mono font-semibold text-sm mt-0.5"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Interactive "Inside Our Code: Bit-by-Bit Simulator → Wire → LiveChain Transform" -->
+      <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold">Inside Our Suite — Bit-by-Bit Data Transform (Click Any Stage to Inspect)</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">See the exact tensors, data types, Simulator C++/Python kernels, and <code class="font-mono">LiveChain</code> / Reconstruction modules implementing this chapter's physics.</p>
+          </div>
+          <span id="codeModeTag" class="px-2 py-0.5 rounded font-mono text-xs border border-[var(--card-border)] text-[var(--muted-foreground)]"></span>
+        </div>
+
+        <!-- 3-Step Interactive Transform Selector -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+          <button data-cstep="0" class="code-step-btn p-2.5 rounded border text-left transition-colors">
+            <div class="font-mono opacity-80">1 · PHYSICAL / SCENE INPUT</div>
+            <div id="cs0Title" class="font-semibold mt-0.5 truncate"></div>
+          </button>
+          <button data-cstep="1" class="code-step-btn p-2.5 rounded border text-left transition-colors">
+            <div class="font-mono opacity-80">2 · SIMULATOR KERNEL (SYNTH)</div>
+            <div id="cs1Title" class="font-semibold mt-0.5 truncate"></div>
+          </button>
+          <button data-cstep="2" class="code-step-btn p-2.5 rounded border text-left transition-colors">
+            <div class="font-mono opacity-80">3 · LIVECHAIN / RECON KERNEL</div>
+            <div id="cs2Title" class="font-semibold mt-0.5 truncate"></div>
+          </button>
+        </div>
+
+        <!-- Detailed Tensor & Module Readout -->
+        <div class="rounded border border-[var(--card-border)] bg-[var(--background)] p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+          <div class="lg:col-span-4 space-y-1">
+            <div class="text-[var(--muted-foreground)]">Exact Source Files &amp; Functions</div>
+            <div id="codeFiles" class="font-mono font-semibold text-[var(--foreground)] break-words"></div>
+            <div class="text-[var(--muted-foreground)] pt-1">Exact Tensor Shape &amp; Dtype</div>
+            <div id="codeTensor" class="font-mono text-[var(--primary)] font-semibold break-words"></div>
+          </div>
+          <div class="lg:col-span-8 space-y-1 border-t lg:border-t-0 lg:border-l border-[var(--card-border)] pt-2 lg:pt-0 lg:pl-3">
+            <div class="text-[var(--muted-foreground)]">What Happens Bit-by-Bit</div>
+            <div id="codeDetail" class="text-[var(--foreground)] leading-relaxed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Chapter Stepper -->
+      <footer class="flex items-center justify-between gap-2 pt-1 pb-4 text-xs">
+        <button id="prevChBtn" class="px-3 py-2 rounded border border-[var(--card-border)] bg-[var(--card)] font-semibold hover:opacity-90">← Previous Chapter</button>
+        <span id="footerHint" class="text-[var(--muted-foreground)] font-mono hidden sm:inline">Tip: Use Slow-Mo (0.25×) + Step to freeze any wavefront or correlation peak!</span>
+        <button id="nextChBtn" class="px-3 py-2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">Next Chapter →</button>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const CHAPTERS = [
+        {
+          short: '1 · Pushing Water',
+          badge: 'CHAPTER 1 OF 9 · ACOUSTIC WAVES & CHEMISTRY',
+          subtitle: 'c ≈ 1500 m/s · λ = c/f · dB re 1 μPa · MgSO₄ Absorption',
+          title: '1. Sound Is Pushing Water — Why Ocean Chemistry Picks Your Frequency',
+          picture: [
+            '<p><strong>Why sonar instead of radar or lasers?</strong> Salty seawater conducts electricity, swallowing radio waves within centimetres, while cloudiness scatters light within metres. Sound works because water is both stiff and continuous: when a projector face pushes forward by micrometres, it squeezes the layer of water molecules right in front of it (<strong>compression</strong>, higher pressure); when it pulls back, that layer stretches thin (<strong>rarefaction</strong>, lower pressure). Notice the red tracer molecules below: <em>no water molecule travels to the target</em>—each molecule merely jiggles back and forth in place while the <strong>squeeze</strong> races outward at <strong>c ≈ 1500 m/s</strong> (4.4× faster than air because water is ~15,000× stiffer, yet 200,000× slower than radio at 3×10⁸ m/s—so a 12 km echo takes a full <strong>16.0 seconds</strong> round-trip!).</p>',
+            '<p><strong>Wavelength (λ = c / f), Spreading, and Ocean Salt Chemistry:</strong> Crest-to-crest spacing λ sets the smallest detail a sonar can cleanly resolve: at <strong>5 kHz</strong> (long-range Flank), λ = <strong>30 cm</strong>; at <strong>330 kHz</strong> (imaging FLS/SAS), λ = <strong>4.5 mm</strong>. Underwater pressures are quoted in <strong>dB re 1 μPa</strong>. As sound expands in open water, intensity thins out over a sphere (<strong>1/R² spherical spreading</strong>, 20 log₁₀ R one-way) or a trapped shallow waveguide cylinder (<strong>1/R</strong>, 10 log₁₀ R). Crucially, squeezing seawater also squeezes dissolved <strong>boric acid B(OH)₃ (~1 kHz)</strong> and <strong>magnesium sulfate MgSO₄ (~75 kHz)</strong> ion shells, turning high-frequency sound into heat! At 5 kHz, chemical loss is a gentle <strong>0.3 dB/km</strong>; at 330 kHz, it is <strong>~85 dB/km</strong>—which is why long-range surveillance <em>must</em> use low kHz and centimetre imaging <em>must</em> stay at short range.</p>'
+          ],
+          sliders: [
+            { name: 'Acoustic Frequency f', def: 8 },
+            { name: 'Target Range R', def: 90 },
+            { name: 'Spreading Geometry', def: 15 }
+          ],
+          presets: [
+            { label: '5 kHz Flank @ 12 km (16 s)', vals: [8, 98, 20] },
+            { label: '120 kHz FLS @ 300 m', vals: [55, 12, 10] },
+            { label: '330 kHz SAS @ 100 m', vals: [82, 4, 10] },
+            { label: 'Why 330 kHz Dies @ 3 km!', vals: [82, 35, 10] }
+          ],
+          codeTag: 'Flank (4–12 kHz) vs FLS/SAS (100–750 kHz)',
+          codeSteps: [
+            {
+              title: 'Environment T, S, z, pH',
+              files: 'python/gpusonar/acoustics.py · environment_feeds.py',
+              tensor: 'Environment(c_m_s=1500.0, T_C, S_psu, pH=8.0)',
+              detail: 'Computes 75-term TEOS-10 sound speed c(z) (verified to 6.8e-13 m/s) and François–Garrison three-term chemical attenuation α(f) = boric_acid(f) + MgSO4(f) + pure_water_viscosity(f) in dB/km.'
+            },
+            {
+              title: 'Path Loss & Pressure Scaling',
+              files: 'python/gpusonar/sonar_equation.py · libs/sim/src/synth.cpp',
+              tensor: 'float32 [C, N_samples] Pa → Volts (re 1 μPa)',
+              detail: 'Converts Source Level (dB re 1 μPa @ 1 m) minus two-way spreading and frequency-dependent exp(-α(f)·R) attenuation into physical micropascals at each hydrophone element.'
+            },
+            {
+              title: 'Time-Varying Gain (TVG) & Map Budget',
+              files: 'python/gpusonar/sim/receiver.py · libs/live/src/beamform.cpp',
+              tensor: 'PingRecord 1.1.0 float32 [C, N] → Power Map [R, B]',
+              detail: 'Analog receiver applies programmable TVG curve so near-range echoes do not clip the 16/24-bit ADC while deep 16-second whispers preserve full dynamic range.'
+            }
+          ]
+        },
+        {
+          short: '2 · Chirps & Match',
+          badge: 'CHAPTER 2 OF 9 · PULSES, CHIRPS & MATCHED FILTERING',
+          subtitle: 'ΔR = c/(2B) · Pulse Length cT · SNR Gain = 10 log₁₀(B·T)',
+          title: '2. Pings, Echoes & The Energy-Resolution Dilemma',
+          picture: [
+            '<p><strong>Why you cannot just send a louder click or a longer tone:</strong> Sound travels out and back, so range is <strong>R = c · t / 2</strong>. Suppose two targets sit <strong>1.5 m apart</strong>. If you transmit a <strong>2-second pure tone</strong>, that wave packet is <strong>3000 m long</strong> in water—the echoes from both targets overlap across 1500 m of range into one giant smear! If instead you send a tiny <strong>0.5 ms click</strong>, the echoes separate cleanly—<em>but</em> transducers have a strict peak voltage and cavitation limit, so a 0.5 ms click carries <strong>4000× less energy (-36 dB)</strong> and vanishes beneath ocean noise!</p>',
+            '<p><strong>How a Chirp + Matched Filter gives you BOTH at once:</strong> Sweep frequency smoothly across bandwidth <strong>B</strong> over duration <strong>T</strong> (e.g. 4 → 6 kHz, B = 2 kHz over T = 2 s). Now every millisecond of the long pulse wears a unique pitch! In the receiver, slide a stored copy (the <strong>replica</strong>) past the incoming noisy recording, multiplying and summing. At any wrong delay, high and low pitches fight (+ and − cancel). At the <strong>exact microsecond</strong> a target echo lines up with the replica, all 4000 cycles snap peak-to-peak in phase—compressing a 1500 m range footprint into a razor-sharp <strong>ΔR = c / (2B) = 37.5 cm</strong> spike with <strong>+36.0 dB</strong> SNR gain!</p>'
+          ],
+          sliders: [
+            { name: 'Waveform Type (Click / Tone / Chirp)', def: 85 },
+            { name: 'Sweep Bandwidth B (kHz)', def: 35 },
+            { name: 'Two-Target Separation ΔR_sep', def: 38 }
+          ],
+          presets: [
+            { label: '0.5 ms Click (Starves in Noise!)', vals: [10, 35, 38] },
+            { label: '2 s Pure Tone (1500 m Smear!)', vals: [48, 5, 38] },
+            { label: 'Flank 2 kHz Chirp → 37.5 cm (+36 dB)', vals: [88, 18, 38] },
+            { label: 'SAS 40 kHz Chirp → 1.9 cm!', vals: [88, 95, 8] }
+          ],
+          codeTag: 'WaveformType::Hfm = 4 & Lfm = 1',
+          codeSteps: [
+            {
+              title: 'Analytic Sweep Definition',
+              files: 'python/gpusonar/sim/waveform.py · record.hpp',
+              tensor: 'TxWaveform(type=HFM|LFM, f0=4e3, f1=6e3, T=2.0s)',
+              detail: 'Defines tapered passband transmit pulse s(t) (Tukey/Hann envelope) with exact instantaneous phase φ(t) stored in PingRecord 1.1.0 header.'
+            },
+            {
+              title: 'Passband Echo Synthesis',
+              files: 'libs/sim/include/sonar/sim/synth_kernel.hpp',
+              tensor: 'float32 [96, 1720320] @ fs = 102.4 kHz',
+              detail: 'Evaluates s(t - τ_retarded) across every hydrophone sample in parallel on AVX2 / CUDA / Metal, superimposing overlapping 2-second echoes plus ocean noise.'
+            },
+            {
+              title: 'FFT Baseband Pulse Compression',
+              files: 'libs/live/src/decimate.cpp · pulse_compression',
+              tensor: 'complex64 [96, 101196] = IFFT(FFT(x) · conj(FFT(rep)))',
+              detail: 'Downshifts passband volts to ~6 kHz complex baseband (17× fewer samples!) and correlates in frequency domain against the conjugate replica, boosting peak SNR by B·T (+36.0 dB).'
+            }
+          ]
+        },
+        {
+          short: '3 · Two Ears & Phase',
+          badge: 'CHAPTER 3 OF 9 · INTERFERENCE & DELAY STEERING',
+          subtitle: 'Δd = d sin θ · Δτ = (d sin θ)/c · Constructive vs Destructive',
+          title: '3. Two Ears Underwater — Path Triangles, Phase & Electronic Steering',
+          picture: [
+            '<p><strong>How two ears tell left from right without moving:</strong> Place just <strong>two hydrophones</strong> a distance <strong>d</strong> apart in the water. When a sound wave arrives dead ahead (broadside, <strong>θ = 0°</strong>), each wave crest hits both hydrophones at the exact same instant: their voltages rise and fall together (<strong>1 + 1 = 2</strong>, constructive interference). When the sound comes from off to the side at angle <strong>θ</strong>, each crest hits the nearer hydrophone first and must swim an extra right-triangle leg <strong>Δd = d sin θ</strong> (taking extra time <strong>Δτ = Δd / c</strong>) before reaching the second hydrophone!</p>',
+            '<p><strong>Turning your head purely in GPU math:</strong> If that extra leg equals half a wavelength (<strong>Δd = λ / 2</strong>, a 180° phase shift), Hydrophone 1 reads a +1 peak at the exact instant Hydrophone 2 reads a −1 trough—adding them cancels to <strong>zero</strong> (destructive interference)! By inserting a digital time delay <strong>τ_steer = (d sin θ_steer) / c</strong> on the early hydrophone before adding, we hold its signal back until it lines up peak-to-peak with the late hydrophone. Without moving a single bolt underwater, dragging <strong>θ_steer</strong> aims our listening sensitivity in any direction!</p>'
+          ],
+          sliders: [
+            { name: 'True Wave Arrival Angle θ', def: 72 },
+            { name: 'Digital Steering Knob θ_steer', def: 72 },
+            { name: 'Hydrophone Spacing d / λ', def: 50 }
+          ],
+          presets: [
+            { label: 'Broadside In-Phase (θ = 0°)', vals: [50, 50, 50] },
+            { label: 'Half-Wave Cancellation (Δd = 0.5λ → 0!)', vals: [83, 50, 75] },
+            { label: 'Steer Delay Locked onto +30°!', vals: [75, 75, 50] },
+            { label: 'Mismatched Steer (-30° vs +30°)', vals: [75, 25, 50] }
+          ],
+          codeTag: 'Exact Time-Delay & Phase Steering',
+          codeSteps: [
+            {
+              title: 'Element Lever-Arm Coordinates',
+              files: 'configs/builds/flank_face_3x32.yaml · sonar.py',
+              tensor: 'rx_positions float64 [C, 3] metres in body frame',
+              detail: 'Stores exact 3-D (x, y, z) coordinates of every hydrophone relative to vehicle reference origin.'
+            },
+            {
+              title: 'Per-Hydrophone Arrival Delay τ_c',
+              files: 'libs/sim/src/synth.cpp · synth_cuda.cu',
+              tensor: 'τ_c = (|p_tx - p_tgt| + |p_tgt - p_rx,c|) / c',
+              detail: 'Shifts each hydrophone waveform by its exact physical travel-time difference Δτ = Δd/c so raw recordings carry true inter-element phase.'
+            },
+            {
+              title: 'Sub-Sample Sinc / Baseband Delay-and-Sum',
+              files: 'libs/recon/src/sinc_table.cpp · backproject_cuda.cu',
+              tensor: 'y(r, θ) = ∑_c w_c · x_c(τ_focus(r, θ)) · exp(+i 2π f_c τ)',
+              detail: 'Interpolates each complex baseband channel at exact steering delay τ_focus using an 8-tap Kaiser-windowed sinc table + carrier phase rotation, then sums coherently.'
+            }
+          ]
+        },
+        {
+          short: '4 · 32-Phone Arrays',
+          badge: 'CHAPTER 4 OF 9 · BEAMS, SIDELOBES, GRATING LOBES & NEAR-FIELD',
+          subtitle: 'Δθ ≈ 0.89 λ/L · Hann Window (-31.5 dB) · d ≤ λ/2 · R < L²/λ',
+          title: '4. From 2 Phones to a 32-Element Array — Sharp Beams, Grating Ghosts & Curved Focus',
+          picture: [
+            '<p><strong>Why more hydrophones make a flashlight beam:</strong> Two hydrophones have a fat figure-8 pattern. Stretch the line out to <strong>N = 32 hydrophones</strong> (4.65 m long on our Flank array): in the steered direction <strong>θ₀</strong>, all 32 waves still add up to <strong>32×</strong>; move just <strong>2° off-target</strong> and the 32 phases fan all the way around 360° and cancel out! Beamwidth shrinks inversely with array length: <strong>Δθ ≈ 0.89 λ / L</strong> (~3.3° at 5 kHz). Tapering edge elements gently with a <strong>Hann window</strong> crushes side leakage (<strong>sidelobes</strong>) from −13.3 dB down to <strong>−31.5 dB</strong> so a loud freighter off to the side doesn\'t masquerade as a submarine straight ahead.</p>',
+            '<p><strong>Two classic traps—Grating Lobes & Curved Near-Field Wavefronts:</strong> (1) <em>Spatial aliasing:</em> Because a sine wave looks identical after a full 360° (1λ) slip, spacing hydrophones farther than <strong>d = λ / 2</strong> apart lets steep waves slip by a whole wavelength per phone and add up to a 100%-strength <strong>ghost twin beam (grating lobe)</strong>! On 15 cm spacing (λ/2 at 5 kHz), the 6 kHz top of our chirp hits d = 0.60λ, spawning grating ghosts that our sub-band <code class="font-mono">grating_veto</code> catches! (2) <em>Near-field curvature:</em> Closer than <strong>R &lt; L² / λ</strong>, wavefronts from a point target are curved circles, not flat lines—our time-domain <strong>backprojector</strong> focuses exact curved distances at every range!</p>'
+          ],
+          sliders: [
+            { name: 'Number of Hydrophones N', def: 100 },
+            { name: 'Element Pitch d / λ (>0.5 Aliases!)', def: 32 },
+            { name: 'Steer Angle θ₀ & Window / Near-Field', def: 75 }
+          ],
+          presets: [
+            { label: '2 Phones vs 32 Phones (Sharpness!)', vals: [0, 32, 50] },
+            { label: '32 Phones Clean d = 0.50λ (5 kHz)', vals: [100, 32, 75] },
+            { label: '6 kHz on 15 cm (d=0.60λ Grating Ghost!)', vals: [100, 52, 88] },
+            { label: 'Extreme d = 0.85λ Multiple Ghosts!', vals: [100, 90, 60] }
+          ],
+          codeTag: '241 Beams · Hann Shading · Sub-Band Grating Veto',
+          codeSteps: [
+            {
+              title: 'Array Build & Shading Weights',
+              files: 'configs/builds/flank_face_3x32.yaml · flank_face_3x40.yaml',
+              tensor: 'weights float32 [32] (Hann -31.5 dB) · d = 0.15 m or 0.09 m',
+              detail: '3x32 (d=0.15 m, 96 ch) is clean to 5 kHz; alternate 3x40 (d=0.09 m, 120 ch) stays grating-free past 8.3 kHz.'
+            },
+            {
+              title: 'Curved-Wavefront GPU Backprojection',
+              files: 'libs/recon/include/sonar/recon/backproject_kernel.hpp',
+              tensor: 'complex64 [96, N] → float32 [3, 241, 16792] (81 ms GPU)',
+              detail: 'Computes exact Euclidean distance √((x-x_c)²+(y-y_c)²+(z-z_c)²) in 48-bit ds_float for every (range, bearing) pixel—focusing both curved near-field and far-field waves identically.'
+            },
+            {
+              title: 'Split-Band Grating-Lobe Veto',
+              files: 'libs/live/src/doa.cpp · python/gpusonar/live.py',
+              tensor: 'Sub-band split [4–5 kHz] vs [5–6 kHz] → Veto Ghost',
+              detail: 'A true target stays at the same bearing θ across all frequencies, whereas a 6 kHz grating lobe shifts angle with λ and disappears in the 4–5 kHz half-band—eliminating 5/5 false grating tracks!'
+            }
+          ]
+        },
+        {
+          short: '5 · The 3-D Cone',
+          badge: 'CHAPTER 5 OF 9 · 3-D AMBIGUITY & THREE ARCHITECTURES',
+          subtitle: 'Cone of Ambiguity · 3-Row Vernier · Mills Cross · SAS D/2 + InSAS',
+          title: '5. Why One Line Can\'t Tell Up From Down — The 3-D Cone & 3 Ways We Break It',
+          picture: [
+            '<p><strong>Spin a triangle around a straight stick:</strong> A single horizontal line of hydrophones along the x-axis only knows how far a target is (<strong>R</strong>) and its angle to that line (<strong>θ</strong>). Spin that target in a circle around the line: every point on that <strong>3-D Cone of Ambiguity</strong> has the <em>exact same distance to every single hydrophone</em>! A surface ship ahead-and-up and a deep wreck ahead-and-down on the same cone ring land on the <strong>exact same time sample</strong> across all 32 channels (<strong>elevation collapse / layover</strong>).</p>',
+            '<p><strong>How our three sonar families conquer the 3rd dimension:</strong><br/>• <strong>(a) Flank Stacked Rows (Vernier Interferometry):</strong> Stack 3 horizontal rows at unequal heights <code class="font-mono">[-0.75, -0.20, +0.75] m</code>. Like a clock\'s hour and minute hands, the tight 0.55 m pair unwraps the 360° phase ambiguity of the sharp 1.50 m pair to pinpoint vertical angle!<br/>• <strong>(b) FLS Mills Cross (Tx × Rx):</strong> A vertical transmit bar projects a thin horizontal sheet of sound while a horizontal receive bar listens in vertical fans—only their 3-D intersection spotlight lights up (using 64+64 instead of 4096 elements)!<br/>• <strong>(c) SAS + InSAS (Moving Synthetic Aperture):</strong> Swimming along-track synthesizes a 15–22 m virtual array whose footprint grows with range R, canceling R and λ to achieve constant <strong>Δx = D / 2 ≈ 2 cm</strong> resolution at any range, while 2 vertical rows measure 3-D seabed height!</p>'
+          ],
+          sliders: [
+            { name: '3-D Sonar Architecture', def: 0 },
+            { name: 'True Contact Elevation Angle φ', def: 72 },
+            { name: '3-D Camera Orbit Angle', def: 35 }
+          ],
+          presets: [
+            { label: '1-D Line: Ambiguous Cone Collision!', vals: [0, 72, 35] },
+            { label: 'Flank 3-Row Vernier Unwrapping', vals: [35, 72, 35] },
+            { label: 'FLS Mills Cross (Tx Sheet × Rx Fan)', vals: [68, 65, 42] },
+            { label: 'SAS Constant Δx = D/2 + InSAS Height', vals: [98, 30, 52] }
+          ],
+          codeTag: '3-Row Flank · Mills Cross / 16×64 FLS · InSAS',
+          codeSteps: [
+            {
+              title: 'Multi-Row / Crossed / Moving Geometry',
+              files: 'flank_face_3x32.yaml · fls_330k_cross.yaml · sas_minsas120.yaml',
+              tensor: '3×32 Flank | Tx_vert × Rx_horiz FLS | Multi-ping SAS Pose',
+              detail: 'Configures vertical baseline offsets z = [-0.75, -0.20, +0.75] m, steered Mills Cross transmit elevation cones, or overlapping DPCA ping trajectories.'
+            },
+            {
+              title: '3-D Cone & Mesh Synthesis',
+              files: 'libs/sim/src/synth_cuda.cu · sim/mesh_targets.py',
+              tensor: 'line_directivity(φ_tx) + MeshBVH PO/SBR 3-D facets',
+              detail: 'Applies physical vertical transmit beam cones and traces 3-D Kirchhoff + corner-bounce glints plus acoustic shadows on shipwrecks and hulls.'
+            },
+            {
+              title: 'Vernier Elevation, 3-D Volume & InSAS',
+              files: 'elevation.cpp · recon/mills_cross.py · recon/sas.py + motion.py',
+              tensor: 'Vernier z_est | Voxel [Az, El, R] | InSAS Bathymetry z(x,y)',
+              detail: 'Flank steers 121 roll-compensated vertical beams at detections; FLS forms 3-D cross/planar volumes; SAS runs sub-mm Ceres DPCA micronavigation + two-row Δφ interferometry.'
+            }
+          ]
+        },
+        {
+          short: '6 · Bending Rays',
+          badge: 'CHAPTER 6 OF 9 · OCEAN REFRACTION, SHADOWS & ROUGH WAVES',
+          subtitle: 'Snell cos θ / c(z) = const · Shadow Zones · Convergence Zones · Rough Facets',
+          title: '6. Why Sound Bends in the Ocean — Shadow Zones, Ducts & Wind-Whipped Waves',
+          picture: [
+            '<p><strong>The Lawnmower Rule (Snell\'s Law without tears):</strong> Push a two-wheeled lawnmower at an angle from fast pavement onto thick, slow grass: the wheel that hits the grass first slows down while the other wheel keeps rolling fast—<strong>pivoting the mower toward the slower grass</strong>! Ocean wavefronts do the exact same thing (<strong>cos θ(z) / c(z) = constant</strong>): <em>sound always bends toward slower sound speed!</em> Sound speeds up with <strong>warmth</strong> (+4 m/s per °C), <strong>salinity</strong>, and <strong>deep-water pressure squeeze</strong> (+17 m/s per km).</p>',
+            '<p><strong>Three ocean personalities + Wind-whipped surfaces:</strong><br/>• <strong>Summer Thermocline → Shadow Zone:</strong> Warm sunlit top water over cold deep water bends rays downward, leaving a silent <strong>Shadow Zone</strong> (past 8.85 km in our temperate flank scene) where direct sound skips right under shallow targets!<br/>• <strong>Winter Surface Duct:</strong> Wind mixes top temperatures flat, so pressure makes c increase slightly with depth—bending rays <em>upward</em> to skip endlessly along the surface.<br/>• <strong>Deep SOFAR Convergence Zone (CZ):</strong> Below ~1100 m, crushing pressure bends steep rays back up to the surface <strong>55 km away</strong> in focused caustic rings!<br/>• <strong>Rough Wind Waves:</strong> A calm sea is an upside-down acoustic mirror (<em>Lloyd\'s mirror</em>, R ≈ −1); wind waves shatter that mirror into tilted facets that trail a shimmering <strong>50–100 ms tail</strong> behind every echo!</p>'
+          ],
+          sliders: [
+            { name: 'Ocean Sound-Speed Profile c(z)', def: 10 },
+            { name: 'Source Launch Depth', def: 28 },
+            { name: 'Wind Sea State & Boundary Bounces', def: 75 }
+          ],
+          presets: [
+            { label: 'Summer Thermocline → 8.85 km Shadow!', vals: [10, 28, 30] },
+            { label: 'Winter Surface Duct Trapping', vals: [42, 12, 45] },
+            { label: 'Deep SOFAR Convergence Zone (55 km)', vals: [74, 38, 20] },
+            { label: 'Rough Sea State 5 Facet Tail!', vals: [10, 28, 95] }
+          ],
+          codeTag: 'paths: own (35/35 Parity) & imaging_profile',
+          codeSteps: [
+            {
+              title: 'Clean-Room Curved Eigenray Tracer',
+              files: 'libs/sim/src/own_rays.cpp · sim/own_rays.py',
+              tensor: 'Eigenrays[(τ_m, A_m, KMAH_caustic, surf/bot bounces)]',
+              detail: 'Integrates Snell ray fans with 8× critical-wedge refinement and asymmetric partition-of-unity hat beams (passing 35/35 Bellhop parity gates + Nx2D 3-D bathymetry slices).'
+            },
+            {
+              title: 'Dahl Rough-Surface Time Spread',
+              files: 'python/gpusonar/sim/timespread.py · surface.py',
+              tensor: 'Impulse Taps[(Δτ_k, complex_weight_k)] (50–100 ms)',
+              detail: 'Models wind-wave Bragg/facet forward scatter (Chapman–Harris loss + Dahl 2004 spatial coherence length) as delayed stochastic taps behind surface-bounced arrivals.'
+            },
+            {
+              title: 'Device-Resident Refracted Backprojection',
+              files: 'libs/live/src/imaging_profile.cpp · multipath_depth.cpp',
+              tensor: 'BpProfileTable GPU [R, z] + 0-ULP >8.85 km Fallback',
+              detail: 'Focuses curved rays accurately inside the 8.85 km refracted horizon (-3.94 → -0.02 m bias), falls back cleanly to 1-speed delay in the shadow zone, and solves curved-ray bounce depth!'
+            }
+          ]
+        },
+        {
+          short: '7 · Clutter & CFAR',
+          badge: 'CHAPTER 7 OF 9 · REVERBERATION, WENZ NOISE & ADAPTIVE CFAR',
+          subtitle: 'R⁻³ Reverb Decay · Guard & Training Cells · Smallest-Of · 60 m Tail Merge',
+          title: '7. Finding a Whisper in Ocean Clutter — Reverberation, Noise & Sliding CFAR',
+          picture: [
+            '<p><strong>Why a fixed alarm threshold always fails in the ocean:</strong> Right after a ping fires, millions of wave ripples and sand grains close to the sonar roar back loud <strong>reverberation</strong> that decays steeply with range (<strong>~R⁻³</strong>), eventually settling into steady background <strong>Wenz ocean noise</strong> (distant shipping hum + wind spray). A fixed threshold high enough not to scream at 1 km is stone-deaf at 10 km; low enough to hear a 10 km submarine, it triggers thousands of false alarms at short range!</p>',
+            '<p><strong>How a sliding CFAR (Constant False Alarm Rate) window adapts:</strong> For every <strong>Cell Under Test (CUT)</strong>, look at neighbouring <strong>Left &amp; Right Training Cells</strong> to measure the local background floor right there, skipping immediate <strong>Guard Cells</strong> so the target\'s own width doesn\'t poison the background average. Better yet: if a quiet contact sits right next to a loud rocky outcrop or 14-bounce clutter wall, ordinary <strong>Mean CFAR</strong> averages the rock into the right window and jumps +20 dB right over the target—whereas <strong>Smallest-Of CFAR (SO-CFAR)</strong> takes <code class="font-mono">min(Left, Right)</code>, trusting the quiet side! Finally, our <strong>100 m hull detector</strong> sums multi-highlight ships while a <strong>60 m tail guard</strong> merges rough-wave facet tails into one clean contact!</p>'
+          ],
+          sliders: [
+            { name: 'Inspect CFAR Window Position', def: 52 },
+            { name: 'Detector Algorithm (Fixed / Mean / SO-CFAR)', def: 90 },
+            { name: 'Rough-Wave 60 m Tail Guard', def: 85 }
+          ],
+          presets: [
+            { label: 'Fixed Threshold (False Alarms + Misses!)', vals: [35, 10, 15] },
+            { label: 'Mean CFAR Masked Next to Rock Wall!', vals: [55, 50, 15] },
+            { label: 'Smallest-Of CFAR Unmasks Contact!', vals: [55, 92, 15] },
+            { label: 'SO-CFAR + 60 m Rough-Wave Tail Merge!', vals: [55, 92, 90] }
+          ],
+          codeTag: 'FLK-3 ≤ 1e-3 False Alarms/Ping Proven over 20,000 Pings',
+          codeSteps: [
+            {
+              title: 'Boundary Reverberation & Wenz Noise',
+              files: 'python/gpusonar/sim/reverb.py · noise.py · ambient.py',
+              tensor: 'Reverb Rings (Ellis/Lambert/APL-UW) + Correlated Wenz',
+              detail: 'Synthesizes realistic surface/bottom bistatic reverberation rings plus spatially correlated isotropic Wenz noise (shipping + wind + thermal).'
+            },
+            {
+              title: 'Multi-Scale Sample / Cell / 100 m Hull CFAR',
+              files: 'libs/live/src/detector.cpp · detector_cuda.cu',
+              tensor: 'Power [241, 16792] → Calibrated Z-Scores (cal_s350e7)',
+              detail: 'Runs three matched spatial scales simultaneously (single 0.375 m sample, local cell mean, and 100 m top-5 ship-hull sum) calibrated to ≤ 1.0e-3 false alarms/ping at 95% confidence.'
+            },
+            {
+              title: 'Smallest-Of Debiasing & 60 m Tail Merge',
+              files: 'libs/live/src/detector.cpp · cluster.cpp',
+              tensor: 'cfar.background="smallest_of" · tail_span_m=60.0',
+              detail: 'Takes min(left_bg, right_bg) (+29.7 dB shallow margin recovery next to multipath walls!) and raises a decaying 60 m envelope behind strong peaks to veto rough-surface facet split tracks.'
+            }
+          ]
+        },
+        {
+          short: '8 · Motion & Tracks',
+          badge: 'CHAPTER 8 OF 9 · RETARDED MOTION, DOPPLER STRETCH & JPDA TRACKS',
+          subtitle: '16 s = 32 m AUV Motion · η = 1 + 2v/c · HFM vs LFM · JPDA World Tracks',
+          title: '8. Everything Moving — Non-Stop-and-Hop, Broadband Doppler & Multi-Ping Tracking',
+          picture: [
+            '<p><strong>Why "Stop-and-Hop" breaks underwater:</strong> Radar pulses return in microseconds, so radar engineers pretend the vehicle freezes still during each ping. During a 16-second 12 km sonar ping, an AUV swimming at 2 m/s travels <strong>32 metres (>100 wavelengths!)</strong> and yaws <strong>3.2°</strong>! Using the frozen transmit pose points beams <strong>670 m off-target</strong> at 12 km and ruins synthetic apertures. Both our simulator and 48-bit GPU backprojector solve exact <strong>retarded arrival time RX(τ)</strong>—finding where every hydrophone actually sits at the instant each echo arrives!</p>',
+            '<p><strong>Why Doppler stretches waveforms (and why HFM beats LFM):</strong> A target closing at radial speed <strong>v_r</strong> compresses the entire echo in time by <strong>η ≈ 1 + 2 v_r / c</strong>. On a <strong>Linear Chirp (LFM)</strong>, stretching time changes the sweep slope—at +5 m/s on a 2 s flank chirp, echo and replica drift 6.7 cycles out of step, smashing the peak by <strong>−15 dB</strong>! On a <strong>Hyperbolic Chirp (HFM)</strong> (where wave <em>period</em> sweeps linearly), time-stretching merely shifts the curve sideways by a clean offset—keeping a razor-sharp <strong>−0.3 dB</strong> peak at any speed! Across multiple pings in fixed <strong>East-North-Up world coordinates</strong>, stationary rocks stay pinned while moving ships link into <strong>Kalman / JPDA</strong> tracks!</p>'
+          ],
+          sliders: [
+            { name: 'Target Radial Speed v_r (m/s)', def: 78 },
+            { name: 'Ownship Speed & Turn Rate', def: 68 },
+            { name: 'HFM Range-Doppler Walk Fix & JPDA', def: 90 }
+          ],
+          presets: [
+            { label: 'Stationary Target (LFM & HFM Equal)', vals: [22, 68, 90] },
+            { label: 'Fast Target +6 m/s: LFM Collapses -16 dB!', vals: [92, 68, 20] },
+            { label: 'Fast Target +6 m/s: HFM + Walk Fix @ 0.0 m!', vals: [92, 68, 95] },
+            { label: 'High Ownship Turn: Frozen TX Fails 670 m!', vals: [65, 100, 95] }
+          ],
+          codeTag: '48-Bit ds_float Retarded RX(τ) · HFM · JPDA',
+          codeSteps: [
+            {
+              title: 'Retarded Arrival Solver & HFM Reseed=8',
+              files: 'libs/sim/include/sonar/sim/synth_kernel.hpp',
+              tensor: '(4, 4)-pass retarded τ(t) + HFM closed-form phase',
+              detail: 'Iteratively solves exact moving-tx to moving-target to moving-rx round-trip time at every sample, re-seeding HFM phase every 8 samples (≤2.1e-7 peak diff, 30% faster).'
+            },
+            {
+              title: '48-Bit ds_float GPU Pose Interpolation',
+              files: 'libs/core/include/sonar/core/ds_float.hpp · backproject_cuda.cu',
+              tensor: 'ds_float (float32 hi + float32 lo) rx_ref(τ)',
+              detail: 'Avoids float32 precision loss over km ranges + sub-mm phases on GPU/Metal while evaluating 3-iteration retarded receiver pose rx_ref(τ) per pixel.'
+            },
+            {
+              title: 'JPDA Multi-Target Tracker & Classifier',
+              files: 'libs/live/src/tracker.cpp · classify.cpp',
+              tensor: 'ENU Track[x, y, vx, vy] → mover | static | multipath',
+              detail: 'Associates crossing tracks in clutter via Joint Probabilistic Data Association (-62.7% RMS error, 0 swaps), subtracts 6.0s·v_r HFM range walk, and classifies world kinematics.'
+            }
+          ]
+        },
+        {
+          short: '9 · 14-Stage Pipeline',
+          badge: 'CHAPTER 9 OF 9 · END-TO-END BIT-BY-BIT PING WALKTHROUGH',
+          subtitle: 'Simulator (Stages 1–6) → GSFB UDP / PingRecord 1.1.0 → LiveChain (Stages 7–14)',
+          title: '9. End-to-End Ping Walkthrough — Simulator → Wire → LiveChain Bit-by-Bit',
+          picture: [
+            '<p><strong>Follow one physical ping through every tensor and source file in our codebase:</strong> Click <strong>Next Stage →</strong> (or turn on <strong>🔁 Auto-Advance</strong>) below to step through all <strong>14 stages</strong> of a 12 km Flank ping. Stages <strong>1–6 (Amber — Simulator)</strong> start from 6-DOF vehicle trajectories, curved waveguide eigenrays, and rough sea-surface facets to synthesize 96 channels × 1.72 million 102.4 kHz voltage samples with realistic board clock drift and 38–48 kHz sync bursts on the wire (<code class="font-mono">GSFB</code> UDP packets / <code class="font-mono">PingRecord 1.1.0</code>).</p>',
+            '<p>Stages <strong>7–14 (Emerald — LiveChain, held bit-for-bit equal in Python &amp; C++)</strong> ingest those raw packets without cheating: synchronizing board clocks to &lt;0.1 μs, downshifting to 6 kHz complex baseband, compressing the 2 s HFM chirp by +36 dB, focusing 241 × 3 beams on the GPU in 81 ms via 48-bit <code class="font-mono">ds_float</code> + <code class="font-mono">BpProfileTable</code>, running multi-scale Smallest-Of CFAR, unwrapping 3-row Vernier elevation &amp; Snell ray depth, associating world-frame JPDA tracks, and outputting verified <code class="font-mono">mover | static | multipath</code> contacts!</p>'
+          ],
+          sliders: [
+            { name: 'Pipeline Stage Selector (1..14)', def: 0 },
+            { name: 'Target Echo Strength (SNR)', def: 70 },
+            { name: 'Sea State / Clutter Difficulty', def: 45 }
+          ],
+          presets: [
+            { label: 'Stage 2: Curved Eigenrays (own_rays)', vals: [8, 70, 45] },
+            { label: 'Stage 6: Wire GSFB + 38–48 kHz Sync', vals: [39, 70, 45] },
+            { label: 'Stage 10: GPU 241-Beam Backprojection', vals: [70, 75, 45] },
+            { label: 'Stage 14: World JPDA Track + Classifier', vals: [100, 75, 45] }
+          ],
+          codeTag: 'Python live.py === C++ libs/live Parity',
+          codeSteps: [
+            {
+              title: 'Simulator Stages 1–6 (Physics → Volts)',
+              files: 'own_rays.cpp · timespread.py · synth_cuda.cu · receiver.py',
+              tensor: 'Scene → Eigenrays → float32 [96, 1720320] @ 102.4 kHz',
+              detail: 'Produces unprivileged raw ADC voltage streams across 12 independent 8-channel boards complete with clock skew, reverberation, Wenz noise, T170 direct blast, and sync bursts.'
+            },
+            {
+              title: 'Wire Boundary (GSFB UDP / PingRecord)',
+              files: 'libs/live/src/udp_source.cpp · board_merge.cpp · record.hpp',
+              tensor: 'GSFB UDP Frames / HDF5 PingRecord 1.1.0 + DLPack',
+              detail: 'Identical binary contract shared by simulation, replay, Holoscan Sensor Bridge (HSB), and future AUV wet-end hardware.'
+            },
+            {
+              title: 'LiveChain Stages 7–14 (Volts → Tracks)',
+              files: 'sync.cpp → decimate → pulse_compress → beamform → detector → elevation → tracker → classify',
+              tensor: 'float32 [96, 1.72M] → complex64 [96, 101k] → Map [3, 241, 16.8k] → Tracks',
+              detail: 'Runs in 80.99 ms/ping on an L4 GPU (within a 16.8 s ping cycle = >200× real-time margin!), held equal between Python and C++ by test_live_cpp.py.'
+            }
+          ]
+        }
+      ];
+
+      const STAGES_14 = [
+        { id: 1, side: 'SIM 1', short: '1 · Pose & ω×L', name: 'Trajectory & Lever-Arm Pose', py: 'sim/scene.py · trajectory.py', cpp: 'libs/core/include/sonar/core/trajectory.hpp', inT: '6-DOF Waypoints + INS/DVL rates', outT: 'Pose6DOF(t_tx), continuous Pose6DOF(t_rx), ω × L_c', note: 'Computes exact moving transmitter and per-hydrophone lever-arm trajectories across the full 16.8 s listen window (no stop-and-hop).' },
+        { id: 2, side: 'SIM 2', short: '2 · Eigenrays', name: 'Waveguide Path Finder', py: 'sim/own_rays.py · refraction.py', cpp: 'libs/sim/src/own_rays.cpp', inT: 'SSP c(z), Bathymetry z_b(x,y), Tx/Tgt pos', outT: 'EigenrayList[(τ_m, A_m, θ_tx, θ_rx, KMAH, bounces)]', note: 'Traces curved Snell rays + asymmetric hat beams (35/35 Bellhop parity) across direct, surface-reflected, and bottom-bounce paths.' },
+        { id: 3, side: 'SIM 3', short: '3 · Aspect & Dahl', name: 'Target Aspect & Rough-Surface Spread', py: 'sim/mesh_targets.py · timespread.py', cpp: 'MeshBVH PO/SBR + TimeSpreadProvider', inT: 'Eigenrays + 3-D Mesh / Hull + Wind U₁₀', outT: 'SpreadArrivals[(τ_m + Δτ_k, A_m·w_k, φ_mk)]', note: 'Evaluates 3-D Kirchhoff/SBR target aspect highlights and convolves surface bounces with Dahl (2004) wind-roughened delayed facets.' },
+        { id: 4, side: 'SIM 4', short: '4 · Synth [C,N]', name: 'Channel Waveform Synthesis', py: 'sim/simulator.py', cpp: 'synth.cpp (AVX2 0-ULP) · synth_cuda.cu', inT: 'SpreadArrivals + TxWaveform (HFM=4, 4–6 kHz)', outT: 'Acoustic Pressure float32 [96, 1720320] Pa', note: 'Solves (4,4)-pass retarded arrival time per hydrophone and evaluates HFM phase (reseed=8) across 16.8 s @ 102.4 kHz.' },
+        { id: 5, side: 'SIM 5', short: '5 · Reverb+Wenz', name: 'Reverberation & Wenz Ambient Noise', py: 'sim/reverb.py · sim/noise.py', cpp: 'libs/sim/src/reverb_cuda.cu · passive_stream.cpp', inT: 'Clean Echoes [96, 1.72M] + Seafloor/Wind', outT: 'Total Pressure float32 [96, 1720320] Pa', note: 'Superimposes R⁻³ boundary reverberation rings, spatially correlated Wenz ocean noise, and streaming DEMON ship signatures.' },
+        { id: 6, side: 'SIM 6', short: '6 · ADC & GSFB', name: 'Analog Receiver, Clocks & Sync Chirp', py: 'sim/receiver.py', cpp: 'libs/live/src/udp_source.cpp · record_file.hpp', inT: 'Hydrophone Pa + Board Skew (offset + ppm)', outT: 'GSFB UDP Frames / PingRecord 1.1.0 float32 [96, 1.72M]', note: 'Applies TVG, analog filter dispersion, T170 direct blast, per-board clock offset+drift, ADC quantization, and 38–48 kHz sync bursts.' },
+        { id: 7, side: 'LIVE 7', short: '7 · Clock Sync', name: 'Stream Assembly & Board Clock Sync', py: 'gpusonar/sync.py', cpp: 'libs/live/src/board_merge.cpp · sync.cpp', inT: 'Unsynced 12×8-ch GSFB UDP streams', outT: 'Clock-Aligned float32 [96, 1720320] (<0.1 μs)', note: 'Correlates 38–48 kHz calibration bursts (3.1 ms clear of T170 blast) to measure and resample away per-board offset & clock drift.' },
+        { id: 8, side: 'LIVE 8', short: '8 · Decimate IQ', name: 'Passband → Baseband & Tonal Notch', py: 'gpusonar/processing.py · tonal.py', cpp: 'libs/live/src/decimate.cpp · tonal.cpp', inT: 'Real Passband float32 [96, 1720320] @ 102.4 kHz', outT: 'Analytic Baseband complex64 [96, 101196] @ ~6 kHz', note: 'Mixes carrier to DC, low-pass decimates 17× without aliasing, and notches narrowband machinery tonals.' },
+        { id: 9, side: 'LIVE 9', short: '9 · Matched Flt', name: 'Matched Filter (Pulse Compression)', py: 'gpusonar/doppler.py', cpp: 'dsp/pulse_compress · doppler_cuda.cu', inT: 'Baseband Echoes complex64 [96, 101196]', outT: 'Compressed Range Bins complex64 [96, 101196] (+36 dB)', note: 'FFT cross-correlation with conjugate 2 s HFM replica compresses 1500 m pulse into 0.375 m range bins (+36.0 dB SNR gain).' },
+        { id: 10, side: 'LIVE 10', short: '10 · Backproject', name: 'GPU Time-Domain Backprojection + c(z)', py: 'gpusonar/recon/profile.py', cpp: 'backproject_cuda.cu + imaging_profile.cpp', inT: 'Compressed [96, 101196] + BpProfileTable c(z)', outT: 'Beam-Range Power float32 [3, 241, 16792]', note: 'Focuses 241 beams × 3 rows in 48-bit ds_float using retarded rx_ref(τ) and curved Snell travel-time tables in 80.99 ms/ping on GPU.' },
+        { id: 11, side: 'LIVE 11', short: '11 · SO-CFAR', name: 'Multi-Scale CFAR, Hull Sum & Tail Merge', py: 'gpusonar/detect.py', cpp: 'libs/live/src/detector.cpp · detector_cuda.cu', inT: 'Row-Summed Power Map float32 [241, 16792]', outT: 'Detection Clusters[(r_m, bearing_deg, snr_db)]', note: 'Evaluates sample + cell + 100 m top-5 hull scales with Smallest-Of background and 60 m rough-surface tail suppression (FLK-3 ≤ 1e-3).' },
+        { id: 12, side: 'LIVE 12', short: '12 · Vernier+SBL', name: '3-Row Vernier Elevation & Ray Depth', py: 'elevation.py · multipath_depth.py', cpp: 'elevation.cpp · multipath_depth.cpp · doa.cpp', inT: '3-Row Complex Beams at Detections + SSP c(z)', outT: '3-D Contact(z_est ± 2σ_z, SBL bearing, veto_ok)', note: 'Unwraps unequal 3-row [-0.75,-0.20,+0.75] m phase, fuses curved Snell ray-ladder bounce lag, and runs 10 ms SBL DOA + grating_veto.' },
+        { id: 13, side: 'LIVE 13', short: '13 · JPDA Track', name: 'World-Frame Tracking & Echo Grouping', py: 'gpusonar/live.py', cpp: 'libs/live/src/tracker.cpp', inT: '3-D Contacts + Ownship World Pose ENU', outT: 'Active Tracks[ENU pos, vel, cov, parent_id]', note: 'Associates multi-ping contacts via Kalman / JPDA (-62.7% RMS error), removes 6.0 s·v_r HFM range walk, and groups multipath bounces.' },
+        { id: 14, side: 'LIVE 14', short: '14 · Classify', name: 'Kinematic Track Classification', py: 'gpusonar/classify.py', cpp: 'libs/live/src/classify.cpp', inT: 'World Track History + Bathymetry / Walls', outT: 'Tactical Label: mover | static | multipath | uncertain', note: 'Fits weighted world velocity, applies max_step_fraction wake-hop guard, and vetoes wall/seabed mirror ghosts.' }
+      ];
+
+      // State & DOM bindings
+      let curCh = 0;
+      let curCodeStep = 0;
+      let curStage14 = 0;
+      let autoStage14 = false;
+      let playing = true;
+      let slowMo = false;
+      let simTime = 0;
+      let lastTs = performance.now();
+
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+      const sl0 = document.getElementById('sl0');
+      const sl1 = document.getElementById('sl1');
+      const sl2 = document.getElementById('sl2');
+
+      function getPal() {
+        const isLight = document.documentElement.classList.contains('light');
+        const st = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          fg: st.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: st.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+          border: st.getPropertyValue('--card-border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+          bg: isLight ? '#f8fafc' : '#070d19',
+          panel: isLight ? '#f1f5f9' : '#0f172a',
+          cyan: isLight ? '#0284c7' : '#38bdf8',
+          teal: isLight ? '#0d9488' : '#2dd4bf',
+          amber: isLight ? '#d97706' : '#fbbf24',
+          rose: isLight ? '#e11d48' : '#fb7185',
+          emerald: isLight ? '#059669' : '#34d399',
+          violet: isLight ? '#7c3aed' : '#a78bfa'
+        };
+      }
+
+      function alphaFG(fKhz) {
+        const f2 = fKhz * fKhz;
+        return (0.106 * f2) / (1 + f2) + (0.52 * 1.23 * 75 * f2) / (5625 + f2) + 0.00049 * f2;
+      }
+
+      function setMetrics(t0, v0, t1, v1, t2, v2) {
+        document.getElementById('m0Title').textContent = t0;
+        document.getElementById('m0Val').textContent = v0;
+        document.getElementById('m1Title').textContent = t1;
+        document.getElementById('m1Val').textContent = v1;
+        document.getElementById('m2Title').textContent = t2;
+        document.getElementById('m2Val').textContent = v2;
+      }
+
+      function renderNav() {
+        const nav = document.getElementById('chapterNav');
+        nav.innerHTML = '';
+        CHAPTERS.forEach((ch, idx) => {
+          const btn = document.createElement('button');
+          const active = idx === curCh;
+          btn.className = active
+            ? 'px-2.5 py-1.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors'
+            : 'px-2.5 py-1.5 rounded font-medium bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--card-border)] hover:text-[var(--foreground)] transition-colors';
+          btn.textContent = ch.short;
+          btn.addEventListener('click', () => loadChapter(idx));
+          nav.appendChild(btn);
+        });
+      }
+
+      function renderCodeInspector() {
+        const ch = CHAPTERS[curCh];
+        document.getElementById('codeModeTag').textContent = ch.codeTag;
+        document.getElementById('cs0Title').textContent = ch.codeSteps[0].title;
+        document.getElementById('cs1Title').textContent = ch.codeSteps[1].title;
+        document.getElementById('cs2Title').textContent = ch.codeSteps[2].title;
+
+        document.querySelectorAll('.code-step-btn').forEach(btn => {
+          const idx = Number(btn.dataset.cstep);
+          const active = idx === curCodeStep;
+          btn.className = active
+            ? 'code-step-btn p-2.5 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] text-left transition-colors'
+            : 'code-step-btn p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] text-left transition-colors';
+        });
+
+        const cs = ch.codeSteps[curCodeStep];
+        document.getElementById('codeFiles').textContent = cs.files;
+        document.getElementById('codeTensor').textContent = cs.tensor;
+        document.getElementById('codeDetail').textContent = cs.detail;
+      }
+
+      function renderStage14Grid() {
+        const panel = document.getElementById('stage14Panel');
+        if (curCh !== 8) {
+          panel.classList.add('hidden');
+          return;
+        }
+        panel.classList.remove('hidden');
+        const st = STAGES_14[curStage14];
+        document.getElementById('stHeaderBadge').textContent = `[${st.side}] Stage ${st.id}/14: ${st.name}`;
+
+        const grid = document.getElementById('stage14Grid');
+        grid.innerHTML = '';
+        STAGES_14.forEach((s, idx) => {
+          const b = document.createElement('button');
+          const active = idx === curStage14;
+          const isSim = idx < 6;
+          b.className = active
+            ? 'p-1.5 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] text-left font-semibold'
+            : 'p-1.5 rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] text-left';
+          b.innerHTML = `<div class="font-mono text-xs opacity-75">${isSim ? 'SIM' : 'LIVE'} ${s.id}</div><div class="truncate text-xs">${s.short.split('· ')[1]}</div>`;
+          b.addEventListener('click', () => {
+            curStage14 = idx;
+            autoStage14 = false;
+            document.getElementById('stAutoBtn').textContent = '🔁 Auto-Advance: OFF';
+            sl0.value = Math.round((idx / 13) * 100);
+            renderStage14Grid();
+            draw();
+          });
+          grid.appendChild(b);
+        });
+      }
+
+      function loadChapter(idx) {
+        curCh = Math.max(0, Math.min(CHAPTERS.length - 1, idx));
+        const ch = CHAPTERS[curCh];
+        document.getElementById('progressLabel').textContent = `Chapter ${curCh + 1} of ${CHAPTERS.length}`;
+        document.getElementById('chBadge').textContent = ch.badge;
+        document.getElementById('chSubtitle').textContent = ch.subtitle;
+        document.getElementById('chTitle').textContent = ch.title;
+        document.getElementById('chPicture').innerHTML = ch.picture.join('');
+
+        document.getElementById('sl0Name').textContent = ch.sliders[0].name;
+        document.getElementById('sl1Name').textContent = ch.sliders[1].name;
+        document.getElementById('sl2Name').textContent = ch.sliders[2].name;
+        sl0.value = ch.sliders[0].def;
+        sl1.value = ch.sliders[1].def;
+        sl2.value = ch.sliders[2].def;
+
+        const pStrip = document.getElementById('presetStrip');
+        pStrip.innerHTML = '';
+        ch.presets.forEach(pr => {
+          const b = document.createElement('button');
+          b.className = 'px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] text-xs';
+          b.textContent = pr.label;
+          b.addEventListener('click', () => {
+            sl0.value = pr.vals[0];
+            sl1.value = pr.vals[1];
+            sl2.value = pr.vals[2];
+            if (curCh === 8) {
+              curStage14 = Math.min(13, Math.round((pr.vals[0] / 100) * 13));
+              renderStage14Grid();
+            }
+            draw();
+          });
+          pStrip.appendChild(b);
+        });
+
+        document.getElementById('prevChBtn').disabled = curCh === 0;
+        document.getElementById('prevChBtn').style.opacity = curCh === 0 ? '0.45' : '1';
+        document.getElementById('nextChBtn').disabled = curCh === CHAPTERS.length - 1;
+        document.getElementById('nextChBtn').style.opacity = curCh === CHAPTERS.length - 1 ? '0.45' : '1';
+
+        curCodeStep = 0;
+        renderNav();
+        renderCodeInspector();
+        renderStage14Grid();
+        draw();
+      }
+
+      function prepCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth || 800;
+        const h = canvas.clientHeight || 350;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 1: WATER MOLECULES, WAVELENGTH & OCEAN SALT ABSORPTION
+      // -------------------------------------------------------------------
+      function drawCh1(w, h, p, u0, u1, u2) {
+        const fKhz = Math.round(4 * Math.pow(150, u0)); // 4 .. 600 kHz
+        const lamM = 1.5 / fKhz;
+        const rKm = +(0.05 + u1 * 12.45).toFixed(2);
+        const rttS = +((2 * rKm * 1000) / 1500).toFixed(2);
+        const cyl = u2 > 0.5;
+        const alpha = alphaFG(fKhz);
+        const spread1Way = (cyl ? 10 : 20) * Math.log10(Math.max(10, rKm * 1000));
+        const abs2Way = 2 * rKm * alpha;
+
+        document.getElementById('sl0Val').textContent = `${fKhz} kHz`;
+        document.getElementById('sl1Val').textContent = `${rKm} km`;
+        document.getElementById('sl2Val').textContent = cyl ? '1/R Waveguide Cylinder' : '1/R² Open Sphere';
+
+        const lamTxt = lamM >= 0.05 ? `${(lamM * 100).toFixed(1)} cm` : `${(lamM * 1000).toFixed(2)} mm`;
+        setMetrics(
+          'Wavelength λ = c / f',
+          `${lamTxt} (@ c = 1500 m/s)`,
+          '2-Way Echo Stopwatch (2R / c)',
+          `${rttS} s (${(rttS * 2.0).toFixed(1)} m AUV travel @ 2m/s)`,
+          '2-Way Salt Absorption + Spreading',
+          `${abs2Way > 999 ? '>999' : abs2Way.toFixed(1)} dB chem + ${(2 * spread1Way).toFixed(0)} dB`
+        );
+
+        // Top Band: Longitudinal Water Molecule Lattice
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('1A · Longitudinal Water Molecules (Red Tracers Oscillate Around Rest Line — Only Compression Moves Right!)', 14, 20);
+
+        const kVis = 0.022 + u0 * 0.09;
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 44; c++) {
+            const x0 = 24 + (c / 43) * (w - 48);
+            const y0 = 38 + r * 17 + (c % 2) * 4;
+            const ph = x0 * kVis - simTime * 4.2;
+            const dx = Math.sin(ph) * (10 - u0 * 5);
+            const squeeze = Math.cos(ph);
+            const tracer = r === 2 && (c === 9 || c === 21 || c === 33);
+            if (tracer) {
+              ctx.strokeStyle = p.rose;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath(); ctx.moveTo(x0, y0 - 10); ctx.lineTo(x0, y0 + 10); ctx.stroke();
+            }
+            ctx.fillStyle = tracer ? p.rose : (squeeze > 0.3 ? p.amber : p.cyan);
+            ctx.globalAlpha = tracer ? 1 : (0.4 + 0.5 * Math.max(0, squeeze));
+            ctx.beginPath();
+            ctx.arc(x0 + dx, y0, tracer ? 4.8 : 2.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // Middle Band: Instantaneous Acoustic Pressure Wave p(x,t) + Wavelength Caliper
+        const midY = 152;
+        ctx.strokeStyle = p.border;
+        ctx.beginPath(); ctx.moveTo(20, midY); ctx.lineTo(w - 20, midY); ctx.stroke();
+        ctx.strokeStyle = p.cyan;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let x = 20; x <= w - 20; x += 2) {
+          const py = midY - Math.cos(x * kVis - simTime * 4.2) * 22;
+          if (x === 20) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+
+        // Wavelength bracket between two crests
+        const lamPx = (2 * Math.PI) / kVis;
+        const crestX = 80 + ((simTime * 4.2 / kVis) % lamPx);
+        if (crestX + lamPx < w - 30) {
+          ctx.strokeStyle = p.amber;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(crestX, midY - 28); ctx.lineTo(crestX + lamPx, midY - 28);
+          ctx.moveTo(crestX, midY - 33); ctx.lineTo(crestX, midY - 23);
+          ctx.moveTo(crestX + lamPx, midY - 33); ctx.lineTo(crestX + lamPx, midY - 23);
+          ctx.stroke();
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.amber;
+          ctx.fillText(`λ = ${lamTxt}`, crestX + 4, midY - 34);
+        }
+
+        // Bottom Band: Two-Way Signal Survival Curve vs Range (0 .. 12.5 km)
+        const plotT = 205, plotB = h - 26, plotL = 52, plotR = w - 22;
+        const pw = plotR - plotL, ph = plotB - plotT;
+        ctx.strokeStyle = p.border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(plotL, plotT, pw, ph);
+
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('1B · Two-Way Transmission Loss vs Range — Why High kHz Cannot Reach 12 km (B(OH)₃ + MgSO₄ Chemistry)', plotL, plotT - 8);
+
+        // Compare 5 kHz reference curve (dashed teal) vs user's selected fKhz curve (solid)
+        const drawLossCurve = (freq, color, dashed) => {
+          const al = alphaFG(freq);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = dashed ? 1.5 : 2.4;
+          ctx.setLineDash(dashed ? [4, 4] : []);
+          ctx.beginPath();
+          for (let i = 0; i <= 100; i++) {
+            const rk = 0.05 + (i / 100) * 12.45;
+            const sp = 2 * (cyl ? 10 : 20) * Math.log10(rk * 1000);
+            const totLoss = sp + 2 * rk * al;
+            const px = plotL + (i / 100) * pw;
+            const py = plotT + Math.min(1, Math.max(0, (totLoss - 60) / 180)) * ph;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        };
+        drawLossCurve(5, p.teal, true);
+        drawLossCurve(fKhz, abs2Way < 45 ? p.emerald : p.rose, false);
+
+        // Marker at selected rKm
+        const selX = plotL + ((rKm - 0.05) / 12.45) * pw;
+        const selLoss = 2 * spread1Way + abs2Way;
+        const selY = plotT + Math.min(1, Math.max(0, (selLoss - 60) / 180)) * ph;
+        ctx.fillStyle = abs2Way < 45 ? p.emerald : p.rose;
+        ctx.beginPath(); ctx.arc(selX, selY, 5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = p.muted;
+        ctx.fillText('60 dB', 8, plotT + 10);
+        ctx.fillText('240 dB', 4, plotB);
+        ctx.fillText('0 km', plotL, h - 8);
+        ctx.fillText('12.5 km (Dashed = 5 kHz Flank Baseline)', plotL + pw * 0.45, h - 8);
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 2: CLICK VS TONE VS CHIRP + SLIDING MATCHED FILTER
+      // -------------------------------------------------------------------
+      function drawCh2(w, h, p, u0, u1, u2) {
+        const mode = u0 < 0.33 ? 'click' : (u0 < 0.66 ? 'tone' : 'chirp');
+        const bwKhz = mode === 'tone' ? 0.005 : +(0.5 + u1 * 39.5).toFixed(1);
+        const durS = mode === 'click' ? 0.0005 : 2.0;
+        const dR = mode === 'tone' ? 1500.0 : 1500 / (2 * bwKhz * 1000);
+        const sepM = +(0.15 + u2 * 5.85).toFixed(2);
+        const btProd = Math.max(1, bwKhz * 1000 * durS);
+        const snrGainDb = +(10 * Math.log10(btProd)).toFixed(1);
+
+        document.getElementById('sl0Val').textContent = mode === 'click' ? '0.5 ms Short Click' : (mode === 'tone' ? '2.0 s Pure Tone' : '2.0 s Chirp + Match');
+        document.getElementById('sl1Val').textContent = mode === 'tone' ? '0.5 Hz (1/T)' : `${bwKhz} kHz`;
+        document.getElementById('sl2Val').textContent = `${sepM} m`;
+
+        setMetrics(
+          'Range Resolution ΔR = c / (2B)',
+          dR >= 10 ? `${dR.toFixed(0)} m (BLURRED!)` : `${(dR * 100).toFixed(1)} cm`,
+          'Pulse Energy / Compression Gain (B·T)',
+          mode === 'click' ? `0.0 dB (Starves in noise!)` : `+${snrGainDb} dB (${Math.round(btProd)}×)`,
+          'Two-Target Separation Verdict',
+          mode === 'click' ? 'Too weak vs ocean noise!' : (sepM > dR ? `✓ Resolved (${sepM} m > ${(dR * 100).toFixed(1)} cm)` : `✗ Overlapped (${sepM} m < ${dR >= 10 ? dR.toFixed(0) + ' m' : (dR * 100).toFixed(1) + ' cm'})`)
+        );
+
+        const scan = (simTime * 0.25) % 1.0;
+        const t1U = 0.42;
+        const t2U = Math.min(0.84, t1U + sepM * 0.045);
+        const padL = 20, pw = w - 40;
+
+        // Track 1 (Top): Water Scene with Two Close Targets
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('2A · Two Close Underwater Targets Hit by Outgoing Ping', padL, 18);
+
+        ctx.fillStyle = p.teal;
+        ctx.fillRect(padL, 32, 22, 16);
+        const xT1 = padL + t1U * pw, xT2 = padL + t2U * pw;
+        ctx.fillStyle = p.amber;
+        ctx.beginPath(); ctx.arc(xT1, 40, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = p.violet;
+        ctx.beginPath(); ctx.arc(xT2, 40, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = p.muted;
+        ctx.fillText(`Gap = ${sepM} m`, (xT1 + xT2) * 0.5 - 28, 62);
+
+        // Track 2 (Middle): Received Raw Voltage + Sliding Replica Correlation Window
+        ctx.strokeStyle = p.border;
+        ctx.beginPath(); ctx.moveTo(padL, 74); ctx.lineTo(w - 20, 74); ctx.stroke();
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('2B · Received Hydrophone Voltage + Sliding Matched-Filter Replica Window', padL, 92);
+
+        const halfW = mode === 'click' ? 0.008 : 0.14;
+        ctx.strokeStyle = p.cyan;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let x = 0; x <= pw; x += 2) {
+          const u = x / pw;
+          let sig = 0.34 * Math.sin(u * 340 + 1.1) * Math.cos(u * 127); // ambient noise
+          [t1U, t2U].forEach(tu => {
+            const du = (u - tu) / halfW;
+            if (Math.abs(du) <= 1) {
+              if (mode === 'click') sig += 0.28 * Math.cos(du * 8); // buried in noise!
+              else if (mode === 'tone') sig += 0.65 * Math.cos(du * 26);
+              else sig += 0.65 * Math.cos(du * (14 + bwKhz * 2.2 * (du + 1)));
+            }
+          });
+          const py = 142 - sig * 28;
+          if (x === 0) ctx.moveTo(padL + x, py); else ctx.lineTo(padL + x, py);
+        }
+        ctx.stroke();
+
+        // Sliding Replica Overlay
+        const repCenter = padL + scan * pw;
+        const repPx = Math.max(12, halfW * 2 * pw);
+        const lock = Math.abs(scan - t1U) < 0.022 || Math.abs(scan - t2U) < 0.022;
+        ctx.fillStyle = lock ? (p.isLight ? 'rgba(5,150,105,0.20)' : 'rgba(52,211,153,0.20)') : (p.isLight ? 'rgba(217,119,6,0.12)' : 'rgba(251,191,36,0.12)');
+        ctx.fillRect(repCenter - repPx / 2, 102, repPx, 78);
+        ctx.strokeStyle = lock ? p.emerald : p.amber;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(repCenter - repPx / 2, 102, repPx, 78);
+
+        // Track 3 (Bottom): Matched-Filter Correlation Output |y(tau)|
+        ctx.strokeStyle = p.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, 192); ctx.lineTo(w - 20, 192); ctx.stroke();
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('2C · Matched-Filter Output |y(τ)| — All Frequencies Snap Into Phase at Exact Target Range!', padL, 210);
+
+        const peakWidthU = mode === 'tone' ? 0.14 : Math.max(0.006, 0.048 / Math.sqrt(Math.max(0.5, bwKhz)));
+        const ok = mode === 'chirp' && (t2U - t1U) > peakWidthU * 1.3;
+        ctx.strokeStyle = ok ? p.emerald : p.rose;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let x = 0; x <= pw; x += 2) {
+          const u = x / pw;
+          let env;
+          if (mode === 'click') {
+            env = 0.26 * Math.abs(Math.sin(u * 210 + 0.7)) + 0.24 * Math.exp(-Math.pow((u - t1U) / 0.01, 2)) + 0.24 * Math.exp(-Math.pow((u - t2U) / 0.01, 2));
+          } else {
+            const p1 = Math.exp(-Math.pow((u - t1U) / peakWidthU, 2));
+            const p2 = Math.exp(-Math.pow((u - t2U) / peakWidthU, 2));
+            env = Math.min(1.1, p1 + p2 + 0.05 * Math.abs(Math.sin(u * 170)));
+          }
+          const vis = u <= scan + 0.02 ? env : env * 0.22;
+          const py = h - 22 - vis * 98;
+          if (x === 0) ctx.moveTo(padL + x, py); else ctx.lineTo(padL + x, py);
+        }
+        ctx.stroke();
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 3: TWO HYDROPHONES, PATH TRIANGLE & PHASE INTERFERENCE
+      // -------------------------------------------------------------------
+      function drawCh3(w, h, p, u0, u1, u2) {
+        const thetaDeg = Math.round((u0 - 0.5) * 120); // -60 .. +60
+        const steerDeg = Math.round((u1 - 0.5) * 120);
+        const dLam = +(0.25 + u2 * 0.75).toFixed(2); // 0.25 .. 1.00 lambda
+        const thRad = (thetaDeg * Math.PI) / 180;
+        const stRad = (steerDeg * Math.PI) / 180;
+
+        const extraWave = dLam * Math.sin(thRad);
+        const residualWave = dLam * (Math.sin(thRad) - Math.sin(stRad));
+        const residualPhaseRad = 2 * Math.PI * residualWave;
+        const sumAmp = 2 * Math.abs(Math.cos(residualPhaseRad / 2));
+
+        document.getElementById('sl0Val').textContent = `${thetaDeg >= 0 ? '+' : ''}${thetaDeg}°`;
+        document.getElementById('sl1Val').textContent = `${steerDeg >= 0 ? '+' : ''}${steerDeg}°`;
+        document.getElementById('sl2Val').textContent = `${dLam.toFixed(2)} λ`;
+
+        setMetrics(
+          'Extra Path Leg Δd = d sin θ',
+          `${extraWave >= 0 ? '+' : ''}${extraWave.toFixed(3)} λ (${(extraWave * 360).toFixed(0)}° raw phase)`,
+          'Residual Phase After Delay τ_steer',
+          `${((residualWave * 360) % 360).toFixed(0)}°`,
+          'Coherent Sum Voltage |v₁ + v₂|',
+          `${sumAmp.toFixed(2)} / 2.00 (${sumAmp > 1.7 ? 'CONSTRUCTIVE!' : (sumAmp < 0.35 ? 'DESTRUCTIVE NULL!' : 'Partial')})`
+        );
+
+        const midX = Math.floor(w * 0.48);
+        // Left Pane: 2 Hydrophones + Incoming Wavefronts + Red Right-Triangle Leg
+        const cx = midX * 0.5, cy = h * 0.60;
+        const halfD = 54; // px from center to each hydrophone
+        const h1x = cx - halfD, h2x = cx + halfD;
+        const ux = Math.sin(thRad), uy = -Math.cos(thRad);
+        const lamPx = (2 * halfD) / dLam;
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, midX, h); ctx.clip();
+        ctx.strokeStyle = p.isLight ? 'rgba(2,132,199,0.32)' : 'rgba(56,189,248,0.30)';
+        ctx.lineWidth = 1.6;
+        for (let k = -8; k <= 8; k++) {
+          const dist = k * lamPx + ((simTime * 48) % lamPx);
+          const wx = cx + ux * dist, wy = cy + uy * dist;
+          ctx.beginPath();
+          ctx.moveTo(wx - uy * 220, wy + ux * 220);
+          ctx.lineTo(wx + uy * 220, wy - ux * 220);
+          ctx.stroke();
+        }
+
+        // Baseline & Extra-leg right triangle
+        ctx.strokeStyle = p.muted;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(h1x, cy); ctx.lineTo(h2x, cy); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Foot of perpendicular from H1 onto ray through H2
+        const legPx = 2 * halfD * Math.sin(thRad);
+        const footX = h2x - legPx * Math.sin(thRad);
+        const footY = cy + legPx * Math.cos(thRad);
+
+        ctx.strokeStyle = p.amber;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(h1x, cy); ctx.lineTo(footX, footY); ctx.stroke();
+
+        ctx.strokeStyle = p.rose;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(h2x, cy); ctx.lineTo(footX, footY); ctx.stroke();
+
+        // Hydrophone 1 & Hydrophone 2
+        ctx.fillStyle = p.cyan;
+        ctx.beginPath(); ctx.arc(h1x, cy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = p.teal;
+        ctx.beginPath(); ctx.arc(h2x, cy, 7, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('3A · Two Hydrophones & Extra Triangle Leg Δd', 12, 20);
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillText('H1', h1x - 8, cy + 22);
+        ctx.fillText('H2', h2x - 8, cy + 22);
+        ctx.fillStyle = p.rose;
+        ctx.fillText(`Red leg Δd = d·sin(${thetaDeg}°) = ${extraWave.toFixed(2)}λ`, 12, h - 12);
+        ctx.restore();
+
+        // Right Pane: Live Oscilloscope Traces v1(t - tau_steer), v2(t), and Sum!
+        ctx.strokeStyle = p.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(midX, 0); ctx.lineTo(midX, h); ctx.stroke();
+
+        const rx0 = midX + 18, rw = w - rx0 - 16;
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('3B · Delayed Hydrophone Traces & Coherent Sum', rx0, 20);
+
+        const drawWave = (yMid, amp, phaseShift, color, label, lw) => {
+          ctx.strokeStyle = p.border;
+          ctx.beginPath(); ctx.moveTo(rx0, yMid); ctx.lineTo(rx0 + rw, yMid); ctx.stroke();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          for (let x = 0; x <= rw; x += 2) {
+            const u = x / rw;
+            const y = yMid - amp * Math.cos(u * Math.PI * 6 - simTime * 5 + phaseShift);
+            if (x === 0) ctx.moveTo(rx0 + x, y); else ctx.lineTo(rx0 + x, y);
+          }
+          ctx.stroke();
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = color;
+          ctx.fillText(label, rx0, yMid - 34);
+        };
+
+        drawWave(86, 24, 0, p.cyan, `Hydrophone 1 (shifted by τ_steer for ${steerDeg}°)`, 1.8);
+        drawWave(176, 24, residualPhaseRad, p.teal, `Hydrophone 2 (arrives with Δφ_res = ${(residualWave * 360).toFixed(0)}°)`, 1.8);
+
+        // Sum trace
+        const ySum = 285;
+        ctx.strokeStyle = p.border;
+        ctx.beginPath(); ctx.moveTo(rx0, ySum); ctx.lineTo(rx0 + rw, ySum); ctx.stroke();
+        ctx.strokeStyle = sumAmp > 1.5 ? p.emerald : (sumAmp < 0.4 ? p.rose : p.amber);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let x = 0; x <= rw; x += 2) {
+          const u = x / rw;
+          const v = Math.cos(u * Math.PI * 6 - simTime * 5) + Math.cos(u * Math.PI * 6 - simTime * 5 + residualPhaseRad);
+          const y = ySum - v * 22;
+          if (x === 0) ctx.moveTo(rx0 + x, y); else ctx.lineTo(rx0 + x, y);
+        }
+        ctx.stroke();
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = sumAmp > 1.5 ? p.emerald : (sumAmp < 0.4 ? p.rose : p.amber);
+        ctx.fillText(`SUM v₁ + v₂ → Amplitude = ${sumAmp.toFixed(2)}×`, rx0, ySum - 48);
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 4: 2 -> 32 ELEMENT ARRAY, SIDELOBES, GRATING LOBES & NEAR-FIELD
+      // -------------------------------------------------------------------
+      function drawCh4(w, h, p, u0, u1, u2) {
+        const nList = [2, 4, 8, 16, 32];
+        const N = nList[Math.min(4, Math.floor(u0 * 4.99))];
+        const dLam = +(0.30 + u1 * 0.65).toFixed(2); // 0.30 .. 0.95 lambda
+        const steerDeg = Math.round(((u2 % 0.5) / 0.5 - 0.5) * 100); // -50 .. +50
+        const useHann = u2 >= 0.5;
+        const stRad = (steerDeg * Math.PI) / 180;
+        const apLam = (N - 1) * dLam;
+        const bwDeg = apLam > 0 ? ((useHann ? 82 : 51) / Math.max(0.5, apLam)).toFixed(1) : '90.0';
+        const fresnelM = +((apLam * apLam * 0.30)).toFixed(1); // at lambda=0.30m (5 kHz)
+
+        document.getElementById('sl0Val').textContent = `N = ${N} phones`;
+        document.getElementById('sl1Val').textContent = `d = ${dLam.toFixed(2)} λ`;
+        document.getElementById('sl2Val').textContent = `θ₀=${steerDeg}°, ${useHann ? 'Hann (-31.5dB)' : 'Rect (-13.3dB)'}`;
+
+        // Compute pattern B(theta)
+        const evalBeam = deg => {
+          const r = (deg * Math.PI) / 180;
+          const psi = 2 * Math.PI * dLam * (Math.sin(r) - Math.sin(stRad));
+          let re = 0, im = 0, wSum = 0;
+          for (let n = 0; n < N; n++) {
+            const wt = useHann && N > 2 ? 0.5 * (1 - Math.cos((2 * Math.PI * n) / (N - 1))) : 1.0;
+            re += wt * Math.cos(n * psi);
+            im += wt * Math.sin(n * psi);
+            wSum += wt;
+          }
+          return Math.sqrt(re * re + im * im) / Math.max(1e-6, wSum);
+        };
+
+        let gratingAngle = null;
+        for (let deg = -86; deg <= 86; deg++) {
+          if (Math.abs(deg - steerDeg) > 15 && evalBeam(deg) > 0.82) gratingAngle = deg;
+        }
+
+        setMetrics(
+          'Main-Beam Angular Width',
+          `~${bwDeg}° (${N} phones, L = ${apLam.toFixed(1)} λ)`,
+          'Peak Sidelobe & Grating Status',
+          gratingAngle !== null ? `⚠ GRATING GHOST @ ${gratingAngle}°!` : (useHann ? '✓ -31.5 dB Hann Sidelobes' : '-13.3 dB Rect Sidelobes'),
+          'Near-Field Curved Zone (L²/λ @ 5kHz)',
+          `R < ${fresnelM} m (Focused by BpKernel!)`
+        );
+
+        const midX = Math.floor(w * 0.54);
+        // Left: Polar Water-Plane Sensitivity Pattern (0 to -40 dB)
+        const cx = midX * 0.5, cy = h - 34, rMax = Math.min(midX * 0.45, h - 68);
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText(`4A · Polar Sensitivity Fan B(θ) — ${useHann ? 'Hann Window' : 'Uniform Weights'}`, 14, 20);
+
+        [0.25, 0.5, 0.75, 1.0].forEach(fr => {
+          ctx.strokeStyle = p.border;
+          ctx.beginPath(); ctx.arc(cx, cy, rMax * fr, Math.PI, 0); ctx.stroke();
+        });
+
+        ctx.strokeStyle = gratingAngle !== null ? p.rose : p.emerald;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let deg = -89; deg <= 89; deg += 0.5) {
+          const b = evalBeam(deg);
+          const db = Math.max(-40, 20 * Math.log10(Math.max(0.01, b)));
+          const rr = rMax * ((db + 40) / 40);
+          const rad = (deg * Math.PI) / 180;
+          const sx = cx + Math.sin(rad) * rr, sy = cy - Math.cos(rad) * rr;
+          if (deg === -89) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+
+        // Draw hydrophone dots along bottom bar
+        const barW = Math.min(midX - 60, N * 9);
+        for (let n = 0; n < N; n++) {
+          const hx = cx - barW / 2 + (N === 1 ? 0 : (n / (N - 1)) * barW);
+          ctx.fillStyle = p.amber;
+          ctx.beginPath(); ctx.arc(hx, cy + 10, N > 16 ? 2.4 : 4, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Right: Cartesian dB Cut (-40 .. 0 dB) + Near-Field Curved vs Plane Wave Inset
+        ctx.strokeStyle = p.border;
+        ctx.beginPath(); ctx.moveTo(midX, 0); ctx.lineTo(midX, h); ctx.stroke();
+
+        const rx0 = midX + 34, rw = w - rx0 - 16, rt0 = 34, rh = 165;
+        ctx.strokeRect(rx0, rt0, rw, rh);
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('4B · Rectangular Beam Cut (0 to -40 dB)', rx0 - 16, 20);
+
+        // -13.3 dB & -31.5 dB reference lines
+        const yAtDb = db => rt0 + ((-db) / 40) * rh;
+        ctx.strokeStyle = p.muted;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(rx0, yAtDb(useHann ? -31.5 : -13.3));
+        ctx.lineTo(rx0 + rw, yAtDb(useHann ? -31.5 : -13.3));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = gratingAngle !== null ? p.rose : p.cyan;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 0; x <= rw; x++) {
+          const deg = -90 + (x / rw) * 180;
+          const db = Math.max(-40, 20 * Math.log10(Math.max(0.01, evalBeam(deg))));
+          const py = yAtDb(db);
+          if (x === 0) ctx.moveTo(rx0 + x, py); else ctx.lineTo(rx0 + x, py);
+        }
+        ctx.stroke();
+
+        // Bottom-Right Inset: Curved Near-Field Wavefront hitting Wide Array
+        const iy0 = 228, ih = h - iy0 - 14;
+        ctx.strokeStyle = p.border;
+        ctx.strokeRect(rx0, iy0, rw, ih);
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('Curved Near-Field Wavefronts (Focused by BpKernel!)', rx0 + 8, iy0 + 16);
+
+        const srcX = rx0 + rw * 0.5, srcY = iy0 + 34;
+        ctx.fillStyle = p.emerald;
+        ctx.beginPath(); ctx.arc(srcX, srcY, 4.5, 0, Math.PI * 2); ctx.fill();
+        for (let r = 1; r <= 4; r++) {
+          const rr = r * 18 + ((simTime * 22) % 18);
+          ctx.strokeStyle = p.cyan;
+          ctx.beginPath(); ctx.arc(srcX, srcY, rr, 0.25, Math.PI - 0.25); ctx.stroke();
+        }
+        ctx.strokeStyle = p.amber;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(rx0 + 24, iy0 + ih - 10); ctx.lineTo(rx0 + rw - 24, iy0 + ih - 10); ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 5: THE 3-D CONE OF AMBIGUITY & 3 WAYS OUR SUITE BREAKS IT
+      // -------------------------------------------------------------------
+      function drawCh5(w, h, p, u0, u1, u2) {
+        const modeIdx = Math.min(3, Math.floor(u0 * 3.99));
+        const modeNames = [
+          '1-D Line Array (Ambiguous 3-D Cone!)',
+          'Flank 3-Row Unequal Vernier [-0.75, -0.20, +0.75] m',
+          'FLS Mills Cross (Vertical TX × Horizontal RX)',
+          'SAS Moving Synthetic Aperture (Δx = D/2) + InSAS'
+        ];
+        const elDeg = Math.round((u1 - 0.5) * 70);
+        const orbit = (u2 - 0.5) * 1.8 + Math.sin(simTime * 0.4) * 0.08;
+
+        document.getElementById('sl0Val').textContent = ['1-D Line (Ambiguous)', 'Flank 3-Row Vernier', 'FLS Mills Cross', 'SAS + InSAS'][modeIdx];
+        document.getElementById('sl1Val').textContent = `${elDeg >= 0 ? '+' : ''}${elDeg}°`;
+        document.getElementById('sl2Val').textContent = `${Math.round((orbit * 180) / Math.PI)}°`;
+
+        setMetrics(
+          '3-D Elevation / Depth Resolution',
+          modeIdx === 0 ? 'NONE! Whole 360° cone collapses' : (modeIdx === 1 ? '7.0° FWHM Vernier unwrapped' : (modeIdx === 2 ? 'Steered TX×RX 3-D Voxel' : 'InSAS Δφ Bathymetry z(x,y)')),
+          'Azimuth / Along-Track Resolution',
+          modeIdx === 3 ? 'Δx = D/2 ≈ 2.0 cm @ ANY range!' : (modeIdx === 2 ? '0.9° × 1.0° Cross Spotlight' : '3.3° (241 Horizontal Beams)'),
+          'Element / Motion Economy',
+          modeIdx === 2 ? 'N + M elements instead of N×M!' : (modeIdx === 3 ? 'DPCA < λ/8 (~0.6 mm) Ceres solve' : (modeIdx === 1 ? '96 ch (3×32) / 120 ch (3×40)' : '32 ch (1-D ambiguous)'))
+        );
+
+        const cx = w * 0.42, cy = h * 0.54, sc = 108;
+        const rxA = 0.34, ryA = -0.55 + orbit * 0.55;
+        const proj = (x, y, z) => {
+          const x1 = x * Math.cos(ryA) - y * Math.sin(ryA);
+          const y1 = x * Math.sin(ryA) + y * Math.cos(ryA);
+          const y2 = y1 * Math.cos(rxA) - z * Math.sin(rxA);
+          const z2 = y1 * Math.sin(rxA) + z * Math.cos(rxA);
+          const f = 3.8 / (3.8 + y2 * 0.42);
+          return { x: cx + x1 * sc * f, y: cy - z2 * sc * f };
+        };
+
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText(`5 · ${modeNames[modeIdx]}`, 14, 20);
+
+        // Sea surface & seabed wireframe reference planes
+        [-0.75, 0.75].forEach((zPlane, idx) => {
+          const q = [proj(-1.2, -0.9, zPlane), proj(1.3, -0.9, zPlane), proj(1.3, 0.9, zPlane), proj(-1.2, 0.9, zPlane)];
+          ctx.strokeStyle = idx === 0 ? p.border : (p.isLight ? 'rgba(2,132,199,0.28)' : 'rgba(56,189,248,0.25)');
+          ctx.beginPath();
+          q.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.closePath();
+          ctx.stroke();
+        });
+
+        // Array Hardware Geometry on left (x = -0.95)
+        if (modeIdx <= 1) {
+          const zRows = modeIdx === 1 ? [-0.24, -0.06, 0.24] : [0];
+          zRows.forEach(zr => {
+            const a = proj(-0.95, -0.55, zr), b = proj(-0.95, 0.55, zr);
+            ctx.strokeStyle = p.amber;
+            ctx.lineWidth = 3.2;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          });
+        } else if (modeIdx === 2) {
+          const a = proj(-0.95, -0.55, 0), b = proj(-0.95, 0.55, 0);
+          const c = proj(-0.95, 0, -0.52), d = proj(-0.95, 0, 0.52);
+          ctx.strokeStyle = p.cyan; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          ctx.strokeStyle = p.rose;
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+        } else {
+          // SAS synthetic track along y-axis!
+          for (let k = -4; k <= 4; k++) {
+            const py = k * 0.16;
+            const pt = proj(-0.95, py, 0.1);
+            ctx.fillStyle = k * 0.16 <= ((simTime * 0.5) % 1.4) - 0.7 ? p.emerald : p.muted;
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.lineWidth = 1;
+
+        // 3-D Cone of Ambiguity ring at x = +0.75
+        ctx.strokeStyle = modeIdx === 0 ? p.rose : p.border;
+        ctx.lineWidth = modeIdx === 0 ? 2.4 : 1.2;
+        ctx.beginPath();
+        for (let k = 0; k <= 72; k++) {
+          const ang = (k / 72) * Math.PI * 2;
+          const pt = proj(0.72 * Math.cos(ang), 0.28, 0.72 * Math.sin(ang));
+          if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+
+        const elR = (elDeg * Math.PI) / 180;
+        const orig = proj(-0.95, 0, 0);
+        const truePt = proj(0.72 * Math.cos(elR), 0.28, 0.72 * Math.sin(elR));
+        const twinPt = proj(0.72 * Math.cos(-elR - 0.55), 0.28, 0.72 * Math.sin(-elR - 0.55));
+
+        if (modeIdx === 2) {
+          // Mills Cross intersecting TX horizontal ribbon & RX vertical fan
+          const s1 = proj(0.95, -0.65, 0.72 * Math.sin(elR)), s2 = proj(0.95, 0.65, 0.72 * Math.sin(elR));
+          ctx.fillStyle = p.isLight ? 'rgba(225,29,72,0.16)' : 'rgba(251,113,133,0.18)';
+          ctx.beginPath(); ctx.moveTo(orig.x, orig.y); ctx.lineTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.closePath(); ctx.fill();
+          const v1 = proj(0.95, 0.28, -0.72), v2 = proj(0.95, 0.28, 0.72);
+          ctx.fillStyle = p.isLight ? 'rgba(2,132,199,0.16)' : 'rgba(56,189,248,0.18)';
+          ctx.beginPath(); ctx.moveTo(orig.x, orig.y); ctx.lineTo(v1.x, v1.y); ctx.lineTo(v2.x, v2.y); ctx.closePath(); ctx.fill();
+        }
+
+        ctx.strokeStyle = p.emerald;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(orig.x, orig.y); ctx.lineTo(truePt.x, truePt.y); ctx.stroke();
+        ctx.fillStyle = p.emerald;
+        ctx.beginPath(); ctx.arc(truePt.x, truePt.y, 7, 0, Math.PI * 2); ctx.fill();
+
+        if (modeIdx === 0) {
+          ctx.strokeStyle = p.rose;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(orig.x, orig.y); ctx.lineTo(twinPt.x, twinPt.y); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = p.rose;
+          ctx.beginPath(); ctx.arc(twinPt.x, twinPt.y, 6.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Right-side visual explanation box inside canvas
+        const bx = Math.floor(w * 0.67), bw = w - bx - 14;
+        ctx.fillStyle = p.panel;
+        ctx.fillRect(bx, 38, bw, h - 56);
+        ctx.strokeStyle = p.border;
+        ctx.strokeRect(bx, 38, bw, h - 56);
+
+        const lines = [
+          ['WHY 1-D LINES COLLAPSE:', '• Green & Red contacts sit on', '  the SAME cone around array.', '• Every hydrophone sees the', '  EXACT same arrival time!', '• Shallow ship & deep sub', '  fuse into one 2-D ring!'],
+          ['FLANK 3-ROW VERNIER:', '• Unequal z: -0.75, -0.20, +0.75m', '• 1.50 m pair = sharp 7° beam', '  ("minute hand", wraps 11°)', '• 0.55 m pair = coarse unwrap', '  ("hour hand")', '• Pinpoints 3-D contact depth!'],
+          ['FLS MILLS CROSS (Tx × Rx):', '• Red vertical TX line sends', '  thin horizontal sound sheet.', '• Blue horizontal RX line', '  forms narrow azimuth fans.', '• Product B_tx(φ)·B_rx(θ)', '  isolates one 3-D voxel!'],
+          ['SAS + InSAS (Δx = D/2):', '• At 2× range, real beam is', '  2× wider → target stays in', '  view for 2× more pings!', '• Synthetic length L_syn ∝ R', '  cancels R out of resolution!', '• 2 rows give InSAS height z!']
+        ][modeIdx];
+
+        ctx.font = '12px ui-monospace, monospace';
+        lines.forEach((ln, i) => {
+          ctx.fillStyle = i === 0 ? (modeIdx === 0 ? p.rose : p.emerald) : p.fg;
+          ctx.fillText(ln, bx + 10, 64 + i * 24);
+        });
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 6: OCEAN REFRACTION, SHADOW ZONES, MULTIPATH & ROUGH WAVES
+      // -------------------------------------------------------------------
+      function drawCh6(w, h, p, u0, u1, u2) {
+        const profIdx = Math.min(3, Math.floor(u0 * 3.99));
+        const profNames = ['Summer Thermocline (Shadow Zone!)', 'Winter Surface Duct', 'Deep SOFAR Channel (55 km CZ)', 'Isovelocity (Straight Rays)'];
+        const srcU = 0.08 + u1 * 0.65;
+        const rough = u2 > 0.55;
+        const showBounce = u2 > 0.25;
+
+        document.getElementById('sl0Val').textContent = ['Summer Thermocline', 'Winter Duct', 'Deep SOFAR CZ', 'Isovelocity'][profIdx];
+        document.getElementById('sl1Val').textContent = `z_src = ${Math.round(srcU * (profIdx === 2 ? 4000 : 300))} m`;
+        document.getElementById('sl2Val').textContent = rough ? 'SS5 Rough Waves + Bounces' : (showBounce ? 'Flat Mirror Bounces' : 'Direct Only');
+
+        setMetrics(
+          'Snell Lawnmower Curvature',
+          profIdx === 0 ? 'Bends DOWN → >8.85 km Shadow!' : (profIdx === 1 ? 'Bends UP → Trapped Surface Duct' : (profIdx === 2 ? 'Focuses @ 55 km CZ (+12 dB!)' : 'dc/dz = 0 → Straight Lines')),
+          'Boundary Multipath & Phase',
+          showBounce ? 'Surface R ≈ -1 (180° flip) + Seabed' : 'Free-field direct arrival only',
+          'Rough-Surface Time Spread (Dahl)',
+          rough ? '53–106 ms delayed facet tail!' : 'Clean mirror impulse (< 1 ms)'
+        );
+
+        const sspW = 112;
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('6A · c(z) m/s', 12, 20);
+        ctx.strokeStyle = p.border;
+        ctx.strokeRect(12, 28, sspW - 20, h - 104);
+
+        const cAt = u => {
+          if (profIdx === 0) return 1528 - 34 * (1 - Math.exp(-u * 4.2)) + u * 8;
+          if (profIdx === 1) return 1490 + u * 24;
+          if (profIdx === 2) return 1490 + 36 * Math.pow(u - 0.36, 2) * 3.0;
+          return 1500;
+        };
+
+        const oy = 28, oh = h - 104;
+        ctx.strokeStyle = p.cyan;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i <= 50; i++) {
+          const u = i / 50;
+          const px = 16 + ((cAt(u) - 1485) / 55) * (sspW - 28);
+          const py = oy + u * oh;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Ocean Waveguide Cross-Section
+        const ox = sspW + 8, ow = w - ox - 14;
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText(`6B · ${profNames[profIdx]} — Rays Always Turn Toward Slower c(z)!`, ox, 20);
+
+        // Sea surface (animated wind waves when rough=true)
+        ctx.strokeStyle = p.cyan;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let x = 0; x <= ow; x += 4) {
+          const sy = oy + (rough ? Math.sin(x * 0.13 - simTime * 5) * 4.2 + Math.cos(x * 0.27 + simTime * 3.4) * 2.2 : 0);
+          if (x === 0) ctx.moveTo(ox + x, sy); else ctx.lineTo(ox + x, sy);
+        }
+        ctx.stroke();
+
+        // Seabed
+        ctx.fillStyle = p.isLight ? 'rgba(217,119,6,0.16)' : 'rgba(251,191,36,0.14)';
+        ctx.fillRect(ox, oy + oh, ow, 8);
+
+        if (profIdx === 0) {
+          ctx.fillStyle = p.isLight ? 'rgba(225,29,72,0.12)' : 'rgba(251,113,133,0.15)';
+          ctx.fillRect(ox + ow * 0.56, oy + 4, ow * 0.43, oh * 0.44);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.rose;
+          ctx.fillText('SHADOW ZONE (>8.85 km: Direct Rays Miss!)', ox + ow * 0.58, oy + 22);
+        }
+
+        // Ray Fan + Animated Wavefront Packets
+        for (let r = -5; r <= 5; r++) {
+          let u = srcU, sl = r * 0.048;
+          ctx.strokeStyle = r === 0 ? p.amber : (p.isLight ? 'rgba(2,132,199,0.52)' : 'rgba(56,189,248,0.50)');
+          ctx.lineWidth = r === 0 ? 2.2 : 1.2;
+          ctx.beginPath();
+          let alive = true;
+          for (let s = 0; s <= 85 && alive; s++) {
+            const px = ox + (s / 85) * ow, py = oy + u * oh;
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            const dc = (cAt(Math.min(1, u + 0.02)) - cAt(Math.max(0, u - 0.02))) / 0.04;
+            sl -= dc * 0.00046;
+            u += sl * 0.28;
+            if (u < 0.015) {
+              if (!showBounce) alive = false;
+              u = 0.015; sl = Math.abs(sl);
+            }
+            if (u > 0.985) {
+              if (!showBounce) alive = false;
+              u = 0.985; sl = -Math.abs(sl) * 0.78;
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Bottom Strip: Received Echo Impulse Envelope (Direct + Surface Lag + Rough-Wave Facet Tail!)
+        const ey0 = h - 60, eh = 48;
+        ctx.strokeStyle = p.border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(12, ey0, w - 26, eh);
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('Echo Envelope |h(t)|:', 20, ey0 + 16);
+
+        ctx.strokeStyle = rough ? p.rose : p.emerald;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const ew = w - 200;
+        for (let x = 0; x <= ew; x += 2) {
+          const u = x / ew;
+          let env = Math.exp(-Math.pow((u - 0.18) / 0.012, 2)); // Direct arrival
+          if (showBounce) env += 0.72 * Math.exp(-Math.pow((u - 0.34) / 0.014, 2)); // Surface bounce lag!
+          if (rough) {
+            env += 0.45 * Math.exp(-(u - 0.34) * 7.5) * (u > 0.34 ? Math.abs(Math.sin(u * 95 + simTime * 4)) : 0);
+          }
+          const py = ey0 + eh - 6 - Math.min(1.05, env) * 34;
+          if (x === 0) ctx.moveTo(175 + x, py); else ctx.lineTo(175 + x, py);
+        }
+        ctx.stroke();
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 7: REVERBERATION, WENZ NOISE & SLIDING CFAR DETECTOR
+      // -------------------------------------------------------------------
+      function drawCh7(w, h, p, u0, u1, u2) {
+        const cutU = 0.10 + u0 * 0.80;
+        const alg = u1 < 0.33 ? 0 : (u1 < 0.67 ? 1 : 2); // 0=Fixed, 1=Mean, 2=Smallest-Of
+        const tailGuard = u2 > 0.5;
+
+        document.getElementById('sl0Val').textContent = `CUT @ ${(cutU * 12).toFixed(2)} km`;
+        document.getElementById('sl1Val').textContent = ['Fixed Threshold', 'Mean CA-CFAR', 'Smallest-Of (SO-CFAR)'][alg];
+        document.getElementById('sl2Val').textContent = tailGuard ? '60 m Tail Guard ON' : 'Tail Guard OFF';
+
+        const padL = 44, padR = 18, padT = 32, padB = 38;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const yDb = db => padT + (1 - (db + 5) / 60) * ph;
+
+        const sigAt = u => {
+          const rev = 44 * Math.exp(-u * 4.5);
+          const wenz = 5.5 + 2.0 * Math.sin(u * 145 + simTime * 2.4);
+          const tgt = 33 * Math.exp(-Math.pow((u - 0.52) / 0.013, 2));
+          const tail = 16.5 * Math.exp(-Math.pow((u - 0.575) / 0.013, 2));
+          const clutter = u > 0.61 && u < 0.85 ? 27.5 + 3.2 * Math.sin(u * 190) : 0;
+          return Math.max(rev + wenz * 0.3, wenz, tgt, tail, clutter);
+        };
+
+        const evalCfar = u => {
+          if (alg === 0) return { thr: 21.0, leftM: 21, rightM: 21 };
+          let sL = 0, sR = 0, n = 10;
+          for (let k = 1; k <= n; k++) {
+            sL += sigAt(Math.max(0.01, u - 0.024 - k * 0.011));
+            sR += sigAt(Math.min(0.99, u + 0.024 + k * 0.011));
+          }
+          const lM = sL / n, rM = sR / n;
+          let thr = (alg === 2 ? Math.min(lM, rM) : 0.5 * (lM + rM)) + 8.5;
+          if (tailGuard && u > 0.525 && u < 0.605) thr = Math.max(thr, 26.5);
+          return { thr, leftM: lM, rightM: rM };
+        };
+
+        const cur = evalCfar(cutU);
+        const curSig = sigAt(cutU);
+        const tgtTest = evalCfar(0.52);
+        const tailTest = evalCfar(0.575);
+
+        setMetrics(
+          'Inspector Cell Under Test (CUT)',
+          `Signal ${curSig.toFixed(1)} dB vs Thr ${cur.thr.toFixed(1)} dB`,
+          'Primary Target @ 6.24 km',
+          33.0 > tgtTest.thr ? `✓ DETECTED (+${(33.0 - tgtTest.thr).toFixed(1)} dB margin)` : `✗ MASKED BY CLUTTER WALL!`,
+          'Rough-Wave Tail Spike @ 6.90 km',
+          16.5 > tailTest.thr ? '✗ FALSE 2nd SPLIT DETECTION!' : '✓ Vetoed (1 Clean Track)'
+        );
+
+        ctx.strokeStyle = p.border;
+        ctx.strokeRect(padL, padT, pw, ph);
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('7 · R⁻³ Reverberation Decay → Quiet Contact (6.24 km) + Rough Tail + Seabed Clutter Wall', padL, 20);
+
+        // Sliding CFAR Window Shaded Regions (Left Training, Guard, CUT, Right Training)
+        const cx = padL + cutU * pw, gw = 0.024 * pw, tw = 0.11 * pw;
+        ctx.fillStyle = p.isLight ? 'rgba(2,132,199,0.13)' : 'rgba(56,189,248,0.15)';
+        ctx.fillRect(Math.max(padL, cx - gw - tw), padT, tw, ph);
+        ctx.fillRect(cx + gw, padT, Math.min(tw, padL + pw - (cx + gw)), ph);
+        ctx.fillStyle = p.isLight ? 'rgba(217,119,6,0.18)' : 'rgba(251,191,36,0.18)';
+        ctx.fillRect(cx - gw, padT, gw * 2, ph);
+        ctx.strokeStyle = p.amber;
+        ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
+
+        // Signal Trace
+        ctx.strokeStyle = p.cyan;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        for (let x = 0; x <= pw; x += 2) {
+          const u = x / pw;
+          const py = yDb(sigAt(u));
+          if (x === 0) ctx.moveTo(padL + x, py); else ctx.lineTo(padL + x, py);
+        }
+        ctx.stroke();
+
+        // Adaptive Threshold Trace
+        ctx.strokeStyle = (alg === 2 && tailGuard) ? p.emerald : p.rose;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let x = 0; x <= pw; x += 2) {
+          const u = x / pw;
+          const py = yDb(evalCfar(u).thr);
+          if (x === 0) ctx.moveTo(padL + x, py); else ctx.lineTo(padL + x, py);
+        }
+        ctx.stroke();
+
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = p.muted;
+        ctx.fillText('50 dB', 4, yDb(50));
+        ctx.fillText('25 dB', 4, yDb(25));
+        ctx.fillText('0 dB', 8, yDb(0));
+        ctx.fillText('0 km (Near Reverb)', padL, h - 10);
+        ctx.fillText('Blue = Left/Right Training · Amber = Guard Cells', padL + pw * 0.34, h - 10);
+        ctx.fillText('12 km', padL + pw - 38, h - 10);
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 8: RETARDED MOTION, BROADBAND DOPPLER & MULTI-PING TRACKS
+      // -------------------------------------------------------------------
+      function drawCh8(w, h, p, u0, u1, u2) {
+        const vr = +(-2.0 + u0 * 9.0).toFixed(1); // -2 .. +7 m/s
+        const vOwn = +(0.5 + u1 * 2.5).toFixed(1); // 0.5 .. 3.0 m/s
+        const yawRate = +(u1 * 0.35).toFixed(2); // deg/s
+        const walkFix = u2 > 0.5;
+
+        document.getElementById('sl0Val').textContent = `${vr >= 0 ? '+' : ''}${vr} m/s`;
+        document.getElementById('sl1Val').textContent = `${vOwn} m/s, ${yawRate}°/s`;
+        document.getElementById('sl2Val').textContent = walkFix ? 'Walk Fix + JPDA ON' : 'Raw Uncorrected';
+
+        const move16m = +(vOwn * 16.0).toFixed(1);
+        const turn16deg = +(yawRate * 16.0).toFixed(2);
+        const poseErrM = Math.round(12000 * ((turn16deg * Math.PI) / 180));
+        const qCyc = Math.abs((vr / 3000) * 2000 * 2.0);
+        const lfmLoss = qCyc < 0.15 ? 0.1 : Math.min(22.0, 10 * Math.log10(1 + qCyc * 4.8));
+        const hfmWalkM = +(vr * 6.0).toFixed(1);
+
+        setMetrics(
+          '16 s Ownship Motion vs Stop-and-Hop',
+          `${move16m} m & ${turn16deg}° (${poseErrM} m frozen error!)`,
+          'Broadband 2 s Matched-Filter Peak',
+          `HFM -0.3 dB vs LFM -${lfmLoss.toFixed(1)} dB`,
+          'HFM Range-Doppler Walk & JPDA',
+          walkFix ? `✓ 0.0 m bias (removed ${hfmWalkM} m walk)` : `${hfmWalkM} m uncompensated walk`
+        );
+
+        const midX = Math.floor(w * 0.52);
+        // Left: World-Frame ENU Multi-Ping Map (Ownship, Static Rock, Crossing Ship, Clutter Blips)
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('8A · World-Frame ENU Map: Retarded RX(τ) & JPDA Tracks', 12, 20);
+
+        // Grid lines
+        ctx.strokeStyle = p.border;
+        for (let g = 1; g < 5; g++) {
+          ctx.beginPath(); ctx.moveTo(12, 34 + g * 60); ctx.lineTo(midX - 12, 34 + g * 60); ctx.stroke();
+        }
+
+        const phase = (simTime * 0.35) % 1.0;
+        // Ownship swimming & turning along left
+        const auvX0 = 48, auvY0 = h - 62;
+        const auvX1 = auvX0 + phase * vOwn * 18, auvY1 = auvY0 - phase * vOwn * 28;
+        ctx.strokeStyle = p.muted;
+        ctx.strokeRect(auvX0 - 8, auvY0 - 6, 16, 12); // Frozen TX ghost
+        ctx.fillStyle = p.teal;
+        ctx.fillRect(auvX1 - 9, auvY1 - 6, 18, 12); // True retarded RX(tau)
+
+        // Stationary Rock (stays fixed in ENU across all pings!)
+        const rockX = midX * 0.68, rockY = h * 0.70;
+        ctx.fillStyle = p.amber;
+        ctx.beginPath(); ctx.arc(rockX, rockY, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillText('STATIC Rock (0.0 m/s)', rockX - 58, rockY + 20);
+
+        // Moving Ship Track across 6 pings!
+        for (let k = 0; k < 6; k++) {
+          const tx = 110 + k * 34, ty = 155 - k * 14;
+          ctx.fillStyle = p.emerald;
+          ctx.beginPath(); ctx.arc(tx, ty, 4.5, 0, Math.PI * 2); ctx.fill();
+          if (k > 0) {
+            ctx.strokeStyle = p.emerald;
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(tx - 34, ty + 14); ctx.lineTo(tx, ty); ctx.stroke();
+          }
+        }
+        ctx.lineWidth = 1;
+        ctx.fillStyle = p.emerald;
+        ctx.fillText('JPDA Track #1: MOVER', 110, 66);
+
+        // Random unconfirmed false-alarm specks (filtered out by M-of-N tracker!)
+        for (let f = 0; f < 4; f++) {
+          const fx = 60 + ((f * 97 + Math.floor(simTime * 2) * 53) % (midX - 90));
+          const fy = 50 + ((f * 71 + Math.floor(simTime * 2) * 41) % (h - 90));
+          ctx.strokeStyle = p.rose;
+          ctx.strokeRect(fx - 3, fy - 3, 6, 6);
+        }
+
+        // Right: Broadband Doppler Time-Stretch Scope — LFM Collapse vs HFM Invariance!
+        ctx.strokeStyle = p.border;
+        ctx.beginPath(); ctx.moveTo(midX, 0); ctx.lineTo(midX, h); ctx.stroke();
+
+        const rx0 = midX + 22, rw = w - rx0 - 18, rt0 = 42, rh = h - 92;
+        ctx.strokeRect(rx0, rt0, rw, rh);
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText('8B · Broadband Doppler Stretch η = 1 + 2v/c: HFM vs LFM', rx0 - 8, 20);
+
+        // True range center line
+        ctx.strokeStyle = p.muted;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(rx0 + rw * 0.5, rt0); ctx.lineTo(rx0 + rw * 0.5, rt0 + rh); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // LFM Fresnel smeared pedestal (rose)
+        const pedW = Math.max(2.5, qCyc * 3.0);
+        ctx.strokeStyle = p.rose;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let x = 0; x <= rw; x += 2) {
+          const dm = ((x - rw * 0.5) / (rw * 0.5)) * 45;
+          const env = Math.abs(dm) <= pedW ? Math.pow(10, -lfmLoss / 20) * (0.85 + 0.15 * Math.cos(dm * 1.8)) : 0.035;
+          const db = Math.max(-32, 20 * Math.log10(Math.max(0.025, env)));
+          const py = rt0 + ((-db) / 32) * rh;
+          if (x === 0) ctx.moveTo(rx0 + x, py); else ctx.lineTo(rx0 + x, py);
+        }
+        ctx.stroke();
+
+        // HFM sharp peak (shifted by walk if walkFix=false, centered at 0.0 m if walkFix=true!)
+        const shiftPx = walkFix ? 0 : (hfmWalkM / 45) * (rw * 0.5);
+        ctx.strokeStyle = p.emerald;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let x = 0; x <= rw; x += 2) {
+          const dm = ((x - rw * 0.5 - shiftPx) / (rw * 0.5)) * 45;
+          const sinc = Math.abs(dm) < 0.08 ? 1 : Math.min(1, Math.abs(Math.sin(dm * 2.5) / (dm * 2.5)));
+          const db = Math.max(-32, 20 * Math.log10(Math.max(0.025, 0.96 * sinc)));
+          const py = rt0 + ((-db) / 32) * rh;
+          if (x === 0) ctx.moveTo(rx0 + x, py); else ctx.lineTo(rx0 + x, py);
+        }
+        ctx.stroke();
+
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = p.emerald;
+        ctx.fillText(`Emerald = HFM (-0.3 dB, ${walkFix ? '0.0 m walk-corrected' : hfmWalkM + ' m shifted'})`, rx0, h - 28);
+        ctx.fillStyle = p.rose;
+        ctx.fillText(`Rose = LFM (-${lfmLoss.toFixed(1)} dB smeared across ${(pedW * 2).toFixed(0)} m!)`, rx0, h - 10);
+      }
+
+      // -------------------------------------------------------------------
+      // CHAPTER 9: 14-STAGE SIMULATOR -> WIRE -> LIVECHAIN PING STEPPER
+      // -------------------------------------------------------------------
+      function drawCh9(w, h, p, u0, u1, u2) {
+        if (autoStage14 && playing) {
+          const nextIdx = Math.floor((simTime * 0.45) % 14);
+          if (nextIdx !== curStage14) {
+            curStage14 = nextIdx;
+            sl0.value = Math.round((curStage14 / 13) * 100);
+            renderStage14Grid();
+          }
+        } else {
+          const fromSlider = Math.min(13, Math.round(u0 * 13));
+          if (fromSlider !== curStage14) {
+            curStage14 = fromSlider;
+            renderStage14Grid();
+          }
+        }
+
+        const st = STAGES_14[curStage14];
+        const snrScale = 0.45 + u1 * 0.85;
+        const clutterScale = 0.3 + u2 * 1.1;
+
+        document.getElementById('sl0Val').textContent = `Stage ${st.id} / 14`;
+        document.getElementById('sl1Val').textContent = `${Math.round(12 + u1 * 26)} dB`;
+        document.getElementById('sl2Val').textContent = `SS${Math.min(6, Math.max(1, Math.round(1 + u2 * 5)))}`;
+
+        setMetrics(
+          'Input Tensor / Physical State',
+          st.inT,
+          'Output Tensor / Wire Format',
+          st.outT,
+          'Python === C++ Implementation',
+          `${st.py} | ${st.cpp}`
+        );
+
+        // Header banner inside canvas
+        const isSim = curStage14 < 6;
+        ctx.fillStyle = p.panel;
+        ctx.fillRect(12, 10, w - 24, 52);
+        ctx.strokeStyle = isSim ? p.amber : p.emerald;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(12, 10, w - 24, 52);
+
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = isSim ? p.amber : p.emerald;
+        ctx.fillText(`[${st.side} · ${isSim ? 'SIMULATOR' : 'LIVECHAIN'}] ${st.name}`, 22, 30);
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.fillStyle = p.fg;
+        ctx.fillText(st.note, 22, 50);
+
+        // Main Data Visualization Box for Stage curStage14
+        const bx = 14, by = 72, bw = w - 28, bh = h - 84;
+        ctx.strokeStyle = p.border;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        if (curStage14 === 0 || curStage14 === 1 || curStage14 === 2) {
+          // Stages 1..3: Pose + Eigenrays + Rough-Surface Facet Spread
+          ctx.font = '600 12px ui-monospace, monospace';
+          ctx.fillStyle = p.cyan;
+          ctx.fillText(`Live Stage ${st.id} View: 6-DOF Moving AUV + Curved Waveguide Eigenrays + Dahl Facets`, bx + 12, by + 20);
+
+          const ay = by + bh * 0.54, ty = by + bh * 0.42;
+          const ax = bx + 48 + Math.sin(simTime * 1.8) * 16, tx = bx + bw - 80;
+          ctx.strokeStyle = p.muted;
+          ctx.strokeRect(bx + 36, ay - 7, 20, 14);
+          ctx.fillStyle = p.teal;
+          ctx.fillRect(ax - 10, ay - 7, 22, 14);
+          ctx.fillStyle = p.amber;
+          ctx.beginPath(); ctx.arc(tx, ty, 9, 0, Math.PI * 2); ctx.fill();
+
+          if (curStage14 >= 1) {
+            [-1, 0, 1].forEach(m => {
+              ctx.strokeStyle = m === 0 ? p.amber : p.cyan;
+              ctx.lineWidth = m === 0 ? 2.2 : 1.4;
+              ctx.beginPath();
+              for (let k = 0; k <= 50; k++) {
+                const u = k / 50;
+                const px = ax + u * (tx - ax);
+                const py = ay * (1 - u) + ty * u + Math.sin(u * Math.PI * (m === 0 ? 1 : 2)) * (m * 38 + 20);
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              }
+              ctx.stroke();
+            });
+          }
+          if (curStage14 === 2) {
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillStyle = p.rose;
+            ctx.fillText('Dahl Rough-Surface Impulse Taps h(Δτ):', bx + bw * 0.55, by + bh - 54);
+            for (let f = 0; f < 8; f++) {
+              const fh = (8 - f) * 5 * clutterScale * 0.7;
+              ctx.fillRect(bx + bw * 0.55 + f * 16, by + bh - 12 - fh, 9, fh);
+            }
+          }
+        } else if (curStage14 >= 3 && curStage14 <= 6) {
+          // Stages 4..7: Multi-Channel Passband Volts [96, 1.72M], Reverb/Wenz, GSFB Wire & 38-48 kHz Clock Sync
+          ctx.font = '600 12px ui-monospace, monospace';
+          ctx.fillStyle = p.amber;
+          ctx.fillText(`Live Tensor Slice: float32 [96, 1720320] @ 102.4 kHz (${curStage14 === 6 ? 'Clock-Aligned < 0.1 μs!' : 'Raw Board Channels'})`, bx + 12, by + 20);
+
+          for (let ch = 0; ch < 6; ch++) {
+            const cy = by + 48 + ch * ((bh - 64) / 5);
+            const skew = (curStage14 === 5) ? (ch % 3) * 0.025 : 0; // Unsynced board skew in Stage 6, removed in Stage 7!
+            ctx.strokeStyle = ch === 0 ? p.amber : p.cyan;
+            ctx.beginPath();
+            for (let x = 0; x <= bw - 28; x += 3) {
+              const u = x / (bw - 28);
+              const syncBurst = (curStage14 >= 5 && u > 0.03 + skew && u < 0.11 + skew) ? Math.sin((u - skew) * 480 - simTime * 14) * 11 : 0;
+              const echo = Math.exp(-Math.pow((u - 0.58 - skew - ch * 0.008) / 0.11, 2)) * Math.sin(u * (130 + 95 * u) - simTime * 8) * 10 * snrScale;
+              const revNoise = (curStage14 >= 4 ? (Math.exp(-u * 4) * 8 * clutterScale + 2.5) * Math.sin(u * 350 + ch * 1.9 + simTime * 5) : 0);
+              const py = cy - (syncBurst + echo + revNoise);
+              if (x === 0) ctx.moveTo(bx + 14 + x, py); else ctx.lineTo(bx + 14 + x, py);
+            }
+            ctx.stroke();
+          }
+          if (curStage14 >= 5) {
+            ctx.strokeStyle = p.emerald;
+            ctx.strokeRect(bx + 18, by + 30, bw * 0.12, bh - 42);
+            ctx.fillStyle = p.emerald;
+            ctx.fillText('38–48 kHz Sync', bx + 20, by + bh - 6);
+          }
+        } else if (curStage14 === 7 || curStage14 === 8) {
+          // Stages 8..9: Decimated Complex Baseband I/Q vs +36 dB Matched Filter Compression
+          ctx.font = '600 12px ui-monospace, monospace';
+          ctx.fillStyle = p.emerald;
+          ctx.fillText(curStage14 === 7 ? 'complex64 [96, 101196] Baseband I (Cyan) & Q (Violet) — 17× Smaller!' : 'Matched Filter Output complex64 [96, 101196] — +36.0 dB Compressed 0.375 m Spike!', bx + 12, by + 20);
+
+          const drawIQ = (col, phOff, isMF) => {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = isMF ? 2.2 : 1.6;
+            ctx.beginPath();
+            for (let x = 0; x <= bw - 28; x += 2) {
+              const u = x / (bw - 28);
+              let yVal;
+              if (!isMF) {
+                yVal = Math.exp(-Math.pow((u - 0.55) / 0.12, 2)) * Math.cos(u * 85 - simTime * 6 + phOff) * 58 * snrScale + Math.sin(u * 210 + phOff + simTime * 3) * 8 * clutterScale;
+                const py = by + bh * 0.56 - yVal;
+                if (x === 0) ctx.moveTo(bx + 14 + x, py); else ctx.lineTo(bx + 14 + x, py);
+              } else {
+                yVal = Math.exp(-Math.pow((u - 0.55) / 0.010, 2)) * 165 * snrScale + Math.abs(Math.sin(u * 190 + simTime * 3)) * 14 * clutterScale;
+                const py = by + bh - 18 - Math.min(bh - 48, yVal);
+                if (x === 0) ctx.moveTo(bx + 14 + x, py); else ctx.lineTo(bx + 14 + x, py);
+              }
+            }
+            ctx.stroke();
+          };
+          if (curStage14 === 7) {
+            drawIQ(p.cyan, 0, false);
+            drawIQ(p.violet, Math.PI / 2, false);
+          } else {
+            drawIQ(p.emerald, 0, true);
+          }
+          ctx.lineWidth = 1;
+        } else if (curStage14 >= 9 && curStage14 <= 11) {
+          // Stages 10..12: 241-Beam GPU Polar Map + SO-CFAR Gate + 3-Row Vernier Phasors & Ray Depth
+          const ox = bx + bw * 0.30, oy = by + bh - 16, rm = bh - 38;
+          ctx.strokeStyle = p.border;
+          [0.33, 0.66, 1.0].forEach(fr => {
+            ctx.beginPath(); ctx.arc(ox, oy, rm * fr, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+          });
+
+          const ang = -0.32;
+          const hx = ox + Math.sin(-ang) * rm * 0.70, hy = oy - Math.cos(ang) * rm * 0.70;
+          const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 28);
+          g.addColorStop(0, p.emerald);
+          g.addColorStop(1, 'transparent');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(hx, hy, 28, 0, Math.PI * 2); ctx.fill();
+
+          if (curStage14 >= 10) {
+            ctx.strokeStyle = p.amber;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(hx - 14, hy - 14, 28, 28);
+            ctx.lineWidth = 1;
+          }
+
+          const rx = bx + bw * 0.56;
+          ctx.font = '600 12px ui-monospace, monospace';
+          ctx.fillStyle = p.fg;
+          ctx.fillText(curStage14 === 9 ? 'GPU BpKernel: 80.99 ms/ping' : (curStage14 === 10 ? 'Multiscale SO-CFAR + 60m Tail' : '3-Row Vernier + Snell Depth'), rx, by + 32);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.cyan;
+          const bullets = curStage14 === 9
+            ? ['• Shape: float32 [3, 241, 16792]', '• 48-bit ds_float rx_ref(τ)', '• BpProfileTable c(z) < 8.85 km', '• 0-ULP 1-speed fallback > 8.85 km']
+            : (curStage14 === 10
+              ? ['• Sample + Cell + 100m Hull Top-5', '• Smallest-Of clutter debiasing', '• tail_span_m: 60.0 facet veto', '• FLK-3 ≤ 1.0e-3 false alarms/ping']
+              : ['• Rows: [-0.75, -0.20, +0.75] m', '• Unwrapped elevation φ = -1.2°', '• Curved-ray z_est = 145 m ± 16 m', '• SBL DOA (10 ms) + grating_veto']);
+          bullets.forEach((b, i) => {
+            ctx.fillStyle = i === 0 ? p.emerald : p.fg;
+            ctx.fillText(b, rx, by + 62 + i * 26);
+          });
+        } else {
+          // Stages 13..14: World-Frame ENU JPDA Multi-Target Tracker & Kinematic Classifier
+          ctx.font = '600 12px ui-monospace, monospace';
+          ctx.fillStyle = p.emerald;
+          ctx.fillText('World-Frame ENU Tracker & Kinematic Classifier (Python live.py === C++ libs/live)', bx + 12, by + 22);
+
+          for (let k = 0; k < 7; k++) {
+            const tx = bx + 65 + k * 48, ty = by + bh * 0.72 - k * 17;
+            ctx.fillStyle = p.emerald;
+            ctx.beginPath(); ctx.arc(tx, ty, 5, 0, Math.PI * 2); ctx.fill();
+            if (k > 0) {
+              ctx.strokeStyle = p.emerald;
+              ctx.lineWidth = 2.2;
+              ctx.beginPath(); ctx.moveTo(tx - 48, ty + 17); ctx.lineTo(tx, ty); ctx.stroke();
+            }
+          }
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = p.amber;
+          ctx.beginPath(); ctx.ellipse(bx + 65 + 6 * 48, by + bh * 0.72 - 6 * 17, 22, 14, -0.35, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.fillStyle = p.cyan;
+          ctx.beginPath(); ctx.arc(bx + bw * 0.74, by + bh * 0.65, 6, 0, Math.PI * 2); ctx.fill();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.emerald;
+          ctx.fillText('Track #1 → class: "mover" (v = 5.8 m/s, HFM walk removed)', bx + 65, by + 54);
+          ctx.fillStyle = p.cyan;
+          ctx.fillText('Track #2 → class: "static" (v = 0.04 m/s seabed outcrop)', bx + bw * 0.54, by + bh * 0.84);
+        }
+      }
+
+      function draw() {
+        const { w, h } = prepCanvas();
+        const p = getPal();
+        ctx.fillStyle = p.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const u0 = Number(sl0.value) / 100;
+        const u1 = Number(sl1.value) / 100;
+        const u2 = Number(sl2.value) / 100;
+
+        if (curCh === 0) drawCh1(w, h, p, u0, u1, u2);
+        else if (curCh === 1) drawCh2(w, h, p, u0, u1, u2);
+        else if (curCh === 2) drawCh3(w, h, p, u0, u1, u2);
+        else if (curCh === 3) drawCh4(w, h, p, u0, u1, u2);
+        else if (curCh === 4) drawCh5(w, h, p, u0, u1, u2);
+        else if (curCh === 5) drawCh6(w, h, p, u0, u1, u2);
+        else if (curCh === 6) drawCh7(w, h, p, u0, u1, u2);
+        else if (curCh === 7) drawCh8(w, h, p, u0, u1, u2);
+        else drawCh9(w, h, p, u0, u1, u2);
+      }
+
+      // Controls & Event Listeners
+      document.getElementById('btnPlay').addEventListener('click', () => {
+        playing = !playing;
+        document.getElementById('btnPlay').textContent = playing ? '⏸ Pause' : '▶ Play';
+      });
+      document.getElementById('btnSlow').addEventListener('click', () => {
+        slowMo = !slowMo;
+        document.getElementById('btnSlow').textContent = slowMo ? '🐢 0.25× Slow-Mo: ON' : '🐢 0.25× Slow-Mo: OFF';
+      });
+      document.getElementById('btnStep').addEventListener('click', () => {
+        playing = false;
+        document.getElementById('btnPlay').textContent = '▶ Play';
+        simTime += 0.08;
+        draw();
+      });
+
+      [sl0, sl1, sl2].forEach((el, idx) => {
+        el.addEventListener('input', () => {
+          if (curCh === 8 && idx === 0) {
+            autoStage14 = false;
+            document.getElementById('stAutoBtn').textContent = '🔁 Auto-Advance: OFF';
+          }
+          draw();
+        });
+      });
+
+      document.querySelectorAll('.code-step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          curCodeStep = Number(btn.dataset.cstep);
+          renderCodeInspector();
+        });
+      });
+
+      document.getElementById('prevChBtn').addEventListener('click', () => loadChapter(curCh - 1));
+      document.getElementById('nextChBtn').addEventListener('click', () => loadChapter(curCh + 1));
+
+      document.getElementById('stPrevBtn').addEventListener('click', () => {
+        autoStage14 = false;
+        document.getElementById('stAutoBtn').textContent = '🔁 Auto-Advance: OFF';
+        curStage14 = (curStage14 + 13) % 14;
+        sl0.value = Math.round((curStage14 / 13) * 100);
+        renderStage14Grid();
+        draw();
+      });
+      document.getElementById('stNextBtn').addEventListener('click', () => {
+        autoStage14 = false;
+        document.getElementById('stAutoBtn').textContent = '🔁 Auto-Advance: OFF';
+        curStage14 = (curStage14 + 1) % 14;
+        sl0.value = Math.round((curStage14 / 13) * 100);
+        renderStage14Grid();
+        draw();
+      });
+      document.getElementById('stAutoBtn').addEventListener('click', () => {
+        autoStage14 = !autoStage14;
+        if (autoStage14 && !playing) {
+          playing = true;
+          document.getElementById('btnPlay').textContent = '⏸ Pause';
+        }
+        document.getElementById('stAutoBtn').textContent = autoStage14 ? '🔁 Auto-Advance: ON' : '🔁 Auto-Advance: OFF';
+      });
+
+      window.addEventListener('themechange', draw);
+      window.addEventListener('resize', draw);
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        if (playing) {
+          simTime += dt * (slowMo ? 0.25 : 1.0);
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      loadChapter(0);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
