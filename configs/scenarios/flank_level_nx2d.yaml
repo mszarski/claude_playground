@@ -9,6 +9,7 @@ sonar_overrides:
   receive: {window: {range: [4600, 5400]}}
 environment: {base: coastal_12c_bellhop_sand, water_depth_m: 100.0, absorption: ainslie_mccolm, water_depth_known: false}
 propagation:
+  paths: own
   range_step: 25.0
   depth_step: 4.0
 platform: {position: [0, 0, 30.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}

@@ -88,7 +88,7 @@ FAMILY = {"fls": "FLS", "sas": "SAS", "flank": "long-range"}
 VIEWS = (("geometry", "docs/scenarios/{n}.png"), ("2-D page", "docs/figures/scenes/{n}.png"),
          ("3-D", "docs/figures/scenes/{n}_3d.png"), ("HTML", "docs/figures/scenes/{n}.html"))
 IN_PROGRESS = ("the long-range false-alarm default (sonar-cl0q)", "Mills cross 20/5 degree beams",
-               "HFM JSON regeneration and fetchers", "an own curved-ray tracer at parity with Bellhop (sonar-1b94)")
+               "HFM JSON regeneration and fetchers")
 
 
 # --- reading the tree -----------------------------------------------------------------------------------------------
@@ -346,7 +346,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     # engines and backends
     wf_type = ((s.get("transmit") or {}).get("waveform") or {}).get("type")
-    if tier in ("eigenray", "eigenray3d"):
+    own_paths = tier == "eigenray" and prop.get("paths") == "own"
+    if tier in ("eigenray", "eigenray3d") and not own_paths:
         engines = "paths: external program; pairing + reverb: NumPy or C++"
     else:
         engines = "NumPy or C++"
@@ -369,9 +370,10 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     views = {k: (ROOT / p.format(n=name)).exists() for k, p in VIEWS}
     warned = sorted({str(w.message)[:160] for w in caught})
+    paths_by = "ours (paths: own)" if own_paths else PROGRAM[tier]
     return {
         "name": name, "sonar": cfg["sonar"], "family": FAMILY.get(mode, mode), "sonar_type": sonar_type(s),
-        "tier": tier, "tier_default": "fidelity" not in raw, "paths_by": PROGRAM[tier], "ssp": ssp, "ssp_acts": ssp_acts,
+        "tier": tier, "tier_default": "fidelity" not in raw, "paths_by": paths_by, "ssp": ssp, "ssp_acts": ssp_acts,
         "surface": surface, "bottom": bottom, "bathymetry": bathy, "reverberation": reverb, "noise": noise_txt,
         "targets": targets, "mesh": "mesh" in kinds, "motion": motion, "pings": pings, "pulse": pulse(s),
         "engines": engines, "backends": backends, "chain": chain, "views": views, "notes": notes, "warnings": warned,
@@ -672,7 +674,10 @@ def block_counts(rows) -> list:
     fam = count("family")
     L += _md([[k, v] for k, v in sorted(fam.items())], ["family", "scenarios"]) + [""]
     tiers = count("tier")
-    L += _md([[t, tiers.get(t, 0), PROGRAM[t], sum(1 for r in rows if r["tier"] == t and r["tier_default"])] for t in TIERS],
+    def _tier_paths_by(t):
+        vals = sorted({r["paths_by"] for r in rows if r["tier"] == t})
+        return "; ".join(vals) if vals else PROGRAM[t]
+    L += _md([[t, tiers.get(t, 0), _tier_paths_by(t), sum(1 for r in rows if r["tier"] == t and r["tier_default"])] for t in TIERS],
              ["tier", "scenarios", "paths computed by", "of them by default (no `fidelity:` key)"]) + [""]
     cross = {}
     for r in rows:

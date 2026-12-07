@@ -32,6 +32,8 @@ environment:
   shipping: 0.0
   absorption: ainslie_mccolm
 propagation:
+  paths: own
+  n_beams: 11200
   environment:
     depth: 90.0
     bathymetry: [[0, 50], [100, 57.1], [200, 72.3], [300, 84.3], [400, 84.3], [500, 72.8], [600, 58.9], [700, 53], [800, 58.3], [900, 68.4], [1000, 76]]

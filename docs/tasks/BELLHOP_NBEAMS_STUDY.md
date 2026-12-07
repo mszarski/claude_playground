@@ -1,10 +1,9 @@
 # Task: Before -> after convergence study for the 10 unconverged shipped Bellhop scenes (`sonar-k1gh`)
 
-Written 2026-12-05 (`sonar-k1gh`, follow-up to `sonar-1b94`). **No default was moved and no shipped scenario `.yaml`
-was modified**: `popoto_12km_ocean_front` keeps `n_beams: 201`, the other 9 scenes leave `n_beams` unset (Fortran
-Bellhop's automatic count), and `propagation.paths: bellhop` stays the default (`tests/python/test_bellhop_nbeams_study.py::test_shipped_scenarios_keep_unmodified_defaults`).
-Raising `n_beams` or switching to `paths: own` moves shipped outputs on these 10 scenarios and waits on the project
-owner's review of the tables below.
+Written 2026-12-05 (`sonar-k1gh`, follow-up to `sonar-1b94`) before any scenario `.yaml` moved; **applied in `D-361`**:
+all 35 shipped `eigenray` scenarios now set `propagation.paths: own`, and all 10 previously unconverged scenarios below
+carry their converged `n_beams` (`8040`, `1172`, `11200`, `600`, `42560`, `5320`, `20804`, `18402`, `21682`, `5320`) for
+`paths: bellhop` (`tests/python/test_bellhop_nbeams_study.py::test_shipped_eigenray_scenarios_use_own_paths_and_converged_nbeams`).
 
 - **Tool & data (`ours`):** `tools/bellhop_nbeams_study.py` (tested by `tests/python/test_bellhop_nbeams_study.py`),
   full measurements in `docs/benchmarks/bellhop_nbeams_before_after.json` (run on NVIDIA L4 GPU with `--backend cuda --engine cpp`,
@@ -115,5 +114,5 @@ Source: `docs/benchmarks/bellhop_nbeams_before_after.json` (`ours`, NVIDIA L4 GP
    tracks on all 10 scenes above (including `2` tracks on `popoto_12km_ocean_front` and `60.56 dB` vs `60.63 dB` on
    `ssp_front_testauv_trial_1row`), removes the runtime penalty (`123.6 s` vs `159.5 s` across the 10 scenes), and runs
    without an external GPL-3 process while keeping `paths: bellhop` as the permanent oracle.
-3. **Keep shipped `.yaml` defaults unchanged until gallery / pin regeneration is scheduled:** current state in this
-   branch.
+3. **Keep shipped `.yaml` defaults unchanged until gallery / pin regeneration is scheduled:** superseded by `D-361`
+   (options 1 + 2 applied: all 35 `eigenray` scenes set `paths: own` and all 10 scenes above set converged `n_beams`).

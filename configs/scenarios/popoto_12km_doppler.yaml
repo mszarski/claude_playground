@@ -32,6 +32,7 @@ sonar_overrides:
         - {kind: lfm, f_start: 4.0e+3, f_stop: 6.0e+3, duration: 1.0, window_alpha: 0.1, energy_share: 0.5}
 environment: {base: shelf_100m_sand_12c, absorption: ainslie_mccolm, water_depth_known: false}
 propagation:
+  paths: own
   max_range: 13200.0
   range_step: 40.0
   depth_step: 2.0

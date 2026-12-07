@@ -18,6 +18,8 @@ environment:
   bottom: {speed: 2400.0, density: 2.2, attenuation: 0.2, shear_speed: 1000.0, shear_attenuation: 0.5,
            layers: [{thickness_m: 1.0, speed: 1560.0, density: 1.6, attenuation: 0.3}]}
   absorption: ainslie_mccolm
+propagation:
+  paths: own
 platform: {position: [0, 0, 20.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
 pings: {count: 1}
 scene:

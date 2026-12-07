@@ -94,6 +94,8 @@ def capture(scenes, out: str, pings: int, sim_backend: str, limit_s: float = 900
         for scene in scenes:
             state["dir"], state["n"] = os.path.join(out, scene), 0
             cfg = load_scenario_config(scene, expand=False)
+            if cfg.get("fidelity") == "eigenray":
+                cfg["propagation"] = dict(cfg.get("propagation") or {}, paths="bellhop")
             cfg["pings"] = dict(cfg.get("pings", {}), count=int(pings))
             tone_eval.CACHE, tone_eval.SIM_BACKEND = None, sim_backend
             t0 = time.perf_counter()
@@ -408,6 +410,8 @@ def results(scenes, programs: dict, pings: int | None, sim_backend: str, backend
             out[scene] = {}
             for name, exe in programs.items():
                 cfg = load_scenario_config(scene, expand=False)
+                if cfg.get("fidelity") == "eigenray":
+                    cfg["propagation"] = dict(cfg.get("propagation") or {}, paths="bellhop")
                 if pings:
                     cfg["pings"] = dict(cfg.get("pings", {}), count=int(pings))
                 path, args = _split(exe)

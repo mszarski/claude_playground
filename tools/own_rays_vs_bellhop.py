@@ -57,8 +57,7 @@ def build(name, paths="bellhop", engine=None):
     env = site.resolve(cfg.get("environment"), strict=True)
     cfg = site.apply_to_scenario(cfg, env, sonar)
     prop = dict(cfg.get("propagation") or {})
-    if paths != "bellhop":
-        prop["paths"] = paths
+    prop["paths"] = paths
     provider = make_provider(cfg.get("fidelity"), env["sound_speed"], prop, engine=engine)
     item = next((i for i in cfg.get("scene") or [] if i.get("positions")), None)
     pt = None if item is None else np.asarray(item["positions"], dtype=float)[len(item["positions"]) // 2]

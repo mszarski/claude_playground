@@ -13,6 +13,7 @@ sonar_overrides:
   receive: {window: {range: [1800, 4200]}}
 environment: {base: coastal_12c_bellhop_sand, water_depth_m: 100.0, wind_speed_m_s: 5.0, absorption: ainslie_mccolm, water_depth_known: false}
 propagation:
+  paths: own
   max_range: 4500
   range_step: 20.0
   depth_step: 2.0

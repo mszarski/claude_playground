@@ -208,6 +208,21 @@ def test_the_provider_is_the_eigenray_tier_with_another_program():
     assert np.all(slant / 1510.0 <= first) and np.all(first <= 1.01 * slant / 1490.0), first
 
 
+def test_provider_ignores_bellhop_n_beams_and_honours_own_rays():
+    """`n_beams` is strictly Bellhop's beam count when `paths: bellhop` is used; `OwnRaysProvider` uses `own_rays` when
+    given, else `default_ray_count`, so setting a large converged Bellhop `n_beams` (e.g. 42560) on a scenario does not
+    bloat `paths: own`."""
+    default_prov = _own_provider(engine="numpy")
+    with_bellhop_beams = _own_provider(engine="numpy", n_beams=42560)
+    with_own_rays = _own_provider(engine="numpy", n_beams=42560, own_rays=601)
+    a0 = default_prov.arrivals_for(30.0)
+    a_bh = with_bellhop_beams.arrivals_for(30.0)
+    a_own = with_own_rays.arrivals_for(30.0)
+    assert np.array_equal(a0.delay[2][5], a_bh.delay[2][5])
+    assert np.array_equal(a0.amplitude[2][5], a_bh.amplitude[2][5])
+    assert not np.array_equal(a0.amplitude[2][5], a_own.amplitude[2][5])
+
+
 def test_wind_speed_acts_on_surface_bounces_as_on_the_bellhop_tier():
     """Weather (the owner, 2026-12-04: "we need even sea surface support for weather"): `wind_speed` takes the same key
     and the same code path (BellhopProvider.eigenrays: acoustics.surface_coherent_reflection per surface bounce, at the

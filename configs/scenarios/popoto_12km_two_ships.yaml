@@ -15,6 +15,7 @@ sonar_overrides:
   receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [11300.0, 13550.0]}}
 environment: {base: shelf_100m_sand_12c, absorption: ainslie_mccolm, water_depth_known: false}
 propagation:
+  paths: own
   max_range: 14000.0
   range_step: 40.0
   depth_step: 2.0
