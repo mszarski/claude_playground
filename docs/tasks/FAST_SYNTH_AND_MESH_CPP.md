@@ -3,7 +3,7 @@
 ## 1. Limitations, Unrun Hardware Targets, and Caveats First
 
 - **Apple Silicon Metal (`libs/sim/src/synth_metal.{metal,mm}`):** written, statically verified on Linux (`test_metal` balanced delimiters, zero `double` tokens, zero `atomic_float` / `atomic_fetch_add_explicit` tokens, explicit address-space qualifiers, `offset:0` constant-buffer bindings, field-for-field struct parity across all 5 shared structs, and `-std=c++14 -fsyntax-only -Wall` host compilation against the `<metal_stdlib>` stub in `test_metal_backend.py`), not yet compiled by Apple's `xcrun metal` or timed on native macOS hardware (`ours`).
-- **NVIDIA CUDA (`libs/sim/src/synth_cuda.cu`):** statically type-checked under C++20 (`-Wall -Wextra`) on this CPU worktree VM and numerically verified to `< 1e-7` relative error on CPU via the shared `SONAR_HD` Stage A + Stage B implementation (`libs/sim/include/sonar/sim/synth_tiled.hpp`, `Synth.TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches` in `tests/cpp/test_sim_synth.cpp`); hardware device execution and wall-clock GPU timing run on the `l4x1` GPU job before merge (`Synth.CudaTiledPipelineIsDeterministicAndMatchesHost`, `Synth.CudaHonoursTheHfmReseedInterval`, `Synth.CudaAndHostAgreeOnASampledPulse`).
+- **NVIDIA CUDA (`libs/sim/src/synth_cuda.cu`):** hardware-verified on NVIDIA L4 (`l4x1` job `6b16bfd5c52f6959271761c4`, `15/15` `Synth.*` GoogleTest cases including `Synth.CudaTiledPipelineIsDeterministicAndMatchesHost`) and NVIDIA A10G (`a10g-small` job `6b16bfd4c52f6959271761be` at `58b2a4d9`: `cuda_vs_host_rel_err = 3.64e-8`, `cuda_deterministic_0_ulp = true`).
 - **GPU scratch memory per batch (`synth_cuda.cu`, `synth_metal.mm`):** pre-evaluated `PreparedSynthPair` (`352` bytes in FP64 on CUDA) and `MetalPreparedPair` (`224` bytes in 48-bit `ds_float` on Metal) use temporary device scratch capped at `kSynthMaxPairsPerBatch = 262,144` `(channel, path)` pairs per pass (`~92 MB` max on CUDA, `~59 MB` max on Metal), chunking larger path lists across sequential passes in deterministic path order (`ours`).
 - **Near-threshold planar-triangle integral conditioning (`triangle_phase_integral`):** for vertex phase spreads right above the Taylor crossover (`|dphi| = 1.0e-2 .. 1.5e-2` rad, where `w1 * w2 ~ 1.6e-4`), `(cos(dphi) cos(delta / 2) - 1) / (w1 * w2)` amplifies the 1-ULP difference between scalar `libm` `std::cos`/`std::exp` and NumPy's SIMD SVML `np.exp` to `~2.6e-12` relative (`ours`, measured on a 7,291-facet hull at `|q| = 0.04` rad/m). At physical sonar wavevectors (`k = 2 pi f / c >= 25` rad/m) and across all tested `MeshShape.evaluate` geometries (`plate`, `dihedral`, `trihedral`, `manta_mine`, `ship_hull` with 1..3 bounces), C++ and NumPy agree within `4.4e-16 .. 5.4e-15` relative (`< 1e-12`, `ours`).
 
@@ -34,7 +34,7 @@ Both GPU backends now execute an on-by-default, record-preserving two-stage pipe
 
 ### Verified Parity & Determinism (`ours`)
 - `Synth.TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches` (`tests/cpp/test_sim_synth.cpp`): verifies the shared Stage A + Stage B implementation across CW (`0`), LFM (`1`), Gaussian (`2`), multi-band Arbitrary Sampled (`3`), and HFM (`4`), in both complex baseband and real passband, with clock offset/drift, platform acceleration, directional culling, non-zero initial output buffers, and forced 6-pass path batching to **`< 1e-7` relative error** against `Backend::Host`.
-- `Synth.CudaTiledPipelineIsDeterministicAndMatchesHost` (`tests/cpp/test_sim_synth.cpp`): verifies bit-for-bit (`0 ULP`) run-to-run CUDA reproducibility and `< 1e-7` parity against `Backend::Host`.
+- `Synth.CudaTiledPipelineIsDeterministicAndMatchesHost` (`tests/cpp/test_sim_synth.cpp`): verifies bit-for-bit (`0 ULP`) run-to-run CUDA reproducibility and `< 1e-6 * peak` (`3.64e-8` relative on `examples/fast_mesh_and_gpu_synth.py`) parity against `Backend::Host`.
 
 ---
 
@@ -52,12 +52,12 @@ In `python/gpusonar/sim/mesh_targets.py`, `MeshBVH` previously traversed its 30-
   - `sbr_evaluate`: fused OpenMP multi-bounce `SBR` ray-tube tracing (Ling, Chou and Lee 1989 `via secondary`; scalar acoustic collimated ray-tube projection, exit-facet Kirchhoff integral, and 4-step bisector virtual image placement `ours`), caching the exit lookahead `first_hit_one` result for `bounce + 1` when `sbr_bounces >= 3`.
 - Compiled with `-ffp-contract=off` (`libs/sim/CMakeLists.txt`) and dispatched automatically by default in `python/gpusonar/sim/mesh_targets.py` when `_gpusonar.sim_mesh_bvh_build` is present, honouring `engine="numpy"` / `GPUSONAR_SIM_ENGINE=numpy` and falling back cleanly to NumPy if the extension lacks the binding (`ours`).
 
-### Measured Benchmark & Parity (`examples/fast_mesh_and_gpu_synth.py`, Linux x86_64 4-core VM, `ours`)
+### Measured Benchmark & Parity (`examples/fast_mesh_and_gpu_synth.py`, Linux x86_64 4-core VM & NVIDIA A10G 8-vCPU job `6b16bfd4c52f6959271761be`, `ours`)
 Shipwreck mesh (`TriangleMesh.ship_hull().subdivide(0.95)`: `3,099` `PO` facets, `4,239` 2-bounce `SBR` ray tubes, `50,000` seabed shadow rays at `120 kHz`, best of 3 steady-state runs):
 
-| Stage | NumPy (`ms`) | C++20 1-thread (`ms`) | C++20 4-thread OpenMP (`ms`) | 4-thread Speedup | Parity vs NumPy |
+| Stage | NumPy 4-core VM (`ms`) | C++20 4-thread VM (`ms`) | C++20 8-vCPU `a10g-small` (`ms`, vs `834.07 ms` NumPy) | Speedup (`4-core` / `a10g`) | Parity vs NumPy |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `triangle_phase_integral` (`3,099` facets) | `1.71` | `0.89` | `0.83` | **`2.0x`** | `4.36e-16` rel |
-| Kirchhoff `PO` + 2-bounce `SBR` (`MeshShape.evaluate`) | `1,630.66` | `37.27` (`32.1x`) | `6.46` | **`252.3x`** | `2.71e-15` rel |
-| `MeshBVH.occluded` seabed shadow (`50,000` rays) | `5,866.75` | `74.87` (`100.5x`) | `30.84` | **`190.2x`** | **`0 / 50,000`** mismatches |
-| **Combined shipwreck mesh pipeline** | **`7,499.11`** | **`113.03` (`77.2x`)** | **`38.14`** | **`196.6x`** | **`<= 2.71e-15` rel, `0` ray mismatches** |
+| `triangle_phase_integral` (`3,099` facets) | `1.71` | `0.83` | `0.17` (vs `0.89`) | **`2.0x` / `5.1x`** | `4.36e-16` rel |
+| Kirchhoff `PO` + 2-bounce `SBR` (`MeshShape.evaluate`) | `1,630.66` | `6.46` | **`2.23`** (vs `160.24`) | **`252.3x` / `71.8x`** | `2.71e-15` rel |
+| `MeshBVH.occluded` seabed shadow (`50,000` rays) | `5,866.75` | `30.84` | **`4.63`** (vs `672.93`) | **`190.2x` / `145.2x`** | **`0 / 50,000`** mismatches |
+| **Combined shipwreck mesh pipeline** | **`7,499.11`** | **`38.14`** | **`7.04`** (vs `834.07`) | **`196.6x` / `118.6x`** | **`<= 2.71e-15` rel, `0` ray mismatches** |

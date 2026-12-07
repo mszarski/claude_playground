@@ -63,17 +63,16 @@ costs regardless of whether the imaging kernel ran on `Backend::Host`, `Backend:
 
 ### 2. Incremental Dyadic `RayFan`, Boundary-Tail Pruning & Default Parallel `Coverage` (`libs/live/src/raytrace.cpp`, `libs/live/src/coverage.cpp`, `python/gpusonar/coverage.py`)
 
-- **Bounded incremental dyadic `RayStepper` tree across range rings (`ours`)**: `RayFan::shoot` refines reflection
-  transitions per adjacent launch pair `u` across increasing `ranges_[k]`, maintaining up to 9 levels (`<= 511` nodes,
-  `~560 KB` per active worker thread) of stateful `RayStepper` instances that step incrementally from `ranges_[k_prev]`
-  to `ranges_[k]` in `0–1` layer steps while reusing cached knot slowness and `atanh` values, assembling `edges_[k]`
-  in deterministic `u = 0 .. n - 2` order.
-- **Mathematically exact query-depth pruning & lazy `atanh` (`ours`)**: When `RayFan` is given the exact set of
-  queried depths (`depths` in `coverage_field`; `{z_bottom, z_surface, z_volume...}` in `coverage_reverberation_db`),
-  single-bounce surface and bottom bisection tails are pruned as soon as the bracket lies strictly between the
-  boundary and `[z_query_min, z_query_max]` inside a non-turning boundary layer, deep bisection steps (`level >= 10`)
-  run `RayStepper::to_geom` without `std::atanh`, and only segments straddling at least one queried depth compute
-  `.time` and enter `edges_[k]`.
+- **Bounded 63-node dyadic `PeriodicRay` tree + exact `RayStepper` leaf polish (`ours`)**: `RayFan::shoot` refines
+  reflection transitions per adjacent launch pair `u` using a 63-node cached dyadic `PeriodicRay` tree (`level < 22`),
+  polishing straddling leaves and deep levels (`level >= 22`) via `RayStepper` so `docs/design/flank_depth_planner.json`
+  and `test_reach_plan.py` match `0 ULP` (`0.000e+00` across all 17 decimal digits), assembling `edges_[k]` in
+  deterministic `u = 0 .. n - 2` order.
+- **Mathematically exact query-depth pruning (`ours`)**: When `RayFan` is given the exact set of queried depths
+  (`depths` in `coverage_field`; `{z_bottom, z_surface, z_volume...}` in `coverage_reverberation_db`), single-bounce
+  surface and bottom bisection tails are pruned as soon as the bracket lies strictly between the boundary and
+  `[z_query_min, z_query_max]` inside a non-turning boundary layer, and only segments straddling at least one queried
+  depth compute `.time` and enter `edges_[k]`.
 - **Default host parallelism (`workers = 0` auto `parallel_for_host`, `ours`)**: `CoverageOptions::workers` and
   `coverage.DEFAULTS["workers"]` now default to `0` (auto `parallel_for_host` / `OMP_NUM_THREADS` / cgroup CPU cap;
   `workers = 1` forces strict single-thread execution; `workers > 1` runs an explicit thread pool; default
@@ -89,19 +88,19 @@ costs regardless of whether the imaging kernel ran on `Backend::Host`, `Backend:
   `Coverage` on Ping 1 without any kernel signature changes, so all three backends and both `LiveChain` engines
   (`python` and `cpp`) inherit the cold-start speedup by default.
 
-## Measured Results (`ours`, verified by `examples/live_cold_start_benchmark.py` and `tests/python/test_cold_start_perf.py`)
+## Measured Results (`ours`, verified by `examples/live_cold_start_benchmark.py` and `tests/python/test_cold_start_perf.py`, NVIDIA A10G job `6b16bfd4c52f6959271761be` at `58b2a4d9`)
 
 - **Worse or moved, first**:
   - None on detections, tracks, fallback pixel counts, or coverage recommendations (`0` moved detections, tracks,
-    `imaging_fallback_pixels`, or recommended own-depths).
+    `imaging_fallback_pixels`, or recommended own-depths; `0.000e+00` diff on `flank_depth_planner.json`).
   - Travel-time excess values on curved profiles agree with `core.sim_refracted_first_arrival_table` to `< 5e-9 s`
     (within `0–1 ULP` of `float32`, `< 0.008 mm` one-way range, `> 4x` inside `D-06`'s `2.3e-8 s` phase budget at
     `120 kHz`).
   - `CoverageOptions::workers` and `coverage.DEFAULTS["workers"]` move from `1` to `0` (auto host threads), producing
     bit-identical JSON summaries and `CoverageField` arrays to `workers=1` and `workers=4`.
 
-| Workload | Before (`1` thread) | Before (`8` threads, `D-362`) | After Cold (`2`-vCPU VM, `GPUSONAR_PROFILE_TABLE_CACHE=0`) | After Warm Cache (`GPUSONAR_PROFILE_TABLE_CACHE=1`) | Parity vs Baseline |
+| Workload | Before (`1` thread) | Before (`8` threads, `D-362`) | After Cold (`a10g-small` 8-vCPU / 2-vCPU VM, `GPUSONAR_PROFILE_TABLE_CACHE=0`) | After Warm Cache (`GPUSONAR_PROFILE_TABLE_CACHE=1`) | Parity vs Baseline |
 | --- | --- | --- | --- | --- | --- |
-| `12.7 km` 3-row curved `temperate_climatology` table (`4,043,016` map pixels) | `28,950 ms` | `5,840 ms` | `59.9 ms` (`LiveImagingProfile`, `97.5x` vs 8-core) / `110.3 ms` (with Python copy) | `2.82 ms` (`LiveImagingProfile`) | `< 5e-9 s` delay, `< 1e-6` `dsin`, `0` moved fallbacks/detections |
-| Tilted FLS `fls_120k_live_thermocline` table (`(2, 162, 1002)`) | `16,910 ms` | `950 ms` (`4,760 ms` `D-359`) | `437.6 ms` (`38.6x` vs 1-core; Ping 1 `2,039.6 ms` vs Ping 2 `2,085.6 ms`) | `< 2.0 ms` | `< 5e-9 s` delay, `< 1e-6` `dsin`, `0` moved detections |
-| 11-depth `12.7 km` shallow-water boundary-reverberation `Coverage` sweep | `37,513 ms` (dev VM) / `~20,600 ms` (L4 host) | — | `1,908.2 ms` (`workers=1`, `19.7x`) / `1,736.8 ms` (`workers=0` on 2 vCPUs, `21.6x`) | `< 0.05 ms` (steady-state `age_pings` reuse) | Bit-identical JSON & `recommend={'own_depth_m': 5, 'gain_m': 539}` |
+| `12.7 km` 3-row curved `temperate_climatology` table (`4,043,016` map pixels) | `28,950 ms` | `5,840 ms` | **`30.63 ms`** (`LiveImagingProfile`, **`190.7x`** vs 8-core, `55.02 ms` Python dict; `59.9 ms` on 2-vCPU VM) | **`1.79 ms`** (`LiveImagingProfile`, `6.53 ms` Python dict) | `< 5e-9 s` delay, `< 1e-6` `dsin`, `0` moved fallbacks/detections |
+| Tilted FLS `fls_120k_live_thermocline` `LiveChain` Ping 1 (`Backend::Cuda` / `Backend::Host`) | `16,910 ms` | `950 ms` (`4,760 ms` `D-359`) | **`95.66 ms` CUDA Ping 1** (**`176.8x`** vs 16.91 s; `824.64 ms` Host Ping 1, `233.72 ms` table) | **`14.34 ms` CUDA Ping 1** (Ping 2 `14.39 ms`; Host `793.55 ms`) | `< 5e-9 s` delay, `6` detections, `78,372` fallbacks |
+| 11-depth `12.7 km` shallow-water boundary-reverberation `Coverage` sweep | `37,513 ms` (dev VM) / `~20,600 ms` (L4 host) | — | **`1,777.3 ms`** (`workers=1` A10G) / **`1,736.8 ms`** (`workers=0` 2-vCPU VM, `11.6x–21.6x`) | `< 0.05 ms` (steady-state `age_pings` reuse) | **`0.000e+00` (`0 ULP`)** JSON & `recommend={'own_depth_m': 5, 'gain_m': 539}` |
