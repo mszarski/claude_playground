@@ -32,10 +32,12 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
-5. The task documents, which hold work that waits on the owner or open acoustic/3-D extensions:
-   `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
-   `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/` and Section 7 of
-   `docs/ASSUMPTIONS_AND_REFERENCES.md`).
+5. The task documents: `docs/tasks/AGENT_EXECUTION_PLAYBOOK.md` (step-by-step agent instructions, target files,
+   conflict-free parallel worktree waves, and verification gates for all remaining non-wet-end open software,
+   physics, live-chain, compute, and platform bring-up tasks), plus work that waits on the owner or open
+   acoustic/3-D extensions: `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`,
+   `docs/tasks/PROPAGATION_3D.md`, `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/`
+   and Section 7 of `docs/ASSUMPTIONS_AND_REFERENCES.md`).
 6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–56), and `docs/REFERENCES.md`, with status words
    `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
    in those words.
