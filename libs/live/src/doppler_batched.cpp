@@ -215,7 +215,8 @@ void clear_doppler_filter_cache() {
 #endif
 }
 
-std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof) {
+std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof,
+                                                                   bool count_lookup) {
   const BankFilterKey key = make_bank_key(base, plan);
   {
     const std::lock_guard<std::mutex> lock(g_filter_mutex);
@@ -223,12 +224,12 @@ std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRec
       if (it->first == key) {
         auto found = it->second;
         g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, it);
-        ++prof.filter_hits;
+        if (count_lookup) ++prof.filter_hits;
         return found;
       }
     }
   }
-  ++prof.filter_misses;
+  if (count_lookup) ++prof.filter_misses;
   const std::size_t n_h = plan.scales.size();
   std::vector<std::shared_ptr<const CachedHypFilter>> hyps(n_h);
   std::size_t total_complex = 0;

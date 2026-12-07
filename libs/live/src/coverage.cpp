@@ -464,7 +464,6 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
   const std::vector<double> tx_queries = one ? std::vector<double>{} : make_reverb_queries(projector_depth);
 
   const double t_cut = (static_cast<double>(n_bins) + 1.0) * bin;
-  const double neg_ln10_alpha = -std::log(10.0) * (alpha * c_path / 10.0);
 
   const double z_q_bot = water_depth > 0.0 ? (water_depth - 1e-3 * std::max(water_depth, 1.0)) : 1e-3;
   const double z_q_surf = 1e-3;
@@ -473,7 +472,6 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
   // boundaries met before it, as in leg(): a rough surface's scattered part stays in the power).
   auto paths_from_raw = [&](const std::vector<RayArrival>& raw_buf, bool on_bottom, std::vector<Path>& got) {
     got.clear();
-    double max_pw = 0.0;
     for (const RayArrival& q : raw_buf) {
       if (on_bottom ? !(q.s_end > 0.0) : !(q.s_end < 0.0)) continue;
       if (q.n_bottom > 0 && !o.bottom) continue;
@@ -488,21 +486,14 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
         }
       }
       if (q.n_bottom > 0) power *= bottom_power_factor(q);
-      const double atten_pw = power * std::exp(neg_ln10_alpha * q.time);
+      const double atten_pw = power * std::pow(10.0, -alpha * c_path * q.time / 10.0);
       if (!(atten_pw > 0.0)) continue;
-      max_pw = std::max(max_pw, atten_pw);
       Path path{q.time, atten_pw, on_bottom ? q.grazing_bottom : q.grazing_surface};
       locate(path.grazing, path.cell, path.frac);
       path.n = q.n_surface + q.n_bottom;
       got.push_back(path);
     }
     if (got.size() > 1) {
-      const double floor_pw = max_pw * 1.0e-18;  // -180 dB below strongest path at ring k (< float64 epsilon)
-      std::size_t keep = 0;
-      for (std::size_t idx = 0; idx < got.size(); ++idx) {
-        if (got[idx].power >= floor_pw) got[keep++] = got[idx];
-      }
-      got.resize(keep);
       std::sort(got.begin(), got.end(), [](const Path& x, const Path& y) { return x.t < y.t; });
     }
   };
@@ -549,7 +540,6 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     high.assign(n_bins, 0.0);
     if (bottom || surface || !vol_sheets.empty()) {
       const double rise = own + (water_depth > 0.0 ? 2.0 * water_depth * cap + water_depth : 2.0 * own);
-      const double inv_bin = 1.0 / bin;
       const std::vector<double> fan_angles = launches(rise, rings.front(), rings.back(), o.ray_fan);
       const RayFan rx(prof, array_depth, rings, fan_angles, cap, rx_queries);
       const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0)
@@ -596,7 +586,7 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
                 for (const Path& q : loc_b) {
                   if (q.t >= t_rem) break;
                   const double t = p.t + q.t;
-                  const auto at = static_cast<std::size_t>(t * inv_bin);
+                  const auto at = static_cast<std::size_t>(t / bin);
                   if (at >= n_bins) continue;
                   const std::size_t j = q.cell;
                   const double strength = row_p[j] + q.frac * (row_p[j + 1] - row_p[j]);

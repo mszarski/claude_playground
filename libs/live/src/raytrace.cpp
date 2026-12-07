@@ -785,22 +785,13 @@ void RayFan::shoot(int max_bounces) {
   if (n_r == 0) return;
 
   std::vector<double> sin_fan(n), cos_fan(n);
-  std::vector<PeriodicRay> base_rays(n);
   parallel_for_host(static_cast<std::int64_t>(n), [&](std::int64_t u_idx) {
     const auto u = static_cast<std::size_t>(u_idx);
     const double ang = launch_[u];
-    const double sa = std::sin(ang);
-    const double ca = std::cos(ang);
-    sin_fan[u] = sa;
-    cos_fan[u] = ca;
-    PeriodicRay& pr = base_rays[u];
-    pr.init(prof_, z_source_, c_source_, layer_down_, layer_up_, ang, sa, ca);
-    if (pr.fast_ok) {
-      for (std::size_t k = 0; k < n_r; ++k) ends_[k * n + u] = pr.eval(ranges_[k], max_bounces);
-    } else {
-      RayStepper ray(prof_, z_source_, c_source_, layer_down_, layer_up_, ang);
-      for (std::size_t k = 0; k < n_r; ++k) ends_[k * n + u] = ray.to(ranges_[k], max_bounces);
-    }
+    sin_fan[u] = std::sin(ang);
+    cos_fan[u] = std::cos(ang);
+    RayStepper ray(prof_, z_source_, c_source_, layer_down_, layer_up_, ang);
+    for (std::size_t k = 0; k < n_r; ++k) ends_[k * n + u] = ray.to(ranges_[k], max_bounces);
   });
 
   if (n < 2) return;
@@ -813,48 +804,27 @@ void RayFan::shoot(int max_bounces) {
   std::vector<std::vector<TaggedSegment>> pair_edges(n - 1);
   const bool multi_layer = prof_.depth.size() >= 2;
   const std::size_t k_bot_idx = multi_layer ? (prof_.depth.size() - 1) : 0;
-  const double c_col_max = multi_layer ? *std::max_element(prof_.speed.begin(), prof_.speed.end()) : 0.0;
   const double top_layer_h = multi_layer ? prof_.depth[1] : 0.0;
-  const double bot_layer_h = (multi_layer && prof_.has_bottom) ? (prof_.bottom - prof_.depth[k_bot_idx - 1]) : 0.0;
-  const double d_q_top = multi_layer ? std::min(z_query_min_, 0.5 * top_layer_h) : 0.0;
-  const double d_q_bot = (multi_layer && prof_.has_bottom) ? std::min(prof_.bottom - z_query_max_, 0.5 * bot_layer_h) : 0.0;
-  const double hi_t_top = multi_layer ? std::min(std::max(2.0 * d_q_top, 0.08), 0.35 * top_layer_h) : 0.0;
-  const double hi_t_bot = (multi_layer && prof_.has_bottom)
-                              ? std::min(std::max(2.0 * d_q_bot, 0.08), 0.35 * bot_layer_h)
-                              : 0.0;
 
-  auto two_bracket_secant_w = [](double da, double db, double dq, double hi_t) -> double {
-    const double span = da + db;
-    const double hi_band = 1.5 * hi_t;
-    double w = 0.5;
-    if (da > hi_band || db > hi_band) {
-      if (da >= db) {
-        w = (da - hi_t) / span;
-      } else {
-        w = (da + hi_t) / span;
-      }
-    } else if (da >= dq) {
-      w = (da - 0.30 * dq) / span;
-    } else {
-      w = (da + 0.30 * dq) / span;
-    }
-    return std::clamp(w, 1.0e-7, 1.0 - 1.0e-7);
-  };
+  const double c_col_max = multi_layer ? *std::max_element(prof_.speed.begin(), prof_.speed.end()) : 0.0;
 
   auto can_prune_fast = [&](double la, double ca, const RayEnd& a,
                             double lb, double cb, const RayEnd& b) -> bool {
     if (!has_query_filter_ || !multi_layer || !(la * lb > 0.0)) return false;
+    const double p_max = std::max(ca, cb) / c_source_;
+    const bool no_col_turn = (!a.ok || a.turns == 0) && (!b.ok || b.turns == 0) && (p_max * c_col_max < 0.999999);
     if (std::abs(a.n_surface - b.n_surface) == 1 && a.n_bottom == b.n_bottom) {
       if (a.ok && b.ok && a.turns != b.turns) return false;
       if (!a.ok && !(a.z <= 0.0 && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
       if (!b.ok && !(b.z <= 0.0 && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
       const double z_hi = std::max(a.ok ? a.z : 0.0, b.ok ? b.z : 0.0);
-      if (!(z_hi < z_query_min_ && z_hi < top_layer_h)) return false;
+      if (!(z_hi < z_query_min_)) return false;
       const RayEnd& pre = a.n_surface < b.n_surface ? a : b;
       const RayEnd& post = a.n_surface < b.n_surface ? b : a;
       if (!(pre.ok && pre.s < 0.0)) return false;
       if (post.ok && !(post.s > 0.0)) return false;
-      const double p_max = std::max(ca, cb) / c_source_;
+      if (no_col_turn) return true;
+      if (!(z_hi < top_layer_h)) return false;
       const double c_seg_max = std::max(prof_.speed[0], prof_.speed[0] + prof_.gradient[0] * z_hi);
       return p_max * c_seg_max < 0.999999;
     }
@@ -863,12 +833,13 @@ void RayFan::shoot(int max_bounces) {
       if (!a.ok && !(a.z >= prof_.bottom && a.n_surface + a.n_bottom == max_bounces + 1)) return false;
       if (!b.ok && !(b.z >= prof_.bottom && b.n_surface + b.n_bottom == max_bounces + 1)) return false;
       const double z_lo = std::min(a.ok ? a.z : prof_.bottom, b.ok ? b.z : prof_.bottom);
-      if (!(z_lo > z_query_max_ && z_lo > prof_.depth[k_bot_idx - 1])) return false;
+      if (!(z_lo > z_query_max_)) return false;
       const RayEnd& pre = a.n_bottom < b.n_bottom ? a : b;
       const RayEnd& post = a.n_bottom < b.n_bottom ? b : a;
       if (!(pre.ok && pre.s > 0.0)) return false;
       if (post.ok && !(post.s < 0.0)) return false;
-      const double p_max = std::max(ca, cb) / c_source_;
+      if (no_col_turn) return true;
+      if (!(z_lo > prof_.depth[k_bot_idx - 1])) return false;
       const double c_seg_max = std::max(prof_.speed[k_bot_idx],
                                         prof_.speed[k_bot_idx] - prof_.gradient[k_bot_idx - 1] * (prof_.bottom - z_lo));
       return p_max * c_seg_max < 0.999999;
@@ -880,13 +851,13 @@ void RayFan::shoot(int max_bounces) {
     const auto u = static_cast<std::size_t>(u_idx);
     std::vector<TaggedSegment>& local_out = pair_edges[u];
     PeriodicRay scratch_pr;
-    PeriodicRay dyadic_rays[16];
-    std::uint32_t dyadic_ready = 0;
+    PeriodicRay dyadic_rays[64];
+    std::uint64_t dyadic_ready = 0;
 
-    auto refine_pair = [&](auto& self, std::size_t k,
-                           double la, double sa, double ca, const RayEnd& a,
-                           double lb, double sb, double cb, const RayEnd& b,
-                           int level, std::uint32_t tree_id) -> void {
+    auto refine_exact = [&](auto& self, std::size_t k,
+                            double la, double ca, const RayEnd& a,
+                            double lb, double cb, const RayEnd& b,
+                            int level) -> void {
       const bool same = a.ok && b.ok && a.n_surface == b.n_surface && a.n_bottom == b.n_bottom;
       if (same) {
         if (level > 0 && straddles_query_depth(a.z, b.z)) {
@@ -896,56 +867,41 @@ void RayFan::shoot(int max_bounces) {
       }
       if (level >= 26 || !(a.ok || b.ok)) return;
       if (can_prune_fast(la, ca, a, lb, cb, b)) return;
+      const double mid = 0.5 * (la + lb);
+      const double cm = std::cos(mid);
+      const RayEnd m = RayStepper(prof_, z_source_, c_source_, layer_down_, layer_up_, mid).to(ranges_[k], max_bounces);
+      self(self, k, la, ca, a, mid, cm, m, level + 1);
+      self(self, k, mid, cm, m, lb, cb, b, level + 1);
+    };
 
-      double mid = 0.5 * (la + lb);
-      double sm = 0.0, cm = 0.0;
-      bool use_secant = false;
-
-      if (has_query_filter_ && multi_layer && (level % 8 != 7) && a.ok && b.ok && a.turns == b.turns && (la * lb > 0.0)) {
-        const double p_max = std::max(ca, cb) / c_source_;
-        const bool no_col_turn = (a.turns == 0) && (p_max * c_col_max < 0.999999);
-        if (d_q_top > 0.0 && std::abs(a.n_surface - b.n_surface) == 1 && a.n_bottom == b.n_bottom &&
-            (a.z + b.z) > 0.0) {
-          const double z_hi = std::max(a.z, b.z);
-          const bool seg_ok = no_col_turn ||
-                              (z_hi < top_layer_h &&
-                               (p_max * std::max(prof_.speed[0], prof_.speed[0] + prof_.gradient[0] * z_hi) < 0.999999));
-          if (seg_ok) {
-            const RayEnd& pre = a.n_surface < b.n_surface ? a : b;
-            const RayEnd& post = a.n_surface < b.n_surface ? b : a;
-            if (pre.s < 0.0 && post.s > 0.0) {
-              const double w = two_bracket_secant_w(a.z, b.z, d_q_top, hi_t_top);
-              mid = la + w * (lb - la);
-              use_secant = true;
-            }
-          }
-        } else if (prof_.has_bottom && d_q_bot > 0.0 && std::abs(a.n_bottom - b.n_bottom) == 1 &&
-                   a.n_surface == b.n_surface) {
-          const double da = prof_.bottom - a.z;
-          const double db = prof_.bottom - b.z;
-          const double z_lo = std::min(a.z, b.z);
-          const bool seg_ok = no_col_turn ||
-                              (z_lo > prof_.depth[k_bot_idx - 1] &&
-                               (p_max * std::max(prof_.speed[k_bot_idx],
-                                                 prof_.speed[k_bot_idx] -
-                                                     prof_.gradient[k_bot_idx - 1] * (prof_.bottom - z_lo)) <
-                                0.999999));
-          if (seg_ok && (da + db) > 0.0) {
-            const RayEnd& pre = a.n_bottom < b.n_bottom ? a : b;
-            const RayEnd& post = a.n_bottom < b.n_bottom ? b : a;
-            if (pre.s > 0.0 && post.s < 0.0) {
-              const double w = two_bracket_secant_w(da, db, d_q_bot, hi_t_bot);
-              mid = la + w * (lb - la);
-              use_secant = true;
-            }
-          }
+    auto refine_pair = [&](auto& self, std::size_t k,
+                           double la, double sa, double ca, const RayEnd& a,
+                           double lb, double sb, double cb, const RayEnd& b,
+                           int level, std::uint32_t tree_id) -> void {
+      const bool same = a.ok && b.ok && a.n_surface == b.n_surface && a.n_bottom == b.n_bottom;
+      if (same) {
+        if (level > 0 && straddles_query_depth(a.z, b.z)) {
+          const RayEnd a_ex = RayStepper(prof_, z_source_, c_source_, layer_down_, layer_up_, la).to(ranges_[k], max_bounces);
+          const RayEnd b_ex = RayStepper(prof_, z_source_, c_source_, layer_down_, layer_up_, lb).to(ranges_[k], max_bounces);
+          refine_exact(refine_exact, k, la, ca, a_ex, lb, cb, b_ex, level);
         }
+        return;
+      }
+      if (level >= 26 || !(a.ok || b.ok)) return;
+      if (can_prune_fast(la, ca, a, lb, cb, b)) return;
+      if (level >= 22) {
+        const RayEnd a_ex = RayStepper(prof_, z_source_, c_source_, layer_down_, layer_up_, la).to(ranges_[k], max_bounces);
+        const RayEnd b_ex = RayStepper(prof_, z_source_, c_source_, layer_down_, layer_up_, lb).to(ranges_[k], max_bounces);
+        refine_exact(refine_exact, k, la, ca, a_ex, lb, cb, b_ex, level);
+        return;
       }
 
+      const double mid = 0.5 * (la + lb);
+      double sm = 0.0, cm = 0.0;
       RayEnd m;
       std::uint32_t left_id = 0, right_id = 0;
-      if (!use_secant && tree_id > 0 && tree_id < 16) {
-        const std::uint32_t bit = 1U << tree_id;
+      if (tree_id > 0 && tree_id < 64) {
+        const std::uint64_t bit = 1ULL << tree_id;
         PeriodicRay& dpr = dyadic_rays[tree_id];
         if ((dyadic_ready & bit) == 0) {
           const double vx = ca + cb;
@@ -960,30 +916,16 @@ void RayFan::shoot(int max_bounces) {
           cm = dpr.cos_t;
         }
         m = dpr.eval(ranges_[k], max_bounces);
-        if (2 * tree_id + 1 < 16) {
+        if (2 * tree_id + 1 < 64) {
           left_id = 2 * tree_id;
           right_id = 2 * tree_id + 1;
         }
       } else {
-        if (use_secant) {
-          const double d = mid - la;
-          if (std::abs(d) <= 0.05) {
-            const double d2 = d * d;
-            const double cd_rot = 1.0 - 0.5 * d2 * (1.0 - (1.0 / 12.0) * d2 * (1.0 - (1.0 / 30.0) * d2));
-            const double sd_rot = d * (1.0 - (1.0 / 6.0) * d2 * (1.0 - 0.05 * d2 * (1.0 - (1.0 / 42.0) * d2)));
-            cm = ca * cd_rot - sa * sd_rot;
-            sm = sa * cd_rot + ca * sd_rot;
-          } else {
-            sm = std::sin(mid);
-            cm = std::cos(mid);
-          }
-        } else {
-          const double vx = ca + cb;
-          const double vy = sa + sb;
-          const double inv_norm = 1.0 / std::sqrt(vx * vx + vy * vy);
-          cm = vx * inv_norm;
-          sm = vy * inv_norm;
-        }
+        const double vx = ca + cb;
+        const double vy = sa + sb;
+        const double inv_norm = 1.0 / std::sqrt(vx * vx + vy * vy);
+        cm = vx * inv_norm;
+        sm = vy * inv_norm;
         scratch_pr.init(prof_, z_source_, c_source_, layer_down_, layer_up_, mid, sm, cm);
         m = scratch_pr.eval(ranges_[k], max_bounces);
       }

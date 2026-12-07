@@ -41,12 +41,13 @@ std::vector<std::shared_ptr<DeviceFilterEntry>> g_device_filters;
 std::uint64_t g_device_filter_clock = 0;
 
 std::shared_ptr<DeviceFilterEntry> cached_device_filters(int device, std::uint64_t bank_id, const float* host,
-                                                         std::size_t count, DopplerProfile& prof) {
+                                                         std::size_t count, DopplerProfile& prof,
+                                                         bool count_lookup = true) {
   const std::lock_guard<std::mutex> lock(g_device_filter_mutex);
   for (const auto& e : g_device_filters) {
     if (e->device == device && e->bank_id == bank_id && e->size == count) {
       e->used = ++g_device_filter_clock;
-      ++prof.device_filter_hits;
+      if (count_lookup) ++prof.device_filter_hits;
       return e;
     }
   }
@@ -68,7 +69,7 @@ std::shared_ptr<DeviceFilterEntry> cached_device_filters(int device, std::uint64
   entry->used = ++g_device_filter_clock;
   g_device_filters.push_back(entry);
   watch.lap(prof.transfer);
-  ++prof.device_filter_misses;
+  if (count_lookup) ++prof.device_filter_misses;
   return entry;
 }
 
@@ -124,7 +125,7 @@ void compress_with_cached_filter_cuda(float* samples, std::int64_t n_ch, std::in
   const auto sz = [](std::int64_t v) { return static_cast<std::size_t>(v > 0 ? v : 0); };
   DeviceBuffer<float> d_h_local;
   if (bank_id != 0 && host_packed != nullptr && packed_floats > 0) {
-    filter_ref = cached_device_filters(device, bank_id, host_packed, packed_floats, prof);
+    filter_ref = cached_device_filters(device, bank_id, host_packed, packed_floats, prof, false);
     d_h_ptr = filter_ref->ptr + 2U * h_complex_offset;
   } else {
     d_h_local = ex.upload(host_packed + 2U * h_complex_offset, sz(2 * nf));

@@ -83,7 +83,8 @@ struct CachedFilterBank {
   std::vector<float> packed;          ///< [sum_h 2 * n_fft[h]] interleaved (re, im) floats
   std::vector<const float*> ptrs;     ///< [n_h] packed.data() + 2 * offsets[h]
 };
-std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof);
+std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof,
+                                                                   bool count_lookup = true);
 void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h,
                                  Backend backend = Backend::Host, int device = 0, DopplerProfile* prof = nullptr);
 

@@ -244,11 +244,15 @@ def test_coverage_11_depth_cold_start_perf_and_bit_parity():
     snr_grid = list(coverage.PD_SNR_DB)
     pd_grid = [float(1.0 / (1.0 + 10.0 ** ((12.2 - s) / 3.0))) for s in snr_grid]
 
-    # Single-thread (`workers=1`) 11-depth sweep (was ~20.6 s on L4 / 37.5 s on dev VM -> ~1.9 s)
+    # Serial own-depth (`workers=1`) 11-depth sweep (was ~20.6 s on L4 / 37.5 s on dev VM / ~120 s on 1 core)
+    import os
+    w1_budget_s = 8.0 if os.environ.get("OMP_NUM_THREADS", "").strip() == "1" else 4.5
     t0 = time.perf_counter()
     s_w1 = coverage.summary(w, 100.0, 50.0, dict(cov_cfg, workers=1), sonar_d, (snr_grid, pd_grid), (750.0, 12700.0), 0.4)
     dt_w1_s = time.perf_counter() - t0
-    assert dt_w1_s < 4.5, f"11-depth Coverage (workers=1) took {dt_w1_s:.3f} s (budget < 4.5 s, was 20.6-37.5 s)"
+    assert dt_w1_s < w1_budget_s, (
+        f"11-depth Coverage (workers=1) took {dt_w1_s:.3f} s (budget < {w1_budget_s:.1f} s, was 20.6-37.5 s)"
+    )
 
     # Default auto-parallel (`workers=0`) and explicit `workers=4` match `workers=1` identically
     s_auto = coverage.summary(w, 100.0, 50.0, cov_cfg, sonar_d, (snr_grid, pd_grid), (750.0, 12700.0), 0.4)

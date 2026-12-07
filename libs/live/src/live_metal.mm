@@ -478,12 +478,13 @@ std::vector<std::shared_ptr<MetalProfileTableEntry>> g_metal_profiles;
 std::uint64_t g_metal_filter_clock = 0;
 
 std::shared_ptr<MetalFilterBankEntry> cached_metal_filters(
-    int device, std::uint64_t bank_id, const float* host_packed, std::size_t count, DopplerProfile& prof) {
+    int device, std::uint64_t bank_id, const float* host_packed, std::size_t count, DopplerProfile& prof,
+    bool count_lookup = true) {
   const std::lock_guard<std::mutex> lock(g_metal_filter_mutex);
   for (const auto& e : g_metal_filters) {
     if (e->device == device && e->bank_id == bank_id && e->float_count == count) {
       e->used = ++g_metal_filter_clock;
-      ++prof.device_filter_hits;
+      if (count_lookup) ++prof.device_filter_hits;
       return e;
     }
   }
@@ -503,7 +504,7 @@ std::shared_ptr<MetalFilterBankEntry> cached_metal_filters(
   entry->used = ++g_metal_filter_clock;
   g_metal_filters.push_back(entry);
   watch.lap(prof.transfer);
-  ++prof.device_filter_misses;
+  if (count_lookup) ++prof.device_filter_misses;
   return entry;
 }
 
@@ -1221,7 +1222,7 @@ void compress_with_cached_filter_metal(float* samples, std::int64_t n_ch, std::i
   id<MTLBuffer> h_buf = nil;
   NSUInteger h_byte_offset = 0;
   if (bank_id != 0 && host_packed != nullptr && packed_floats > 0) {
-    filter_ref = cached_metal_filters(device, bank_id, host_packed, packed_floats, prof);
+    filter_ref = cached_metal_filters(device, bank_id, host_packed, packed_floats, prof, false);
     h_buf = filter_ref->buffer.handle();
     h_byte_offset = static_cast<NSUInteger>(2U * h_complex_offset * sizeof(float));
   } else {

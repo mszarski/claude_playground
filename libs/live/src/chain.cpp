@@ -884,7 +884,7 @@ Report LiveChain::process(PingRecord& record) {
     if (!hyp_filters) {
       PingRecord base_for_bank = base;
       base_for_bank.transmit.waveform = record.transmit.waveform;
-      hyp_filters = cached_doppler_filter_bank(base_for_bank, doppler_, hp);
+      hyp_filters = cached_doppler_filter_bank(base_for_bank, doppler_, hp, false);
     }
     PingRecord trial = base;
     trial.transmit.waveform = record.transmit.waveform;
