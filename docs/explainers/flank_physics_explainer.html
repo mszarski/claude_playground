@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Long-Range Flank Sonar From the Ground Up (4–8 kHz, up to 12 km)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Header -->
+    <header class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2 py-0.5 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">FLANK ARRAY · 4–8 kHz · 12 km</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">flank_face_3x32 · 96 ch · HFM BT=4000</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">FLK-3 ≤ 1e-3 · 81 ms GPU</span>
+        </div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight">
+          Long-Range Flank Sonar From the Ground Up (<code class="font-mono">4–8 kHz</code>, up to <code class="font-mono">12 km</code>)
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Progressive 6-step visual journey: from <code class="font-mono">λ = 30 cm</code> ocean sound scales and <code class="font-mono">2 s</code> HFM pulse compression, to 3-row Vernier 3-D elevation, curved waveguide rays, multiscale CFAR, and every tensor in our Simulator &amp; <code class="font-mono">LiveChain</code>.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+        <button id="prevStepBtn" class="px-2.5 py-1.5 rounded font-medium border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">
+          ← Prev Step
+        </button>
+        <button id="nextStepBtn" class="px-2.5 py-1.5 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+          Next Step →
+        </button>
+        <button id="globalPlayBtn" class="px-2.5 py-1.5 rounded font-mono border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">
+          ⏸ Pause
+        </button>
+      </div>
+    </header>
+
+    <!-- 6-Step Progressive Journey Bar -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)] text-xs">
+      <button data-step="0" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+        Step 1 · 5 kHz Scale &amp; 4.8 m Array
+      </button>
+      <button data-step="1" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        Step 2 · 2 s HFM Chirp vs LFM
+      </button>
+      <button data-step="2" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        Step 3 · 1→3 Rows: 3-D Vernier
+      </button>
+      <button data-step="3" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        Step 4 · Ocean Waveguide &amp; Dahl
+      </button>
+      <button data-step="4" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        Step 5 · CFAR, 100m Hull &amp; 60m Tail
+      </button>
+      <button data-step="5" class="step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        Step 6 · Bit-by-Bit Sim &amp; LiveChain
+      </button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 1: GROUND-UP SOUND SCALE (5 kHz, 12 km, 16 s, 4.8 m, GRATING)    -->
+    <!-- ===================================================================== -->
+    <section class="step-panel space-y-3" data-panel="0">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="font-semibold text-sm">
+          Why Long-Range Sonar Must Use Low Frequency (<code class="font-mono">5 kHz, λ = 30 cm</code>) &amp; a Long Hull Flank (<code class="font-mono">4.8 m</code>)
+        </div>
+        <p class="text-[var(--muted-foreground)]">
+          Seawater acts like an acoustic low-pass filter: chemical relaxation of magnesium sulfate (<code class="font-mono">MgSO₄</code>) and viscosity turn high frequencies into heat within hundreds of meters. At <code class="font-mono">5 kHz</code> (<code class="font-mono">λ = c/f = 1500/5000 = 0.30 m</code>), absorption drops to <code class="font-mono">~0.3 dB/km</code>—letting echoes return from <code class="font-mono">12 km</code> (<code class="font-mono">16.0 s</code> round-trip!). While sound travels out and back, our AUV moves <code class="font-mono">24–32 m</code> forward, and focusing <code class="font-mono">30 cm</code> waves to <code class="font-mono">~3.6°</code> requires spanning <code class="font-mono">32 × 0.15 m = 4.8 m</code> along the vehicle hull.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Test Frequency f</span>
+              <span id="s1FreqLbl" class="font-mono font-semibold">5.0 kHz (λ=30 cm)</span>
+            </div>
+            <input id="s1Freq" type="range" min="4.0" max="8.0" step="0.2" value="5.0" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">Hull Flank Build</label>
+            <select id="s1Build" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="3x32">flank_face_3x32 (32×0.15m = 4.8m)</option>
+              <option value="3x40">flank_face_3x40 (40×0.09m = 3.6m)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Steered Bearing θ₀</span>
+              <span id="s1SteerLbl" class="font-mono font-semibold">+48°</span>
+            </div>
+            <input id="s1Steer" type="range" min="-60" max="60" step="1" value="48" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Ownship Speed v_own</span>
+              <span id="s1SpeedLbl" class="font-mono font-semibold">2.0 m/s (32 m / 16s)</span>
+            </div>
+            <input id="s1Speed" type="range" min="0.5" max="3.0" step="0.1" value="2.0" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">12 km Wave Race: <code class="font-mono">5 kHz</code> Survives vs <code class="font-mono">200 kHz</code> Absorption Death + <code class="font-mono">16 s</code> AUV Motion</span>
+            <span id="s1ClockReadout" class="font-mono text-[var(--muted-foreground)]">t = 0.0 / 16.0 s</span>
+          </div>
+          <canvas id="cStep1Wave" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold"><code class="font-mono">32 × 0.15 m</code> Beamwidth (<code class="font-mono">~3.6°</code>) &amp; <code class="font-mono">6 kHz</code> <code class="font-mono">d = 0.6λ</code> Grating Lobe</span>
+            <span id="s1BeamReadout" class="font-mono text-[var(--muted-foreground)]">d/λ = 0.50</span>
+          </div>
+          <canvas id="cStep1Beam" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] p-3">
+          <div class="font-semibold">16 s Round-Trip Non-Stop-and-Hop</div>
+          <p class="text-[var(--muted-foreground)] mt-1">
+            At <code class="font-mono">12 km</code>, <code class="font-mono">2R/c = 16.0 s</code>. At <code class="font-mono">1.5–2.0 m/s</code>, ownship moves <code class="font-mono">24–32 m</code> (<code class="font-mono">&gt; 100 λ</code>) and yaws <code class="font-mono">3.2°</code> (<code class="font-mono">670 m</code> cross-range error if frozen!). <code class="font-mono">backproject_cuda.cu</code> solves exact retarded arrival <code class="font-mono">rx_ref(τ)</code> in 48-bit <code class="font-mono">ds_float</code>.
+          </p>
+        </div>
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] p-3">
+          <div class="font-semibold">Why 4.8 m Hull Length?</div>
+          <p class="text-[var(--muted-foreground)] mt-1">
+            Diffraction sets horizontal beamwidth <code class="font-mono">Δθ ≈ 0.89 λ / L</code>. With <code class="font-mono">λ = 0.30 m</code> and <code class="font-mono">L = 32 × 0.15 m = 4.8 m</code>, broadside resolution is <code class="font-mono">~3.6°</code> across <code class="font-mono">241</code> formed beams (<code class="font-mono">-60°..+60°</code>).
+          </p>
+        </div>
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] p-3">
+          <div class="font-semibold">Why 6 kHz Spawns a Grating Lobe</div>
+          <p class="text-[var(--muted-foreground)] mt-1">
+            Slide <code class="font-mono">f</code> above <code class="font-mono">5 kHz</code>: at <code class="font-mono">6 kHz</code> (<code class="font-mono">λ = 0.25 m</code>), pitch <code class="font-mono">d = 0.15 m = 0.60 λ &gt; 0.5 λ</code>! Steering to <code class="font-mono">+48°</code> creates a <code class="font-mono">-42°</code> alias ghost—caught in <code class="font-mono">LiveChain</code> by sub-band <code class="font-mono">grating_veto</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 2: 2 s HFM SWEEP & MATCHED FILTER (3000 m -> 37.5 cm, DOPPLER)   -->
+    <!-- ===================================================================== -->
+    <section class="step-panel hidden space-y-3" data-panel="1">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="font-semibold text-sm">
+          Squeezing <code class="font-mono">3000 m</code> of Water Wave into <code class="font-mono">37.5 cm</code> — And Why HFM Beats LFM on Moving Ships
+        </div>
+        <p class="text-[var(--muted-foreground)]">
+          Peak projector power is limited by cavitation and battery, so we transmit a <code class="font-mono">T = 2.0 s</code> chirp sweeping <code class="font-mono">B = 2000 Hz</code> (<code class="font-mono">4 → 6 kHz</code>) — a <code class="font-mono">3000 m</code> long ribbon of sound! Correlating the echo against our transmitted replica (<code class="font-mono">pulse_compress</code>) aligns all <code class="font-mono">BT = 4000</code> phase cycles into a single <code class="font-mono">c/(2B) = 37.5 cm</code> peak (<code class="font-mono">+36.0 dB</code> SNR gain). Because ocean Doppler stretches time by <code class="font-mono">η = 1 + 2v_r/c</code>, an <strong>LFM</strong> chirp smears across dozens of range cells, whereas a <strong>Hyperbolic FM (HFM)</strong> chirp turns time-scaling into a pure time shift!
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Closing Radial Speed v_r</span>
+              <span id="s2VrLbl" class="font-mono font-semibold">+6.0 m/s (~12 kt)</span>
+            </div>
+            <input id="s2Vr" type="range" min="-6.0" max="10.0" step="0.5" value="6.0" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Pulse Duration T</span>
+              <span id="s2DurLbl" class="font-mono font-semibold">2.0 s (BT = 4000)</span>
+            </div>
+            <input id="s2Dur" type="range" min="0.5" max="2.5" step="0.5" value="2.0" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="flex items-end pb-1">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="s2RdFix" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span class="font-mono">range_doppler: full</span>
+              <span class="text-[var(--muted-foreground)]">(removes <code class="font-mono">v_r·f_stop·T/B</code> walk)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Live Sliding Chirp Correlation (<code class="font-mono">3000 m → 37.5 cm</code>)</span>
+            <span id="s2GainReadout" class="font-mono text-[var(--muted-foreground)]">+36.0 dB (BT=4000)</span>
+          </div>
+          <canvas id="cStep2Chirp" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Compressed Range Peak: HFM Sharpness vs LFM Doppler Split</span>
+            <span id="s2LossReadout" class="font-mono text-[var(--muted-foreground)]">HFM -0.4 dB vs LFM -15.6 dB</span>
+          </div>
+          <canvas id="cStep2Mf" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 3: 1 ROW -> 3 STACKED ROWS: BREAKING THE 3-D CONE (VERNIER)      -->
+    <!-- ===================================================================== -->
+    <section class="step-panel hidden space-y-3" data-panel="2">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="font-semibold text-sm">
+          Breaking the 3-D Cone of Ambiguity: Asymmetric 3-Row Vernier Interferometry (<code class="font-mono">[-0.75, -0.20, +0.75] m</code>)
+        </div>
+        <p class="text-[var(--muted-foreground)]">
+          A single horizontal row of 32 hydrophones only measures arrival delay along <code class="font-mono">x</code>: every echo with the same <code class="font-mono">cos ψ = cos φ sin θ</code> lands on a 3-D cone ("taco shell"), confusing a surface merchant ship with a deep submarine! Stacking 3 rows across <code class="font-mono">1.50 m</code> hull height gives vertical aperture—but symmetric rows (<code class="font-mono">Δz = 0.75 m = 2.5 λ</code>) wrap phase every <code class="font-mono">~23°</code>. Offsetting the middle row to <code class="font-mono">-0.20 m</code> creates coprime baselines (<code class="font-mono">0.55 m</code> &amp; <code class="font-mono">0.95 m</code>) whose Vernier beat unwraps vertical elevation <code class="font-mono">φ</code> cleanly!
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">Vertical Stave Geometry</label>
+            <select id="s3Mode" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="vernier">3-Row Asymmetric Vernier [-0.75, -0.20, +0.75] m</option>
+              <option value="equal">3-Row Symmetric [-0.75, 0.00, +0.75] m (Aliases!)</option>
+              <option value="1row">1-Row Horizontal Line [0.00] m (3-D Cone Ambiguity!)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">True Target Elevation φ_true</span>
+              <span id="s3PhiLbl" class="font-mono font-semibold">-11.0° (Deep Contact)</span>
+            </div>
+            <input id="s3Phi" type="range" min="-35" max="25" step="1" value="-11" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Horizontal Bearing θ</span>
+              <span id="s3AzLbl" class="font-mono font-semibold">+25°</span>
+            </div>
+            <input id="s3Az" type="range" min="-50" max="50" step="1" value="25" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">3-D Ambiguity Cone vs 3-Row Hull Staves (<code class="font-mono">Drag to Orbit</code>)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">96 ch (3 × 32)</span>
+          </div>
+          <canvas id="cStep3Cone" class="w-full block rounded cursor-grab active:cursor-grabbing" style="height: 295px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Vernier Dual-Baseline Likelihood &amp; Unwrapped Elevation <code class="font-mono">φ</code></span>
+            <span id="s3VerReadout" class="font-mono text-[var(--muted-foreground)]">FWHM 7.0° · Sidelobe -4.2 dB</span>
+          </div>
+          <canvas id="cStep3Vernier" class="w-full block rounded" style="height: 295px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 4: OCEAN WAVEGUIDE, SHADOW ZONES & ROUGH SURFACE DAHL TAILS      -->
+    <!-- ===================================================================== -->
+    <section class="step-panel hidden space-y-3" data-panel="3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="font-semibold text-sm">
+          Curved <code class="font-mono">own_rays</code> Waveguide Paths, <code class="font-mono">&gt;8.85 km</code> Shadow Zones &amp; Wind-Roughened <code class="font-mono">Dahl</code> Tails
+        </div>
+        <p class="text-[var(--muted-foreground)]">
+          Sound bends toward slower water (<code class="font-mono">Snell's Law: cos φ / c(z) = const</code>). Summer thermoclines bend rays downward into a <code class="font-mono">&gt; 8.85 km</code> mid-depth shadow zone while bottom/surface bounces carry energy to <code class="font-mono">12 km</code>. When a path reflects off a wind-roughened sea surface (<code class="font-mono">Dahl 2004</code>), off-specular wave facets scatter delayed energy behind the specular peak—creating an extended <code class="font-mono">~40–60 m</code> acoustic wake tail in range!
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">Ocean Sound-Speed Profile <code class="font-mono">c(z)</code></label>
+            <select id="s4Env" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="thermo">Summer Thermocline (8.85 km Shadow + Bounce)</option>
+              <option value="duct">Winter Surface Duct (Trapped Low-Loss Guide)</option>
+              <option value="deep">Deep Munk SOFAR Axis (Refracted Convergence)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Wind Speed U₁₀ (Dahl Roughness)</span>
+              <span id="s4WindLbl" class="font-mono font-semibold">8.0 m/s (SS 4)</span>
+            </div>
+            <input id="s4Wind" type="range" min="1.0" max="15.0" step="0.5" value="8.0" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Target Range R</span>
+              <span id="s4RangeLbl" class="font-mono font-semibold">10.2 km</span>
+            </div>
+            <input id="s4Range" type="range" min="2.5" max="12.2" step="0.2" value="10.2" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-8 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Curved <code class="font-mono">own_rays.cpp</code> Eigenrays, Surface/Bottom Bounces &amp; Shadow Zone</span>
+            <span id="s4RayInfo" class="font-mono text-[var(--muted-foreground)]">paths: own (35/35 parity)</span>
+          </div>
+          <canvas id="cStep4Rays" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+        <div class="lg:col-span-4 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Impulse Arrival &amp; <code class="font-mono">Dahl</code> Rough-Surface Tail</span>
+            <span class="font-mono text-[var(--muted-foreground)]">timespread.py</span>
+          </div>
+          <canvas id="cStep4Tail" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 5: MULTI-SCALE CFAR, 100 m HULL TOP-K & 60 m TAIL MERGE          -->
+    <!-- ===================================================================== -->
+    <section class="step-panel hidden space-y-3" data-panel="4">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="font-semibold text-sm">
+          Finding Quiet Contacts in Reverberation: <code class="font-mono">Smallest-Of</code> CFAR, <code class="font-mono">100 m</code> Hull Top-K &amp; <code class="font-mono">60 m</code> Tail Merge (<code class="font-mono">FLK-3 ≤ 1e-3</code>)
+        </div>
+        <p class="text-[var(--muted-foreground)]">
+          Reverberation decays by <code class="font-mono">&gt; 50 dB</code> across <code class="font-mono">12 km</code>, so a fixed threshold fails. Constant False-Alarm Rate (<code class="font-mono">CFAR</code>) estimates local background outside a <strong>Guard window</strong> using left &amp; right <strong>Training windows</strong>. Using <code class="font-mono">Smallest-Of</code> (<code class="font-mono">min(μ_L, μ_R)</code>) prevents a loud ship or clutter edge from blinding nearby quiet contacts, <code class="font-mono">100 m</code> multiscale Top-K sums a 5-highlight hull without noise inflation, and <code class="font-mono">tail_span_m = 60 m</code> merges Dahl surface tails into one clean contact!
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">CFAR Background Estimator</label>
+            <select id="s5Cfar" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="so">Smallest-Of (min(L,R) + debias)</option>
+              <option value="ca">Cell-Averaging Mean (Masks quiet sub!)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">100 m Ship Hull Scale</label>
+            <select id="s5Scale" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="multiscale">1 cell + 100 m Top-K (cal_s350e7)</option>
+              <option value="single">Single-Cell Only (-4.8 dB hull SNR)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-[var(--muted-foreground)]">Rough-Surface Tail Merge</label>
+            <select id="s5Tail" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="on">tail_span_m: 60 m (1 clean contact)</option>
+              <option value="off">Off (Splits Dahl tail into 3 blobs!)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Inspect Cell Cursor</span>
+              <span id="s5CellLbl" class="font-mono font-semibold">7.40 km</span>
+            </div>
+            <input id="s5Cursor" type="range" min="15" max="85" step="1" value="62" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Formed <code class="font-mono">[range, bearing]</code> Fan (<code class="font-mono">241 beams</code>)</span>
+            <span id="s5FaReadout" class="font-mono text-[var(--muted-foreground)]">FLK-3 PFA ≤ 1e-3</span>
+          </div>
+          <canvas id="cStep5Fan" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">1-D Range Slice: Guard / Training Windows, <code class="font-mono">100 m</code> Hull &amp; <code class="font-mono">60 m</code> Tail</span>
+            <span id="s5DetReadout" class="font-mono text-[var(--muted-foreground)]">Contacts: 2 true, 0 split</span>
+          </div>
+          <canvas id="cStep5Slice" class="w-full block rounded" style="height: 290px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STEP 6: BIT-BY-BIT SIMULATOR -> WIRE -> LIVECHAIN PIPELINE STEPPER    -->
+    <!-- ===================================================================== -->
+    <section class="step-panel hidden space-y-3" data-panel="5">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-semibold text-sm">
+              Bit-by-Bit Simulator → <code class="font-mono">PingRecord 1.1.0</code> → <code class="font-mono">LiveChain</code> Tensor Stepper (Python &amp; C++/CUDA Parity)
+            </div>
+            <p class="text-[var(--muted-foreground)]">
+              Click any stage below (or step forward) to inspect the exact C++/CUDA/Python file, physical operation, tensor shape, dtype, and live animated buffer transformation.
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="pipePrev" class="px-2.5 py-1 rounded border border-[var(--card-border)] bg-[var(--background)] font-mono">◀ Stage</button>
+            <button id="pipeNext" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono">Stage ▶</button>
+          </div>
+        </div>
+
+        <!-- 12 Clickable Stage Pills -->
+        <div id="pipeGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 pt-2 border-t border-[var(--card-border)]"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span id="pipeCanvasTitle" class="font-semibold font-mono">Stage 1 · libs/sim/src/own_rays.cpp</span>
+            <span id="pipeTensorBadge" class="font-mono text-[var(--primary)]">[N_paths, 7] float64</span>
+          </div>
+          <canvas id="cStep6Pipe" class="w-full block rounded" style="height: 280px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 flex flex-col justify-between space-y-3 text-xs">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-1.5">
+              <span id="pipeDomainTag" class="px-2 py-0.5 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">SIMULATOR</span>
+              <span id="pipeParityTag" class="font-mono text-[var(--muted-foreground)]">test_live_cpp.py locked</span>
+            </div>
+            <div id="pipeFile" class="font-mono font-semibold text-sm break-all"></div>
+            <p id="pipeDesc" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+            <div class="rounded border border-[var(--card-border)] bg-[var(--background)] p-2.5 space-y-1 font-mono">
+              <div><span class="text-[var(--muted-foreground)]">Input : </span><span id="pipeIn"></span></div>
+              <div><span class="text-[var(--muted-foreground)]">Output: </span><span id="pipeOut"></span></div>
+              <div><span class="text-[var(--muted-foreground)]">Physics: </span><span id="pipeMath"></span></div>
+            </div>
+          </div>
+          <div class="text-[var(--muted-foreground)] border-t border-[var(--card-border)] pt-2">
+            Dual-engine lock: <code class="font-mono">python/gpusonar/live.py</code> and <code class="font-mono">libs/live/src/chain.cpp</code> execute identical math verified by <code class="font-mono">tests/python/test_live_cpp.py</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      let curStep = 0;
+      let playing = true;
+      let simTime = 0;
+      let lastTs = performance.now();
+      let camAz = -0.62, camEl = 0.34;
+      let dragging = false, lastX = 0, lastY = 0;
+      let curPipeIdx = 0;
+
+      const stepTabs = document.querySelectorAll('.step-tab');
+      const stepPanels = document.querySelectorAll('.step-panel');
+      const prevStepBtn = document.getElementById('prevStepBtn');
+      const nextStepBtn = document.getElementById('nextStepBtn');
+      const globalPlayBtn = document.getElementById('globalPlayBtn');
+
+      const PIPE_STAGES = [
+        {
+          short: '1. own_rays.cpp',
+          domain: 'SIMULATOR · STAGE 2',
+          file: 'libs/sim/src/own_rays.cpp + python/gpusonar/sim/own_rays.py',
+          tensor: 'Eigenrays [N_paths, 7] float64',
+          tin: 'Scene c(z), Bathymetry, TX(0), Highlight [x,y,z]',
+          tout: 'Arrivals (τ, θ_tx, φ_tx, θ_rx, φ_rx, A_amp, phase, bounces)',
+          math: 'd/ds (n dr/ds) = ∇n, hat+image beam solver (35/35 scenes)',
+          desc: 'Traces clean-room acoustic eigenrays through depth-varying c(z) and sloped seabed, recording launch/arrival angles, spreading amplitude, and surface/bottom bounce phase shifts.'
+        },
+        {
+          short: '2. timespread.py',
+          domain: 'SIMULATOR · STAGE 3',
+          file: 'python/gpusonar/sim/timespread.py',
+          tensor: 'Sub-paths [N_sub, 8] float64',
+          tin: 'Surface-bounced eigenrays + Wind speed U_10',
+          tout: 'Specular core + delayed Dahl off-specular facet arrivals',
+          math: 'σ_h = f(U_10), Rayleigh parameter g = 2 k σ_h sin γ',
+          desc: 'Splits surface-interacting paths into a coherent specular core (attenuated by exp(-g²/2)) plus wind-roughened off-specular delayed sub-paths forming realistic 40–60 m surface tails.'
+        },
+        {
+          short: '3. synth.cpp',
+          domain: 'SIMULATOR · STAGE 4–6',
+          file: 'libs/sim/src/synth.cpp · synth_cuda.cu + receiver.py',
+          tensor: 'PingRecord [96, 1,720,000] int16/fp32 @ 102.4 kHz',
+          tin: 'Trajectory rx(t), 2s HFM (4–6 kHz), Eigenrays, Wenz noise',
+          tout: '96-ch raw hydrophone stream + T170 blast + sync bursts',
+          math: '(4,4)-pass retarded τ(t) + HFM re-seed + 16/24-bit ADC',
+          desc: 'Synthesizes sample-accurate continuous-motion arrivals across 3×32 channels, adding bottom-centre T170 direct blast (+38.3 dB saturation over 0–1.5 km), Wenz ocean noise, and 38–48 kHz sync bursts.'
+        },
+        {
+          short: '4. sync.cpp',
+          domain: 'LIVECHAIN · INGEST',
+          file: 'libs/live/src/sync.cpp · udp_source.cpp',
+          tensor: 'Deskewed [96, 1,720,000] float32',
+          tin: '3 × 32-ch board streams + 38–48 kHz calibration bursts',
+          tout: 'Sub-sample clock-aligned 96-ch array frame',
+          math: 'Cross-correlate sync burst (3.1 ms clear after T170 ring)',
+          desc: 'Measures and removes inter-board ADC clock offset and drift using the high-band acoustic reference burst before coherent array processing.'
+        },
+        {
+          short: '5. decimate.cpp',
+          domain: 'LIVECHAIN · BASEBAND',
+          file: 'libs/live/src/decimate.cpp',
+          tensor: 'Baseband IQ [96, 107,500] complex64 @ 6.4 kHz',
+          tin: 'Aligned real 102.4 kHz stream [96, 1.72M]',
+          tout: '16× decimated analytic baseband around f_c = 5.0 kHz',
+          math: 'exp(-j 2π f_c t) mix → anti-alias FIR → ÷16 decimate',
+          desc: 'Shifts the 4–6 kHz passband to complex baseband and reduces sample rate 16× from 102.4 kHz to 6.4 kHz with zero passband phase distortion.'
+        },
+        {
+          short: '6. pulse_compress',
+          domain: 'LIVECHAIN · MATCHED FILTER',
+          file: 'libs/live/src/beamform_cuda.cu · processing.py',
+          tensor: 'Range-Compressed [96, 85,500] complex64',
+          tin: 'Baseband IQ [96, 107.5k] + 2.0 s HFM replica',
+          tout: '37.5 cm resolution range profiles (+36.0 dB gain)',
+          math: 'IFFT( FFT(x) · conj(FFT(s_HFM)) ), BT = 4000',
+          desc: 'Compresses 3000 m of transmitted HFM wave into 37.5 cm range cells while preserving peak SNR within 0.4 dB across ±8 m/s closing targets.'
+        },
+        {
+          short: '7. backproject_cuda',
+          domain: 'LIVECHAIN · RESIDENT GPU MAP',
+          file: 'libs/recon/src/backproject_cuda.cu + imaging_profile.cpp',
+          tensor: '3-Row Polar Fan [3, N_r, 241] complex64',
+          tin: 'Compressed [96, N_r], INS Trajectory, BpProfileTable c(z)',
+          tout: '3 stave complex maps (-60°..+60°, 241 beams)',
+          math: '48-bit ds_float 3-iter rx_ref(τ) (<0.05° phase err, 81 ms)',
+          desc: 'Focuses every range-bearing cell using continuous in-flight vehicle motion rx(τ) and refracted c(z) travel times (<8.85 km refracted, >8.85 km 0-ULP 1-speed fallback).'
+        },
+        {
+          short: '8. detector_cuda.cu',
+          domain: 'LIVECHAIN · MULTISCALE CFAR',
+          file: 'libs/live/src/detector_cuda.cu · detector.cpp',
+          tensor: 'Candidate Peaks [N_det] (FLK-3 ≤ 1e-3)',
+          tin: 'Incoherent stave power sum [N_r, 241] float32',
+          tout: 'Merged contact detections with SNR & hull extent',
+          math: 'Smallest-Of min(μ_L,μ_R) + 100m Top-K + 60m tail_span_m',
+          desc: 'Runs debiased Smallest-Of CFAR at 1-cell and 100 m ship-hull scales (cal_s350e7 calibrated) and merges 60 m rough-surface Dahl tails into single contacts.'
+        },
+        {
+          short: '9. elevation + SBL',
+          domain: 'LIVECHAIN · 3-D DOA & VETO',
+          file: 'libs/live/src/elevation.cpp · doa_cuda.cu',
+          tensor: '3-D Bearing/Elev (θ_sbl, φ_vernier, veto_flag)',
+          tin: '3-row complex staves z = [-0.75, -0.20, +0.75] m + 10ms IQ',
+          tout: 'Refined azimuth, unambiguous elevation φ, alias veto',
+          math: 'Coprime Δz = (0.55m, 0.95m) Vernier + fused SBL + sub-band veto',
+          desc: 'Unwraps vertical arrival angle φ without symmetric-array grating ambiguity, sharpens bearing via Sparse Bayesian Learning, and vetoes 6 kHz ±42° grating ghosts.'
+        },
+        {
+          short: '10. multipath_depth',
+          domain: 'LIVECHAIN · DEPTH INVERSION',
+          file: 'libs/live/src/multipath_depth.cpp · raytrace.cpp',
+          tensor: 'Depth Estimate (z_hat, σ_z, Schicht provenance)',
+          tin: 'Vernier elevation φ + direct/surface-bounce lag Δτ + c(z)',
+          tout: 'Target depth z_t (m) separating surface ship vs sub',
+          math: 'Δτ ≈ 2 z_s z_t / (c R) + Snell ray back-projection',
+          desc: 'Combines 3-row Vernier launch elevation with surface-reflection time lag Δτ and local CTD/climatology c(z) to localize contact depth.'
+        },
+        {
+          short: '11. tracker.cpp',
+          domain: 'LIVECHAIN · WORLD JPDA',
+          file: 'libs/live/src/tracker.cpp · doppler_cuda.cu',
+          tensor: 'Active Tracks [N_trk] (x, y, z, vx, vy, P_6x6)',
+          tin: 'World-projected 3-D detections + HFM radial Doppler v_r',
+          tout: 'Confirmed multi-ping tracks with HFM walk removed',
+          math: 'JPDA association + EKF + ΔR_walk = v_r · f_stop · T / B',
+          desc: 'Associates multi-ping detections in world coordinates, measures radial velocity via Doppler bank, and subtracts HFM range-Doppler walk.'
+        },
+        {
+          short: '12. classify.cpp',
+          domain: 'LIVECHAIN · CLASSIFICATION',
+          file: 'libs/live/src/classify.cpp · tonal.cpp',
+          tensor: 'ClassReport (submarine | surface_ship | clutter)',
+          tin: 'Track kinematics, 100 m hull extent, depth z_hat, DEMON lines',
+          tout: 'Calibrated class probabilities & rationale tags',
+          math: 'Depth + speed + hull length + DEMON shaft/blade harmonics',
+          desc: 'Fuses depth below surface layer, kinematic speed, multi-highlight hull extent, multipath wall/wake checks, and passive DEMON tonals into operator alerts.'
+        }
+      ];
+
+      function palette() {
+        const isLight = document.documentElement.classList.contains('light');
+        const st = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          fg: st.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: st.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+          border: st.getPropertyValue('--card-border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+          bg: isLight ? '#f8fafc' : '#020617',
+          waterTop: isLight ? '#e0f2fe' : '#082f49',
+          waterBot: isLight ? '#bae6fd' : '#020617',
+          cyan: isLight ? '#0284c7' : '#38bdf8',
+          teal: isLight ? '#0d9488' : '#2dd4bf',
+          amber: isLight ? '#d97706' : '#fbbf24',
+          rose: isLight ? '#e11d48' : '#fb7185',
+          emerald: isLight ? '#059669' : '#34d399',
+          violet: isLight ? '#7c3aed' : '#a78bfa'
+        };
+      }
+
+      function prepCanvas(id) {
+        const c = document.getElementById(id);
+        if (!c) return null;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = c.getBoundingClientRect();
+        const w = Math.max(260, Math.floor(rect.width));
+        const h = Math.max(180, Math.floor(rect.height));
+        if (c.width !== w * dpr || c.height !== h * dpr) {
+          c.width = w * dpr;
+          c.height = h * dpr;
+        }
+        const ctx = c.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx, w, h };
+      }
+
+      function setStep(idx) {
+        curStep = (idx + 6) % 6;
+        stepTabs.forEach((b, i) => {
+          b.className = i === curStep
+            ? 'step-tab px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'step-tab px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]';
+        });
+        stepPanels.forEach((p, i) => {
+          p.classList.toggle('hidden', i !== curStep);
+        });
+        draw();
+      }
+
+      stepTabs.forEach(b => b.addEventListener('click', () => setStep(Number(b.dataset.step))));
+      prevStepBtn.addEventListener('click', () => setStep(curStep - 1));
+      nextStepBtn.addEventListener('click', () => setStep(curStep + 1));
+      globalPlayBtn.addEventListener('click', () => {
+        playing = !playing;
+        globalPlayBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+        if (playing) lastTs = performance.now();
+      });
+
+      // Build Step 6 clickable pipeline pills
+      const pipeGrid = document.getElementById('pipeGrid');
+      function renderPipeButtons() {
+        pipeGrid.innerHTML = '';
+        PIPE_STAGES.forEach((st, idx) => {
+          const btn = document.createElement('button');
+          const act = idx === curPipeIdx;
+          btn.className = act
+            ? 'px-2 py-1.5 rounded text-left font-mono text-xs bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold truncate'
+            : 'px-2 py-1.5 rounded text-left font-mono text-xs bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--card-border)] hover:text-[var(--foreground)] truncate';
+          btn.textContent = st.short;
+          btn.addEventListener('click', () => {
+            curPipeIdx = idx;
+            updatePipeInfo();
+            draw();
+          });
+          pipeGrid.appendChild(btn);
+        });
+      }
+
+      function updatePipeInfo() {
+        renderPipeButtons();
+        const st = PIPE_STAGES[curPipeIdx];
+        document.getElementById('pipeCanvasTitle').textContent = `Stage ${curPipeIdx + 1} · ${st.short.split('. ')[1]}`;
+        document.getElementById('pipeTensorBadge').textContent = st.tensor;
+        document.getElementById('pipeDomainTag').textContent = st.domain;
+        document.getElementById('pipeFile').textContent = st.file;
+        document.getElementById('pipeDesc').textContent = st.desc;
+        document.getElementById('pipeIn').textContent = st.tin;
+        document.getElementById('pipeOut').textContent = st.tout;
+        document.getElementById('pipeMath').textContent = st.math;
+      }
+
+      document.getElementById('pipePrev').addEventListener('click', () => {
+        curPipeIdx = (curPipeIdx + PIPE_STAGES.length - 1) % PIPE_STAGES.length;
+        updatePipeInfo();
+        draw();
+      });
+      document.getElementById('pipeNext').addEventListener('click', () => {
+        curPipeIdx = (curPipeIdx + 1) % PIPE_STAGES.length;
+        updatePipeInfo();
+        draw();
+      });
+
+      // 3D drag on Step 3 canvas
+      const cCone = document.getElementById('cStep3Cone');
+      cCone.addEventListener('pointerdown', e => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        cCone.setPointerCapture(e.pointerId);
+      });
+      cCone.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        camAz += (e.clientX - lastX) * 0.009;
+        camEl = Math.max(-0.25, Math.min(1.15, camEl + (e.clientY - lastY) * 0.009));
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (!playing) draw();
+      });
+      cCone.addEventListener('pointerup', () => { dragging = false; });
+
+      function proj3(x, y, z, cx, cy, sc) {
+        const ca = Math.cos(camAz), sa = Math.sin(camAz);
+        const ce = Math.cos(camEl), se = Math.sin(camEl);
+        const x1 = x * ca - y * sa;
+        const y1 = x * sa + y * ca;
+        const z2 = y1 * se + z * ce;
+        const y2 = y1 * ce - z * se;
+        const p = 4.5 / (4.5 + y2 * 0.36);
+        return { sx: cx + x1 * sc * p, sy: cy - z2 * sc * p };
+      }
+
+      // Bind inputs for immediate redraw
+      document.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', draw);
+        el.addEventListener('change', draw);
+      });
+
+      // ==================== STEP 1 DRAW ====================
+      function drawStep1(pal) {
+        const fKhz = Number(document.getElementById('s1Freq').value);
+        const build = document.getElementById('s1Build').value;
+        const steerDeg = Number(document.getElementById('s1Steer').value);
+        const vOwn = Number(document.getElementById('s1Speed').value);
+
+        const lamM = 1.5 / fKhz;
+        const nCh = build === '3x32' ? 32 : 40;
+        const dM = build === '3x32' ? 0.15 : 0.09;
+        const L = nCh * dM;
+        const bwDeg = (0.89 * (lamM / L) * 180) / Math.PI;
+        const dOverLam = dM / lamM;
+
+        document.getElementById('s1FreqLbl').textContent = `${fKhz.toFixed(1)} kHz (λ=${(lamM * 100).toFixed(0)} cm)`;
+        document.getElementById('s1SteerLbl').textContent = `${steerDeg >= 0 ? '+' : ''}${steerDeg}°`;
+        document.getElementById('s1SpeedLbl').textContent = `${vOwn.toFixed(1)} m/s (${(vOwn * 16).toFixed(0)} m / 16s)`;
+        document.getElementById('s1BeamReadout').textContent = `Δθ≈${bwDeg.toFixed(1)}° · d/λ=${dOverLam.toFixed(2)}`;
+
+        const t16 = (simTime * 2.2) % 16.0;
+        document.getElementById('s1ClockReadout').textContent = `t = ${t16.toFixed(1)} / 16.0 s`;
+
+        const p1 = prepCanvas('cStep1Wave');
+        if (p1) {
+          const { ctx, w, h } = p1;
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, pal.waterTop);
+          g.addColorStop(1, pal.waterBot);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          const x0 = 42, x12 = w - 34;
+          const kmX = km => x0 + (km / 12.0) * (x12 - x0);
+
+          // Upper lane: 200 kHz high-frequency absorption death (<0.5 km)
+          const yHi = h * 0.27;
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = pal.rose;
+          ctx.fillText('High-Freq 200 kHz (λ=7.5 mm, ~55 dB/km): dies by 0.5 km!', x0, yHi - 24);
+          ctx.strokeStyle = pal.rose;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let px = 0; px <= x12 - x0; px++) {
+            const km = (px / (x12 - x0)) * 12.0;
+            const atten = Math.exp(-km * 3.8);
+            const wy = yHi + Math.sin(px * 0.65 - simTime * 14) * 16 * atten;
+            if (px === 0) ctx.moveTo(x0 + px, wy);
+            else ctx.lineTo(x0 + px, wy);
+          }
+          ctx.stroke();
+
+          // Lower lane: 5 kHz low-frequency wave marching all 12 km & back while ownship moves!
+          const yLo = h * 0.68;
+          const alphaDbKm = 0.04 * fKhz * fKhz * 0.35 + 0.12;
+          ctx.fillStyle = pal.cyan;
+          ctx.fillText(`Flank ${fKhz.toFixed(1)} kHz (λ=${(lamM * 100).toFixed(0)} cm, ~${alphaDbKm.toFixed(2)} dB/km): reaches 12 km & returns!`, x0, yLo - 32);
+
+          // Continuous wave carrier envelope
+          ctx.strokeStyle = pal.isLight ? 'rgba(2,132,199,0.28)' : 'rgba(56,189,248,0.28)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (let px = 0; px <= x12 - x0; px++) {
+            const km = (px / (x12 - x0)) * 12.0;
+            const atten = Math.max(0.25, Math.pow(10, -(alphaDbKm * km) / 20));
+            const wy = yLo + Math.sin(px * (0.12 * fKhz / 5) - simTime * 8) * 18 * atten;
+            if (px === 0) ctx.moveTo(x0 + px, wy);
+            else ctx.lineTo(x0 + px, wy);
+          }
+          ctx.stroke();
+
+          // Propagating ping wavefront (0..8s outbound, 8..16s return)
+          const out = t16 <= 8.0;
+          const pingKm = out ? (t16 / 8.0) * 12.0 : 12.0 - ((t16 - 8.0) / 8.0) * 12.0;
+          const pxPing = kmX(pingKm);
+          ctx.strokeStyle = out ? pal.amber : pal.emerald;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(pxPing, yLo, 16, out ? -0.9 : Math.PI - 0.9, out ? 0.9 : Math.PI + 0.9);
+          ctx.stroke();
+
+          // Ghost TX AUV vs Moving RX AUV (moves 24-32m!)
+          const shiftPx = (t16 / 16.0) * vOwn * 11;
+          ctx.strokeStyle = pal.muted;
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(x0 - 14, yLo - 8, 22, 16);
+          ctx.fillStyle = pal.teal;
+          ctx.fillRect(x0 - 14 + shiftPx, yLo - 8, 24, 16);
+
+          // Target ship at 12 km
+          ctx.fillStyle = pal.amber;
+          ctx.fillRect(x12 - 8, yLo - 10, 16, 20);
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`Ownship moved +${((t16 / 16.0) * vOwn * 16).toFixed(1)} m`, x0, h - 12);
+          ctx.fillText('12.0 km Target', x12 - 78, h - 12);
+        }
+
+        const p2 = prepCanvas('cStep1Beam');
+        if (p2) {
+          const { ctx, w, h } = p2;
+          const cx = w * 0.5, cy = h * 0.78, R = Math.min(w * 0.44, h * 0.66);
+          ctx.strokeStyle = pal.border;
+          ctx.lineWidth = 1;
+          [0.33, 0.66, 1.0].forEach(fr => {
+            ctx.beginPath();
+            ctx.arc(cx, cy, R * fr, Math.PI, 0);
+            ctx.stroke();
+          });
+
+          // Polar array factor |AF(theta)| across -90..+90 deg
+          const s0 = Math.sin((steerDeg * Math.PI) / 180);
+          let hasGrating = false;
+          ctx.strokeStyle = pal.cyan;
+          ctx.fillStyle = pal.isLight ? 'rgba(2,132,199,0.18)' : 'rgba(56,189,248,0.20)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let deg = -90; deg <= 90; deg += 0.5) {
+            const rad = (deg * Math.PI) / 180;
+            const u = Math.PI * dOverLam * (Math.sin(rad) - s0);
+            const af = Math.abs(Math.sin(u)) < 1e-5 ? 1 : Math.abs(Math.sin(nCh * u) / (nCh * Math.sin(u)));
+            if (Math.abs(deg - steerDeg) > 25 && af > 0.65) hasGrating = true;
+            const db = Math.max(-35, 20 * Math.log10(Math.max(0.018, af)));
+            const rr = R * ((db + 35) / 35);
+            const px = cx + rr * Math.sin(rad);
+            const py = cy - rr * Math.cos(rad);
+            ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Draw hydrophone dots along hull bar at bottom
+          const barW = Math.min(w * 0.7, 220);
+          ctx.strokeStyle = pal.teal;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(cx - barW / 2, cy + 14);
+          ctx.lineTo(cx + barW / 2, cy + 14);
+          ctx.stroke();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = hasGrating ? pal.rose : pal.emerald;
+          ctx.fillText(
+            hasGrating
+              ? `⚠ d/λ=${dOverLam.toFixed(2)} > 0.5: GRATING ALIAS LOBE! (grating_veto catches)`
+              : `✓ Clean single mainlobe (${nCh}×${dM.toFixed(2)}m = ${L.toFixed(1)}m, Δθ≈${bwDeg.toFixed(1)}°)`,
+            12,
+            20
+          );
+          ctx.fillStyle = pal.muted;
+          ctx.fillText(`${nCh} hydrophones along hull`, cx - 78, h - 8);
+        }
+      }
+
+      // ==================== STEP 2 DRAW ====================
+      function drawStep2(pal) {
+        const vr = Number(document.getElementById('s2Vr').value);
+        const dur = Number(document.getElementById('s2Dur').value);
+        const rdFix = document.getElementById('s2RdFix').checked;
+        const B = 2000;
+        const bt = Math.round(B * dur);
+        const gainDb = 10 * Math.log10(bt);
+        const waterLenM = Math.round(1500 * dur);
+
+        document.getElementById('s2VrLbl').textContent = `${vr >= 0 ? '+' : ''}${vr.toFixed(1)} m/s (${(vr * 1.94).toFixed(1)} kt)`;
+        document.getElementById('s2DurLbl').textContent = `${dur.toFixed(1)} s (BT = ${bt})`;
+        document.getElementById('s2GainReadout').textContent = `+${gainDb.toFixed(1)} dB (${waterLenM} m → 37.5 cm)`;
+
+        const qCyc = Math.abs((vr / 3000) * B * dur);
+        const lfmLoss = qCyc < 0.12 ? 0.1 : Math.min(23.5, 10 * Math.log10(1 + qCyc * 4.7));
+        const hfmLoss = Math.min(0.7, Math.abs(vr) * 0.06);
+        document.getElementById('s2LossReadout').textContent = `HFM -${hfmLoss.toFixed(1)} dB vs LFM -${lfmLoss.toFixed(1)} dB`;
+
+        const p1 = prepCanvas('cStep2Chirp');
+        if (p1) {
+          const { ctx, w, h } = p1;
+          const slide = ((simTime * 0.42) % 1.4) - 0.2; // -0.2 .. 1.2
+          const align = Math.exp(-Math.pow((slide - 0.5) / 0.055, 2));
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`Received ${waterLenM} m HFM Echo (4 → 6 kHz sweep in water)`, 14, 22);
+
+          // Echo chirp at center
+          const yEcho = h * 0.30;
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let px = 0; px < w - 28; px++) {
+            const u = px / (w - 28);
+            const inPulse = u >= 0.22 && u <= 0.78;
+            const s = (u - 0.22) / 0.56;
+            const phase = inPulse ? -42 * Math.log(1 - 0.48 * s) : 0;
+            const wy = yEcho + (inPulse ? Math.sin(phase) * 22 : (Math.sin(px * 1.7 + simTime * 9) * 3));
+            if (px === 0) ctx.moveTo(14 + px, wy);
+            else ctx.lineTo(14 + px, wy);
+          }
+          ctx.stroke();
+
+          // Sliding Replica Template
+          const yRep = h * 0.58;
+          ctx.fillStyle = pal.amber;
+          ctx.fillText('Sliding Matched-Filter Replica s*(t - τ)', 14, yRep - 28);
+          ctx.strokeStyle = pal.amber;
+          ctx.beginPath();
+          const startU = slide - 0.28;
+          for (let px = 0; px < w - 28; px++) {
+            const u = px / (w - 28);
+            const s = (u - startU) / 0.56;
+            const inRep = s >= 0 && s <= 1;
+            const phase = inRep ? -42 * Math.log(1 - 0.48 * s) : 0;
+            const wy = yRep + (inRep ? Math.sin(phase) * 20 : 0);
+            if (px === 0) ctx.moveTo(14 + px, wy);
+            else ctx.lineTo(14 + px, wy);
+          }
+          ctx.stroke();
+
+          // Correlation spike output at bottom
+          const yOut = h * 0.88;
+          ctx.fillStyle = pal.emerald;
+          ctx.fillText(`Compressed Peak (37.5 cm = c/2B): ${align > 0.6 ? 'PHASE LOCKED! +36 dB' : 'sliding...'}`, 14, yOut - 28);
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let px = 0; px < w - 28; px++) {
+            const u = px / (w - 28);
+            const d = (u - 0.5) * 38;
+            const sinc = Math.abs(d) < 0.05 ? 1 : Math.abs(Math.sin(d) / d);
+            const env = u <= slide ? sinc * 34 : 1.5;
+            const wy = yOut - env;
+            if (px === 0) ctx.moveTo(14 + px, wy);
+            else ctx.lineTo(14 + px, wy);
+          }
+          ctx.stroke();
+        }
+
+        const p2 = prepCanvas('cStep2Mf');
+        if (p2) {
+          const { ctx, w, h } = p2;
+          const padL = 44, padR = 18, padT = 24, padB = 38;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          // True range 0 m line
+          const midX = padL + pw * 0.5;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(midX, padT);
+          ctx.lineTo(midX, padT + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // LFM smeared curve (rose)
+          const pedM = Math.max(1.2, qCyc * 2.8);
+          ctx.strokeStyle = pal.rose;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px++) {
+            const dm = ((px / pw) * 2 - 1) * 55;
+            const env = Math.abs(dm) <= pedM
+              ? Math.pow(10, -lfmLoss / 20) * (0.86 + 0.14 * Math.cos(dm * 1.9))
+              : 0.03 / (1 + Math.abs(dm - pedM) * 0.35);
+            const db = Math.max(-34, 20 * Math.log10(Math.max(0.02, env)));
+            const py = padT + ((-db) / 34) * ph;
+            if (px === 0) ctx.moveTo(padL + px, py);
+            else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          // HFM curve (emerald if range_doppler: full, amber shifted by walk otherwise)
+          const walkM = rdFix ? 0 : vr * ((6000 * dur) / B);
+          ctx.strokeStyle = rdFix ? pal.emerald : pal.amber;
+          ctx.lineWidth = 2.3;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px++) {
+            const dm = ((px / pw) * 2 - 1) * 55 - walkM;
+            const sinc = Math.abs(dm) < 0.06 ? 1 : Math.min(1, Math.abs(Math.sin(dm * 2.4) / (dm * 2.4)));
+            const env = Math.pow(10, -hfmLoss / 20) * Math.max(0.022, sinc);
+            const db = Math.max(-34, 20 * Math.log10(env));
+            const py = padT + ((-db) / 34) * ph;
+            if (px === 0) ctx.moveTo(padL + px, py);
+            else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('0 dB', 6, padT + 10);
+          ctx.fillText('-34 dB', 2, padT + ph);
+          ctx.fillText('-55 m', padL, h - 10);
+          ctx.fillText('True Range 0 m', midX - 46, h - 10);
+          ctx.fillText('+55 m', padL + pw - 40, h - 10);
+
+          ctx.fillStyle = rdFix ? pal.emerald : pal.amber;
+          ctx.fillText(rdFix ? '■ HFM + range_doppler: full (0.0 m)' : `■ HFM uncompensated walk (${walkM.toFixed(1)} m)`, padL + 8, padT + 18);
+          ctx.fillStyle = pal.rose;
+          ctx.fillText(`■ LFM splits across ${(pedM * 2).toFixed(1)} m (-${lfmLoss.toFixed(1)} dB!)`, padL + 8, padT + 36);
+        }
+      }
+
+      // ==================== STEP 3 DRAW ====================
+      function drawStep3(pal) {
+        const mode = document.getElementById('s3Mode').value;
+        const phiDeg = Number(document.getElementById('s3Phi').value);
+        const azDeg = Number(document.getElementById('s3Az').value);
+
+        document.getElementById('s3PhiLbl').textContent = `${phiDeg >= 0 ? '+' : ''}${phiDeg}.0° (${phiDeg < -4 ? 'Deep Sub' : (phiDeg > 4 ? 'Surface' : 'Level')})`;
+        document.getElementById('s3AzLbl').textContent = `${azDeg >= 0 ? '+' : ''}${azDeg}°`;
+        document.getElementById('s3VerReadout').textContent =
+          mode === 'vernier' ? 'Unambiguous φ! (-4.2 dB sidelobe)' :
+          (mode === 'equal' ? '⚠ Grating alias at ±23° (-0.4 dB!)' : '⚠ Flat 0 dB: all φ look identical!');
+
+        const p1 = prepCanvas('cStep3Cone');
+        if (p1) {
+          const { ctx, w, h } = p1;
+          const cx = w * 0.46, cy = h * 0.54, sc = Math.min(w, h) * 0.27;
+
+          // Hull cylinder / 3 staves along X
+          const zRows = mode === '1row' ? [0] : (mode === 'equal' ? [-0.42, 0, 0.42] : [-0.42, -0.11, 0.42]);
+          zRows.forEach((zr, idx) => {
+            const a = proj3(-0.9, 0, zr, cx, cy, sc);
+            const b = proj3(0.9, 0, zr, cx, cy, sc);
+            ctx.strokeStyle = idx === 1 ? pal.amber : pal.teal;
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.moveTo(a.sx, a.sy);
+            ctx.lineTo(b.sx, b.sy);
+            ctx.stroke();
+          });
+
+          // Draw 3-D cone of constant cos(psi) around X-axis
+          const azR = (azDeg * Math.PI) / 180;
+          const phiR = (phiDeg * Math.PI) / 180;
+          const sinCone = Math.max(-0.92, Math.min(0.92, Math.cos(phiR) * Math.sin(azR)));
+          const radCone = Math.sqrt(Math.max(0.05, 1 - sinCone * sinCone));
+
+          ctx.strokeStyle = mode === '1row' ? pal.rose : (pal.isLight ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.32)');
+          ctx.lineWidth = mode === '1row' ? 1.8 : 1.0;
+          ctx.beginPath();
+          for (let a = -1.1; a <= 1.1; a += 0.08) {
+            const R = 1.85;
+            const px = R * sinCone;
+            const py = R * radCone * Math.cos(a);
+            const pz = R * radCone * Math.sin(a);
+            const pt = proj3(px, py, pz, cx, cy, sc);
+            if (a === -1.1) ctx.moveTo(pt.sx, pt.sy);
+            else ctx.lineTo(pt.sx, pt.sy);
+          }
+          ctx.stroke();
+
+          // True contact ray (emerald) vs surface ghost on same cone (rose)
+          const orig = proj3(0, 0, 0, cx, cy, sc);
+          const truePt = proj3(1.85 * sinCone, 1.85 * radCone * Math.cos(phiR), 1.85 * radCone * Math.sin(phiR), cx, cy, sc);
+          const ghostPt = proj3(1.85 * sinCone, 1.85 * radCone * Math.cos(0.42), 1.85 * radCone * Math.sin(0.42), cx, cy, sc);
+
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(orig.sx, orig.sy);
+          ctx.lineTo(truePt.sx, truePt.sy);
+          ctx.stroke();
+          ctx.fillStyle = pal.emerald;
+          ctx.beginPath();
+          ctx.arc(truePt.sx, truePt.sy, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (mode !== 'vernier') {
+            ctx.strokeStyle = pal.rose;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(orig.sx, orig.sy);
+            ctx.lineTo(ghostPt.sx, ghostPt.sy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = pal.rose;
+            ctx.beginPath();
+            ctx.arc(ghostPt.sx, ghostPt.sy, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.emerald;
+          ctx.fillText(`True Contact (φ=${phiDeg}°)`, truePt.sx + 8, truePt.sy + 4);
+          if (mode !== 'vernier') {
+            ctx.fillStyle = pal.rose;
+            ctx.fillText('Ambiguous Cone Ghost!', ghostPt.sx + 8, ghostPt.sy + 4);
+          }
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('Staves: ' + (mode === 'vernier' ? '[-0.75, -0.20, +0.75] m' : (mode === 'equal' ? '[-0.75, 0, +0.75] m' : '1 Row [0 m]')), 12, h - 10);
+        }
+
+        const p2 = prepCanvas('cStep3Vernier');
+        if (p2) {
+          const { ctx, w, h } = p2;
+          const padL = 42, padR = 16, padT = 24, padB = 36;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const zPos = mode === '1row' ? [0] : (mode === 'equal' ? [-0.75, 0.0, 0.75] : [-0.75, -0.20, 0.75]);
+          const freqs = [4200, 4700, 5200, 5800]; // Wideband 4-6 kHz integration
+          const sTrue = Math.sin((phiDeg * Math.PI) / 180);
+
+          ctx.strokeStyle = mode === 'vernier' ? pal.emerald : pal.rose;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px++) {
+            const testDeg = -45 + (px / pw) * 90;
+            const sTest = Math.sin((testDeg * Math.PI) / 180);
+            let pwrSum = 0;
+            freqs.forEach(f => {
+              const k = (2 * Math.PI * f) / 1500;
+              let re = 0, im = 0;
+              zPos.forEach(z => {
+                const phs = k * z * (sTest - sTrue);
+                re += Math.cos(phs);
+                im += Math.sin(phs);
+              });
+              const mag = Math.sqrt(re * re + im * im) / zPos.length;
+              pwrSum += mag * mag;
+            });
+            const avgPwr = pwrSum / freqs.length;
+            const db = Math.max(-20, 10 * Math.log10(Math.max(0.01, avgPwr)));
+            const py = padT + ((-db) / 20) * ph;
+            if (px === 0) ctx.moveTo(padL + px, py);
+            else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          // True angle vertical marker
+          const trueX = padL + ((phiDeg + 45) / 90) * pw;
+          ctx.strokeStyle = pal.amber;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(trueX, padT);
+          ctx.lineTo(trueX, padT + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('0 dB', 6, padT + 10);
+          ctx.fillText('-20 dB', 2, padT + ph);
+          ctx.fillText('-45°', padL, h - 10);
+          ctx.fillText('0°', padL + pw * 0.5 - 8, h - 10);
+          ctx.fillText('+45°', padL + pw - 28, h - 10);
+          ctx.fillStyle = pal.amber;
+          ctx.fillText(`φ_true = ${phiDeg}°`, Math.min(w - 95, Math.max(padL + 4, trueX + 5)), padT + 16);
+        }
+      }
+
+      // ==================== STEP 4 DRAW ====================
+      function drawStep4(pal) {
+        const env = document.getElementById('s4Env').value;
+        const wind = Number(document.getElementById('s4Wind').value);
+        const rKm = Number(document.getElementById('s4Range').value);
+
+        document.getElementById('s4WindLbl').textContent = `${wind.toFixed(1)} m/s (SS ${Math.min(6, Math.max(1, Math.round(wind / 2.2)))})`;
+        document.getElementById('s4RangeLbl').textContent = `${rKm.toFixed(1)} km`;
+        document.getElementById('s4RayInfo').textContent =
+          env === 'thermo' && rKm > 8.85 ? 'In >8.85 km direct shadow — bounce paths carry echo!' : 'paths: own (35/35 parity)';
+
+        const p1 = prepCanvas('cStep4Rays');
+        if (p1) {
+          const { ctx, w, h } = p1;
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, pal.waterTop);
+          g.addColorStop(1, pal.waterBot);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Left mini c(z) profile (78 px wide)
+          const sspW = 78;
+          ctx.fillStyle = pal.isLight ? 'rgba(255,255,255,0.68)' : 'rgba(15,23,42,0.72)';
+          ctx.fillRect(0, 0, sspW, h);
+          ctx.strokeStyle = pal.amber;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let py = 24; py <= h - 22; py += 4) {
+            const u = (py - 24) / (h - 46);
+            const cNorm = env === 'thermo' ? Math.exp(-u * 3.2) : (env === 'duct' ? (u < 0.3 ? u * 1.4 : 0.42 - (u - 0.3) * 0.5) : Math.pow(u - 0.45, 2) * 2.5);
+            const px = 14 + cNorm * 48;
+            if (py === 24) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('c(z)', 22, 16);
+
+          const x0 = sspW + 18, x12 = w - 20;
+          const kmX = km => x0 + (km / 12.5) * (x12 - x0);
+          const surfY = 26, bedY = h - 24;
+
+          // Wind-roughened sea surface wavelets
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let px = x0; px <= x12; px += 4) {
+            const wy = surfY + Math.sin(px * 0.16 - simTime * 6) * (wind * 0.35);
+            if (px === x0) ctx.moveTo(px, wy);
+            else ctx.lineTo(px, wy);
+          }
+          ctx.stroke();
+
+          // Seabed
+          ctx.fillStyle = pal.isLight ? 'rgba(217,119,6,0.22)' : 'rgba(251,191,36,0.16)';
+          ctx.fillRect(x0, bedY, x12 - x0, h - bedY);
+
+          // Shadow zone shading (>8.85 km in thermocline)
+          if (env === 'thermo') {
+            const sx = kmX(8.85);
+            ctx.fillStyle = pal.isLight ? 'rgba(225,29,72,0.11)' : 'rgba(251,113,133,0.14)';
+            ctx.fillRect(sx, surfY + 8, x12 - sx, (bedY - surfY) * 0.55);
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillStyle = pal.rose;
+            ctx.fillText('>8.85 km Shadow Zone', sx + 6, surfY + 24);
+          }
+
+          // Eigenrays + animated wavefront pulse
+          const pulseU = (simTime * 0.38) % 1;
+          const srcY = surfY + (bedY - surfY) * 0.32;
+          const tgtX = kmX(rKm), tgtY = surfY + (bedY - surfY) * 0.36;
+
+          const paths = [
+            { col: pal.emerald, bounce: 'direct', amp: env === 'thermo' && rKm > 8.85 ? 0 : 1 },
+            { col: pal.cyan, bounce: 'surface', amp: 1 },
+            { col: pal.amber, bounce: 'bottom', amp: 1 }
+          ];
+
+          paths.forEach(pt => {
+            if (pt.amp === 0) return;
+            ctx.strokeStyle = pt.col;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            let pulsePt = { x: x0, y: srcY };
+            for (let s = 0; s <= 60; s++) {
+              const u = s / 60;
+              const px = x0 + u * (tgtX - x0);
+              let py = srcY * (1 - u) + tgtY * u;
+              if (pt.bounce === 'direct') {
+                py += (env === 'thermo' ? 1 : -0.7) * Math.sin(u * Math.PI) * 34;
+              } else if (pt.bounce === 'surface') {
+                py = u < 0.5 ? srcY * (1 - u * 2) + surfY * (u * 2) : surfY * (2 - u * 2) + tgtY * (u * 2 - 1);
+              } else {
+                py = u < 0.5 ? srcY * (1 - u * 2) + bedY * (u * 2) : bedY * (2 - u * 2) + tgtY * (u * 2 - 1);
+              }
+              if (s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+              if (Math.abs(u - pulseU) < 0.012) pulsePt = { x: px, y: py };
+            }
+            ctx.stroke();
+            ctx.fillStyle = pt.col;
+            ctx.beginPath();
+            ctx.arc(pulsePt.x, pulsePt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          ctx.fillStyle = pal.teal;
+          ctx.fillRect(x0 - 8, srcY - 6, 16, 12);
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.arc(tgtX, tgtY, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const p2 = prepCanvas('cStep4Tail');
+        if (p2) {
+          const { ctx, w, h } = p2;
+          const padL = 36, padR = 14, padT = 26, padB = 34;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const tailLenM = 8 + wind * 4.2; // up to ~70 m
+          const specLoss = Math.exp(-wind * 0.11);
+
+          ctx.strokeStyle = pal.cyan;
+          ctx.fillStyle = pal.isLight ? 'rgba(2,132,199,0.20)' : 'rgba(56,189,248,0.22)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(padL, padT + ph);
+          for (let px = 0; px <= pw; px++) {
+            const mAfter = (px / pw) * 90;
+            let amp = 0.03;
+            if (mAfter > 8 && mAfter < 11) amp += 0.92; // Direct/bottom peak
+            if (mAfter >= 16) {
+              const d = mAfter - 16;
+              const spec = d < 2.2 ? specLoss * 0.85 : 0;
+              const dahlTail = (1 - specLoss * 0.7) * 0.58 * Math.exp(-d / (tailLenM * 0.42)) * (0.75 + 0.25 * Math.sin(d * 1.7 + simTime * 4));
+              amp += spec + dahlTail;
+            }
+            const py = padT + ph - Math.min(ph - 6, amp * (ph - 12));
+            ctx.lineTo(padL + px, py);
+          }
+          ctx.lineTo(padL + pw, padT + ph);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`Dahl tail span ≈ ${tailLenM.toFixed(0)} m`, padL + 6, padT + 18);
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('0 m', padL, h - 10);
+          ctx.fillText('+90 m lag', padL + pw - 62, h - 10);
+        }
+      }
+
+      // ==================== STEP 5 DRAW ====================
+      function drawStep5(pal) {
+        const cfar = document.getElementById('s5Cfar').value;
+        const scale = document.getElementById('s5Scale').value;
+        const tailMerge = document.getElementById('s5Tail').value === 'on';
+        const cursorIdx = Number(document.getElementById('s5Cursor').value);
+
+        const cellKm = (cursorIdx / 100) * 12.0;
+        document.getElementById('s5CellLbl').textContent = `${cellKm.toFixed(2)} km`;
+
+        // Synthesize 100 range cells: loud 100m ship + 60m Dahl tail at cell 38..46, quiet sub at cell 62
+        const N = 100;
+        const cellsDb = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          let pwr = 1.0 + 0.25 * Math.sin(i * 0.9 + simTime * 1.8); // local normalized map noise
+          if (i >= 36 && i <= 40) pwr += scale === 'multiscale' ? 18.0 : 9.5; // 100m 5-highlight ship hull
+          if (i >= 41 && i <= 46) pwr += 7.5 * Math.exp(-(i - 41) * 0.35); // 60m Dahl surface tail
+          if (i === 62) pwr += 6.8; // Quiet submarine near clutter/ship step
+          if (i >= 66 && i <= 76) pwr += 11.0; // Nearby gravel clutter bank!
+          cellsDb[i] = 10 * Math.log10(pwr);
+        }
+
+        // Compute CFAR threshold across cells (Guard = +-3, Train = 8 each side)
+        const threshDb = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          let sumL = 0, cntL = 0, sumR = 0, cntR = 0;
+          for (let k = i - 11; k <= i - 4; k++) if (k >= 0) { sumL += Math.pow(10, cellsDb[k] / 10); cntL++; }
+          for (let k = i + 4; k <= i + 11; k++) if (k < N) { sumR += Math.pow(10, cellsDb[k] / 10); cntR++; }
+          const mL = cntL ? sumL / cntL : 1.2;
+          const mR = cntR ? sumR / cntR : 1.2;
+          const bg = cfar === 'so' ? Math.min(mL, mR) * 1.12 : 0.5 * (mL + mR);
+          threshDb[i] = 10 * Math.log10(bg) + 6.2; // FLK-3 <= 1e-3 margin
+        }
+
+        const subDetected = cellsDb[62] > threshDb[62];
+        const nContacts = (subDetected ? 1 : 0) + (tailMerge ? 1 : 3);
+        document.getElementById('s5DetReadout').textContent =
+          `Quiet Sub @ 7.4km: ${subDetected ? 'DETECTED ✓' : 'MASKED ✗'} · Output Contacts: ${nContacts}`;
+
+        const p1 = prepCanvas('cStep5Fan');
+        if (p1) {
+          const { ctx, w, h } = p1;
+          const cx = w * 0.5, cy = h - 18, R = Math.min(w * 0.46, h - 36);
+          ctx.fillStyle = pal.isLight ? 'rgba(15,23,42,0.06)' : 'rgba(2,6,23,0.75)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, R, -Math.PI * 0.83, -Math.PI * 0.17);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = pal.border;
+          ctx.stroke();
+
+          // Active bearing ray + contacts on fan
+          const rayAng = -Math.PI * 0.5 + 0.22;
+          ctx.strokeStyle = pal.cyan;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + R * Math.cos(rayAng), cy + R * Math.sin(rayAng));
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Ship + tail at r=0.40R
+          const sx = cx + R * 0.40 * Math.cos(rayAng), sy = cy + R * 0.40 * Math.sin(rayAng);
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.fill();
+          if (!tailMerge) {
+            [0.44, 0.48].forEach(rr => {
+              ctx.fillStyle = pal.rose;
+              ctx.beginPath();
+              ctx.arc(cx + R * rr * Math.cos(rayAng), cy + R * rr * Math.sin(rayAng), 4, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+
+          // Quiet sub at r=0.62R
+          const qx = cx + R * 0.62 * Math.cos(rayAng), qy = cy + R * 0.62 * Math.sin(rayAng);
+          ctx.fillStyle = subDetected ? pal.emerald : pal.rose;
+          ctx.beginPath();
+          ctx.arc(qx, qy, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.amber;
+          ctx.fillText(tailMerge ? '100m Ship (merged)' : 'Ship + 2 tail splits!', sx - 44, sy - 10);
+          ctx.fillStyle = subDetected ? pal.emerald : pal.rose;
+          ctx.fillText(subDetected ? 'Sub ✓' : 'Sub masked!', qx + 8, qy + 4);
+        }
+
+        const p2 = prepCanvas('cStep5Slice');
+        if (p2) {
+          const { ctx, w, h } = p2;
+          const padL = 38, padR = 14, padT = 24, padB = 34;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const xOf = i => padL + (i / (N - 1)) * pw;
+          const yOf = db => padT + ph - Math.max(0, Math.min(ph, ((db + 2) / 20) * ph));
+
+          // Highlight Left/Right Training & Guard windows around cursorIdx
+          const drawBand = (i0, i1, fill) => {
+            const a = xOf(Math.max(0, i0)), b = xOf(Math.min(N - 1, i1));
+            if (b > a) {
+              ctx.fillStyle = fill;
+              ctx.fillRect(a, padT, b - a, ph);
+            }
+          };
+          drawBand(cursorIdx - 11, cursorIdx - 4, pal.isLight ? 'rgba(2,132,199,0.12)' : 'rgba(56,189,248,0.14)');
+          drawBand(cursorIdx + 4, cursorIdx + 11, pal.isLight ? 'rgba(2,132,199,0.12)' : 'rgba(56,189,248,0.14)');
+          drawBand(cursorIdx - 3, cursorIdx + 3, pal.isLight ? 'rgba(217,119,6,0.15)' : 'rgba(251,191,36,0.15)');
+
+          // Signal curve
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          for (let i = 0; i < N; i++) {
+            const px = xOf(i), py = yOf(cellsDb[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // CFAR adaptive threshold curve
+          ctx.strokeStyle = pal.rose;
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let i = 0; i < N; i++) {
+            const px = xOf(i), py = yOf(threshDb[i]);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.cyan;
+          ctx.fillText('Train L / Guard / Train R around cursor', padL + 8, padT + 16);
+          ctx.fillStyle = pal.rose;
+          ctx.fillText(`-- ${cfar === 'so' ? 'Smallest-Of' : 'Mean'} CFAR Threshold`, padL + 8, padT + 32);
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('0 km', padL, h - 10);
+          ctx.fillText('4.5 km (100m Ship+Tail)', padL + pw * 0.34, h - 10);
+          ctx.fillText('12 km', padL + pw - 36, h - 10);
+        }
+      }
+
+      // ==================== STEP 6 DRAW ====================
+      function drawStep6(pal) {
+        const p = prepCanvas('cStep6Pipe');
+        if (!p) return;
+        const { ctx, w, h } = p;
+        ctx.fillStyle = pal.isLight ? 'rgba(241,245,249,0.8)' : 'rgba(15,23,42,0.75)';
+        ctx.fillRect(0, 0, w, h);
+
+        const idx = curPipeIdx;
+        ctx.font = '12px ui-monospace, monospace';
+
+        if (idx <= 1) {
+          // Ray / Dahl subpaths visualization
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 2;
+          for (let r = -2; r <= 2; r++) {
+            ctx.beginPath();
+            for (let s = 0; s <= 50; s++) {
+              const u = s / 50;
+              const px = 30 + u * (w - 60);
+              const py = h * 0.5 + Math.sin(u * Math.PI * (idx === 1 ? 2 : 1)) * (25 + r * 14);
+              if (s === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+          }
+          const uDot = (simTime * 0.55) % 1;
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.arc(30 + uDot * (w - 60), h * 0.5 + Math.sin(uDot * Math.PI * (idx === 1 ? 2 : 1)) * 25, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(idx === 0 ? 'Curved c(z) eigenrays → [N_paths, 7] float64' : 'Dahl wind-facet subpaths → delayed surface tail', 20, h - 16);
+        } else if (idx >= 2 && idx <= 5) {
+          // 96-ch matrix waterfall / sync / baseband / pulse compress
+          const rows = 12;
+          for (let r = 0; r < rows; r++) {
+            const y = 26 + (r / (rows - 1)) * (h - 62);
+            ctx.strokeStyle = r < 4 ? pal.cyan : (r < 8 ? pal.teal : pal.violet);
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            for (let px = 0; px < w - 50; px += 3) {
+              const u = px / (w - 50);
+              let sig = 0;
+              if (idx === 2) sig = (u < 0.12 ? Math.sin(px * 0.9) * 7 : Math.sin(px * 0.35 - r * 0.5 - simTime * 8) * 4);
+              else if (idx === 3) sig = Math.sin(px * 0.35 - simTime * 8) * 4.5; // aligned!
+              else if (idx === 4) sig = Math.sin(px * 0.12 - simTime * 4) * 5; // decimated 6.4 kHz IQ
+              else sig = Math.abs(u - 0.58 - r * 0.004) < 0.015 ? -12 : Math.sin(px + r) * 1.2; // compressed peak!
+              if (px === 0) ctx.moveTo(28 + px, y + sig);
+              else ctx.lineTo(28 + px, y + sig);
+            }
+            ctx.stroke();
+          }
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('3 boards × 32 ch = 96 channels streaming in lockstep', 24, h - 14);
+        } else if (idx === 6 || idx === 7) {
+          // Polar 3-row resident GPU map + CFAR detections
+          const cx = w * 0.5, cy = h - 24, R = Math.min(w * 0.42, h - 44);
+          for (let b = -12; b <= 12; b++) {
+            const ang = -Math.PI * 0.5 + (b / 12) * 1.04;
+            ctx.strokeStyle = pal.isLight ? 'rgba(2,132,199,0.22)' : 'rgba(56,189,248,0.22)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + R * Math.cos(ang), cy + R * Math.sin(ang));
+            ctx.stroke();
+          }
+          const sweep = -Math.PI * 0.5 + Math.sin(simTime * 1.8) * 1.0;
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + R * Math.cos(sweep), cy + R * Math.sin(sweep));
+          ctx.stroke();
+
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.arc(cx + R * 0.65 * Math.cos(-1.25), cy + R * 0.65 * Math.sin(-1.25), 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(idx === 6 ? '48-bit ds_float rx_ref(τ) across 241 beams × 3 staves (81 ms GPU)' : 'Multiscale Smallest-Of CFAR + 100m Hull + 60m Tail Merge', 18, 20);
+        } else {
+          // 3-D Vernier / Multipath Depth / JPDA Track / Classify
+          const pad = 34;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(pad, 30, w - pad * 2, h - 64);
+          // Track history points + Kalman ellipse
+          const nPts = 8;
+          for (let k = 0; k < nPts; k++) {
+            const tx = pad + 40 + k * ((w - pad * 2 - 90) / nPts);
+            const ty = h * 0.58 - k * 9 + Math.sin(k * 1.4) * 4;
+            ctx.fillStyle = k === nPts - 1 ? pal.emerald : pal.cyan;
+            ctx.beginPath();
+            ctx.arc(tx, ty, k === nPts - 1 ? 6 : 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            if (k === nPts - 1) {
+              ctx.strokeStyle = pal.amber;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.ellipse(tx, ty, 22 + Math.sin(simTime * 4) * 3, 12, -0.25, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = pal.fg;
+              ctx.fillText(idx === 11 ? 'CLASS: SUBMARINE (z=145m, v=4.8 m/s, p=0.94)' : '3-D World State [x,y,z=145m,vx,vy] + HFM RD-walk removed', pad + 12, 50);
+            }
+          }
+        }
+      }
+
+      function draw() {
+        const pal = palette();
+        if (curStep === 0) drawStep1(pal);
+        else if (curStep === 1) drawStep2(pal);
+        else if (curStep === 2) drawStep3(pal);
+        else if (curStep === 3) drawStep4(pal);
+        else if (curStep === 4) drawStep5(pal);
+        else drawStep6(pal);
+      }
+
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (playing) {
+          simTime += dt;
+          draw();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', draw);
+      window.addEventListener('themechange', draw);
+      new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+
+      updatePipeInfo();
+      draw();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
