@@ -53,6 +53,14 @@ class MotionOptions:
                                      # noise coherence does not catch it. -20: windows with seabed in the main
                                      # lobe spanned -9.4 to +18.3 dB of the median in minefield_sas and wreck_sas,
                                      # a window past their seabed's edge -34 to -52 dB. None: no energy test (the behaviour before sonar-7r7).
+    nadir_blank_factor: float | None = 1.05  # drop pre-seabed / sea-surface mirror / steep vertical-nadir
+                                     # range windows whose slant range is below this multiple of the platform's
+                                     # altitude above the seabed (`ours`, sonar-ya2c / D-368). A window at
+                                     # slant <= altitude holds no seabed return — only water-column echoes or the
+                                     # specular sea-surface reflection above the vehicle, whose heave delay has
+                                     # the opposite sign to a seabed return and skews both the median window energy
+                                     # and the solved trajectory. 1.05 blanks inside ~72 deg grazing (0 windows
+                                     # dropped on side-looking swath captures); None turns the blanking off.
     lambda_smooth: float = 1.0       # lambda1 in Eq. 8
     lambda_dvl: float = 1.0          # lambda2 in Eq. 8
     huber: bool = True               # Eq. 3; False = the squared loss of the Eq. 5 caption
@@ -88,13 +96,45 @@ class MotionResult:
                                                   # seafloor_z, and how many windows peaked at the lag edge
 
 
+@dataclass
+class _DelayMeasurementFallback:
+    """Pure-Python DelayMeasurement record used by `measure_delays` when built without Ceres (`ours`)."""
+    ping: int = 0
+    tx_lever_1: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rx_lever_1: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    tx_lever_2: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rx_lever_2: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    t_ref: float = 0.0
+    footprint: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    delay: float = 0.0
+    weight: float = 1.0
+
+
+def _make_delay_measurement():
+    cls = getattr(core, "DelayMeasurement", _DelayMeasurementFallback)
+    return cls()
+
+
+def _array_rows(record) -> list[list[int]]:
+    """Channel index lists of each horizontal receive row (`ours`, via `elevation.find_rows`)."""
+    from . import elevation
+    c0 = float(record.environment.sound_speed or 1500.0)
+    wf = record.transmit.waveform
+    f_hi = max(float(wf.f_start), float(wf.f_stop), float(record.samples.center_frequency or 0.0), 1.0)
+    tol = min(0.02, 0.25 * c0 / f_hi)
+    rows = elevation.find_rows(record, tolerance=tol)
+    return rows if rows else [list(range(int(record.samples.n_channels)))]
+
+
 def phase_centre_shift(record_a, record_b) -> int:
-    """Channel index shift s such that channel k + s of the first ping and channel k of
-    the second share a phase centre, from the along-track advance between the pings."""
+    """Channel index shift s within a row such that channel k + s of the first ping and channel k
+    of the second share a phase centre, from the along-track advance between the pings."""
     pa, pb = record_a.rx_positions(), record_b.rx_positions()
-    axis = pa[-1] - pa[0]
-    n = pa.shape[0]
-    pitch = np.linalg.norm(axis) / (n - 1)
+    row = _array_rows(record_a)[0]
+    if len(row) < 2:
+        return 0
+    axis = pa[row[-1]] - pa[row[0]]
+    pitch = np.linalg.norm(axis) / (len(row) - 1)
     axis = axis / np.linalg.norm(axis)
     advance = (pb.mean(axis=0) - pa.mean(axis=0)) @ axis
     # Phase centres sit at half the element spacing, so an advance moves them by 2 * advance / pitch.
@@ -199,30 +239,44 @@ def _delay_backend(options: MotionOptions):
     return core.Backend.Host
 
 
-def window_energy_db(xa: np.ndarray, xb: np.ndarray, shift: int, centres, half: int) -> np.ndarray:
+def window_energy_db(xa: np.ndarray, xb: np.ndarray, shift: int, centres, half: int,
+                     valid_mask: np.ndarray | None = None,
+                     pairs: list[tuple[int, int]] | None = None) -> np.ndarray:
     """Echo energy of each range window, over the overlapping channels of both pings (channels
     shift.. of the first, ..n - shift of the second), in dB re the median over the windows."""
-    n = xa.shape[0]
-    e = np.array([np.mean(np.abs(xa[shift:, c - half:c + half]) ** 2) +
-                  np.mean(np.abs(xb[:n - shift, c - half:c + half]) ** 2) for c in centres])
-    return 10.0 * np.log10((e + 1e-300) / (np.median(e) + 1e-300))
+    if pairs is None:
+        n = xa.shape[0]
+        e = np.array([np.mean(np.abs(xa[shift:, c - half:c + half]) ** 2) +
+                      np.mean(np.abs(xb[:n - shift, c - half:c + half]) ** 2) for c in centres])
+    else:
+        idx_a = [p[0] for p in pairs]
+        idx_b = [p[1] for p in pairs]
+        e = np.array([np.mean(np.abs(xa[idx_a, c - half:c + half]) ** 2) +
+                      np.mean(np.abs(xb[idx_b, c - half:c + half]) ** 2) for c in centres])
+    ref_pool = e[valid_mask] if (valid_mask is not None and np.any(valid_mask)) else e
+    return 10.0 * np.log10((e + 1e-300) / (np.median(ref_pool) + 1e-300))
 
 
 def measure_delays(records, options: MotionOptions, stats: dict | None = None):
     """Delay measurements between every consecutive ping pair. Returns a list of dicts with
     the solver's DelayMeasurement (coarse delay filled in), the fine delay and coherence.
     `stats`, when given, receives the window and lag used (samples and metres) and the
-    number of windows dropped because the correlation peaked at the edge of the lag span, and
-    those dropped by the energy test (`min_window_energy_db`)."""
-    out, rejected, at_edge, low_energy = [], 0, 0, 0
+    number of windows dropped because the correlation peaked at the edge of the lag span,
+    those dropped by the pre-seabed/nadir blank (`nadir_blank_factor`), and those dropped
+    by the energy test (`min_window_energy_db`)."""
+    out, rejected, at_edge, low_energy, in_nadir = [], 0, 0, 0, 0
     backend = _delay_backend(options)
     floor_z = resolve_seafloor_z(records, options)
     window, max_lag = window_sizes(records[0], options) if len(records) else (0, 0)
+    rows = _array_rows(records[0]) if len(records) else []
     for i in range(len(records) - 1):
         ra, rb = records[i], records[i + 1]
         shift = phase_centre_shift(ra, rb)
-        n = ra.samples.n_channels
-        if shift <= 0 or shift >= n:
+        if shift <= 0:
+            continue
+        pairs = [(r[k + shift], r[k]) for r in rows if len(r) == len(rows[0]) and shift < len(r)
+                 for k in range(len(r) - shift)]
+        if not pairs:
             continue                                   # no overlapping phase centres
         xa, xb = ra.samples.array, rb.samples.array
         fs, fc, t0 = ra.samples.sample_rate, ra.samples.center_frequency, ra.samples.start_time
@@ -237,28 +291,42 @@ def measure_delays(records, options: MotionOptions, stats: dict | None = None):
         look_h = np.array([look[0], look[1], 0.0])
         look_h /= np.linalg.norm(look_h)
         tx_lever = np.asarray(ra.geometry.tx.lever_arm)
+        nadir = np.zeros(len(centres), dtype=bool)
+        if options.nadir_blank_factor is not None:
+            z_under = (float(options.bathymetry(pose.position[0], pose.position[1]))
+                       if options.bathymetry is not None else floor_z)
+            alt_ref = abs(z_under - float(pose.position[2]))
+            if alt_ref > 0.0:
+                slants = 0.5 * c * (t0 + centres / fs)
+                nadir = slants < float(options.nadir_blank_factor) * alt_ref
         quiet = np.zeros(len(centres), dtype=bool)
         if options.min_window_energy_db is not None:
-            quiet = window_energy_db(xa, xb, shift, centres, half) < float(options.min_window_energy_db)
+            pair_arg = None if len(rows) == 1 and len(rows[0]) == ra.samples.n_channels else pairs
+            quiet = window_energy_db(xa, xb, shift, centres, half, valid_mask=~nadir,
+                                     pairs=pair_arg) < float(options.min_window_energy_db)
         batch = None
         if backend is not None:
             # Every (channel pair, centre) of this ping pair in one call, pair-major.
-            batch = core.estimate_delays(xa, xb, list(range(shift, n)), list(range(n - shift)),
+            batch = core.estimate_delays(xa, xb, [p[0] for p in pairs], [p[1] for p in pairs],
                                          [int(c) for c in centres], half, max_lag, fs, fc, backend)
-        for k in range(n - shift):
-            lever_a = np.asarray(ra.geometry.rx[k + shift].lever_arm)
-            lever_b = np.asarray(rb.geometry.rx[k].lever_arm)
+        for p_idx, (ca_idx, cb_idx) in enumerate(pairs):
+            lever_a = np.asarray(ra.geometry.rx[ca_idx].lever_arm)
+            lever_b = np.asarray(rb.geometry.rx[cb_idx].lever_arm)
             pc = np.asarray(pose.position) + rot @ (0.5 * (tx_lever + lever_a))
             for w, centre in enumerate(centres):
+                if nadir[w]:
+                    rejected += 1
+                    in_nadir += 1
+                    continue
                 if quiet[w]:
                     rejected += 1
                     low_energy += 1
                     continue
                 if batch is None:
-                    est = correlate_window(xa[k + shift], xb[k], int(centre), half,
+                    est = correlate_window(xa[ca_idx], xb[cb_idx], int(centre), half,
                                            max_lag, fs, fc)
                 else:
-                    j = k * len(centres) + w
+                    j = p_idx * len(centres) + w
                     est = ((float(batch["coarse"][j]), float(batch["fine"][j]), float(batch["coherence"][j]))
                            if batch["valid"][j] else None)
                 if est is None:
@@ -280,7 +348,7 @@ def measure_delays(records, options: MotionOptions, stats: dict | None = None):
                         z_floor = float(options.bathymetry(ps[0], ps[1]))
                         ground = np.sqrt(max(slant**2 - (z_floor - pc[2]) ** 2, 0.0))
                         ps = np.array([pc[0], pc[1], z_floor]) + ground * look_h
-                m = core.DelayMeasurement()
+                m = _make_delay_measurement()
                 m.ping = i
                 m.tx_lever_1, m.rx_lever_1 = tuple(tx_lever), tuple(lever_a)
                 m.tx_lever_2, m.rx_lever_2 = tuple(np.asarray(rb.geometry.tx.lever_arm)), tuple(lever_b)
@@ -293,7 +361,7 @@ def measure_delays(records, options: MotionOptions, stats: dict | None = None):
         per_m = 2.0 * records[0].samples.sample_rate / records[0].environment.sound_speed
         stats.update(window_samples=window, max_lag_samples=max_lag, window_m=window / per_m,
                      max_lag_m=max_lag / per_m, seafloor_z=floor_z, rejected_at_lag_edge=at_edge,
-                     rejected_low_energy=low_energy,
+                     rejected_low_energy=low_energy, rejected_nadir=in_nadir,
                      delay_backend=options.delay_backend)
     return out, rejected
 
@@ -374,6 +442,9 @@ def estimate_motion(records, options: MotionOptions | None = None) -> MotionResu
     log = [f"pass 1 (coarse): {coarse.report}", f"pass 2 (fine): {fine.report}",
            f"windows: {used['window_samples']} samples ({used['window_m']:.3f} m), lag +/-{used['max_lag_samples']} "
            f"samples ({used['max_lag_m'] * 1e3:.1f} mm of range), seafloor z {used['seafloor_z']:.3f} m"]
+    if used.get("rejected_nadir"):
+        log.append(f"{used['rejected_nadir']} of {len(found) + rejected} windows lay inside "
+                   f"{options.nadir_blank_factor:g}x altitude (pre-seabed / surface-mirror zone) and were dropped")
     if used.get("rejected_low_energy"):
         log.append(f"{used['rejected_low_energy']} of {len(found) + rejected} windows were more than "
                    f"{-options.min_window_energy_db:g} dB below their ping pair's median echo energy and were dropped")
