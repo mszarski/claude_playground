@@ -430,10 +430,302 @@ class CellTexture:
         return self.row
 
 
+# SplitMix64 constants for deterministic world-frame lattice hashing (shared idiom with timespread.py; ours).
+_SM64_M1 = np.uint64(0x9E3779B97F4A7C15)
+_SM64_M2 = np.uint64(0xBF58476D1CE4E5B9)
+_SM64_M3 = np.uint64(0x94D049BB133111EB)
+_SM64_TAG = np.uint64(0x4B5F544558545552)
+# Lattice spacing ratio L_corr / h where normalized cubic B-spline autocorrelation drops to exp(-1) (~0.368).
+_BSPLINE_CORR_SCALE = 1.22
+_GAMMA_LUT_MIN = -8.5
+_GAMMA_LUT_MAX = 8.5
+_GAMMA_LUT_SIZE = 4097
+_GAMMA_SQRT_LUT_CACHE: dict[float, np.ndarray] = {}
+
+
+def _sm64_mix(x: np.ndarray) -> np.ndarray:
+    """Vectorized SplitMix64 finaliser."""
+    with np.errstate(over="ignore"):
+        x = (x + _SM64_M1).astype(np.uint64)
+        x = (x ^ (x >> np.uint64(30))) * _SM64_M2
+        x = (x ^ (x >> np.uint64(27))) * _SM64_M3
+        return x ^ (x >> np.uint64(31))
+
+
+def _lattice_normals(seed: int, i_idx: np.ndarray, j_idx: np.ndarray, k_time: int | None = None) -> np.ndarray:
+    """Deterministic i.i.d. N(0, 1) variates for integer lattice coordinates (i_idx, j_idx[, k_time])."""
+    with np.errstate(over="ignore"):
+        base = _sm64_mix(np.uint64(int(seed) & ((1 << 64) - 1)) ^ _SM64_TAG)
+        if k_time is not None:
+            base = _sm64_mix(base ^ (np.int64(k_time).astype(np.uint64) * _SM64_M3))
+        ki = _sm64_mix(base ^ (i_idx.astype(np.int64).astype(np.uint64) * _SM64_M1))
+        key = _sm64_mix(ki ^ (j_idx.astype(np.int64).astype(np.uint64) * _SM64_M2))
+        h1 = _sm64_mix(key ^ _SM64_M1)
+        h2 = _sm64_mix(key ^ _SM64_M2)
+    u1 = ((h1 >> np.uint64(11)).astype(np.float64) + 0.5) / float(1 << 53)
+    u2 = ((h2 >> np.uint64(11)).astype(np.float64) + 0.5) / float(1 << 53)
+    return np.sqrt(-2.0 * np.log(u1)) * np.cos(2.0 * np.pi * u2)
+
+
+def _bspline_unit_weights(f: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Normalized 4-tap cubic B-spline weights (w_{-1}, w_0, w_1, w_2) with sum_m w_m(f)^2 == 1 everywhere."""
+    f2 = f * f
+    f3 = f2 * f
+    omf = 1.0 - f
+    w0 = omf * omf * omf
+    w1 = 3.0 * f3 - 6.0 * f2 + 4.0
+    w2 = -3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0
+    w3 = f3
+    inv = 1.0 / np.sqrt(w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3)
+    return w0 * inv, w1 * inv, w2 * inv, w3 * inv
+
+
+def _gamma_sqrt_lut(shape: float) -> np.ndarray:
+    """Cached uniform-grid table of sqrt(F_{Gamma(nu, 1/nu)}^{-1}(Phi(g))) over [_GAMMA_LUT_MIN, _GAMMA_LUT_MAX]."""
+    key = round(float(shape), 12)
+    lut = _GAMMA_SQRT_LUT_CACHE.get(key)
+    if lut is None:
+        from scipy.special import gammainccinv, gammaincinv, ndtr
+        g = np.linspace(_GAMMA_LUT_MIN, _GAMMA_LUT_MAX, _GAMMA_LUT_SIZE)
+        # Use complementary gammainccinv(nu, ndtr(-g)) for g > 0 so extreme upper tails keep full float64 precision:
+        x = np.where(g <= 0.0, gammaincinv(key, ndtr(g)), gammainccinv(key, ndtr(-g)))
+        lut = np.sqrt(np.maximum(x / key, 0.0))
+        if len(_GAMMA_SQRT_LUT_CACHE) > 64:
+            _GAMMA_SQRT_LUT_CACHE.clear()
+        _GAMMA_SQRT_LUT_CACHE[key] = lut
+    return lut
+
+
+def _map_normal_to_sqrt_gamma(g: np.ndarray, shape) -> np.ndarray:
+    """Map exact N(0, 1) variates `g` to sqrt(tau) with tau ~ Gamma(shape, 1 / shape) (unit mean)."""
+    if np.ndim(shape) == 0:
+        nu = float(shape)
+        if not np.isfinite(nu) or nu >= 1.0e7:
+            return np.ones_like(g, dtype=np.float64)
+        lut = _gamma_sqrt_lut(nu)
+        inv_dg = (_GAMMA_LUT_SIZE - 1) / (_GAMMA_LUT_MAX - _GAMMA_LUT_MIN)
+        pos = (g - _GAMMA_LUT_MIN) * inv_dg
+        clamped = np.clip(pos, 0.0, float(_GAMMA_LUT_SIZE - 1) - 1.0e-9)
+        i0 = clamped.astype(np.int64)
+        frac = clamped - i0
+        out = (1.0 - frac) * lut[i0] + frac * lut[i0 + 1]
+        if np.any(g > _GAMMA_LUT_MAX):
+            # Exact asymptotic tail: Phi(-g) ~ exp(-g^2/2)/(sqrt(2 pi) g), Gamma(nu, 1/nu) -> sqrt(tau) ~ g / sqrt(2 nu)
+            out = np.where(g > _GAMMA_LUT_MAX, g / np.sqrt(2.0 * nu), out)
+        return out
+    from scipy.special import gammainccinv, gammaincinv, ndtr
+    nu_arr = np.broadcast_to(np.asarray(shape, dtype=np.float64), g.shape)
+    finite = np.isfinite(nu_arr) & (nu_arr < 1.0e7)
+    safe_nu = np.where(finite, nu_arr, 1.0)
+    x = np.where(g <= 0.0, gammaincinv(safe_nu, ndtr(g)), gammainccinv(safe_nu, ndtr(-g)))
+    return np.where(finite, np.sqrt(np.maximum(x / safe_nu, 0.0)), 1.0)
+
+
+def parse_correlation_length_m(value) -> tuple[float, float] | None:
+    """Validate `correlation_length_m` (None, positive scalar L, or [Lx, Ly]) -> (Lx, Ly) in metres or None."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"correlation_length_m must be a positive number or [Lx, Ly], got {value!r}")
+    if isinstance(value, (list, tuple, np.ndarray)):
+        if len(value) != 2:
+            raise ValueError(f"correlation_length_m sequence must have length 2 ([Lx, Ly]), got {value!r}")
+        lx, ly = float(value[0]), float(value[1])
+    else:
+        lx = ly = float(value)
+    if not (np.isfinite(lx) and np.isfinite(ly) and lx > 0.0 and ly > 0.0):
+        raise ValueError(f"correlation_length_m must be positive and finite, got {value!r}")
+    return lx, ly
+
+
+def parse_decorrelation_time_s(value) -> float | None:
+    """Validate `decorrelation_time_s` (None or +inf for static seabed, or finite > 0 s) -> float seconds or None."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"decorrelation_time_s must be a positive number, inf, or None; got {value!r}")
+    t = float(value)
+    if np.isnan(t) or t <= 0.0:
+        raise ValueError(f"decorrelation_time_s must be positive (or None / inf for static); got {value!r}")
+    return None if np.isinf(t) else t
+
+
+def default_correlation_length_m(*, sound_speed: float, center_frequency: float, bandwidth: float,
+                                 positions: np.ndarray, mid_range_m: float, dphi: float,
+                                 boundary: str | None = None) -> tuple[float, float]:
+    """Default world-frame patch correlation scale (Lx, Ly) when `k_shape` is set without `correlation_length_m`:
+    at least the physical boundary scale (5 m seabed / volume, 15 m sea-surface swell; ours) and at least twice the
+    mid-window beam-range resolution cell max(Delta R, R_mid * Delta_theta) so sub-cell scatterer summation does not
+    wash out the K-distribution shape nu by the central limit theorem (Abraham and Lyons 2002)."""
+    base = 15.0 if boundary == "surface" else 5.0
+    delta_r = 0.5 * float(sound_speed) / max(float(bandwidth), 1.0e-3)
+    extent = float(np.linalg.norm(positions.max(axis=0) - positions.min(axis=0)))
+    beam_az = (float(sound_speed) / max(float(center_frequency), 1.0)) / extent if extent > 0.0 else float(dphi)
+    cross_r = max(float(mid_range_m), 1.0) * min(beam_az, 2.0 * np.pi)
+    scale = max(base, 2.0 * max(delta_r, cross_r))
+    return scale, scale
+
+
+class WorldTexture:
+    """World-frame (horizontal x, y in metres) spatially correlated and optionally temporally decorrelating
+    K-distribution Gamma texture sqrt(tau(x, y, t)), with exact marginal tau ~ Gamma(shape, 1 / shape) of unit mean:
+
+    - Compound product representation (Ward, Tough and Watts 2006 Ch. 5, via secondary; Abraham and Lyons 2002
+      eqs. 7, 15, 19, confirmed): complex reverberation z = sqrt(tau) * g preserves E[|z|^2] = E[|g|^2] (0.00 dB bias)
+      and yields post-beamforming intensity moment E[I^2] / E[I]^2 = 2 (1 + 1 / nu) when patch correlation length
+      L_corr covers the resolution cell.
+    - World-frame normalized cubic B-spline lattice on SplitMix64 Box-Muller standard normals (ours): Var(G(x, y, t)) == 1
+      identically at every continuous (x, y, t), mapped via exact probability integral transform Phi(G) -> Gamma quantile.
+      Static boundaries (`decorrelation_time_s=None` / `inf`) depend only on world (x, y) and `world_seed`, keeping seabed
+      clutter patches pinned to the ocean floor from ping to ping as ownship moves; finite `decorrelation_time_s` evolves
+      smoothly with `scenario_time`.
+    """
+
+    MAX_DENSE_LATTICE_NODES = 1_000_000
+
+    def __init__(self, world_seed: int, shape, correlation_length_m, decorrelation_time_s: float | None = None,
+                 scenario_time: float = 0.0, *, drift_velocity=(0.0, 0.0), centre=None, azimuths=None,
+                 sector_of_row=None, start_time: float = 0.0, rate: float = 1.0, n_low: int = 0,
+                 sound_speed: float = 1500.0, height: float = 0.0, cell_samples: int = 1):
+        self.world_seed = int(world_seed)
+        lx, ly = parse_correlation_length_m(correlation_length_m)
+        self.correlation_length_m = (lx, ly)
+        self.hx = lx / _BSPLINE_CORR_SCALE
+        self.hy = ly / _BSPLINE_CORR_SCALE
+        self.decorrelation_time_s = parse_decorrelation_time_s(decorrelation_time_s)
+        self.ht = None if self.decorrelation_time_s is None else self.decorrelation_time_s / _BSPLINE_CORR_SCALE
+        self.scenario_time = float(scenario_time)
+        dv = np.asarray(drift_velocity if drift_velocity is not None else (0.0, 0.0), dtype=np.float64)
+        self.drift_xy = (float(dv[0]), float(dv[1]))
+
+        if np.ndim(shape) == 0:
+            if not float(shape) > 0.0 or np.isnan(float(shape)):
+                raise ValueError("K-distributed reverberation needs a positive shape")
+            self.shape = float(shape)
+        else:
+            arr = np.asarray(shape, dtype=np.float64)
+            if not np.all(arr > 0.0) or np.any(np.isnan(arr)):
+                raise ValueError("K-distributed reverberation needs a positive shape in every cell")
+            self.shape = arr
+
+        self.n_low = int(n_low)
+        self.start_time = float(start_time)
+        self.rate = float(rate)
+        self.cell = max(int(cell_samples), 1)
+        self._sector_of_row = None if sector_of_row is None else np.asarray(sector_of_row, dtype=np.int64)
+        self._sector_cache: dict[int, np.ndarray] = {}
+        self._g_knots: np.ndarray | None = None
+        self._knot_stride: int = 1
+
+        if self.n_low > 0 and azimuths is not None and centre is not None:
+            self._prepare_ping_grid(np.asarray(centre, dtype=np.float64), np.asarray(azimuths, dtype=np.float64),
+                                    float(sound_speed), float(height))
+
+    def _time_weighted_lattice_2d(self, i_vals: np.ndarray, j_vals: np.ndarray) -> np.ndarray:
+        """Evaluate i.i.d. N(0, 1) lattice values at `self.scenario_time` over (i_vals, j_vals)."""
+        if self.ht is None:
+            return _lattice_normals(self.world_seed, i_vals, j_vals, None)
+        wt = self.scenario_time / self.ht
+        k0 = int(np.floor(wt))
+        ft = np.asarray(wt - k0, dtype=np.float64)
+        tw = _bspline_unit_weights(ft)
+        acc = np.zeros(np.broadcast_shapes(i_vals.shape, j_vals.shape), dtype=np.float64)
+        for c_off, wc in enumerate(tw, start=-1):
+            if wc != 0.0:
+                acc += float(wc) * _lattice_normals(self.world_seed, i_vals, j_vals, k0 + c_off)
+        return acc
+
+    def gaussian_xy(self, x, y) -> np.ndarray:
+        """Evaluate the exact-marginal N(0, 1) correlated Gaussian field G(x, y, t) at world (x, y) [m]."""
+        xa, ya = np.broadcast_arrays(np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64))
+        orig_shape = xa.shape
+        if xa.size == 0:
+            return np.empty(orig_shape, dtype=np.float64)
+        xf = xa.ravel() - self.drift_xy[0] * self.scenario_time
+        yf = ya.ravel() - self.drift_xy[1] * self.scenario_time
+        u = xf / self.hx
+        v = yf / self.hy
+        i0 = np.floor(u).astype(np.int64)
+        j0 = np.floor(v).astype(np.int64)
+        wx = _bspline_unit_weights(u - i0)
+        wy = _bspline_unit_weights(v - j0)
+
+        i_min, i_max = int(i0.min()) - 1, int(i0.max()) + 2
+        j_min, j_max = int(j0.min()) - 1, int(j0.max()) + 2
+        ni = i_max - i_min + 1
+        nj = j_max - j_min + 1
+
+        out = np.zeros(xf.size, dtype=np.float64)
+        if ni > 0 and nj > 0 and ni * nj <= self.MAX_DENSE_LATTICE_NODES:
+            ii = np.arange(i_min, i_max + 1, dtype=np.int64)[:, None]
+            jj = np.arange(j_min, j_max + 1, dtype=np.int64)[None, :]
+            slab = self._time_weighted_lattice_2d(ii, jj)
+            li = i0 - 1 - i_min
+            lj = j0 - 1 - j_min
+            for a_idx, wa in enumerate(wx):
+                ia = li + a_idx  # offsets -1, 0, 1, 2 map to 0, 1, 2, 3 above i0 - 1 - i_min
+                row_sum = (wy[0] * slab[ia, lj]
+                           + wy[1] * slab[ia, lj + 1]
+                           + wy[2] * slab[ia, lj + 2]
+                           + wy[3] * slab[ia, lj + 3])
+                out += wa * row_sum
+        else:
+            for a_off, wa in enumerate(wx, start=-1):
+                ia = i0 + a_off
+                row_sum = np.zeros(xf.size, dtype=np.float64)
+                for b_off, wb in enumerate(wy, start=-1):
+                    row_sum += wb * self._time_weighted_lattice_2d(ia, j0 + b_off)
+                out += wa * row_sum
+        return out.reshape(orig_shape)
+
+    def evaluate_xy(self, x, y, shape=None) -> np.ndarray:
+        """Evaluate sqrt(tau(x, y, t)) at world coordinates (x, y) [m]."""
+        g = self.gaussian_xy(x, y)
+        return _map_normal_to_sqrt_gamma(g, self.shape if shape is None else shape)
+
+    def _prepare_ping_grid(self, centre: np.ndarray, azimuths: np.ndarray, sound_speed: float, height: float) -> None:
+        dr_sample = 0.5 * sound_speed / max(self.rate, 1.0e-9)
+        l_min = min(self.correlation_length_m)
+        stride = max(1, int(np.floor(0.06 * l_min / max(dr_sample, 1.0e-9))))
+        knot_idx = np.arange(0, self.n_low, stride, dtype=np.int64)
+        if knot_idx[-1] != self.n_low - 1:
+            knot_idx = np.append(knot_idx, self.n_low - 1)
+        self._knot_idx = knot_idx
+        self._knot_stride = stride
+
+        t_knots = self.start_time + knot_idx / self.rate
+        r_slant = np.maximum(0.5 * sound_speed * t_knots, 0.0)
+        r_horiz = np.sqrt(np.maximum(r_slant * r_slant - height * height, 0.0))  # [n_knots]
+        ca = np.cos(azimuths)[:, None]
+        sa = np.sin(azimuths)[:, None]
+        xk = centre[0] + ca * r_horiz[None, :]
+        yk = centre[1] + sa * r_horiz[None, :]
+        self._g_knots = self.gaussian_xy(xk, yk)  # [n_azimuth, n_knots]
+
+    def __call__(self, row: int) -> np.ndarray:
+        sector = int(row if self._sector_of_row is None else self._sector_of_row[row])
+        cached = self._sector_cache.get(sector)
+        if cached is not None:
+            return cached
+        g_row = self._g_knots[sector]
+        if len(self._knot_idx) == self.n_low:
+            g_full = g_row
+        else:
+            g_full = np.interp(np.arange(self.n_low, dtype=np.float64), self._knot_idx, g_row)
+        if np.ndim(self.shape) == 0:
+            out = _map_normal_to_sqrt_gamma(g_full, self.shape)
+        else:
+            per_sample_shape = np.repeat(self.shape, self.cell)[:self.n_low]
+            out = _map_normal_to_sqrt_gamma(g_full, per_sample_shape)
+        self._sector_cache[sector] = out
+        return out
+
+
 # The keys of a reverberation item's `statistics` (sonar-6fc refuses any other, D-177's rule).
-STATISTICS_KEYS = ("model", "shape", "scatterers_per_m2", "patches_per_m2", "cell_time", "cell_azimuth_deg")
-# The three ways of giving the K shape: exactly one with `model: k`.
-K_SHAPE_KEYS = ("shape", "scatterers_per_m2", "patches_per_m2")
+STATISTICS_KEYS = ("model", "shape", "k_shape", "scatterers_per_m2", "patches_per_m2", "cell_time",
+                   "cell_azimuth_deg", "correlation_length_m", "decorrelation_time_s", "world_seed")
+# Ways of giving the K shape: exactly one with `model: k` (`k_shape` is an alias of `shape`).
+K_SHAPE_KEYS = ("shape", "k_shape", "scatterers_per_m2", "patches_per_m2")
 
 
 def k_shape_of_count(n, key: str):
@@ -462,8 +754,8 @@ def k_cell_area(t1, t2, sound_speed: float, width: float, height: float = 0.0):
 
 def check_statistics(statistics) -> dict:
     """A reverberation item's `statistics`, checked: an unknown key is refused by name with the
-    nearest known one, `model: k` takes exactly one of shape, scatterers_per_m2 and patches_per_m2,
-    and a density must be positive and finite. Returns the mapping (model "rayleigh" when absent)."""
+    nearest known one, `model: k` takes exactly one of shape (`k_shape`), scatterers_per_m2 and
+    patches_per_m2, and a density must be positive and finite. Returns the mapping (model "rayleigh" when absent)."""
     import difflib
     statistics = dict(statistics or {})
     for key in statistics:
@@ -471,12 +763,16 @@ def check_statistics(statistics) -> dict:
             near = difflib.get_close_matches(str(key), STATISTICS_KEYS, n=1)
             raise ValueError(f"statistics.{key}: unknown key" + (f"; did you mean {near[0]!r}?" if near
                                                                  else f" (known: {', '.join(sorted(STATISTICS_KEYS))})"))
+    if statistics.get("correlation_length_m") is not None:
+        parse_correlation_length_m(statistics["correlation_length_m"])
+    if statistics.get("decorrelation_time_s") is not None:
+        parse_decorrelation_time_s(statistics["decorrelation_time_s"])
     model = statistics.get("model", "rayleigh")
     if model not in ("rayleigh", "gaussian", "k"):
         raise ValueError(f"unknown reverberation statistics {model!r}: use 'rayleigh' or 'k'")
     given = [k for k in K_SHAPE_KEYS if statistics.get(k) is not None]
     if model != "k":
-        if set(given) - {"shape"}:
+        if set(given) - {"shape", "k_shape"}:
             raise ValueError(f"statistics.{given[-1]} needs model: k")
         return statistics
     if not given:
@@ -484,8 +780,10 @@ def check_statistics(statistics) -> dict:
                          "statistics.patches_per_m2 (no default: the value must come from data)")
     if len(given) > 1:
         raise ValueError(f"K-distributed reverberation takes only one of statistics.{', statistics.'.join(given)}")
-    if given[0] != "shape" and not (np.isfinite(float(statistics[given[0]])) and float(statistics[given[0]]) > 0.0):
+    if given[0] not in ("shape", "k_shape") and not (np.isfinite(float(statistics[given[0]])) and float(statistics[given[0]]) > 0.0):
         raise ValueError(f"statistics.{given[0]} must be positive and finite")
+    if given[0] == "k_shape":
+        statistics = {**statistics, "shape": statistics["k_shape"]}
     return statistics
 
 
@@ -667,15 +965,19 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                       guard: float = 0.0, band_taper: bool = False, bathymetry=None,
                       scatterer_motion: dict | None = None, shadowing: bool = True,
                       bottom_bounces: str = "exclude", max_doppler_bins: int = 128,
-                      doppler: str | None = None, prepared: list | None = None) -> np.ndarray:
+                      doppler: str | None = None, prepared: list | None = None, *,
+                      k_shape: float | None = None, correlation_length_m=None,
+                      decorrelation_time_s: float | None = None, world_seed: int | None = None,
+                      scenario_time: float = 0.0, boundary: str | None = None,
+                      wind_speed: float | None = None) -> np.ndarray:
     """Add boundary reverberation to a raw record (complex baseband or real passband), in place.
 
     Returns the reverberation power per radian in each sample of the impulse response
     (for the processing log and for tests).
 
     `engine` ("cpp" or "numpy"; default: sim/engine.py) chooses the implementation that
-    generates the time series; `backend` is where the C++ one sums the sectors (host or
-    CUDA). `rng` is advanced identically by both.
+    generates the time series; `backend` is where the C++ one sums the sectors (host, CUDA
+    or Metal). `rng` is advanced identically by both.
 
     `geometry="bistatic"` takes the transmitter's and the receiver's own positions and
     velocities from the record (reverb_bistatic.py; see the header). With it, `n_elevation`
@@ -881,15 +1183,34 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
         pulse_low = taper_pulse(pulse_low, n_low)
     start = int(round((s.start_time - times[0]) * fs))
 
+    if k_shape is not None:
+        if isinstance(k_shape, bool) or np.isnan(float(k_shape)) or float(k_shape) <= 0.0:
+            raise ValueError(f"k_shape must be positive (or None / inf for Rayleigh); got {k_shape!r}")
+    if correlation_length_m is not None:
+        parse_correlation_length_m(correlation_length_m)
+    if decorrelation_time_s is not None:
+        parse_decorrelation_time_s(decorrelation_time_s)
+
     def _series():
         # The series of every channel, with its random draws (and a K texture's, drawn when it is made).
         texture = None
-        stats = check_statistics(statistics)
+        raw_stats = dict(statistics or {})
+        use_world = (
+            k_shape is not None
+            or any(raw_stats.get(k) is not None for k in ("k_shape", "correlation_length_m", "decorrelation_time_s", "world_seed"))
+        )
+        stats = check_statistics(raw_stats)
+        if k_shape is not None and stats.get("model", "rayleigh") != "k":
+            stats = {**stats, "model": "k", "shape": float(k_shape)}
+        elif k_shape is not None and stats.get("shape") is not None and abs(float(stats["shape"]) - float(k_shape)) > 1.0e-9:
+            raise ValueError(f"reverberation k_shape ({k_shape!r}) contradicts statistics.shape ({stats['shape']!r})")
+
         if stats.get("model", "rayleigh") == "k":
-            density_key = next((k for k in K_SHAPE_KEYS[1:] if stats.get(k) is not None), None)
+            density_key = next((k for k in ("scatterers_per_m2", "patches_per_m2") if stats.get(k) is not None), None)
             shape = float(stats["shape"]) if density_key is None else 1.0
             if np.isfinite(shape):                                             # infinite shape is Rayleigh
-                cell_time = float(stats.get("cell_time") or 1.0 / max(abs(wf.f_stop - wf.f_start), 1.0 / wf.duration))
+                pulse_bw = max(abs(wf.f_stop - wf.f_start), 1.0 / wf.duration)
+                cell_time = float(stats.get("cell_time") or 1.0 / pulse_bw)
                 extent = float(np.linalg.norm(positions.max(axis=0) - positions.min(axis=0)))
                 if stats.get("cell_azimuth_deg") is not None:
                     cell_azimuth = np.radians(float(stats["cell_azimuth_deg"]))
@@ -898,17 +1219,17 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                 per_cell = max(int(round(cell_azimuth / dphi)), 1)             # sectors in one azimuth cell
                 sectors = np.arange(n_azimuth) if sector_of_row is None else sector_of_row
                 cell_samples = max(int(round(cell_time * fs_low)), 1)
+                height = abs(boundary_z - centre[2]) if not bistatic or bed is None else 0.0
                 if density_key is not None:
                     # sonar-6fc: the shape of each cell from a density of scatterers or patches and the
                     # cell's area (Abraham and Lyons 2002 eqs. 15, 19): cells of `cell_samples` at the
                     # reduced rate from times[0], as the texture is laid, and of the width the texture
                     # is shared over (per_cell sectors). The boundary's height above or below the array
                     # centre clips the first cells (flat boundary; none for a seabed with relief).
-                    height = abs(boundary_z - centre[2]) if not bistatic or bed is None else 0.0
                     n_cells = -(-n_low // cell_samples)
                     t1 = times[0] + np.arange(n_cells) * cell_samples / fs_low
                     count = float(stats[density_key]) * k_cell_area(t1, t1 + cell_samples / fs_low, c,
-                                                                         per_cell * dphi, height)
+                                                                    per_cell * dphi, height)
                     shape = np.where(count > 0.0, k_shape_of_count(count, density_key), np.inf)
                     # Cells with power, beyond the one the boundary is first reached in (whose share of
                     # the ring is cut by the grid, not by the seabed).
@@ -919,8 +1240,40 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                         warnings.warn(f"reverberation: fewer than one {one} expected in some resolution cells (least "
                                       f"{count[lit].min():.3g}): the fixed-count model behind the K shape (Abraham and "
                                       "Lyons 2002) does not describe such cells", RuntimeWarning, stacklevel=2)
-                texture = CellTexture(rng, shape, n_low, cell_samples, sectors // per_cell,
-                                      start_time=float(times[0]), rate=fs_low)
+                if use_world:
+                    eff_boundary = boundary
+                    if eff_boundary is None:
+                        eff_boundary = "surface" if (boundary_z == 0.0 and centre[2] > 0.0) else "bottom"
+                    corr_cfg = correlation_length_m if correlation_length_m is not None else stats.get("correlation_length_m")
+                    if corr_cfg is None:
+                        t_mid = max(float(s.start_time) + 0.5 * float(n) / fs, 0.0)
+                        r_mid_slant = 0.5 * c * t_mid
+                        r_mid = float(np.sqrt(max(r_mid_slant * r_mid_slant - height * height, 1.0)))
+                        corr_cfg = default_correlation_length_m(
+                            sound_speed=c, center_frequency=fc, bandwidth=pulse_bw,
+                            positions=positions, mid_range_m=r_mid, dphi=dphi, boundary=eff_boundary,
+                        )
+                    if decorrelation_time_s is not None:
+                        dec_t = decorrelation_time_s
+                    elif "decorrelation_time_s" in raw_stats:
+                        dec_t = stats.get("decorrelation_time_s")
+                    elif eff_boundary == "surface":
+                        dec_t = max(1.0, 0.73 * float(wind_speed)) if (wind_speed is not None and float(wind_speed) > 0.0) else 5.0
+                    else:
+                        dec_t = None
+                    w_seed_cfg = world_seed if world_seed is not None else stats.get("world_seed")
+                    w_seed = int(rng.integers(0, 2**63 - 1)) if w_seed_cfg is None else int(w_seed_cfg)
+                    drift_v = motion_kw["scatterer_velocity"]
+                    drift_xy = (0.0, 0.0) if drift_v is None else (float(drift_v[0]), float(drift_v[1]))
+                    texture = WorldTexture(
+                        w_seed, shape, corr_cfg, decorrelation_time_s=dec_t, scenario_time=scenario_time,
+                        drift_velocity=drift_xy, centre=centre, azimuths=azimuths, sector_of_row=sector_of_row,
+                        start_time=float(times[0]), rate=fs_low, n_low=n_low, sound_speed=c,
+                        height=height, cell_samples=cell_samples,
+                    )
+                else:
+                    texture = CellTexture(rng, shape, n_low, cell_samples, sectors // per_cell,
+                                          start_time=float(times[0]), rate=fs_low)
         chosen = _engine.resolve(engine)
         if chosen == "cpp" and doppler == "per_frequency" and not cpp_has_per_frequency():
             raise RuntimeError("reverberation doppler: per_frequency: this build of the C++ generator does not have it; "

@@ -723,6 +723,35 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   detect::cfar(Backend::Host, pwr.data(), 1, 64, co, det_h.data());
   detect::cfar(Backend::Metal, pwr.data(), 1, 64, co, det_m.data());
   EXPECT_EQ(det_m, det_h);
+
+  // Reverberation series with spatially modulated K-texture deviates: Metal matches Host!
+  sim::ReverbParams rp{};
+  rp.sample_rate = 8000.0;
+  rp.n_samples = 64;
+  rp.start_time = 0.01;
+  rp.time0 = 0.0;
+  rp.center_frequency = 15000.0;
+  rp.sound_speed = 1500.0;
+  rp.n_azimuth = 8;
+  rp.decimation = 1;
+  rp.n_low = 128;
+  rp.velocity = {2.0, -0.5, 0.0};
+  const std::vector<double> r_coarse = {0.0, 0.1};
+  const std::vector<double> r_dens = {120.0, 40.0};
+  sim::ReverbPower rpow{r_coarse.data(), 2, r_dens.data(), 1, nullptr, nullptr};
+  std::vector<double> r_norm(static_cast<std::size_t>(8 * 2 * 128));
+  for (std::size_t i = 0; i < r_norm.size(); ++i) {
+    const double tex = 0.5 + 1.8 * static_cast<double>((i / 32) % 5) * 0.25;
+    r_norm[i] = tex * std::sin(0.37 * static_cast<double>(i + 1));
+  }
+  const std::vector<std::complex<double>> r_pulse = {{1.0, 0.0}, {0.5, 0.2}, {-0.2, 0.4}};
+  const std::vector<double> r_off = {0.0, -0.05, 0.0, 0.0, 0.05, 0.0};
+  std::vector<float> rev_h(2 * 2 * 64, 0.0f), rev_m(2 * 2 * 64, 0.0f);
+  sim::reverb_series(Backend::Host, rp, rpow, r_norm.data(), 8, r_pulse.data(), 3, r_off.data(), 2, rev_h.data());
+  sim::reverb_series(Backend::Metal, rp, rpow, r_norm.data(), 8, r_pulse.data(), 3, r_off.data(), 2, rev_m.data());
+  for (std::size_t i = 0; i < rev_h.size(); ++i) {
+    EXPECT_NEAR(rev_m[i], rev_h[i], 1.0e-3f);
+  }
 #else
   EXPECT_FALSE(metal_compiled());
   EXPECT_FALSE(metal_available());
@@ -732,7 +761,7 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
 
   EXPECT_THROW({ SlabAllocator slab(Backend::Metal); }, std::runtime_error);
 
-  // Synthesis throws clean SONAR_HAVE_METAL=OFF error.
+  // Synthesis & reverberation throw clean SONAR_HAVE_METAL=OFF error.
   sim::SynthParams sp{};
   sp.sound_speed = 1500.0;
   sp.sample_rate = 10000.0;
@@ -748,6 +777,28 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   try {
     sim::synthesize(Backend::Metal, sp, rx, paths, synth_out.data());
     FAIL() << "Expected std::runtime_error for Backend::Metal when SONAR_HAVE_METAL=OFF";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("SONAR_HAVE_METAL=OFF"), std::string::npos);
+  }
+
+  sim::ReverbParams rp{};
+  rp.sample_rate = 8000.0;
+  rp.n_samples = 32;
+  rp.center_frequency = 15000.0;
+  rp.sound_speed = 1500.0;
+  rp.n_azimuth = 4;
+  rp.decimation = 1;
+  rp.n_low = 64;
+  const std::vector<double> r_coarse = {0.0, 0.1};
+  const std::vector<double> r_dens = {10.0, 10.0};
+  sim::ReverbPower rpow{r_coarse.data(), 2, r_dens.data(), 1, nullptr, nullptr};
+  const std::vector<double> r_norm(4 * 2 * 64, 0.5);
+  const std::vector<std::complex<double>> r_pulse = {{1.0, 0.0}};
+  const std::vector<double> r_off = {0.0, 0.0, 0.0};
+  std::vector<float> rev_out(2 * 32, 0.0f);
+  try {
+    sim::reverb_series(Backend::Metal, rp, rpow, r_norm.data(), 4, r_pulse.data(), 1, r_off.data(), 1, rev_out.data());
+    FAIL() << "Expected std::runtime_error for reverb_series Backend::Metal when SONAR_HAVE_METAL=OFF";
   } catch (const std::runtime_error& e) {
     EXPECT_NE(std::string(e.what()).find("SONAR_HAVE_METAL=OFF"), std::string::npos);
   }

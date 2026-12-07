@@ -238,7 +238,7 @@ def site_term(env: dict, band_hz, sound_speed: float, psi: float, absorption_db_
     surface = {"rms_height_m": float(surf.height())}
     if surf.bubble_model:
         surface.update(bubble_model=surf.bubble_model, wind_speed_m_s=float(surf.wind_speed), frequency_hz=fc)
-    cfg = {"reverberation": {k: block[k] for k in ("items", "frequency_hz")}, "surface": surface,
+    cfg = {"reverberation": {k: block[k] for k in ("items", "frequency_hz", "k_shape") if k in block}, "surface": surface,
            "budget": {"absorption_db_per_km": float(absorption_db_per_m) * 1000.0}}
     if e.get("bottom") is not None:
         cfg["bottom"] = {"sediment": e["bottom"]} if isinstance(e["bottom"], str) else dict(e["bottom"])
