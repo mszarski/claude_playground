@@ -13,6 +13,31 @@ This playbook is the master execution manual for autonomous coding agents pickin
 
 ---
 
+### Active Wave Takeover & Resume Checkpoint (`RTSIM-1` + `SIM-1` + `SIM-4` + `SIM-5`)
+
+If an incoming agent or different model takes over mid-wave, inspect git worktrees and branches first:
+
+```bash
+git branch -v
+git worktree list
+```
+
+1. **Four conflict-free package branches & worktrees (branched from `claude/gpu-sonar-suite-u289p5` after `D-373`):**
+   - **`.claude/worktrees/pkg-sim4` (`pkg/sim4`) — `SIM-4` (`sonar-cct8`, `sonar-uc2c`):** Pure Python (`python/gpusonar/sim/bottom.py`, `tools/fit_sediment.py`, `tests/python/test_bottom_models.py`, `docs/tasks/SEDIMENT_DEFAULTS_DECISION.md`). Implements `J&R (13.78)` `composite`/`combined` validity `UserWarning`, `slope_average="book_1d"`, Wagner `pi^(-1/2)` regression pin, and `volume_model="spectral_3d"` (`rho_rk in [-1, 1]`, `anisotropy_z >= 1.0`, `cutoff_k0`).
+   - **`.claude/worktrees/pkg-sim5` (`pkg/sim5`) — `SIM-5` (`sonar-xtqu`, `sonar-9le`, `sonar-64sm`):** Pure Python (`python/gpusonar/sim/surface.py`, `python/gpusonar/sim/timespread.py`, `tests/python/test_surface_models.py`). Implements opt-in `dahl_1999_bistatic` (`Dahl 1999` eqs. `11–13` directional bubble extinction + `SSA(2)` + coherent subtraction), `slope_tail="two_scale"` in `timespread.py` (`SPACE'08` `> 12 deg` `1.89x` decay tail), and opt-in `ultrasonic_capillary_bubble` / diagnostic Bragg `> 70 kHz` FLS surface law.
+   - **`.claude/worktrees/pkg-sim1` (`pkg/sim1`) — `SIM-1` (`sonar-3rnh`, `sonar-7iy`):** Pure Python (`python/gpusonar/sim/reverb_relief.py`, `python/gpusonar/sim/bellhop3d.py`, `tests/python/test_reverb_relief.py`, `tests/python/test_3d_scenarios.py`). Implements opt-in `include_multi_bounce=True` (`relief_multi_bounce: true`, restoring `5–6 dB` beyond `5 H`), separated bistatic TX/RX radial fans when `|tx[:2] - rx[:2]| > 1.0 m`, batched irregular-facet `Bellhop3DProvider.facet_eigenrays` (`< 40 MB` `.arr` chunks) so `eigenray3d` supports 3-D relief reverberation, and `audit_canyon_tl_scaling()` (`RunType 'I'` vs `'C'`).
+   - **`.claude/worktrees/pkg-rtsim1` (`pkg/rtsim1`) — `RTSIM-1` (`sonar-jd3h`):** C++20/CUDA/Metal/Python (`libs/sim/include/sonar/sim/pose_buffer.hpp`, `synth_kernel.hpp`, `synth_tiled.hpp`, `libs/sim/src/{synth.cpp,synth_cuda.cu,synth_metal.metal,paths.cpp}`, `python/gpusonar/_core.cpp`, `python/gpusonar/sim/{propagation.py,simulator.py}`, `tests/cpp/test_pose_buffer.cpp`, `tests/python/test_realtime_kinematics.py`). Full mathematical spec in [`docs/tasks/REALTIME_TICK_SIMULATION_HOST.md`](REALTIME_TICK_SIMULATION_HOST.md) (`RTSIM-1`).
+2. **Prebuilt environment on the devbox (no oracle rebuild needed):**
+   - Acoustics Toolbox binaries (`bellhop.exe`, `bellhop3d.exe`, `Kraken/bounce.exe`, `Kraken/kraken.exe`, `Krakenc`, `Scooter/scooter.exe`, `Scooter/sparc.exe`) live under `$HOME/at/` (`export GPUSONAR_BELLHOP=$HOME/at/Bellhop/bellhop.exe GPUSONAR_BELLHOP3D=$HOME/at/Bellhop/bellhop3d.exe GPUSONAR_KRAKEN_DIR=$HOME/at/Kraken` — **never** read `.f90` GPL source!).
+   - Base CMake Ninja build lives in `/tmp/build-base` (configured against `$HOME/venv/bin/python` with `-DSONAR_CERES_DIR=/opt/ceres-nosuitesparse -DSONAR_ALLOW_SUITESPARSE=OFF`). For `pkg-rtsim1`, build in `/tmp/build-rtsim1` with `-j2`.
+3. **Finishing & merging checklist once all 4 branches have passing local commits:**
+   - Merge `pkg/sim4`, `pkg/sim5`, `pkg/sim1`, and `pkg/rtsim1` onto staging branch `pkg/d374-d377-staging` (they touch disjoint files).
+   - Rebuild `/tmp/build-staging` (`-j2`), run `ctest --test-dir /tmp/build-staging -E pytest --output-on-failure`, plus `test_metal_backend.py`, `test_doppler_device.py`, `test_bottom_models.py`, `test_surface_models.py`, `test_reverb_relief.py`, `test_3d_scenarios.py`, and `test_realtime_kinematics.py`.
+   - Launch the 3-shard full CUDA gate (`GPUSONAR_SHARD=1/3`, `2/3`, `3/3` via `tools/gpu_job.sh` per `docs/HANDOFF.md` Sec. 4).
+   - Append `D-374`–`D-377` to `docs/DECISIONS.md`, update `docs/STATUS.md`, `docs/FUTURE_WORK.md` (marking `sonar-cct8`, `sonar-uc2c`, `sonar-xtqu`, `sonar-9le`, `sonar-3rnh`, `sonar-7iy`, and `RTSIM-1` done), sync all 5 `SINCE_DOCS` (`README.md`, `docs/ARCHITECTURE.md`, `docs/FUTURE_WORK.md`, `docs/HANDOFF.md`, `docs/handoff/README.md`) to `D-377`, verify `test_state_documents.py` + `test_overview_docs.py` + `test_yaml_numbers.py` pass `0` failures, close the completed `bd` issues (restoring `.beads/issues.jsonl`), and fast-forward `claude/gpu-sonar-suite-u289p5`.
+
+---
+
 ## 0. Mandatory Ground Rules, Worktree Recipe & Conflict-Free Parallel Dispatch
 
 Every agent **must** follow these binding rules (`CLAUDE.md`, `AGENTS.md`, `docs/HANDOFF.md` sections 2, 3, 4, and 11):
