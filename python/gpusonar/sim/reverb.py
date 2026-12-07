@@ -964,8 +964,9 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                       strength_map=None, azimuth_subsamples: int = 1, statistics: dict | None = None,
                       guard: float = 0.0, band_taper: bool = False, bathymetry=None,
                       scatterer_motion: dict | None = None, shadowing: bool = True,
-                      bottom_bounces: str = "exclude", max_doppler_bins: int = 128,
+                      bottom_bounces: str | None = None, max_doppler_bins: int = 128,
                       doppler: str | None = None, prepared: list | None = None, *,
+                      include_multi_bounce: bool = False,
                       k_shape: float | None = None, correlation_length_m=None,
                       decorrelation_time_s: float | None = None, world_seed: int | None = None,
                       scenario_time: float = 0.0, boundary: str | None = None,
@@ -1118,7 +1119,8 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
         if bed is not None:
             found = reverb_relief.directional_power(provider, tx_position, centre, bed, coarse, azimuths,
                                                     min_range=0.0, shadowing=shadowing,
-                                                    bottom_bounces=bottom_bounces, **common)
+                                                    bottom_bounces=bottom_bounces,
+                                                    include_multi_bounce=include_multi_bounce, **common)
         else:
             found = reverb_bistatic.directional_power(provider, tx_position, centre, boundary_z, coarse, azimuths,
                                                       min_range=min_range, **common)

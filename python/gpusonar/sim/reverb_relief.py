@@ -145,7 +145,11 @@ def _gridded_eigenrays(provider, platform, pts):
     asked for half a grid step above the bed so that the node used is in the water, with the
     delay carried down to the bed along each arrival."""
     dz = float(provider.depths[1] - provider.depths[0]) if len(provider.depths) > 1 else 0.0
-    es = provider.eigenrays(platform, pts - np.array([0.0, 0.0, 0.5 * dz]))
+    query = pts - np.array([0.0, 0.0, 0.5 * dz])
+    if hasattr(provider, "batched_eigenrays"):
+        es = provider.batched_eigenrays(platform, query)
+    else:
+        es = provider.eigenrays(platform, query)
     es.delay = es.delay + 0.5 * dz * es.arrival[:, :, 2] / es.sound_speed
     return es
 
@@ -156,9 +160,13 @@ def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, 
     unit vectors."""
     if getattr(provider, "relief_aware", False):
         es = _gridded_eigenrays(provider, platform, pts)
-        shadowing, bottom_bounces = False, "flat"                  # the provider traced the relief
+        shadowing = False                                          # the provider traced the relief
+        if bottom_bounces is None:
+            bottom_bounces = "include"
     else:
         es = provider.eigenrays(platform, pts)
+        if bottom_bounces is None:
+            bottom_bounces = "exclude"
     use = es.valid
     if bottom_bounces == "exclude":
         use = use & (es.n_bottom == 0)
@@ -167,11 +175,11 @@ def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, 
     keep = lit.any(axis=0)
     lit, sin_g = lit[:, keep], sin_g[:, keep]
     arrival, launch, delay = es.arrival[:, keep], es.launch[:, keep], es.delay[:, keep]
-    bounced = (es.n_bottom[:, keep] > 0).any(axis=0)
+    n_bot = es.n_bottom[:, keep]
     if shadowing:
         for k in range(lit.shape[1]):
-            rows = lit[:, k]
-            if not rows.any() or bounced[k]:
+            rows = lit[:, k] & (n_bot[:, k] == 0)
+            if not rows.any():
                 continue
             # Straight rays: every cell sees the path come from one point.
             apparent = pts[rows] - arrival[rows, k] * (es.sound_speed * delay[rows, k])[:, None]
@@ -181,7 +189,7 @@ def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, 
             key = tuple(np.round(origin, 3))
             if key not in cache:
                 cache[key] = Horizon(origin, bathymetry, *horizon_args)
-            lit[:, k] &= cache[key].visible(pts[:, 0], pts[:, 1], pts[:, 2])
+            lit[rows, k] &= cache[key].visible(pts[rows, 0], pts[rows, 1], pts[rows, 2])
     a2 = np.where(lit, np.abs(es.amplitude[:, keep]) ** 2, 0.0)
     return dict(a2=a2, delay=delay, sin_g=np.clip(sin_g, 0.0, 1.0), arrival=arrival, launch=launch)
 
@@ -193,13 +201,17 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
                       ring_width: float | None = None, n_elevation: int = 1, strength_map=None,
                       subsamples: int = 1, scatterer_velocity=None, scatterer_rms_speed: float = 0.0,
                       scatterer_rms_vertical_speed: float = 0.0, shadowing: bool = True,
-                      bottom_bounces: str = "exclude", doppler_resolution: float | None = None,
-                      max_doppler_bins: int = 128) -> dict:
+                      bottom_bounces: str | None = None, include_multi_bounce: bool = False,
+                      doppler_resolution: float | None = None, max_doppler_bins: int = 128) -> dict:
     """As `reverb_bistatic.directional_power` (same arguments and result), for a bed given by
-    `bathymetry` instead of a flat boundary at one depth. `bottom_bounces`: "exclude" or
-    "flat" (see the header)."""
-    if bottom_bounces not in ("exclude", "flat"):
-        raise ValueError("bottom_bounces: use 'exclude' or 'flat'")
+    `bathymetry` instead of a flat boundary at one depth. `bottom_bounces`: "exclude",
+    "flat", or "include" (`include_multi_bounce=True` maps `"exclude"` to `"include"`)."""
+    if bottom_bounces is None:
+        effective_bounces = "include" if include_multi_bounce else None
+    else:
+        if bottom_bounces not in ("exclude", "flat", "include"):
+            raise ValueError("bottom_bounces: use 'exclude', 'flat', or 'include'")
+        effective_bounces = "include" if (include_multi_bounce and bottom_bounces == "exclude") else bottom_bounces
     moving = scatterer_velocity is not None and bool(np.any(np.asarray(scatterer_velocity, dtype=float)))
     random_motion = scatterer_rms_speed > 0.0 or scatterer_rms_vertical_speed > 0.0
     tx, rx = np.asarray(tx, dtype=float), np.asarray(rx, dtype=float)
@@ -239,9 +251,7 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
     has_ocean_3d = False
     quantize_ocean_3d = True
     if fan:
-        if separation > 1.0:
-            raise NotImplementedError("reverberation over relief with a ray-tracing provider is N x 2-D about one "
-                                      "ground point: the transmitter must be above or below the receiver")
+        from collections import OrderedDict
         per_chunk = 1                                              # one bearing, one depth profile, at a time
         _warn_cross_slope(provider, bathymetry, rx, azimuths, rings[-1])
         base_provider = provider
@@ -251,6 +261,48 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
             quantize_ocean_3d = dphi < np.radians(ocean_3d.azimuth_step_deg) - 1.0e-6
         profile_step = float(min(getattr(provider, "ranges", [0.0, dr])[1] - getattr(provider, "ranges", [0.0, dr])[0], 10.0))
         profile_ranges = np.arange(0.0, rings[-1] + 2.0 * profile_step, profile_step)
+        tx_profile_ranges = np.arange(0.0, rings[-1] + separation + 2.0 * profile_step, profile_step)
+        n_tx_bins = n_az * subsamples
+        tx_step = 2.0 * np.pi / n_tx_bins
+        tx_fan_cache: OrderedDict[int, tuple[EigenrayProvider, np.ndarray]] = OrderedDict()
+        tx_cache_limit = 16
+
+        def _sector_provider(origin_xy, bearing_rad: float, prof_ranges: np.ndarray):
+            along = bathymetry.depth(origin_xy[0] + prof_ranges * np.cos(bearing_rad),
+                                     origin_xy[1] + prof_ranges * np.sin(bearing_rad))
+            if np.allclose(along, np.linspace(along[0], along[-1], len(along)), atol=1.0e-5):
+                bty_profile = np.array([[0.0, float(along[0])], [float(prof_ranges[-1]), float(along[-1])]])
+            else:
+                bty_profile = np.column_stack([prof_ranges, along])
+            if has_ocean_3d:
+                prov_s = base_provider.sector_provider_for(
+                    origin_xy, float(bearing_rad), profile=bty_profile, max_range=float(prof_ranges[-1]),
+                    quantize=quantize_ocean_3d,
+                )
+            else:
+                prov_s = base_provider.along_profile(bty_profile)
+            return prov_s, along
+
+        def _tx_bin_provider(q_bin: int):
+            if q_bin in tx_fan_cache:
+                tx_fan_cache.move_to_end(q_bin)
+                return tx_fan_cache[q_bin]
+            entry = _sector_provider(tx[:2], (q_bin + 0.5) * tx_step, tx_profile_ranges)
+            tx_fan_cache[q_bin] = entry
+            if len(tx_fan_cache) > tx_cache_limit:
+                tx_fan_cache.popitem(last=False)
+            return entry
+
+        def _tx_leg_on_slice(q_bin: int, sub_pts: np.ndarray, sub_normals: np.ndarray):
+            prov_b, along_b = _tx_bin_provider(q_bin)
+            r_tx = np.hypot(sub_pts[:, 0] - tx[0], sub_pts[:, 1] - tx[1])
+            z_slice = np.interp(r_tx, tx_profile_ranges, along_b)
+            pts_slice = np.column_stack([sub_pts[:, 0], sub_pts[:, 1], z_slice])
+            leg_b = _leg(prov_b, tx, pts_slice, sub_normals, bathymetry, shadowing, horizon_args, horizons, effective_bounces)
+            if leg_b["delay"].shape[1] > 0:
+                leg_b["delay"] = leg_b["delay"] + ((sub_pts[:, 2] - z_slice)[:, None] * leg_b["arrival"][:, :, 2]) / c
+            return leg_b
+
     for first in range(0, n_az, per_chunk):
         sectors = np.arange(first, min(first + per_chunk, n_az))
         for sub in range(subsamples):
@@ -258,25 +310,50 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
             x = (rx[0] + rings[None, :] * np.cos(phi)[:, None]).ravel()
             y = (rx[1] + rings[None, :] * np.sin(phi)[:, None]).ravel()
             pts = np.column_stack([x, y, bathymetry.depth(x, y)])
-            if fan:
-                along = bathymetry.depth(rx[0] + profile_ranges * np.cos(phi[0]), rx[1] + profile_ranges * np.sin(phi[0]))
-                if has_ocean_3d:
-                    if np.allclose(along, along[0], atol=1.0e-6):
-                        bty_profile = np.array([[0.0, float(along[0])], [float(profile_ranges[-1]), float(along[0])]])
-                    else:
-                        bty_profile = np.column_stack([profile_ranges, along])
-                    provider = base_provider.sector_provider_for(
-                        rx[:2], float(phi[0]), profile=bty_profile, max_range=float(profile_ranges[-1]),
-                        quantize=quantize_ocean_3d,
-                    )
-                else:
-                    provider = base_provider.along_profile(np.column_stack([profile_ranges, along]))
             normals = bathymetry.normal(x, y)
             cell = np.tile(rings * dr / subsamples, len(sectors)) * bathymetry.area_factor(x, y)
             if strength_map is not None:
                 cell = cell * np.asarray(strength_map(x, y), dtype=float)
-            forth = _leg(provider, tx, pts, normals, bathymetry, shadowing, horizon_args, horizons, bottom_bounces)
-            back = _leg(provider, rx, pts, normals, bathymetry, shadowing, horizon_args, horizons, bottom_bounces)
+            if fan and separation > 1.0:
+                rx_prov, _ = _sector_provider(rx[:2], float(phi[0]), profile_ranges)
+                back = _leg(rx_prov, rx, pts, normals, bathymetry, shadowing, horizon_args, horizons, effective_bounces)
+                az_tx = np.arctan2(pts[:, 1] - tx[1], pts[:, 0] - tx[0]) % (2.0 * np.pi)
+                q_bins = np.floor(az_tx / tx_step).astype(int) % n_tx_bins
+                unique_bins = np.unique(q_bins)
+                if len(unique_bins) == 1:
+                    forth = _tx_leg_on_slice(int(unique_bins[0]), pts, normals)
+                else:
+                    bin_legs = []
+                    max_k = 0
+                    for q_bin in unique_bins:
+                        idx = np.flatnonzero(q_bins == q_bin)
+                        leg_b = _tx_leg_on_slice(int(q_bin), pts[idx], normals[idx])
+                        bin_legs.append((idx, leg_b))
+                        max_k = max(max_k, leg_b["a2"].shape[1])
+                    n_pts = len(pts)
+                    forth = dict(
+                        a2=np.zeros((n_pts, max_k)),
+                        delay=np.zeros((n_pts, max_k)),
+                        sin_g=np.zeros((n_pts, max_k)),
+                        arrival=np.zeros((n_pts, max_k, 3)),
+                        launch=np.zeros((n_pts, max_k, 3)),
+                    )
+                    if max_k > 0:
+                        forth["arrival"][..., 2] = 1.0
+                        forth["launch"][..., 0] = 1.0
+                    for idx, leg_b in bin_legs:
+                        kb = leg_b["a2"].shape[1]
+                        if kb > 0:
+                            forth["a2"][idx, :kb] = leg_b["a2"]
+                            forth["delay"][idx, :kb] = leg_b["delay"]
+                            forth["sin_g"][idx, :kb] = leg_b["sin_g"]
+                            forth["arrival"][idx, :kb] = leg_b["arrival"]
+                            forth["launch"][idx, :kb] = leg_b["launch"]
+            else:
+                if fan:
+                    provider, _ = _sector_provider(rx[:2], float(phi[0]), profile_ranges)
+                forth = _leg(provider, tx, pts, normals, bathymetry, shadowing, horizon_args, horizons, effective_bounces)
+                back = _leg(provider, rx, pts, normals, bathymetry, shadowing, horizon_args, horizons, effective_bounces)
             comp_base = np.repeat(sectors * n_el, len(rings))
             for q in range(forth["a2"].shape[1]):
                 a2_q = forth["a2"][:, q]

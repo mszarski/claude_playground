@@ -304,3 +304,29 @@ def test_canyon_channels_the_field_along_its_axis():
     assert m["d3"][0] - m["nx2d"][0] > 4.0
     assert abs(m["twin"][0] - m["nx2d"][0]) < 0.3
     assert m["off_max"][0] > 5.0
+
+
+def test_canyon_tl_scaling_audit_and_tl_run_types():
+    """`Bellhop3DProvider(..., tl_run_type=...)` and `audit_canyon_tl_scaling` separate raw merged
+    hat-beam power from incoherent ('I') and coherent ('C') shade power in a 3-D canyon."""
+    from gpusonar.sim.bellhop import OceanEnvironment
+    from gpusonar.sim.bellhop3d import Bellhop3DProvider, audit_canyon_tl_scaling
+    env = OceanEnvironment(depth=120.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.9, bottom_attenuation=0.5)
+    with pytest.raises(ValueError, match="tl_run_type"):
+        Bellhop3DProvider(env, 4000.0, 2500.0, tl_run_type="bad")
+    if find_bellhop3d() is None:
+        pytest.skip("Bellhop3D not installed (GPUSONAR_BELLHOP3D)")
+    canyon = bathymetry.ridge(120.0, -80.0, (0.0, 0.0), 0.0, 220.0)   # 200 m axis trough between 120 m walls
+    src = np.array([0.0, 0.0, 40.0])
+    pts = np.array([[1000.0, 0.0, 80.0], [1750.0, 0.0, 80.0], [2250.0, 0.0, 80.0]])
+    kw = dict(range_step=250.0, depth_step=25.0, n_alpha=241, n_beta=49, azimuth_span=60.0, grid_step=50.0)
+    rep = audit_canyon_tl_scaling(env, 4000.0, 2500.0, canyon, src, pts, **kw)
+    for key in ("raw_vs_incoherent_max_db", "coherent_vs_incoherent_max_db", "per_point_raw_vs_incoherent_db"):
+        assert key in rep and np.all(np.isfinite(rep[key]))
+    assert rep["per_point_raw_vs_incoherent_db"].shape == (3,)
+    assert rep["raw_vs_incoherent_max_db"] == pytest.approx(float(np.max(np.abs(rep["per_point_raw_vs_incoherent_db"]))))
+    assert rep["raw_vs_incoherent_max_db"] > 0.0
+    p_raw = Bellhop3DProvider(env, 4000.0, 2500.0, bathymetry=canyon, tl_run_type="none", **kw)
+    es_raw = p_raw.eigenrays(src, pts)
+    assert p_raw.energy_correction_db == 0.0 and "seconds_tl" not in p_raw.runs[0]
+    assert np.allclose(np.sum(np.where(es_raw.valid, np.abs(es_raw.amplitude) ** 2, 0.0), axis=1), rep["raw_power"])
