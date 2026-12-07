@@ -273,6 +273,29 @@ def _uniform(key: np.ndarray, stream: int) -> np.ndarray:
 #   cox_munk_total  the total Cox-Munk slope 0.003 + 0.00512 U (acoustics.mean_square_slope), the default
 #                   until CONFORMANCE.md A4: 1.4 to 2.2 times larger at 1.5 to 10 m/s.
 SLOPE_LAWS = ("large_scale", "cox_munk_total")
+SLOPE_TAILS = ("gaussian", "two_scale")
+TWO_SCALE_WING_RATIO = 3.2
+_TWO_SCALE_MAX_WEIGHT = 0.42
+_TWO_SCALE_REF_SIN6 = float(np.sin(np.radians(16.0)) ** 6)
+
+
+def surface_two_scale_weight(grazing):
+    """Smooth steep-angle (`> 12 deg`) mixing weight `w_wing` on the broad roughness scale
+    `mss_wing = 3.2 * mss` (`slope_tail="two_scale"`, `ours`, calibrated to SPACE'08 `21-32 deg`
+    `1.89x` decay broadening while keeping `< 10 deg` ASIAEX / Dahl 1996 tails within `< 5%`)."""
+    sg2 = np.sin(np.clip(np.asarray(grazing, dtype=float), 0.0, 0.5 * np.pi)) ** 2
+    sg6 = sg2 * sg2 * sg2
+    return _TWO_SCALE_MAX_WEIGHT * sg6 / (_TWO_SCALE_REF_SIN6 + sg6)
+
+
+def _validate_slope_tail(slope_tail: str) -> str:
+    tail = str(slope_tail)
+    if tail in SLOPE_TAILS:
+        return tail
+    import difflib
+    near = difflib.get_close_matches(tail, SLOPE_TAILS, n=1, cutoff=0.0)
+    raise ValueError(f"time_spread.surface.slope_tail: unknown {slope_tail!r}; known: {', '.join(SLOPE_TAILS)}"
+                     + (f" (did you mean {near[0]!r}?)" if near else ""))
 
 
 def surface_slope_from_wind(wind_speed: float, slope_law: str = "large_scale") -> float:
@@ -302,6 +325,9 @@ def boundary_parameters(cfg: dict | None, *, surface: bool, frequency: float | N
     law = str(cfg.get("slope_law", "large_scale"))
     if "slope_law" in cfg and not surface:
         raise ValueError("time_spread: slope_law describes the sea surface's wind law, not the bottom")
+    if "slope_tail" in cfg and not surface:
+        raise ValueError("time_spread: slope_tail describes the sea surface's decay tail, not the bottom")
+    slope_tail = _validate_slope_tail(cfg.get("slope_tail", "gaussian"))
     if "wind_speed" in cfg:
         if not surface:
             raise ValueError("time_spread: wind_speed describes the surface, not the bottom")
@@ -317,6 +343,8 @@ def boundary_parameters(cfg: dict | None, *, surface: bool, frequency: float | N
         if float(cfg["height_scale"]) < 0.0:
             raise ValueError("time_spread: height_scale must not be negative")
         out["rms_height"] *= float(cfg["height_scale"])
+    if slope_tail != "gaussian":
+        out["slope_tail"] = slope_tail
     # Energy absorbed by near-surface bubbles at each bounce: a number in dB, a table
     # {grazing_deg: [...], loss_db: [...]}, or a named wind-speed law {model: ...} of
     # sim/surface.py (BUBBLE_LOSS_MODELS): `apl_1994`, the recommended one (D-123; the APL-UW
@@ -801,7 +829,9 @@ class TimeSpreadProvider(EigenrayProvider):
                  incoherent: bool = True, angle_spread: bool = False, decay_time: str = "facet",
                  doppler: bool = False, doppler_spectrum: str = "gaussian", doppler_lines: int = 8,
                  multi_bounce: str = "convolve", tap_shape=None, texture_rate: float = 0.25,
-                 tail_quantile: float | None = None, coherent_phase: dict | None = None):
+                 tail_quantile: float | None = None, coherent_phase: dict | None = None,
+                 slope_tail: str = "gaussian"):
+        self.slope_tail = _validate_slope_tail(slope_tail)
         # How far the taps reach (module docstring, 7): None = three mean excess delays, as always.
         self.tail_quantile = None if tail_quantile is None else float(tail_quantile)
         if self.tail_quantile is not None and not 0.5 <= self.tail_quantile < 1.0:
@@ -995,27 +1025,54 @@ class TimeSpreadProvider(EigenrayProvider):
                 f = np.where(here, frac[..., i], 0.5)
                 t1, t2 = f * base.delay, (1.0 - f) * base.delay
                 # Mean excess delays from the slopes along the path and across it (facet model).
-                along = par["mean_square_slope"] * t1 * t2 / np.maximum(t1 + t2, 1e-12)
-                across = along * np.maximum(np.sin(grazing), 1e-3) ** 2
+                along0 = par["mean_square_slope"] * t1 * t2 / np.maximum(t1 + t2, 1e-12)
+                across0 = along0 * np.maximum(np.sin(grazing), 1e-3) ** 2
+                use_two_scale = surface and (
+                    self.slope_tail == "two_scale" or par.get("slope_tail", "gaussian") == "two_scale"
+                )
+                two_scale = None
+                if use_two_scale and par["mean_square_slope"] > 0.0:
+                    w_wing = surface_two_scale_weight(grazing)
+                    scale_eff = (1.0 - w_wing) + w_wing * TWO_SCALE_WING_RATIO
+                    along = along0 * scale_eff
+                    across = across0 * scale_eff
+                    two_scale = {
+                        "a0": np.where(here, along0, 0.0),
+                        "b0": np.where(here, across0, 0.0),
+                        "w": np.where(here, w_wing, 0.0),
+                    }
+                else:
+                    along, across = along0, across0
                 if facet:
                     mean_i = np.where(here, along + across, 0.0)
                 else:
-                    mean_i = np.where(here, 2.0 * par["mean_square_slope"] * t1 * t2 / np.maximum(t1 + t2, 1e-12), 0.0)
+                    scale_rt = ((1.0 - w_wing) + w_wing * TWO_SCALE_WING_RATIO) if (use_two_scale and par["mean_square_slope"] > 0.0) else 1.0
+                    mean_i = np.where(here, 2.0 * par["mean_square_slope"] * scale_rt * t1 * t2 / np.maximum(t1 + t2, 1e-12), 0.0)
                 go = None
                 if go_surface and surface and par["mean_square_slope"] > 0.0:
                     # The exact GO tail of this bounce (9), for the rays that have it: its mean replaces the facet's.
                     where = np.flatnonzero(here.ravel())
+                    tail_go = kirchhoff_go_tail(grazing.ravel()[where], t1.ravel()[where], t2.ravel()[where], par["mean_square_slope"])
                     go = {"index": where, "grazing": grazing.ravel()[where], "frac": f.ravel()[where], "delay": base.delay.ravel()[where],
                           "mss": float(par["mean_square_slope"]),
-                          "tail": kirchhoff_go_tail(grazing.ravel()[where], t1.ravel()[where], t2.ravel()[where], par["mean_square_slope"])}
+                          "tail": tail_go}
                     mean_i = mean_i.copy()
-                    mean_i.ravel()[where] = go["tail"]["mean"]
+                    if use_two_scale:
+                        tail_wing = kirchhoff_go_tail(
+                            grazing.ravel()[where], t1.ravel()[where], t2.ravel()[where],
+                            TWO_SCALE_WING_RATIO * par["mean_square_slope"],
+                        )
+                        ww = surface_two_scale_weight(grazing.ravel()[where])
+                        mean_i.ravel()[where] = (1.0 - ww) * tail_go["mean"] + ww * tail_wing["mean"]
+                    else:
+                        mean_i.ravel()[where] = go["tail"]["mean"]
                 mean_excess += mean_i
                 v2 = par["rms_vertical_speed"] ** 2 + self.platform_speed**2 * par["mean_square_slope"]
                 speed2 += np.where(here, v2 * np.sin(grazing) ** 2, 0.0)
                 own2 += np.where(here, par["rms_vertical_speed"] ** 2 * np.sin(grazing) ** 2, 0.0)
                 slots.append({"here": here, "mean": mean_i, "coherent": np.where(here, r**2, 1.0), "frac": f,
-                              "along": np.where(here, along, 0.0), "across": np.where(here, across, 0.0), "go": go})
+                              "along": np.where(here, along, 0.0), "across": np.where(here, across, 0.0), "go": go,
+                              "two_scale": two_scale})
         dahl_scales = None
         if use_dahl:
             inv_pt_h = np.where(inv_pt_h2 > 0.0, np.sqrt(inv_pt_h2), 0.1)
@@ -1040,7 +1097,18 @@ class TimeSpreadProvider(EigenrayProvider):
         else:
             # The span that holds that share of the energy (module docstring, 7): all bounces scattering.
             m_all = sum(slot["mean"] for slot in slots)
-            v_all = sum((2.0 * (slot["along"] ** 2 + slot["across"] ** 2)) if facet else slot["mean"] ** 2 for slot in slots)
+            v_all = np.zeros((s, k))
+            for slot in slots:
+                if not facet:
+                    v_all = v_all + slot["mean"] ** 2
+                elif slot["two_scale"] is not None:
+                    ts = slot["two_scale"]
+                    m1 = ts["a0"] + ts["b0"]
+                    e2_1 = 2.0 * (ts["a0"] ** 2 + ts["b0"] ** 2) + m1**2
+                    e2_mix = ((1.0 - ts["w"]) + ts["w"] * (TWO_SCALE_WING_RATIO**2)) * e2_1
+                    v_all = v_all + np.maximum(e2_mix - slot["mean"] ** 2, 0.0)
+                else:
+                    v_all = v_all + 2.0 * (slot["along"] ** 2 + slot["across"] ** 2)
             for slot in slots:
                 if slot["go"] is not None and len(slot["go"]["index"]):
                     # Rays with a GO bounce: its own variance in place of the facet's, and for one rough bounce the
@@ -1069,7 +1137,19 @@ class TimeSpreadProvider(EigenrayProvider):
             # One rough bounce: the facets' own shape (several, unless convolved: the exponential).
             single = (n_rough == 1) & (mean_excess > 0.0)
             a_sum, b_sum = sum(slot["along"] for slot in slots), sum(slot["across"] for slot in slots)
-            weight = np.where(single[..., None], facet_delay_density(tau, a_sum[..., None], b_sum[..., None]), weight)
+            if any(slot["two_scale"] is not None for slot in slots):
+                a0_s = sum(slot["two_scale"]["a0"] if slot["two_scale"] is not None else slot["along"] for slot in slots)
+                b0_s = sum(slot["two_scale"]["b0"] if slot["two_scale"] is not None else slot["across"] for slot in slots)
+                w_s = sum(slot["two_scale"]["w"] if slot["two_scale"] is not None else np.zeros((s, k)) for slot in slots)
+                d_two = (
+                    (1.0 - w_s[..., None]) * facet_delay_density(tau, a0_s[..., None], b0_s[..., None])
+                    + w_s[..., None] * facet_delay_density(
+                        tau, (TWO_SCALE_WING_RATIO * a0_s)[..., None], (TWO_SCALE_WING_RATIO * b0_s)[..., None]
+                    )
+                )
+                weight = np.where(single[..., None], d_two, weight)
+            else:
+                weight = np.where(single[..., None], facet_delay_density(tau, a_sum[..., None], b_sum[..., None]), weight)
         if many.any():
             weight = np.where(many[..., None], self._convolved(slots, spacing, facet, n_taps=n_taps), weight)
         weight = np.where(mean_excess[..., None] > 0.0, weight, 1.0)                       # no slope given: no delay spread
@@ -1103,10 +1183,23 @@ class TimeSpreadProvider(EigenrayProvider):
             # One rough bounce: each tap is its interval of delay, exactly (the exponential is the facet shape with a = b).
             one = (n_rough == 1) & (mean_excess > 0.0) & (spacing > self.min_spacing) & ~go_one
             if one.any():
-                a_one = sum(slot["along"] for slot in slots) if facet else 0.5 * mean_excess
-                b_one = sum(slot["across"] for slot in slots) if facet else 0.5 * mean_excess
                 edges = np.where(one, spacing, 1.0)[..., None] * np.arange(0, n_taps + 1)
-                w_exact, t_exact = facet_intervals(edges, np.where(one, a_one, 1.0), np.where(one, b_one, 1.0))
+                if facet and any(slot["two_scale"] is not None for slot in slots):
+                    a0_s = sum(slot["two_scale"]["a0"] if slot["two_scale"] is not None else slot["along"] for slot in slots)
+                    b0_s = sum(slot["two_scale"]["b0"] if slot["two_scale"] is not None else slot["across"] for slot in slots)
+                    w_s = sum(slot["two_scale"]["w"] if slot["two_scale"] is not None else np.zeros((s, k)) for slot in slots)
+                    w1, t1_i = facet_intervals(edges, np.where(one, a0_s, 1.0), np.where(one, b0_s, 1.0))
+                    w2, t2_i = facet_intervals(
+                        edges,
+                        np.where(one, TWO_SCALE_WING_RATIO * a0_s, 1.0),
+                        np.where(one, TWO_SCALE_WING_RATIO * b0_s, 1.0),
+                    )
+                    w_exact = (1.0 - w_s[..., None]) * w1 + w_s[..., None] * w2
+                    t_exact = ((1.0 - w_s[..., None]) * w1 * t1_i + w_s[..., None] * w2 * t2_i) / np.maximum(w_exact, 1e-300)
+                else:
+                    a_one = sum(slot["along"] for slot in slots) if facet else 0.5 * mean_excess
+                    b_one = sum(slot["across"] for slot in slots) if facet else 0.5 * mean_excess
+                    w_exact, t_exact = facet_intervals(edges, np.where(one, a_one, 1.0), np.where(one, b_one, 1.0))
                 weight = np.where(one[..., None], w_exact, weight)
                 tau = np.where(one[..., None], t_exact, tau)
         gaussian = self.doppler_spectrum == "gaussian"
@@ -1407,4 +1500,5 @@ def wrap(provider: EigenrayProvider, cfg: dict, *, frequency: float) -> Eigenray
                               doppler_lines=int(cfg.get("doppler_lines", 8)),
                               multi_bounce=str(cfg.get("multi_bounce", "convolve")),
                               tap_shape=cfg.get("tap_shape"), texture_rate=float(cfg.get("texture_rate", 0.25)),
-                              tail_quantile=cfg.get("tail_quantile"), coherent_phase=cfg.get("coherent_phase"))
+                              tail_quantile=cfg.get("tail_quantile"), coherent_phase=cfg.get("coherent_phase"),
+                              slope_tail=str(cfg.get("slope_tail", "gaussian")))

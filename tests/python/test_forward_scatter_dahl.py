@@ -142,3 +142,44 @@ def test_the_facet_tail_of_the_flank_scenarios_shortens_by_the_slope_ratio():
 def test_the_default_slope_gives_dahl_1999s_measured_angle_spreads():
     for mss_implied in (0.0081, 0.0106, 0.0103):                                  # [NB] Sec. 3.3, runs 2, 3, 4
         assert boundary_parameters({"wind_speed": 4.0}, surface=True)["mean_square_slope"] == pytest.approx(mss_implied, rel=0.25)
+
+
+def _mean_excess_at_grazing_deg(grazing_deg: float, **surface_kw):
+    """Simulated intensity-weighted mean excess delay (s) and full EigenraySet for one surface bounce at `grazing_deg`."""
+    rng_m = 400.0
+    total_z = rng_m * np.tan(np.radians(grazing_deg))
+    src = np.array([0.0, 0.0, 0.4 * total_z])
+    pt = np.array([[rng_m, 0.0, 0.6 * total_z]])
+    inner = ImageSourceProvider(1500.0, surface_z=0.0, bottom_z=None, max_order=1)
+    prov = wrap(inner, {"surface": dict({"wind_speed": 7.0}, **surface_kw), "taps": 12, "seed": 5}, frequency=12000.0)
+    e = prov.eigenrays(src, pt)
+    base = inner.eigenrays(src, pt)
+    k = base.delay.shape[1]
+    specular = float(base.delay[0][base.n_surface[0] == 1][0])
+    taps = e.valid[0, k:]
+    w = np.abs(e.amplitude[0, k:][taps]) ** 2
+    return float(np.sum(w * (e.delay[0, k:][taps] - specular)) / np.sum(w)), e
+
+
+def test_two_scale_slope_tail_broadens_steep_forward_scatter_and_preserves_shallow():
+    """SPACE'08 (`21-32 deg`, D-217/D-218) steep-angle `slope_tail="two_scale"` broadens `25 deg`
+    mean excess delay by `1.75x-2.0x` while changing shallow `8 deg` mean excess delay by `< 6%`,
+    and default `"gaussian"` is bit-identical to omitting `slope_tail`."""
+    default_25, e_def = _mean_excess_at_grazing_deg(25.0)
+    gauss_25, e_gauss = _mean_excess_at_grazing_deg(25.0, slope_tail="gaussian")
+    assert gauss_25 == default_25
+    assert np.array_equal(e_def.delay, e_gauss.delay)
+    assert np.array_equal(e_def.amplitude, e_gauss.amplitude)
+
+    two_25, _ = _mean_excess_at_grazing_deg(25.0, slope_tail="two_scale")
+    assert 1.75 <= two_25 / default_25 <= 2.0
+
+    default_8, _ = _mean_excess_at_grazing_deg(8.0)
+    two_8, _ = _mean_excess_at_grazing_deg(8.0, slope_tail="two_scale")
+    assert abs(two_8 / default_8 - 1.0) < 0.06
+
+    with pytest.raises(ValueError, match="slope_tail"):
+        boundary_parameters({"wind_speed": 7.0, "slope_tail": "heavy"}, surface=True)
+    with pytest.raises(ValueError, match="slope_tail"):
+        boundary_parameters({"rms_height": 0.02, "mean_square_slope": 0.01, "slope_tail": "two_scale"}, surface=False)
+

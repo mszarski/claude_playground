@@ -381,3 +381,114 @@ def test_scenario_key_bistatic_rule():
         assert ratio < 1.0, ratio                                 # Chapman-Harris here: the cross pairs fall
         with pytest.raises(ValueError, match="unknown bistatic_rule"):
             power(bistatic_rule="arithmetic")
+
+
+# --- Dahl (1999) asymmetric bistatic surface model & ultrasonic Bragg-capillary model (SIM-5) ------
+
+
+def test_dahl_1999_bistatic_reciprocity_monostatic_facet_limit_and_bubble_asymmetry():
+    """[D99] JASA 105(4), 2155-2169, eqs. (11)-(13):
+    1. Exact Helmholtz reciprocity under swapping `(t_i, t_s)` across 3-D bistatic azimuths to < 1e-13;
+    2. Monostatic facet limit (`phi = pi, t_i = t_s`) matches `facet_backscatter` as `beta_I -> 0` to < 1e-13;
+    3. Asymmetric `(5 deg, 80 deg)` at `12 m/s, 30 kHz` differs from `geometric_mean` (and `mean_angle`)
+       by the expected 1.8-8.2 dB directional bubble-screening asymmetry ([NB] Sec. 3.2 table)."""
+    from gpusonar.sim import reverb_bistatic
+
+    rng = np.random.default_rng(1999)
+    ti = rng.uniform(np.radians(2.0), np.radians(88.0), size=64)
+    ts = rng.uniform(np.radians(2.0), np.radians(88.0), size=64)
+    phi = rng.uniform(0.0, np.pi, size=64)
+
+    fn = surface.dahl_1999_bistatic_strength(10.0, 30.0e3)
+    assert reverb_bistatic.takes_azimuth(fn)
+    np.testing.assert_allclose(fn(ti, ts, phi), fn(ts, ti, phi), rtol=1e-14, atol=1e-16)
+    np.testing.assert_allclose(
+        surface.dahl_1999_bubble_bistatic(ti, ts, 10.0, 30.0e3),
+        surface.dahl_1999_bubble_bistatic(ts, ti, 10.0, 30.0e3),
+        rtol=1e-14,
+        atol=1e-16,
+    )
+
+    # Monostatic facet limit as beta_I -> 0 (both via extinction="none" at finite wind and via wind -> 0).
+    g = np.radians([15.0, 35.0, 60.0, 75.0, 85.0, 89.0])
+    fn_no_bubbles = surface.dahl_1999_bistatic_strength(8.0, 30.0e3, extinction="none")
+    np.testing.assert_allclose(fn_no_bubbles(g, g, np.pi), surface.facet_backscatter(g, 8.0), rtol=1e-14, atol=1e-15)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fn_zero_wind = surface.dahl_1999_bistatic_strength(0.0, 30.0e3)
+    np.testing.assert_allclose(fn_zero_wind(g, g, np.pi), surface.facet_backscatter(g, 0.0), rtol=1e-14, atol=1e-15)
+
+    # Asymmetric (5 deg, 80 deg) at 12 m/s, 30 kHz ([NB] Sec. 3.2 table: [D99] eq. 13 is -28.6 dB;
+    # geometric_mean is +3.2 dB above it, mean_angle is +8.2 dB above it; weak limit 4 m/s is +1.8 dB).
+    t5, t80 = np.radians(5.0), np.radians(80.0)
+    b_d99 = float(surface.dahl_1999_bubble_bistatic(t5, t80, 12.0, 30.0e3))
+    b_geom = float(
+        np.sqrt(surface.bubble_backscatter(t5, 12.0, 30.0e3) * surface.bubble_backscatter(t80, 12.0, 30.0e3))
+    )
+    b_mean = float(surface.bubble_backscatter(0.5 * (t5 + t80), 12.0, 30.0e3))
+    diff_bubble_geom_db = 10.0 * np.log10(b_geom / b_d99)
+    diff_bubble_mean_db = 10.0 * np.log10(b_mean / b_d99)
+    assert 1.8 <= diff_bubble_geom_db <= 8.2 and diff_bubble_geom_db == pytest.approx(3.38, abs=0.25)
+    assert diff_bubble_mean_db == pytest.approx(8.2, abs=0.25)
+
+    # Full strength also avoids mixing the 80 deg monostatic facet peak into (5 deg, 80 deg) backscatter (+8.95 dB).
+    s_d99 = float(surface.dahl_1999_bistatic_strength(12.0, 30.0e3)(t5, t80, np.pi))
+    s_geom = float(surface.bubble_layer_surface_strength(12.0, 30.0e3, bistatic_rule="geometric_mean")(t5, t80))
+    assert 10.0 * np.log10(s_geom / s_d99) == pytest.approx(8.95, abs=0.2)
+
+    # Coherent energy subtraction keeps hemisphere-integrated scattered + coherent reflection strictly <= 1.0.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fn_sub = surface.dahl_1999_bistatic_strength(2.5, 15.0e3, subtract_coherent=True)
+    np.testing.assert_allclose(fn_sub(ti, ts, phi), fn_sub(ts, ti, phi), rtol=1e-14, atol=1e-16)
+    n_q = 180
+    dt_q, daz_q = (0.5 * np.pi) / n_q, np.pi / n_q
+    ts_grid = (np.arange(n_q) + 0.5) * dt_q
+    az_grid = (np.arange(n_q) + 0.5) * daz_q
+    TS, AZ = np.meshgrid(ts_grid, az_grid, indexing="ij")
+    d_omega = 2.0 * np.cos(TS) * dt_q * daz_q  # symmetry [-pi, pi] = 2 x [0, pi]
+    from gpusonar import acoustics
+    for g_inc_deg in (8.0, 25.0, 60.0):
+        g_inc = np.radians(g_inc_deg)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            scat_flux = float(np.sum(fn_sub(g_inc, TS, AZ) * d_omega) / np.sin(g_inc))
+        r_coh2 = float(acoustics.rough_coherent_reflection(g_inc, acoustics.rms_wave_height(2.5), 15.0e3, C) ** 2)
+        assert scat_flux + r_coh2 <= 1.0
+
+
+def test_bragg_capillary_ultrasonic_reciprocity_positivity_and_whitecap_onset():
+    """Ultrasonic (`120-750 kHz`) diagnostic Bragg-capillary + whitecap-gated microbubble model:
+    finite, strictly positive, reciprocal across `120-750 kHz`, and suppresses low-wind (`2.8 m/s`)
+    bubble overprediction below whitecap onset (`3.5 m/s`)."""
+    from gpusonar.sim import reverb_bistatic
+
+    assert "McDaniel 1993 eqs. 4, 8, 22-25 confirmed <= 60 kHz, > 70 kHz extrapolated ours" in (
+        surface.bragg_capillary_surface_strength.__doc__ or ""
+    )
+    rng = np.random.default_rng(750)
+    ti = rng.uniform(np.radians(3.0), np.radians(85.0), size=48)
+    ts = rng.uniform(np.radians(3.0), np.radians(85.0), size=48)
+    phi = rng.uniform(0.0, np.pi, size=48)
+
+    for freq in (120.0e3, 250.0e3, 450.0e3, 750.0e3):
+        fn = surface.bragg_capillary_surface_strength(2.8, freq)
+        assert reverb_bistatic.takes_azimuth(fn)
+        vals = fn(ti, ts, phi)
+        assert np.all(np.isfinite(vals)) and np.all(vals > 0.0)
+        np.testing.assert_allclose(vals, fn(ts, ti, phi), rtol=1e-14, atol=1e-25)
+
+        # Below whitecap onset (2.8 m/s < 3.5 m/s), bubble contribution is suppressed vs ungated onset=0.
+        ungated = surface.bragg_capillary_surface_strength(2.8, freq, whitecap_onset_m_s=0.0)
+        g_low = np.radians(15.0)
+        gated_val = float(fn(g_low, g_low, np.pi))
+        ungated_val = float(ungated(g_low, g_low, np.pi))
+        assert gated_val < ungated_val
+        assert 10.0 * np.log10(ungated_val / gated_val) > 2.0
+
+    # Resolver wiring in surface.py for opt-in surface reverberation models.
+    f_d99 = surface.surface_reverberation_strength({"model": "dahl_1999_bistatic", "wind_speed": 8.0}, 30.0e3, C)
+    f_bragg = surface.surface_reverberation_strength({"model": "bragg_capillary", "wind_speed": 2.8}, 300.0e3, C)
+    assert f_d99(np.radians(20.0), np.radians(35.0), 0.7) > 0.0
+    assert f_bragg(np.radians(20.0), np.radians(35.0), 0.7) > 0.0
+
