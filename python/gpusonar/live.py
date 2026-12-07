@@ -2668,7 +2668,7 @@ class LiveChain:
                 if float(cfg["cfar"]["hull_span_m"]) > 0.0:
                     if h.arrivals:
                         return float(max(h.arrivals, key=lambda a: a[1])[0])
-                    if np.isfinite(h.first_range):
+                    if self._imaging is None and np.isfinite(h.first_range):
                         return float(h.first_range)
                 return h.centroid_range if np.isfinite(h.centroid_range) else h.range
             el_range = [_el_at(h) for h in hits]

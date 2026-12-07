@@ -1387,7 +1387,8 @@ Report LiveChain::process(PingRecord& record) {
   PingRecord sample_row_meta;
   if (imaging_ && stacked && !hits.empty()) {
     PingRecord meta = record;
-    meta.samples = Samples{};
+    meta.samples.n_samples = 0;
+    meta.samples.data.clear();
     sample_row_meta = row_record(meta, rows[0]);
   }
   const PingRecord& sample_ref_rec = (imaging_ && stacked && !hits.empty()) ? sample_row_meta : record;
@@ -1415,7 +1416,7 @@ Report LiveChain::process(PingRecord& record) {
           const auto best_arr = std::max_element(hits[i].arrivals.begin(), hits[i].arrivals.end(),
                                                  [](const Arrival& a, const Arrival& b) { return a.snr_db < b.snr_db; });
           el_range = best_arr->range;
-        } else if (std::isfinite(hits[i].first_range)) {
+        } else if (!imaging_ && std::isfinite(hits[i].first_range)) {
           el_range = hits[i].first_range;
         }
       }
