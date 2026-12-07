@@ -1209,6 +1209,72 @@ std::shared_ptr<SweepBankDeviceMaps> sweep_bank_metal(
   return res;
 }
 
+void compress_with_cached_filter_metal(float* samples, std::int64_t n_ch, std::int64_t n, std::int64_t nf,
+                                       std::uint64_t bank_id, const float* host_packed, std::size_t packed_floats,
+                                       std::size_t h_complex_offset, DopplerProfile& prof, int device) {
+  if (n_ch <= 0 || n <= 0 || nf <= 0) return;
+  (void)metal_get_device(device);
+  const auto sz = [](std::int64_t v) { return static_cast<std::size_t>(v > 0 ? v : 0); };
+
+  std::shared_ptr<MetalFilterBankEntry> filter_ref;
+  SharedMetalBuffer staged_h;
+  id<MTLBuffer> h_buf = nil;
+  NSUInteger h_byte_offset = 0;
+  if (bank_id != 0 && host_packed != nullptr && packed_floats > 0) {
+    filter_ref = cached_metal_filters(device, bank_id, host_packed, packed_floats, prof);
+    h_buf = filter_ref->buffer.handle();
+    h_byte_offset = static_cast<NSUInteger>(2U * h_complex_offset * sizeof(float));
+  } else {
+    staged_h = SharedMetalBuffer::wrap_or_upload(device, host_packed + 2U * h_complex_offset, sz(2 * nf) * sizeof(float));
+    h_buf = staged_h.handle();
+  }
+
+  BeamformStopwatch watch;
+  SharedMetalBuffer b_in = SharedMetalBuffer::wrap_or_upload(device, samples, sz(2 * n_ch * n) * sizeof(float), true);
+  SharedMetalBuffer b_x = SharedMetalBuffer::alloc(device, sz(2 * n_ch * nf) * sizeof(float), false);
+  SharedMetalBuffer b_y = SharedMetalBuffer::alloc(device, sz(2 * n_ch * nf) * sizeof(float), false);
+  watch.lap(prof.transfer);
+
+  id<MTLComputePipelineState> pso_pad = live_pso(device, "bank_pad_kernel");
+  id<MTLComputePipelineState> pso_mul = live_pso(device, "bank_multiply_kernel");
+  id<MTLComputePipelineState> pso_crop = live_pso(device, "bank_crop_kernel");
+
+  {
+    MetalBankPadParams pp{n, nf, n_ch * nf, 0};
+    SharedMetalBuffer b_pp = SharedMetalBuffer::wrap_or_upload(device, &pp, sizeof(pp));
+    metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
+      [enc setBuffer:b_pp.handle() offset:0 atIndex:0];
+      [enc setBuffer:b_in.handle() offset:0 atIndex:1];
+      [enc setBuffer:b_x.handle() offset:0 atIndex:2];
+      metal_encode_1d(enc, pso_pad, n_ch * nf);
+    });
+    metal_vdsp_fft_batched(b_x.as<float>(), nf, n_ch, false);
+
+    MetalBankMulParams mp{n_ch, nf, n_ch * nf, 0};
+    SharedMetalBuffer b_mp = SharedMetalBuffer::wrap_or_upload(device, &mp, sizeof(mp));
+    metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
+      [enc setBuffer:b_mp.handle() offset:0 atIndex:0];
+      [enc setBuffer:b_x.handle() offset:0 atIndex:1];
+      [enc setBuffer:h_buf offset:h_byte_offset atIndex:2];
+      [enc setBuffer:b_y.handle() offset:0 atIndex:3];
+      metal_encode_1d(enc, pso_mul, n_ch * nf);
+    });
+    metal_vdsp_fft_batched(b_y.as<float>(), nf, n_ch, true);
+
+    MetalBankCropParams cp{n, nf, n_ch * n, 1.0f / static_cast<float>(nf), 0.0f};
+    SharedMetalBuffer b_cp = SharedMetalBuffer::wrap_or_upload(device, &cp, sizeof(cp));
+    metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
+      [enc setBuffer:b_cp.handle() offset:0 atIndex:0];
+      [enc setBuffer:b_y.handle() offset:0 atIndex:1];
+      [enc setBuffer:b_in.handle() offset:0 atIndex:2];
+      metal_encode_1d(enc, pso_crop, n_ch * n);
+    });
+  }
+  watch.lap(prof.compress);
+  b_in.download(samples, sz(2 * n_ch * n) * sizeof(float));
+  watch.lap(prof.transfer);
+}
+
 void tone_bank_metal(const ToneBankBatchedInput& in, float* power, float* ratio,
                      unsigned char* flag, DopplerProfile& prof, int device) {
   (void)metal_get_device(device);

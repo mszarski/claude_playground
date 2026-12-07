@@ -1328,6 +1328,30 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     assert len(_same_options(via_text, defaults)) > 100
 
 
+def test_every_chain_option_doppler_veto_keys_round_trip_through_binding_and_text():
+    """doppler.sidelobe_veto_db and doppler.tone_ridge_veto_db stay silent at their defaults and round-trip identically
+    through cpp_chain_options -> LiveChainCpp.options() and program_options -> live_options_from_text when customized."""
+    from gpusonar import live
+    defaults = json.loads(core.live_options_from_text(""))
+    assert "doppler_sidelobe_veto_db" not in defaults and "doppler_tone_ridge_veto_db" not in defaults
+
+    cfg = {"backend": "host", "beamformer": "backprojection", "cell_statistic": "multiscale", "range_doppler": "off",
+           "doppler": {"mode": "sweep_bank", "max_range_rate_m_s": 8.0, "sidelobe_veto_db": 24.5,
+                       "tone": "bank", "tone_frequency_hz": 10500.0, "tone_duration_s": 0.5, "tone_window_alpha": 1.0,
+                       "tone_ridge_veto_db": 15.5}}
+    o = live.cpp_chain_options(cfg)
+    flat = live.program_options(cfg)
+    via_binding = json.loads(core.LiveChainCpp(dict(o)).options())
+    via_text = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))
+    assert _same_options(via_binding, via_text) == []
+    assert via_text["doppler_sidelobe_veto_db"] == pytest.approx(24.5)
+    assert via_text["doppler_tone_ridge_veto_db"] == pytest.approx(15.5)
+
+    off_cfg = dict(cfg, doppler=dict(cfg["doppler"], sidelobe_veto_db=False, tone_ridge_veto_db=False))
+    off_text = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in live.program_options(off_cfg).items())))
+    assert off_text["doppler_sidelobe_veto_db"] == 0.0 and off_text["doppler_tone_ridge_veto_db"] == 0.0
+
+
 def test_program_options_carry_navigation_and_the_backend():
     """nav.surface_z, the water depth from altitude and the backend reach the program's key=value settings."""
     from gpusonar import live

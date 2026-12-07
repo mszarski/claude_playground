@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 
@@ -439,6 +440,12 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.doppler.mode != DopplerMode::Off && opt_.beamformer != "backprojection") {
     throw std::invalid_argument("LiveChain: doppler sweep_bank needs beamformer backprojection (its hypotheses' maps share one range grid)");
   }
+  if (!(std::isfinite(opt_.doppler.sidelobe_veto_db) && opt_.doppler.sidelobe_veto_db >= 0.0)) {
+    throw std::invalid_argument("LiveChain: doppler sidelobe_veto_db: a finite number of dB, 0 (off) or more");
+  }
+  if (!(std::isfinite(opt_.doppler.tone.ridge_veto_db) && opt_.doppler.tone.ridge_veto_db >= 0.0)) {
+    throw std::invalid_argument("LiveChain: doppler tone_ridge_veto_db: a finite number of dB, 0 (off) or more");
+  }
   if (opt_.coverage.enabled && !coverage_site_missing(opt_.coverage).empty()) throw std::invalid_argument("LiveChain: " + coverage_site_missing(opt_.coverage));
   if (opt_.beamformer != "backprojection" && opt_.beamformer != "farfield" && opt_.beamformer != "mvdr") {
     throw std::invalid_argument("LiveChain: beamformer '" + opt_.beamformer + "' (backprojection, farfield or mvdr)");
@@ -864,6 +871,27 @@ Report LiveChain::process(PingRecord& record) {
   const bool multiscale = opt_.cell_multiscale;
   std::vector<float> ratio;
   std::vector<Detection> hits;
+  const bool banked_ping = !tone_only && bank_on && !(doppler_.rates.size() == 1 && doppler_.zero == 0);
+  std::map<std::int64_t, PingRecord> hyp_cache;
+  std::shared_ptr<const CachedFilterBank> hyp_filters;
+  const auto record_for_hypothesis = [&](std::int64_t h) -> const PingRecord& {
+    if (!banked_ping || h < 0 || h >= static_cast<std::int64_t>(doppler_.scales.size()) || h == doppler_.zero) {
+      return record;
+    }
+    const auto it = hyp_cache.find(h);
+    if (it != hyp_cache.end()) return it->second;
+    DopplerProfile& hp = doppler_profile_accumulator();
+    if (!hyp_filters) {
+      PingRecord base_for_bank = base;
+      base_for_bank.transmit.waveform = record.transmit.waveform;
+      hyp_filters = cached_doppler_filter_bank(base_for_bank, doppler_, hp);
+    }
+    PingRecord trial = base;
+    trial.transmit.waveform = record.transmit.waveform;
+    compress_with_cached_filter(trial, *hyp_filters, h, opt_.backend, opt_.device, &hp);
+    trial.samples.start_time += doppler_.shifts[static_cast<std::size_t>(h)];
+    return hyp_cache.emplace(h, std::move(trial)).first->second;
+  };
   if (!tone_only) {   // --- the sweep path: compression, map, detector, SBL (not re-indented: as before D3) ---
   prepare(record, opt_.backend, opt_.device);
 
@@ -1245,9 +1273,13 @@ Report LiveChain::process(PingRecord& record) {
                                    d.bearing, lo, hi);
         }
         if (h >= 0) {
+          d.doppler_hypothesis = h;
           d.range_rate = doppler_.rates[static_cast<std::size_t>(h)];
           d.range_rate_step = doppler_.step;
         }
+      }
+      if (banked && opt_.doppler.sidelobe_veto_db > 0.0) {
+        filter_sweep_bank_sidelobes(found, record.transmit.waveform, c, plan_, opt_.doppler.sidelobe_veto_db);
       }
     }
   } else {
@@ -1297,14 +1329,16 @@ Report LiveChain::process(PingRecord& record) {
     }
     const double gate_m = 0.25 * c * static_cast<double>(n_fft) / s.sample_rate;   // half a gate, in range
     const std::vector<double> sbl_grid = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.sbl_grid_step_deg);
-    // Strongest first; each gate takes every detection within half a gate of its range. Where SBL
-    // finds discrete arrivals they replace those detections; where it finds none (a diffuse
+    // Strongest first; each gate takes every detection within half a gate of its range (and within one step of its
+    // winning Doppler hypothesis when sweep_bank is active, so echoes at distinct radial speeds each keep their matched
+    // replica). Where SBL finds discrete arrivals they replace those detections; where it finds none (a diffuse
     // field: reverberation, an edge the detector tripped on) the map's detections are kept.
     std::vector<Detection> by_snr = hits;
     std::sort(by_snr.begin(), by_snr.end(), [](const Detection& a, const Detection& b) { return a.snr_db > b.snr_db; });
     // Gates are grouped and centred on each detection's centroid, as before the leading edge became the default range
     // (D-158): a gate centred on the leading edge holds less of the echo.
     const auto centre = [](const Detection& d) { return std::isfinite(d.centroid_range) ? d.centroid_range : d.range; };
+    const auto hyp_of = [&](const Detection& d) { return d.doppler_hypothesis >= 0 ? d.doppler_hypothesis : doppler_.zero; };
     std::vector<char> taken(by_snr.size(), 0);
     std::vector<Detection> resolved;
     std::int64_t gates = 0;
@@ -1313,14 +1347,33 @@ Report LiveChain::process(PingRecord& record) {
       const Detection& h = by_snr[i];
       std::vector<std::size_t> group;
       for (std::size_t j = i; j < by_snr.size(); ++j) {
-        if (!taken[j] && std::abs(centre(by_snr[j]) - centre(h)) < gate_m) group.push_back(j);
+        if (!taken[j] && std::abs(centre(by_snr[j]) - centre(h)) < gate_m &&
+            (!banked || std::abs(hyp_of(by_snr[j]) - hyp_of(h)) <= 1)) {
+          group.push_back(j);
+        }
       }
       for (std::size_t j : group) taken[j] = 1;
       std::vector<DoaPeak> peaks;
       if (gates < opt_.sbl_max_gates) {
         ++gates;
-        const double r_gate = imaging_ ? imaging_->sample_range(line, centre(h), h.bearing) : centre(h);
-        const DoaFrame frame = gate_frame(line, 2.0 * r_gate / c, n_fft);
+        const std::int64_t h_win = banked ? hyp_of(h) : -1;
+        const bool custom_hyp = banked && h_win >= 0 && h_win != doppler_.zero &&
+                                h_win < static_cast<std::int64_t>(doppler_.scales.size());
+        PingRecord hyp_first_row;
+        const PingRecord* gate_line = &line;
+        double eta = 1.0;
+        if (custom_hyp) {
+          const PingRecord& rec_h = record_for_hypothesis(h_win);
+          if (several) {
+            hyp_first_row = row_record(rec_h, lines[0]);
+            gate_line = &hyp_first_row;
+          } else {
+            gate_line = &rec_h;
+          }
+          eta = doppler_.scales[static_cast<std::size_t>(h_win)];
+        }
+        const double r_gate = imaging_ ? imaging_->sample_range(*gate_line, centre(h), h.bearing) : centre(h);
+        const DoaFrame frame = gate_frame(*gate_line, 2.0 * r_gate / c, n_fft, eta);
         // The conventional spectrum of the gate costs one pass; SBL is only worth running where
         // that spectrum stands clear of its own median, which a diffuse field's does not.
         DoaOptions solver = opt_.sbl;          // the solver runs where the rest of the chain does
@@ -1348,6 +1401,7 @@ Report LiveChain::process(PingRecord& record) {
           d.centroid_range = h.centroid_range;
           d.range_rate = h.range_rate;             // the map's (the bank's) hypothesis at the leader
           d.range_rate_step = h.range_rate_step;
+          d.doppler_hypothesis = h.doppler_hypothesis;
           resolved.push_back(d);
         }
       }
@@ -1402,6 +1456,7 @@ Report LiveChain::process(PingRecord& record) {
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return hits[a].snr_db > hits[b].snr_db; });
     if (static_cast<std::int64_t>(order.size()) > eo.max_detections) order.resize(static_cast<std::size_t>(std::max<std::int64_t>(eo.max_detections, 0)));
     std::vector<ElevationHit> at;
+    std::vector<const PingRecord*> hit_records;
     std::vector<double> background;
     for (std::size_t i : order) {
       std::int64_t ib = 0, ir = 0;
@@ -1438,7 +1493,15 @@ Report LiveChain::process(PingRecord& record) {
       }
       const double el_sample = imaging_ ? imaging_->sample_range(sample_ref_rec, el_range, hits[i].bearing) : el_range;
       const double first_sample = imaging_ ? imaging_->sample_range(sample_ref_rec, hits[i].first_range, hits[i].bearing) : hits[i].first_range;
-      at.push_back({el_sample, hits[i].bearing, first_sample});
+      const std::int64_t h_win = (banked_ping && hits[i].doppler_hypothesis >= 0 && hits[i].doppler_path != 1)
+                                     ? hits[i].doppler_hypothesis
+                                     : doppler_.zero;
+      const double eta_i = (banked_ping && h_win >= 0 && h_win != doppler_.zero &&
+                            h_win < static_cast<std::int64_t>(doppler_.scales.size()))
+                               ? doppler_.scales[static_cast<std::size_t>(h_win)]
+                               : 1.0;
+      at.push_back({el_sample, hits[i].bearing, first_sample, eta_i});
+      if (banked_ping) hit_records.push_back(&record_for_hypothesis(h_win));
     }
     auto climb = [&]() {
       // The best rung of the sound-speed ladder this ping: fed from the record, so a replay climbs it the same way.
@@ -1471,8 +1534,9 @@ Report LiveChain::process(PingRecord& record) {
     }
     double noise_weight = 0.0;
     for (const auto& r : rows) noise_weight += weight_power(static_cast<std::int64_t>(r.size()), opt_.hann && opt_.beamformer != "mvdr");
-    const std::vector<ElevationEstimate> got = estimate_elevation(record, rows, at, background, ef, eo, noise_weight, opt_.range_cell_m,
-                                                                  opt_.backend, opt_.device);
+    const std::vector<ElevationEstimate> got = estimate_elevation(
+        record, rows, at, background, ef, eo, noise_weight, opt_.range_cell_m, opt_.backend, opt_.device,
+        banked_ping ? &hit_records : nullptr);
     for (std::size_t q = 0; q < order.size(); ++q) els[order[q]] = got[q];
     rep.rows = static_cast<std::int64_t>(rows.size());
     if (eo.profile.enabled && eo.depth) {

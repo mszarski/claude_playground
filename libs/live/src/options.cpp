@@ -245,6 +245,14 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("doppler_tone_leak_margin_db")) c.doppler.tone.leak_margin_db = v();
   else if (is("doppler_tone_lobe_floor_db")) c.doppler.tone.lobe_floor_db = v();
   else if (is("doppler_tone_lobe_notch")) c.doppler.tone.lobe_notch = parse_tone_lobe_notch(value);   // auto | off (doppler.hpp step 4b)
+  else if (is("doppler_tone_ridge_veto_db")) {
+    const std::string t = trimmed(value);
+    c.doppler.tone.ridge_veto_db = (t == "false" || t == "False") ? 0.0 : option_nonnegative(key, value);
+  }
+  else if (is("doppler_sidelobe_veto_db")) {
+    const std::string t = trimmed(value);
+    c.doppler.sidelobe_veto_db = (t == "false" || t == "False") ? 0.0 : option_nonnegative(key, value);
+  }
   else if (is("doppler_report")) c.doppler.report = on();
   else if (is("range_doppler")) c.range_doppler = parse_range_doppler(value);   // off | ownship | full (sonar-fyj)   // centroid | first (D-157); unset: chain_range_estimate (D-158)
   // The two flags as gpusonar.live.cpp_chain_options names them, for a tool that passes its keys on as they are.
@@ -681,6 +689,8 @@ std::string options_json(const ChainOptions& c) {
   // The grating lobes' notch (doppler.hpp step 4b): written only when not the default (auto), as D8's keys below.
   if (tone.lobe_notch != ToneLobeNotch::Auto) j.text("doppler_tone_lobe_notch", tone_lobe_notch_name(tone.lobe_notch));
   if (tone.lobe_floor_db != ToneOptions{}.lobe_floor_db) j.num("doppler_tone_lobe_floor_db", tone.lobe_floor_db);
+  if (tone.ridge_veto_db != ToneOptions{}.ridge_veto_db) j.num("doppler_tone_ridge_veto_db", tone.ridge_veto_db);
+  if (dop.sidelobe_veto_db != DopplerOptions{}.sidelobe_veto_db) j.num("doppler_sidelobe_veto_db", dop.sidelobe_veto_db);
   // D8: written only when not the default, so that every line before D8 is the one it was.
   if (dop.batched != DopplerBatched::Auto) j.text("doppler_batched", doppler_batched_name(dop.batched));
   if (dop.batch != 0) j.integer("doppler_batch", dop.batch);

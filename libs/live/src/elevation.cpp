@@ -198,9 +198,13 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
                                                   const std::vector<ElevationHit>& hits,
                                                   const std::vector<double>& backgrounds, const ElevationFrame& frame,
                                                   const ElevationOptions& o, double noise_weight, double range_cell,
-                                                  Backend backend, int device) {
+                                                  Backend backend, int device,
+                                                  const std::vector<const PingRecord*>* hit_records) {
   std::vector<ElevationEstimate> out(hits.size());
   if (hits.empty()) return out;
+  if (hit_records != nullptr && !hit_records->empty() && hit_records->size() != hits.size()) {
+    throw std::invalid_argument("estimate_elevation: hit_records must match hits.size()");
+  }
   const double c = record.environment.sound_speed;
   const Waveform& w = record.transmit.waveform;
   const double f_low = std::min(w.f_start, w.f_stop), f_high = std::max(w.f_start, w.f_stop);
@@ -290,12 +294,62 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
   recon::BpOptions bp;
   bp.interp = recon::Interp::Sinc;   // linear interpolation ripples each row by a per cent or two with elevation: 0.1 degree of bias
   bp.device = device;
-  for (std::int64_t k = 0; k < n_k; ++k) {
-    const PingRecord sub = row_record(record, rows[static_cast<std::size_t>(k)]);
-    const std::vector<const PingRecord*> pings{&sub};
-    const recon::BpInputs inputs = recon::make_inputs(pings);
-    z[static_cast<std::size_t>(k)].assign(points.size(), {0.0F, 0.0F});
-    recon::backproject(backend, inputs, points, bp, z[static_cast<std::size_t>(k)].data());
+  bool any_custom = false;
+  if (hit_records != nullptr && !hit_records->empty()) {
+    for (const PingRecord* rp : *hit_records) {
+      if (rp != nullptr && rp != &record) {
+        any_custom = true;
+        break;
+      }
+    }
+  }
+  if (!any_custom) {
+    for (std::int64_t k = 0; k < n_k; ++k) {
+      const PingRecord sub = row_record(record, rows[static_cast<std::size_t>(k)]);
+      const std::vector<const PingRecord*> pings{&sub};
+      const recon::BpInputs inputs = recon::make_inputs(pings);
+      z[static_cast<std::size_t>(k)].assign(points.size(), {0.0F, 0.0F});
+      recon::backproject(backend, inputs, points, bp, z[static_cast<std::size_t>(k)].data());
+    }
+  } else {
+    for (std::int64_t k = 0; k < n_k; ++k) z[static_cast<std::size_t>(k)].assign(points.size(), {0.0F, 0.0F});
+    std::vector<const PingRecord*> uniq;
+    std::vector<std::vector<std::int64_t>> groups;
+    for (std::int64_t i = 0; i < n_h; ++i) {
+      const PingRecord* rp = (*hit_records)[static_cast<std::size_t>(i)];
+      if (rp == nullptr) rp = &record;
+      std::size_t g = 0;
+      while (g < uniq.size() && uniq[g] != rp) ++g;
+      if (g == uniq.size()) {
+        uniq.push_back(rp);
+        groups.emplace_back();
+      }
+      groups[g].push_back(i);
+    }
+    for (std::size_t g = 0; g < uniq.size(); ++g) {
+      std::vector<Vec3d> grp_pts;
+      for (std::int64_t i : groups[g]) {
+        const auto p0 = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i)]);
+        const auto p1 = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i + 1)]);
+        grp_pts.insert(grp_pts.end(), points.begin() + static_cast<std::ptrdiff_t>(p0),
+                       points.begin() + static_cast<std::ptrdiff_t>(p1));
+      }
+      std::vector<std::complex<float>> grp_z(grp_pts.size());
+      for (std::int64_t k = 0; k < n_k; ++k) {
+        const PingRecord sub = row_record(*uniq[g], rows[static_cast<std::size_t>(k)]);
+        const std::vector<const PingRecord*> pings{&sub};
+        const recon::BpInputs inputs = recon::make_inputs(pings);
+        std::fill(grp_z.begin(), grp_z.end(), std::complex<float>{0.0F, 0.0F});
+        recon::backproject(backend, inputs, grp_pts, bp, grp_z.data());
+        std::size_t cursor = 0;
+        for (std::int64_t i : groups[g]) {
+          const auto p0 = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i)]);
+          const auto cnt = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i + 1)]) - p0;
+          std::copy_n(grp_z.data() + cursor, cnt, z[static_cast<std::size_t>(k)].data() + p0);
+          cursor += cnt;
+        }
+      }
+    }
   }
   std::vector<double> p;
   for (std::int64_t i = 0; i < n_h; ++i) {
@@ -454,7 +508,12 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
     const double snr = noise > 0.0 ? col(e) / (n_total * n_total * noise) : std::numeric_limits<double>::infinity();
     el.snr_db = 10.0 * std::log10(std::max(snr, 1e-30));
     el.sin_elevation = std::sin(angle);
-    const double sigma_sin = spread > 0.0 && snr > 0.0 ? 1.0 / (k_rms * std::sqrt(2.0 * snr * spread))
+    const double eta_i = (std::isfinite(hits[static_cast<std::size_t>(i)].doppler_scale) &&
+                          hits[static_cast<std::size_t>(i)].doppler_scale > 0.0)
+                             ? hits[static_cast<std::size_t>(i)].doppler_scale
+                             : 1.0;
+    const double k_rms_i = eta_i == 1.0 ? k_rms : rms_wavenumber(eta_i * f_low, eta_i * f_high, c);
+    const double sigma_sin = spread > 0.0 && snr > 0.0 ? 1.0 / (k_rms_i * std::sqrt(2.0 * snr * spread))
                                                         : std::numeric_limits<double>::infinity();
     const double from_noise = sigma_sin / std::max(std::cos(angle), 1e-6), from_time = extra[static_cast<std::size_t>(i)];
     el.sigma = std::sqrt(from_noise * from_noise + o.roll_sigma * o.roll_sigma + from_time * from_time);

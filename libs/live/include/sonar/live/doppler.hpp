@@ -114,6 +114,10 @@ struct ToneOptions {
   /// main lobe's) is at least this gets the endfire ridge notched too (step 4b: the skirt of a lobe centred just beyond
   /// endfire). -40: ours (doppler.hpp step 4b says why).
   double lobe_floor_db = -40.0;
+  /// dB: a candidate tone group under platform motion whose peak power is at most this many dB above the 2-pi
+  /// spatial-sidelobe x tone-window leakage predicted from the ping's own-ship reverberation ridge is dropped
+  /// (sonar-wntj; 0: off).
+  double ridge_veto_db = 12.0;
 };
 
 struct DopplerOptions {
@@ -141,6 +145,9 @@ struct DopplerOptions {
   /// Report each detection's range rate (`range_rate_m_s`, `range_rate_step_m_s`) on the report line: off by default
   /// (docs/tasks/DOPPLER.md section 5, question 6: the report line is a contract).
   bool report = false;
+  /// dB: cross-Doppler residual-chirp and Doppler-shifted cross-beam sidelobe prominence floor around a stronger
+  /// same-ping sweep_bank detection (sonar-ef64; 0: off).
+  double sidelobe_veto_db = 20.0;
 };
 
 /// What the bank does to one record: its hypotheses and which belong to each beam.
@@ -428,5 +435,13 @@ std::vector<Detection> merge_tone(std::vector<Detection>& sweep, const ToneStage
 std::int64_t detection_hypothesis(const float* best, const std::int32_t* which, std::int64_t fine_stride, std::int64_t fine_offset,
                                   std::int64_t n_fine, const std::vector<double>& fine_ranges, const std::vector<double>& bearings,
                                   double bearing, double lo, double hi);
+
+struct DetectorPlan;
+
+/// Suppress secondary `sweep_bank` detections explained by a stronger same-ping detection's residual-chirp skirt
+/// (`1.5 |dr| T` along the mainlobe) or Doppler-shifted cross-beam sidelobe skirt (`sonar-ef64`; `sidelobe_veto_db <= 0`:
+/// no-op). `gpusonar/doppler.py::filter_sweep_bank_sidelobes` is the same arithmetic.
+void filter_sweep_bank_sidelobes(std::vector<Detection>& found, const Waveform& waveform, double sound_speed,
+                                 const DetectorPlan& detector_plan, double sidelobe_veto_db);
 
 }  // namespace sonar::live

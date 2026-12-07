@@ -2072,6 +2072,7 @@ class LiveChain:
             look_side(record, "boresight", axis=ax_pre)
         from . import recon
         bank = base = None
+        self._base = None
         self._tone = None
         tone_on = doppler.tone_on(cfg["doppler"])
         # With the tone path on, the sweep bank runs on the pings that are sweeps (libs/live chain.cpp the same).
@@ -2211,6 +2212,7 @@ class LiveChain:
                                                                   self.backend):
                 fine, which = doppler.fold(bank, h, f_, fine, which)
         self._rows, self._subs = rows, subs
+        self._base = base
         self._bank, self._which, self._normalised = bank, which, normalised
         return self._after_map(record, fine, fine_ranges, k, index, tap, sync_facts, t_wall)
 
@@ -2598,7 +2600,14 @@ class LiveChain:
                         i_ = (doppler.detection_hypothesis(fine, which, fine_ranges, self.bearings, h.bearing, lo, hi) if which is not None
                               else int(bank["zero"]))
                         if i_ >= 0:
+                            h.doppler_hypothesis = int(i_)
                             h.range_rate, h.range_rate_step = float(bank["rates"][i_]), float(bank["step"])
+                    if doppler.several(bank):
+                        veto_db = float(doppler.merged(cfg["doppler"])["sidelobe_veto_db"])
+                        if veto_db > 0.0:
+                            hits = doppler.filter_sweep_bank_sidelobes(
+                                hits, record.transmit.waveform, float(record.environment.sound_speed), self._plan, veto_db
+                            )
             else:
                 hit_map = detect.cfar(power, pfa=cfg["cfar"]["pfa"], guard=guard, train=train, backend=self.backend)
                 hits = detect.cluster(hit_map, power, ranges, self.bearings, guard=guard, train=train)
@@ -2699,9 +2708,34 @@ class LiveChain:
                         hits[i].bearing,
                         self._sample_range(el_ref_rec, hits[i].first_range, hits[i].bearing))
                        for i in order]
+            hit_subs = None
+            doppler_scales = None
+            if bank is not None and doppler.several(bank) and self._base is not None and order:
+                from .recon.fls import _set_state
+                zero_h = int(bank["zero"])
+                hyp_subs_cache: dict[int, list] = {}
+                hit_subs = []
+                doppler_scales = []
+                for i in order:
+                    h_win = int(hits[i].doppler_hypothesis) if (hits[i].doppler_hypothesis >= 0 and hits[i].doppler_path != 1) else zero_h
+                    if h_win < 0 or h_win == zero_h or h_win >= len(bank["scales"]):
+                        hit_subs.append(subs)
+                        doppler_scales.append(1.0)
+                    else:
+                        if h_win not in hyp_subs_cache:
+                            trial = self._base.copy()
+                            trial.transmit = record.transmit
+                            core.pulse_compress(trial, window="none", doppler_scale=float(bank["scales"][h_win]), backend=self.backend)
+                            trial.samples.start_time = trial.samples.start_time + float(bank["shifts"][h_win])
+                            _set_state(trial, compressed=True, replica_window="none")
+                            hyp_subs_cache[h_win] = elevation.row_records(trial, rows)
+                        hit_subs.append(hyp_subs_cache[h_win])
+                        doppler_scales.append(float(bank["scales"][h_win]))
             got = elevation.estimate(record, rows, subs, el_hits, background, frame,
                                      el_cfg, noise_weight=sum(elevation.weight_power(len(r), window) for r in rows),
-                                     range_cell=cfg["range_cell_m"], backend=self.backend)
+                                     range_cell=cfg["range_cell_m"], backend=self.backend,
+                                     hit_subs=hit_subs, doppler_scales=doppler_scales)
+            self._base = None
             for i, e in zip(order, got):
                 els[i] = e
             water = el_cfg["water_depth"] or record.environment.water_depth

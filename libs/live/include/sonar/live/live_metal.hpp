@@ -68,6 +68,10 @@ std::shared_ptr<SweepBankDeviceMaps> sweep_bank_metal(
     const SweepBankBatchedInput& in, const SweepBankBatchedOutput& out,
     DopplerProfile& prof, int device = 0, bool keep_device_maps = false);
 
+void compress_with_cached_filter_metal(float* samples, std::int64_t n_ch, std::int64_t n, std::int64_t nf,
+                                       std::uint64_t bank_id, const float* host_packed, std::size_t packed_floats,
+                                       std::size_t h_complex_offset, DopplerProfile& prof, int device = 0);
+
 void tone_bank_metal(const ToneBankBatchedInput& in, float* power, float* ratio,
                      unsigned char* flag, DopplerProfile& prof, int device = 0);
 

@@ -166,16 +166,24 @@ std::vector<double> element_offsets(const PingRecord& record) {
   return u;
 }
 
-DoaFrame gate_frame(const PingRecord& record, double two_way_time, std::int64_t n_fft) {
+DoaFrame gate_frame(const PingRecord& record, double two_way_time, std::int64_t n_fft, double doppler_scale) {
   const Samples& s = record.samples;
   if (!s.is_complex()) throw std::invalid_argument("gate_frame: the record must be conditioned (complex baseband)");
   const Waveform& w = record.transmit.waveform;
-  const double f_low = std::min(w.f_start, w.f_stop), f_high = std::max(w.f_start, w.f_stop);
+  const double base_low = std::min(w.f_start, w.f_stop), base_high = std::max(w.f_start, w.f_stop);
+  double f_low = base_low, f_high = base_high;
+  if (std::isfinite(doppler_scale) && doppler_scale > 0.0 && doppler_scale != 1.0) {
+    f_low = base_low * doppler_scale;
+    f_high = base_high * doppler_scale;
+  }
   DoaFrame frame;
   frame.n_channels = s.n_channels;
   frame.n_snapshots = 1;
   frame.time = two_way_time;
-  const auto bins = bins_in_band(record, n_fft, f_low, f_high, frame.frequencies);
+  auto bins = bins_in_band(record, n_fft, f_low, f_high, frame.frequencies);
+  if (bins.empty() && (f_low != base_low || f_high != base_high)) {
+    bins = bins_in_band(record, n_fft, base_low, base_high, frame.frequencies);
+  }
   const auto centre = static_cast<std::int64_t>(std::llround((two_way_time - s.start_time) * s.sample_rate));
   const std::int64_t first = centre - n_fft / 2;
   frame.snapshots.assign(bins.size() * static_cast<std::size_t>(s.n_channels), Cd{});

@@ -84,7 +84,8 @@ struct CachedFilterBank {
   std::vector<const float*> ptrs;     ///< [n_h] packed.data() + 2 * offsets[h]
 };
 std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof);
-void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h);
+void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h,
+                                 Backend backend = Backend::Host, int device = 0, DopplerProfile* prof = nullptr);
 
 /// Runs a kernel the default chain also runs: on the host as any other, on the device through its own translation unit's
 /// launch_on_device (found by argument-dependent lookup: recon::BpKernel, the detector's kernels).

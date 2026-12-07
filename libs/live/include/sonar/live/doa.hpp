@@ -40,8 +40,9 @@ struct DoaFrame {
 };
 
 /// One range gate of a conditioned (complex baseband, pulse-compressed) record: `n_fft`
-/// samples centred on `two_way_time`, Hann weighted, one snapshot per bin of the transmit band.
-DoaFrame gate_frame(const PingRecord& record, double two_way_time, std::int64_t n_fft);
+/// samples centred on `two_way_time`, Hann weighted, one snapshot per bin of the transmit band
+/// (scaled by `doppler_scale` when compressed with a Doppler-stretched replica).
+DoaFrame gate_frame(const PingRecord& record, double two_way_time, std::int64_t n_fft, double doppler_scale = 1.0);
 
 /// Passive frames from a record of any kind: blocks of `n_fft` samples stepped by `hop`,
 /// `n_average` consecutive blocks per frame, bins from f_low to f_high (Hz, absolute).
