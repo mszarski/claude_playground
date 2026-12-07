@@ -53,7 +53,7 @@ def test_solve_is_the_same_on_both_engines(name):
     b = rf.solve_on("cpp", prof, zs, zt, r, max_order, max_turns, absorption=absorption)
     assert set(a) == set(b)
     assert len(a["t"]) == len(b["t"]) > 0
-    for k in ("point", "n_surface", "n_bottom", "turns", "family_d0", "family_m", "kmah", "caustic"):
+    for k in ("point", "n_surface", "n_bottom", "turns", "n_caustic", "family_d0", "family_m", "kmah", "caustic"):
         assert np.array_equal(np.asarray(a[k]).astype(int), np.asarray(b[k]).astype(int)), k
     assert np.max(np.abs(a["t"] - b["t"])) < 1e-12
     assert np.max(np.abs(a["amplitude"] - b["amplitude"]) / a["amplitude"]) < 1e-9
@@ -62,6 +62,23 @@ def test_solve_is_the_same_on_both_engines(name):
     for k in ("x", "l"):
         assert np.max(np.abs(a[k] - b[k])) < 1e-9, k
     assert np.max(np.abs(a["att"] - b["att"])) < 1e-9
+
+
+@pytest.mark.parametrize("case", [
+    ("gradient_duct_cusp", [0.0, 60.0], [1500.0, 1530.0], 10.0, np.full(50, 10.0), np.linspace(200.0, 600.0, 50), 2, 8, 1000.0),
+    ("sound_channel_folds", [0.0, 30.0, 60.0], [1620.0, 1500.0, 1620.0], 20.0, np.full(40, 20.0), np.linspace(200.0, 1200.0, 40), 2, 8, 1000.0),
+])
+def test_solve_with_frequency_caustic_regularization_is_equal_on_both_engines(case):
+    label, depth, speed, zs, zt, r, max_order, max_turns, fc = case
+    prof = rf.LayeredProfile(depth, speed, depth[-1])
+    a = rf.solve_on("numpy", prof, zs, zt, r, max_order, max_turns, frequency=fc)
+    b = rf.solve_on("cpp", prof, zs, zt, r, max_order, max_turns, frequency=fc)
+    assert set(a) == set(b) and len(a["t"]) == len(b["t"]) > 0, label
+    assert int(np.sum(a["caustic"])) > 0, label
+    for k in ("point", "n_surface", "n_bottom", "turns", "n_caustic", "family_d0", "family_m", "kmah", "caustic"):
+        assert np.array_equal(np.asarray(a[k]).astype(int), np.asarray(b[k]).astype(int)), (label, k)
+    for k in ("t", "amplitude", "a", "sin_arrival", "p", "x", "l"):
+        assert np.max(np.abs(a[k] - b[k])) < 1e-12, (label, k)
 
 
 def test_no_bracket_is_none_on_both_engines():

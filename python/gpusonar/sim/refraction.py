@@ -49,6 +49,7 @@ as `image_source` applies them, at the grazing angle of the curved ray where it 
 
 from __future__ import annotations
 
+import math
 import warnings
 
 import numpy as np
@@ -64,19 +65,43 @@ class RefractedEngineUnavailable(_engine.EngineUnavailable):
     when the C++ engine is selected and the loaded module lacks the tier's bindings (an older module)."""
 
 
+_PI = 3.141592653589793
+_AI_0 = 0.3550280538878172                      # Ai(0) = 1 / (3^(2/3) Gamma(2/3))
+_GAMMA_5_4 = 0.9064024770554771                 # Gamma(5/4)
+_XI_A2 = 1.0 / ((2.0 * _PI * _AI_0 * _AI_0) * (2.0 * _PI * _AI_0 * _AI_0))
+_PHI_A3 = (9.0 * _PI * _PI) / (64.0 * (_GAMMA_5_4 * _GAMMA_5_4) * (_GAMMA_5_4 * _GAMMA_5_4))
+_PEARCEY_FLOOR = _PI / (2.0 * (_GAMMA_5_4 * _GAMMA_5_4))
+
+
+def _catastrophe_scale(u: float, c: float) -> float:
+    if not (u > 0.0):
+        return 0.0
+    if u <= c:
+        r = u / c
+        r2 = r * r
+        return math.sqrt(math.sqrt(r)) / math.pow(1.0 + r2 * r2, 0.0625)
+    w = c / u
+    w2 = w * w
+    return math.pow(1.0 + w2 * w2, -0.0625)
+
+
 def solve_on(engine: str | None, prof: "LayeredProfile", zs: float, zt, horizontal_range, max_order: int,
-             max_turns: int = 2, caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11):
+             max_turns: int = 2, caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11,
+             frequency: float | None = None):
     """`solve` on the selected engine: NumPy here, or C++ (libs/sim refraction.cpp `solve`, the same arithmetic in the
     same order, its batch of roots closed together as `_illinois` closes them)."""
     if _engine.resolve(engine) == "cpp":
+        freq = 0.0 if frequency is None else float(frequency)
         out = _engine.call("sim_refracted_solve", prof.depth, prof.speed, bool(prof.has_bottom), float(zs),
                            np.asarray(zt, dtype=float).ravel(), np.asarray(horizontal_range, dtype=float).ravel(),
                            int(max_order), int(max_turns), float(caustic_clip),
-                           None if absorption is None else np.asarray(absorption, dtype=float), float(tol), ANGLE_GRID)
+                           None if absorption is None else np.asarray(absorption, dtype=float), float(tol), ANGLE_GRID,
+                           freq)
         if out is not None:
             out["kmah"] = out["kmah"].astype(int)
+            out["n_caustic"] = out["n_caustic"].astype(int)
         return out
-    return solve(prof, zs, zt, horizontal_range, max_order, max_turns, caustic_clip, absorption, tol)
+    return solve(prof, zs, zt, horizontal_range, max_order, max_turns, caustic_clip, absorption, tol, frequency)
 
 
 def ray_points_on(engine: str | None, prof: "LayeredProfile", zs: float, a, d0, m, zt, horizontal_range, n: int = 24):
@@ -416,12 +441,13 @@ def _illinois(fun, lo, hi, f_lo, f_hi, tol: float, iterations: int = 60):
 
 
 def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int, max_turns: int = 2,
-          caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11):
+          caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11, frequency: float | None = None):
     """Eigenrays from depth zs to field points at depths zt [S] and horizontal ranges R [S]: a dict of flat arrays
     over the rays found (`point`, launch angle `a` signed + down, `t`, `l`, `x`, `amplitude` (real, spreading only),
-    `sin_arrival`, `n_surface`, `n_bottom`, `turns`, `caustic`, `kmah` (0/1), `p`, and `att` (dB) with `absorption`),
-    with at most `max_order` surface + bottom bounces and `max_turns` turning points. Points are taken as given:
-    the caller keeps them inside the water."""
+    `sin_arrival`, `n_surface`, `n_bottom`, `turns`, `n_caustic`, `caustic`, `kmah` (0/1), `p`, and `att` (dB) with
+    `absorption`), with at most `max_order` surface + bottom bounces and `max_turns` turning points. When `frequency`
+    (> 0 Hz) is given in non-isovelocity water, coalescing fold/cusp caustics are regularised at that frequency before
+    applying `caustic_clip`. Points are taken as given: the caller keeps them inside the water."""
     zt = np.asarray(zt, dtype=float).ravel()
     rng = np.maximum(np.asarray(horizontal_range, dtype=float).ravel(), 1e-6)
     # A point at the source's own depth: on the family that touches no channel end (m = 0) its distance is 0 for every
@@ -459,6 +485,8 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
     deriv = np.where(xp["valid"] & xm["valid"], (xp["x"] - xm["x"]) / (2.0 * h),
                      np.where(xp["valid"], (xp["x"] - ft["x"]) / h, (ft["x"] - xm["x"]) / h))
     c_s, c_r = float(prof.c(zs)), prof.c(zt_root)
+    freq = 0.0 if frequency is None else float(frequency)
+    wave_caustics = (freq > 0.0) and (not prof.isovelocity)
     signed_a = d0 * a
     # tube width J = dX/d(signed a) sin(arrival), with the mirror flip of each boundary reflection undone: negative on
     # every caustic-free path (isovelocity: always). A turning point is no flip: X and the arrival sine change sign
@@ -467,15 +495,20 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
     # tests/python/test_refraction_limits.py)
     j_tube = deriv * d0 * ft["sin_arrival"] * np.where((ft["n_surface"] + ft["n_bottom"]) % 2 == 0, 1.0, -1.0)
     kmah = (j_tube > 0.0).astype(int)
-    denom = rng[pt] * np.abs(deriv) * np.abs(ft["sin_arrival"])
+    turns = ft["turns"]
+    post_caustic = np.where(turns % 2 == 1, j_tube > 0.0, j_tube < 0.0).astype(int)
+    n_caustic = np.where(turns > 0, (turns - 1) + post_caustic, 0)
+    q_go = np.abs(deriv) * np.abs(ft["sin_arrival"])
+    denom = rng[pt] * q_go
     intensity = np.where(denom > 0.0, (c_r / c_s) * np.cos(a) / np.where(denom > 0.0, denom, 1.0), np.inf)
     slant = np.hypot(rng[pt], zt_root - zs)
     cap = (caustic_clip / slant) ** 2
-    caustic = intensity > cap
-    amp = np.sqrt(np.minimum(intensity, cap))
+    caustic = np.zeros(len(a), dtype=bool) if wave_caustics else (intensity > cap)
+    amp = np.sqrt(intensity) if wave_caustics else np.sqrt(np.minimum(intensity, cap))
     out = {"point": pt, "a": signed_a, "t": ft["t"], "l": ft["l"], "x": ft["x"], "amplitude": amp,
            "sin_arrival": ft["sin_arrival"], "n_surface": ft["n_surface"], "n_bottom": ft["n_bottom"],
-           "turns": ft["turns"], "caustic": caustic, "kmah": kmah, "p": ft["p"], "family_d0": d0, "family_m": m}
+           "turns": turns, "n_caustic": n_caustic, "caustic": caustic, "kmah": kmah, "p": ft["p"],
+           "family_d0": d0, "family_m": m}
     if absorption is not None:
         out["att"] = ft["att"]
     out = {k: v[keep] for k, v in out.items()}
@@ -489,7 +522,114 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
                     & (np.sign(out["sin_arrival"][1:]) == np.sign(out["sin_arrival"][:-1]))
                     & (np.abs(out["t"][1:] - out["t"][:-1]) < 1e-11)
                     & (np.abs(out["a"][1:] - out["a"][:-1]) < 1e-7))
-    return {k: v[~same] for k, v in out.items()}
+    out = {k: v[~same] for k, v in out.items()}
+    if wave_caustics and len(out["point"]) > 0:
+        kept_abs_a = a[keep][order][~same]
+        kept_q_go = q_go[keep][order][~same]
+        omega = 2.0 * _PI * freq
+        c_surf = float(prof.c(0.0))
+        c_bot = float(prof.c(prof.bottom))
+        g_s = abs(float(prof.gradient[int(prof.layer_index(zs))]))
+        pts_out = out["point"]
+        a_out = out["a"]
+        t_out = out["t"]
+        amp_out = out["amplitude"]
+        sin_out = out["sin_arrival"]
+        ns_out = out["n_surface"]
+        nb_out = out["n_bottom"]
+        nc_out = out["n_caustic"]
+        caust_out = out["caustic"]
+        p_out = out["p"]
+        fm_out = out["family_m"]
+        n_out = len(pts_out)
+        in_multiplet = np.zeros(n_out, dtype=bool)
+        p0 = 0
+        while p0 < n_out:
+            pt_id = int(pts_out[p0])
+            p1 = p0 + 1
+            while p1 < n_out and int(pts_out[p1]) == pt_id:
+                p1 += 1
+            visited = [False] * (p1 - p0)
+            for i in range(p0, p1):
+                if visited[i - p0]:
+                    continue
+                ns_i, nb_i = int(ns_out[i]), int(nb_out[i])
+                idx = []
+                for k in range(i, p1):
+                    if (not visited[k - p0]) and int(ns_out[k]) == ns_i and int(nb_out[k]) == nb_i:
+                        visited[k - p0] = True
+                        idx.append(k)
+                if len(idx) >= 2:
+                    idx.sort(key=lambda u: float(a_out[u]))
+                    j = 0
+                    while j < len(idx):
+                        if j + 2 < len(idx):
+                            i0, i1, i2 = idx[j], idx[j + 1], idx[j + 2]
+                            nc0, nc1, nc2 = int(nc_out[i0]), int(nc_out[i1]), int(nc_out[i2])
+                            if nc0 == nc2 and abs(nc1 - nc0) == 1 and abs(float(a_out[i2]) - float(a_out[i0])) < 0.35:
+                                dphi = omega * abs(float(t_out[i1]) - 0.5 * (float(t_out[i0]) + float(t_out[i2])))
+                                if (math.isfinite(float(amp_out[i0])) and math.isfinite(float(amp_out[i1]))
+                                        and math.isfinite(float(amp_out[i2])) and dphi > 0.0):
+                                    s = _catastrophe_scale(dphi, _PHI_A3)
+                                    amp_out[i0] *= s
+                                    amp_out[i1] *= s
+                                    amp_out[i2] *= s
+                                    in_multiplet[i0] = in_multiplet[i1] = in_multiplet[i2] = True
+                                    if dphi <= _PHI_A3:
+                                        caust_out[i0] = caust_out[i1] = caust_out[i2] = True
+                                    j += 3
+                                    continue
+                        if j + 1 < len(idx):
+                            i0, i1 = idx[j], idx[j + 1]
+                            nc0, nc1 = int(nc_out[i0]), int(nc_out[i1])
+                            sr0, sr1 = float(sin_out[i0]), float(sin_out[i1])
+                            same_dir = (sr0 * sr1 >= 0.0) or (max(abs(sr0), abs(sr1)) < 0.2)
+                            if abs(nc1 - nc0) == 1 and abs(float(a_out[i1]) - float(a_out[i0])) < 0.35 and same_dir:
+                                dphi = omega * abs(float(t_out[i1]) - float(t_out[i0]))
+                                xi = math.pow(0.75 * dphi, 2.0 / 3.0)
+                                if math.isfinite(float(amp_out[i0])) and math.isfinite(float(amp_out[i1])) and xi > 0.0:
+                                    s = _catastrophe_scale(xi, _XI_A2)
+                                    amp_out[i0] *= s
+                                    amp_out[i1] *= s
+                                    in_multiplet[i0] = in_multiplet[i1] = True
+                                    if xi <= _XI_A2:
+                                        caust_out[i0] = caust_out[i1] = True
+                                    j += 2
+                                    continue
+                        j += 1
+            rk = float(rng[pt_id])
+            for k in range(p0, p1):
+                zt_k = float(zt_direct[pt_id] if int(fm_out[k]) == 0 else zt[pt_id])
+                if (not in_multiplet[k]) and (int(ns_out[k]) + int(nb_out[k]) > 0):
+                    g_r = abs(float(prof.gradient[int(prof.layer_index(zt_k))]))
+                    g_loc = max(g_s, g_r)
+                    if g_loc > 0.0:
+                        sin_airy = math.pow(4.0 * g_loc / omega, 1.0 / 3.0)
+                        sin_ak = math.sin(float(kept_abs_a[k]))
+                        sin_rk = abs(float(sin_out[k]))
+                        if sin_ak < sin_airy and sin_rk < sin_airy:
+                            pk = float(p_out[k])
+                            gb_s = math.sqrt(max(1.0 - (pk * c_surf) * (pk * c_surf), 0.0)) if int(ns_out[k]) > 0 else 0.0
+                            gb_b = math.sqrt(max(1.0 - (pk * c_bot) * (pk * c_bot), 0.0)) if int(nb_out[k]) > 0 else 0.0
+                            gamma_bnd = max(gb_s, gb_b)
+                            if gamma_bnd > sin_airy:
+                                q_pearcey = _PEARCEY_FLOOR * c_s / math.sqrt(4.0 * omega * g_loc * gamma_bnd)
+                                q_gk = float(kept_q_go[k])
+                                q_max = max(q_gk, q_pearcey)
+                                rq = min(q_gk, q_pearcey) / q_max
+                                rq2 = rq * rq
+                                q_eff = q_max * math.pow(1.0 + rq2 * rq2, 0.25)
+                                cr_k = float(prof.c(zt_k))
+                                amp_out[k] = math.sqrt((cr_k / c_s) * math.cos(float(kept_abs_a[k])) / (rk * q_eff))
+                                if q_gk <= q_pearcey:
+                                    caust_out[k] = True
+                slant_k = math.hypot(rk, zt_k - zs)
+                cap_amp = caustic_clip / slant_k
+                if not (float(amp_out[k]) <= cap_amp):
+                    amp_out[k] = cap_amp
+                    caust_out[k] = True
+            p0 = p1
+    return out
 
 
 def ray_points(prof: LayeredProfile, zs: float, a, d0, m, zt, horizontal_range, n: int = 24):
@@ -626,8 +766,8 @@ class RefractedProvider(EigenrayProvider):
                  max_order: int | None = None, bottom: dict | None = None, engine: str | None = None,
                  arrival_floor_db: float | None = None, max_order_cap: int | None = None,
                  reflection_phase: str = "exp_plus_iwt", frequency: float | None = None, max_turns: int = 2,
-                 caustic_clip: float = 10.0, absorption: dict | None = None, temperature_profile: dict | None = None,
-                 walls=None, bottom_slope=None, wall_order=None):
+                 caustic_clip: float = 10.0, caustic_correction: bool = True, absorption: dict | None = None,
+                 temperature_profile: dict | None = None, walls=None, bottom_slope=None, wall_order=None):
         if walls or bottom_slope is not None or wall_order is not None:
             raise ValueError("refracted: walls and bottom_slope are not carried over to curved paths in phase 1 (sonar-xp9i; "
                              "docs/tasks/FLS_REFRACTION.md): use image_source for them")
@@ -642,6 +782,7 @@ class RefractedProvider(EigenrayProvider):
         self.bottom_z = None if bottom_z is None else float(bottom_z)
         self.max_turns = int(max_turns)
         self.caustic_clip = float(caustic_clip)
+        self.caustic_correction = bool(caustic_correction)
         self.reflection_phase = reflection_phase
         # The image-source provider at the speed of the water at the bed holds the boundary descriptions (resolved
         # exactly as that tier resolves them) and works out the bounce order by its energy rule.
@@ -693,20 +834,9 @@ class RefractedProvider(EigenrayProvider):
         return rayleigh_reflection(grazing, c_bed, **img.bottom, convention=img.reflection_phase)
 
     def _caustic_count(self, sol, zs: float) -> np.ndarray:
-        """Caustics passed by each eigenray (sonar-1b94): `kmah` (the sign of the tube at the end: 0 or 1) where a path
-        has fewer than two channel contacts with a turn among them (it cannot pass two), else counted along the path
-        (`caustic_passages`, closed form, shared Python on both engines); where the count's parity disagrees with `kmah` (a passage
-        between two samples missed) one passage is added, so the end sign always agrees with the tube's."""
-        kmah = np.asarray(sol["kmah"], dtype=int)
-        count = kmah.copy()
-        walk = (sol["turns"] >= 1) & (sol["turns"] + sol["n_surface"] + sol["n_bottom"] >= 2)
-        if np.any(walk):
-            w = np.flatnonzero(walk)
-            zt_w = np.clip(np.asarray(self._last_zt)[sol["point"][w]], 0.0, self.profile.bottom)
-            got = caustic_passages(self.profile, zs, np.abs(sol["a"][w]), sol["family_d0"][w], sol["family_m"][w], zt_w)
-            got = np.where(got % 2 != kmah[w] % 2, got + 1, got)
-            count[w] = got
-        return count
+        """Cumulative KMAH caustic count of each eigenray (D-366): computed directly in `solve` on both engines."""
+        del zs
+        return np.asarray(sol["n_caustic"], dtype=int)
 
     def eigenrays(self, source, points) -> EigenraySet:
         _engine.ran("eigenrays", self._engine_name())
@@ -741,8 +871,9 @@ class RefractedProvider(EigenrayProvider):
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(points), 1)), where=rng[:, None] > 0)
         order = self._image._order_for(source, points) if len(points) else (self.max_order or 0)
         self.order_used = order
+        freq = self.frequency if self.caustic_correction else None
         sol = solve_on(self._engine_name(), prof, zs, zt, rng, order, self.max_turns, self.caustic_clip,
-                       None if self._absorption is None else self._absorption[0]) if len(points) else None
+                       None if self._absorption is None else self._absorption[0], frequency=freq) if len(points) else None
         self.last = sol
         s = len(points)
         if sol is None or len(sol["point"]) == 0:
@@ -768,8 +899,8 @@ class RefractedProvider(EigenrayProvider):
             # the arc's absorption against the kernel's over c * delay (band centre)
             amp *= 10.0 ** (-(sol["att"] - self._absorption[1] * self.sound_speed * sol["t"]) / 20.0)
         sign = 1j if self.reflection_phase == "exp_plus_iwt" else -1j
-        sol["n_caustic"] = self._caustic_count(sol, zs)
-        amp *= sign ** (sol["n_caustic"] % 4)
+        caustic_idx = sol["n_caustic"] if self.caustic_correction else sol["kmah"]
+        amp *= sign ** (caustic_idx % 4)
         c_surface = float(prof.c(0.0))
         g_surf = np.arccos(np.clip(sol["p"] * c_surface, 0.0, 1.0))
         g_bed = np.arccos(np.clip(sol["p"] * float(prof.c(prof.bottom)), 0.0, 1.0))
@@ -799,6 +930,8 @@ class RefractedProvider(EigenrayProvider):
         out.surface_grazing, out.bottom_grazing = grazing_s, grazing_b
         out.turns = np.zeros((s, k), dtype=int)
         out.turns[pt, slot] = sol["turns"]
+        out.n_caustic = np.zeros((s, k), dtype=int)
+        out.n_caustic[pt, slot] = caustic_idx
         out.caustic = np.zeros((s, k), dtype=bool)
         out.caustic[pt, slot] = sol["caustic"]
         out.path_length = np.zeros((s, k))
