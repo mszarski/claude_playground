@@ -1,4 +1,4 @@
-# Task Specification: Real-Time Tick-Driven External Simulation Host & Non-Stop-and-Hop Maneuvering Kinematics (`RTSIM-1` – `RTSIM-4`)
+# Task Specification: Real-Time Tick-Driven External Simulation Host, Non-Stop-and-Hop Maneuvering Kinematics & C++20 Coarse Acoustic Laws (`RTSIM-1` – `RTSIM-5`)
 
 This document specifies how an autonomous coding agent should build and verify the **real-time tick-driven external simulation host** for `gpusonar`, enabling an external world/digital-twin/wargame engine to push live ownship and target asset states on a `10–100 Hz` tick and receive causal, non-stop-and-hop acoustic records, `LiveChain` detections/tracks/classifications/depths, passive BTR/DEMON reports, and FLS/SAS imagery tiles.
 
@@ -9,17 +9,18 @@ Read [`docs/tasks/AGENT_EXECUTION_PLAYBOOK.md`](AGENT_EXECUTION_PLAYBOOK.md) Sec
 ## 1. Architecture Overview & What Already Exists vs. What Must Be Built
 
 ### What Already Exists Today (Do Not Duplicate)
-- **Single-ping synthesis (`python/gpusonar/sim/simulator.py::simulate_ping`, L206):** Accepts `sonar`, `pose`, `tx_pose`, `acceleration`, `scene`, `provider`, `sources`, `previous_pings`, and `backend` (`Host`, `Cuda`, `Metal`), executing `D-367`'s `0 ULP` deterministic 2-stage zero-atomic tiled echo synthesis (`libs/sim/include/sonar/sim/synth_tiled.hpp`, `synth_cuda.cu`, `synth_metal.metal`) and batched reverberation (`ReverbBatched<Exec>`).
-- **Non-stop-and-hop constant-velocity + ownship-acceleration retarded-time solve (`libs/sim/include/sonar/sim/synth_kernel.hpp::arrival_time`, L13–L32):** Solves two-leg retarded-time fixed-point equations at pulse emission times $u \in \{0, T/2, T\}$ with per-element linear + angular lever-arm velocity $\mathbf{v}_{\text{rx},m} = \mathbf{v}_{\text{own}} + \boldsymbol{\omega}_{\text{own}} \times \mathbf{r}_m$ (`synth.cpp::make_element`, L25–L37) and reflector velocity (`SynthPath::q_velocity`, `p_velocity`), fitting the Lagrange quadratic $u(t)$ for wideband time-dilation Doppler.
+- **Single-ping synthesis (`python/gpusonar/sim/simulator.py::simulate_ping`, L206):** Accepts `sonar`, `pose`, `tx_pose`, `acceleration`, `scene`, `provider`, `sources`, `previous_pings`, `ownship_pose_buffer`, `target_pose_buffers`, `exact_ray_doppler`, and `backend` (`Host`, `Cuda`, `Metal`), executing `D-367`'s `0 ULP` deterministic 2-stage zero-atomic tiled echo synthesis (`libs/sim/include/sonar/sim/synth_tiled.hpp`, `synth_cuda.cu`, `synth_metal.metal`) and batched reverberation (`ReverbBatched<Exec>`).
+- **Non-stop-and-hop maneuvering kinematics (`RTSIM-1`, Completed in `D-377`, `sonar-jd3h`):** `PoseRingBuffer` ($C^1$ cubic Hermite position/velocity/acceleration + $2\pi$-unwrapped Euler attitude + `retarded_hit_delay` + `slice_ins`), exact 3-D Fermat ray-triad & mirror reflector Doppler projection (`paths.cpp::project_ray_target_velocity` & `propagation.py`), retarded hit-time $t_{\text{hit}} = t_{\text{tx}} + t_s^*$ target evaluation with $C^2$ Taylor back-shift (`q_accel`, `p_accel`), and sub-ping `PingRecord.navigation.ins` (`SynthTrajSample` / 48-bit `DsSynthTrajSample`) interpolation inside Stage A1 `arrival_time_ext` across `Host`, `CUDA`, and `Metal`.
 - **GPU `LiveChain` & UDP report sink:** Processes a completed 96-ch `12 km` ping in **`~81 ms`** (`14–21 ms` on FLS) on L4 CUDA (`D-359`, `D-370`) and emits JSONL reports (`apps/sonar_live.cpp`, `apps/sonar_live_holoscan.cpp` `--report-udp`).
 
-### Four Packages to Build (`RTSIM-1` – `RTSIM-4`)
-| Package | Scope | Primary Target Files |
+### Five Packages (`RTSIM-1` Completed; `RTSIM-2` – `RTSIM-5` Open)
+| Package | Status & Scope | Primary Target Files |
 | --- | --- | --- |
-| **`RTSIM-1`** | Exact non-stop-and-hop maneuvering kinematics for **both** ownship (`Navigation::ins` sub-ping tick table in `arrival_time`) and reflectors (retarded hit-time $t_{\text{hit}}$ pose/aspect lookup, target turn acceleration `q_accel`/`p_accel`, and 3-D Fermat ray-tangent bounce/refraction Doppler projection) | `libs/sim/include/sonar/sim/{pose_buffer.hpp,synth.hpp,synth_kernel.hpp,synth_tiled.hpp}`, `libs/sim/src/{synth.cpp,synth_cuda.cu,synth_metal.metal,synth_metal.mm,paths.cpp}`, `python/gpusonar/sim/{propagation.py,simulator.py}` |
-| **`RTSIM-2`** | Stateful tick-driven `RealtimeSimHost` / `WorldSession`: dynamic asset upsert/despawn without rebuilding static seafloor, `30 s` Hermite pose ring buffer, incremental `ShipWake` ribbon growth, and phase-continuous passive `ship_signature` radiators | `python/gpusonar/sim/realtime_host.py`, `python/gpusonar/sim/{scene.py,wakes.py,ship_signature.py}` |
-| **`RTSIM-3`** | Real-time wall-clock caches & causal sub-window streaming: async quantized `(z_own_bin, sector)` `OwnRaysProvider` worker cache, unbounded spatial-hashed `TiledWorldTexture` K-clutter (`D-371` extension), causal active ping scheduler + sliding-chunk `GSFB` / passive `--listen` synthesis | `python/gpusonar/sim/{own_rays_cache.py,reverb.py,realtime_host.py}`, `python/gpusonar/sources/flank_stream.py` |
-| **`RTSIM-4`** | Pluggable external tick transport & publisher: `WGS-84 (lat, lon, depth_m) <-> re-anchored NED` geodesy, UDP/ZeroMQ JSONL+msgpack tick listener & georeferenced track/BTR/FLS-fan/SAS-tile publisher, sim-clock `pause`/`reset`/`time_scale` controls, and CLI runner `tools/sonar_sim_host.py` | `python/gpusonar/sim/transport.py`, `tools/sonar_sim_host.py`, `examples/realtime_tick_simulation.py` |
+| **`RTSIM-1`** (`sonar-jd3h`) | **Completed (`D-377`).** Exact non-stop-and-hop maneuvering kinematics for **both** ownship (`Navigation::ins` sub-ping tick table in `arrival_time_ext`) and reflectors (retarded hit-time $t_{\text{hit}}$ lookup, `q_accel`/`p_accel`, and 3-D Fermat ray-triad bounce/refraction Doppler projection) across `Host`, `CUDA`, `Metal`, and Python | `libs/sim/include/sonar/sim/{pose_buffer.hpp,synth.hpp,synth_kernel.hpp,synth_tiled.hpp,paths.hpp}`, `libs/core/include/sonar/core/ds_float.hpp`, `libs/sim/src/{synth.cpp,synth_cuda.cu,synth_metal.metal,synth_metal.mm,paths.cpp}`, `python/gpusonar/sim/{propagation.py,simulator.py}` |
+| **`RTSIM-2`** | **Open.** Stateful tick-driven `RealtimeSimHost` / `WorldSession`: dynamic asset upsert/despawn without rebuilding static seafloor, `45 s` Hermite pose ring buffer management, incremental `ShipWake` ribbon growth, and phase-continuous passive `ship_signature` radiators | `python/gpusonar/sim/realtime_host.py`, `python/gpusonar/sim/{scene.py,wakes.py,ship_signature.py}` |
+| **`RTSIM-3`** | **Open.** Real-time wall-clock caches & causal sub-window streaming: async quantized `(z_own_bin, sector)` `OwnRaysProvider` worker cache, unbounded spatial-hashed `TiledWorldTexture` K-clutter (`D-371` extension), causal active ping scheduler + sliding-chunk `GSFB` / passive `--listen` synthesis | `python/gpusonar/sim/{own_rays_cache.py,reverb.py,realtime_host.py}`, `python/gpusonar/sources/flank_stream.py` |
+| **`RTSIM-4`** | **Open.** Pluggable external tick transport & publisher: `WGS-84 (lat, lon, depth_m) <-> re-anchored NED` geodesy, UDP/ZeroMQ JSONL+msgpack tick listener & georeferenced track/BTR/FLS-fan/SAS-tile publisher, sim-clock `pause`/`reset`/`time_scale` controls, and CLI runner `tools/sonar_sim_host.py` | `python/gpusonar/sim/transport.py`, `tools/sonar_sim_host.py`, `examples/realtime_tick_simulation.py` |
+| **`RTSIM-5`** (`sonar-wn94`, `SIM-CPP-LAWS`) | **Open.** Native C++20 coarse boundary/volume acoustic scattering laws (`bottom`, `surface`, `timespread`, `reverb_relief`) and `ReverbPower` table builder held equal (`< 1e-12`) to Python, enabling standalone C++ real-time simulation hosts (`apps/sonar_sim_host.cpp`) to recompute $S_b$, $S_s$, time-spread tails, and 3-D relief `ReverbPower` dynamically per tick without a Python interpreter | `libs/sim/include/sonar/sim/{bottom.hpp,surface.hpp,timespread.hpp,reverb_relief.hpp}`, `libs/sim/src/{bottom.cpp,surface.cpp,timespread.cpp,reverb_relief.cpp}`, `python/bindings/bind_simcpp.cpp`, `apps/sonar_sim_host.cpp` |
 
 ---
 
@@ -113,16 +114,51 @@ Create `python/gpusonar/sim/realtime_host.py`:
 
 ---
 
+### Package `RTSIM-5` (`sonar-wn94`, `SIM-CPP-LAWS`): C++20 Coarse Boundary/Volume Acoustic Scattering Laws & `ReverbPower` Builder
+
+#### Why This Package Is Needed
+In single-ping offline simulation, `python/gpusonar/sim/{bottom,surface,timespread,reverb_relief}.py` evaluate the `(n_range_bins x n_sectors)` `ReverbPower` envelope and rough-surface time-spread cluster delays/weights once per ping (`< 5 ms` in NumPy) and pass those envelopes into `libs/sim/src/reverb.cpp` (`ReverbBatched<Exec>` across `Host`, `CUDA`, and `Metal`). However, in a **standalone C++20 real-time simulation host** (`apps/sonar_sim_host.cpp`, e.g., embedded inside a C++ vehicle simulator, Unreal/Unity digital twin, or HLA/DIS federation with **no** Python interpreter in the loop), wind speed $U_{10}(t)$, ownship depth $z_{\text{own}}(t)$, local seabed sediment class, and 3-D bathymetry facets change continuously from tick to tick! Porting the four coarse acoustic law modules and `ReverbPower` table assembly to `libs/sim/` makes the entire simulation chain 100 % standalone C++20/CUDA/Metal.
+
+#### Step 5.1 — C++20 Seafloor Roughness & 3-D Spectral Volume Scattering (`libs/sim/include/sonar/sim/bottom.hpp`, `libs/sim/src/bottom.cpp`)
+1. Implement `sonar::sim::SedimentParams` (`rho, nu, delta, w2, gamma2, sigma2, w3, gamma3, mu, rho_rk, anisotropy_z, cutoff_k0, layers`) and YAML loader helper matching `configs/sediments.yaml`.
+2. Port all seafloor scattering laws from `python/gpusonar/sim/bottom.py` (`confirmed` Jackson & Richardson 2007 Ch. 13–14, Mourad & Jackson 1989, Williams & Jackson 1998, Wagner 1967):
+   - `lambert_strength`, `perturbation_strength` (with `sonar::layered_reflection` `(U, W)` stack from `libs/core/include/sonar/core/reflection.hpp`),
+   - `kirchhoff_integral` (precomputed 500-point `CubicSpline` in `log b` over rotated Hankel contour `t * exp(i * psi)` cached by `a = 0.5 * gamma2 - 1.0`, mutex-guarded LRU cache) and `small_slope_strength`,
+   - `composite_strength` & `combined_strength` with 1-D (`SlopeAverage::Book1D`, J&R `13.80`) and 2-D bisector (`SlopeAverage::Isotropic2D`) Gauss-Hermite slope quadrature and `wagner_shadowing` ($\pi^{-1/2}$ normalization, `D-375`),
+   - `stockhausen_volume_strength`, `williams_jackson_1998_volume`, and `spectral_3d_volume` (`D-375`, general $\rho_{rk} \in [-1, 1]$, $\Lambda_z \ge 1$, $K_{0v} \ge 0$).
+
+#### Step 5.2 — C++20 Sea-Surface Bubble, `SSA(2)` & Ultrasonic Bragg-Capillary Laws (`libs/sim/include/sonar/sim/surface.hpp`, `libs/sim/src/surface.cpp`)
+1. Port all wind-driven surface loss and bistatic scattering models from `python/gpusonar/sim/surface.py`:
+   - `bubble_loss_db` (`hall_novarini`, `hall_novarini_layer`, `hall_novarini_screened`, `dahl_1997`, `apl_1994`),
+   - `empirical_surface_strength` (`chapman_harris`, `kraus_surface`, `searay_bottom` with `geometric_mean` / `mean_angle`),
+   - `bubble_layer_surface_strength`,
+   - `dahl_1999_bistatic_strength` (`D-376`, Dahl 1999 eqs. `11–13` directional bubble extinction $\exp(-\beta_I(\csc\theta_i + \csc\theta_s)) + \sigma_b^{\text{bi}}$ + two-scale `SSA(2)` + optional coherent specular subtraction),
+   - `bragg_capillary_surface_strength` (`D-376`, `70–750 kHz` tilted Bragg + Cox–Munk facets + `whitecap_onset_m_s` microbubble gate).
+
+#### Step 5.3 — C++20 Rough-Boundary Forward Time-Spread Clusters (`libs/sim/include/sonar/sim/timespread.hpp`, `libs/sim/src/timespread.cpp`)
+1. Port `TimeSpreadProvider` cluster expansion from `python/gpusonar/sim/timespread.py`:
+   - Dahl (1996) eq. `(A7)` filtered slope variance $s_L^2 = 0.0046 \ln(2.1 U_{10}^2)$, `kirchhoff_go` geometric-optics decay (`D-218`), and `D-376`'s `SlopeTail::TwoScale` (`SPACE'08` steep-angle `> 12 deg` compound capillary-gravity variance),
+   - Per-bounce coherent reflection coefficient $\exp(-2 k^2 \sigma_h^2 \sin^2\theta)$ + incoherent cluster delay spacing (`max_spacing`), coherence length (`dahl` vs fixed metres, `D-358`/`D-360`), and deterministic `SplitMix64` ping-to-ping fading evolution (`set_ping(scenario_time, speed)`).
+
+#### Step 5.4 — C++20 2-D/3-D `ReverbPower` & Relief Reverberation Builder (`libs/sim/include/sonar/sim/reverb_relief.hpp`, `libs/sim/src/reverb_relief.cpp`, `apps/sonar_sim_host.cpp`)
+1. Build `sonar::sim::build_reverb_power(...)` and `sonar::sim::build_relief_reverb_power(...)` using OpenMP `parallel_for_host` over `(range_bin, azimuth_sector)` facets:
+   - Pair C++ `OwnRays` (`libs/sim/src/own_rays.cpp`), `ImageSource`, or `Refracted` eigenray legs directly in C++ memory (zero Python round-trip!), including `D-374`'s `include_multi_bounce` (`n_bottom >= 0` with `Horizon` terrain LOS shadowing restricted to `n_bottom == 0`) and separated bistatic TX/RX radial fan caches (`|tx_xy - rx_xy| > 1.0 m`), plus C++ `WorldTexture` / `TiledWorldTexture` K-clutter (`D-371` / `RTSIM-3`).
+   - Expose pybind11 bindings in `python/bindings/bind_simcpp.cpp` and route through `python/gpusonar/sim/engine.py` (`GPUSONAR_SIM_ENGINE=cpp|numpy`) so Python callers also gain multi-threaded C++ `ReverbPower` setup automatically, and add standalone `apps/sonar_sim_host.cpp` linking `sonar_sim` + `sonar_live` with zero Python runtime dependency.
+
+---
+
 ## 3. Mandatory Verification & Acceptance Tests
 
-Create `tests/cpp/test_pose_buffer.cpp`, `tests/python/test_realtime_kinematics.py`, and `tests/python/test_realtime_sim_host.py`:
+Create/run `tests/cpp/test_pose_buffer.cpp` (**completed in `D-377`**), `tests/python/test_realtime_kinematics.py` (**completed in `D-377`**), `tests/python/test_realtime_sim_host.py` (`RTSIM-2..4`), and `tests/python/test_sim_cpp_acoustic_laws.py` + `tests/cpp/test_sim_acoustic_laws.cpp` (`RTSIM-5`):
 
-1. **Non-stop-and-hop S-turn & maneuvering reflector Doppler/phase test (`test_realtime_kinematics.py`):**
-   - Simulate an ownship executing a `0.8 deg/s` S-turn (yaw-rate reversal mid-window) while pinging a `10 m/s` target executing a `0.15 m/s^2` turn at `6 km` (`8 s` two-way flight).
-   - Compare `RTSIM-1` against an analytical per-sample (`fs = 48 kHz`) exact ray-integration reference: assert arrival time error `< 0.5 us`, matched-filter peak SNR loss `< 0.1 dB`, and Doppler range-rate error `< 0.02 m/s` (whereas static-$t_{\text{tx}}$ linear extrapolation fails by `> 4.5 m` in position and defocuses!).
-2. **3-D diving/climbing target bounce Doppler test (`test_realtime_kinematics.py`):**
-   - On a 2-path (`direct` + `surface_bounce`) scenario with a vertically diving submarine ($\mathbf{v}_{\text{tgt}} = (0, 0, +4.0)\text{ m/s}$), assert direct and surface-reflected paths exhibit opposite-sign vertical Doppler shifts matching $\mp f_0 \frac{2 v_z \sin\theta}{c}$ within `< 0.01 Hz` in both C++ and NumPy engines.
-3. **Phase-continuous passive chunk stitching test (`test_realtime_sim_host.py`):**
+1. **Non-stop-and-hop S-turn & maneuvering reflector Doppler/phase test (`test_realtime_kinematics.py` — Completed in `D-377`):**
+   - Verified $C^1$ Hermite `PoseRingBuffer` (`< 1e-12` quadratic exactness, $\pm\pi$ yaw unwrap), `8 s` maneuvering turn sub-ping `navigation.ins` synthesis (`Host` FP64 vs 48-bit `ds_float` Metal solver `< 5e-9 s`), and retarded hit-time $t_{\text{hit}}$ back-shift (`rel_err < 1e-5` vs exact ping-start waveform while eliminating `~40.3 m` stop-and-hop lag).
+2. **3-D diving/climbing target bounce Doppler test (`test_realtime_kinematics.py` — Completed in `D-377`):**
+   - Verified direct and surface-reflected paths on a vertically diving submarine exhibit opposite-sign vertical Doppler shifts matching $\mp f_0 \frac{2 v_z \sin\theta}{c}$ to `< 1e-14` in both C++ and NumPy engines (`0 ULP` unchanged on `free_field`).
+3. **Phase-continuous passive chunk stitching test (`test_realtime_sim_host.py` — `RTSIM-3`):**
    - Synthesise `10 x 0.5 s` passive chunks of a moving ship (`Wales–Heitmeyer` + `4`-blade `DEMON` + `120 Hz` tonal) and compare STFT / `TonalAnalyzer` SNR and DEMON blade rate against a single monolithic `5.0 s` record: assert zero boundary spectral splatter (`tonal SNR` within `0.2 dB`, bearing `< 0.05 deg`).
-4. **End-to-end closed-loop tick host test (`test_realtime_sim_host.py` + `examples/realtime_tick_simulation.py`):**
+4. **End-to-end closed-loop tick host test (`test_realtime_sim_host.py` + `examples/realtime_tick_simulation.py` — `RTSIM-2..4`):**
    - Stream `50 Hz` ticks for ownship + 2 maneuvering ships (one spawning mid-run at `t = 15 s`, one despawning at `t = 65 s`) over local UDP loopback into `tools/sonar_sim_host.py`; verify causal emission timestamps (`t_publish >= t_tx + T_win`), `2` confirmed `mover` tracks matching ground-truth WGS-84 & NED trajectories within `< 5 m`, and wall-clock execution faster than real time on GPU (`CUDA` / `Metal`).
+5. **C++20 vs Python coarse acoustic scattering law & `ReverbPower` parity gate (`test_sim_cpp_acoustic_laws.py` + `test_sim_acoustic_laws.cpp` — `RTSIM-5` / `sonar-wn94`):**
+   - Sweep grazing angles $\theta_i, \theta_s \in [0.5^\circ, 89^\circ]$, bistatic azimuths $\phi \in [0, \pi]$, frequencies $1\text{ kHz}..750\text{ kHz}$, winds $1..18\text{ m/s}$, and all sediment rows in `configs/sediments.yaml`: assert `< 1e-12` relative agreement (`< 1e-10` on `kirchhoff_integral` spline) between C++20 (`libs/sim`) and Python (`bottom.py`, `surface.py`, `timespread.py`, `reverb_relief.py`), and verify standalone `apps/sonar_sim_host` updates reverberation levels dynamically when `set_environment` changes `wind_speed` from `3 m/s` to `12 m/s` mid-mission.
+

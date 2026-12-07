@@ -486,9 +486,15 @@ def test_bragg_capillary_ultrasonic_reciprocity_positivity_and_whitecap_onset():
         assert gated_val < ungated_val
         assert 10.0 * np.log10(ungated_val / gated_val) > 2.0
 
-    # Resolver wiring in surface.py for opt-in surface reverberation models.
+    # Resolver wiring in surface.py and simulator.reverberation_item_strength for opt-in surface models.
+    from gpusonar.sim import simulator
     f_d99 = surface.surface_reverberation_strength({"model": "dahl_1999_bistatic", "wind_speed": 8.0}, 30.0e3, C)
     f_bragg = surface.surface_reverberation_strength({"model": "bragg_capillary", "wind_speed": 2.8}, 300.0e3, C)
     assert f_d99(np.radians(20.0), np.radians(35.0), 0.7) > 0.0
     assert f_bragg(np.radians(20.0), np.radians(35.0), 0.7) > 0.0
+    _, s_d99, _ = simulator.reverberation_item_strength({"model": "dahl_1999_bistatic", "wind_speed": 8.0, "boundary_z": 0.0}, 30.0e3, {"sound_speed": C})
+    _, s_bragg, _ = simulator.reverberation_item_strength({"model": "bragg_capillary", "wind_speed": 2.8, "boundary_z": 0.0}, 300.0e3, {"sound_speed": C})
+    assert s_d99(np.radians(20.0), np.radians(35.0), 0.7) == pytest.approx(f_d99(np.radians(20.0), np.radians(35.0), 0.7))
+    assert s_bragg(np.radians(20.0), np.radians(35.0), 0.7) == pytest.approx(f_bragg(np.radians(20.0), np.radians(35.0), 0.7))
+
 

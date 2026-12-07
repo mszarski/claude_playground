@@ -283,4 +283,23 @@ def test_sub_ping_ins_trajectory_and_retarded_target_kinematics():
     assert len(rec_own_buf.navigation.ins) >= 10
     assert abs(rec_own_buf.navigation.ins[0].t) < 1e-12
 
+    if core.cuda_available():
+        rec_host_man = simulator.simulate_ping(
+            sonar, None, scene_t0,
+            environment=env, scenario_time=10.0, noise_rms=0.0, adc=False,
+            ownship_pose_buffer=own_buf, target_pose_buffers={0: tbuf_acc},
+            ins_rate=20.0, backend=core.Backend.Host,
+        )
+        rec_cuda_man = simulator.simulate_ping(
+            sonar, None, scene_t0,
+            environment=env, scenario_time=10.0, noise_rms=0.0, adc=False,
+            ownship_pose_buffer=own_buf, target_pose_buffers={0: tbuf_acc},
+            ins_rate=20.0, backend=core.Backend.Cuda,
+        )
+        h_arr = rec_host_man.samples.array
+        d_arr = rec_cuda_man.samples.array
+        cuda_rel = np.linalg.norm(h_arr - d_arr) / max(float(np.linalg.norm(h_arr)), 1e-12)
+        assert cuda_rel < 1e-5
+
+
 
