@@ -760,7 +760,7 @@ void bind_simcpp(py::module_& m) {
       "sim_refracted_solve",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,
                      int max_order, int max_turns, double caustic_clip, const py::object& absorption, double tol,
-                     const ArrD& angle_grid) -> py::object {
+                     const ArrD& angle_grid, double frequency) -> py::object {
         const sim::refraction::Profile prof = make_profile(depth, speed, has_bottom);
         std::vector<double> att;
         if (!absorption.is_none()) {
@@ -774,7 +774,7 @@ void bind_simcpp(py::module_& m) {
         {
           py::gil_scoped_release release;
           s = sim::refraction::solve(prof, zs, z, r, max_order, max_turns, caustic_clip,
-                                     absorption.is_none() ? nullptr : att.data(), tol, grid);
+                                     absorption.is_none() ? nullptr : att.data(), tol, grid, frequency);
         }
         if (!s.any_bracket) return py::none();
         const auto n = static_cast<py::ssize_t>(s.size());
@@ -789,6 +789,7 @@ void bind_simcpp(py::module_& m) {
         d["n_surface"] = to_array(std::move(s.n_surface), {n});
         d["n_bottom"] = to_array(std::move(s.n_bottom), {n});
         d["turns"] = to_array(std::move(s.turns), {n});
+        d["n_caustic"] = to_array(std::move(s.n_caustic), {n});
         d["caustic"] = to_array<std::uint8_t, bool>(std::move(s.caustic), {n});
         d["kmah"] = to_array(std::move(s.kmah), {n});
         d["p"] = to_array(std::move(s.p), {n});
@@ -799,10 +800,10 @@ void bind_simcpp(py::module_& m) {
       },
       py::arg("depth"), py::arg("speed"), py::arg("has_bottom"), py::arg("zs"), py::arg("zt"), py::arg("horizontal_range"),
       py::arg("max_order"), py::arg("max_turns"), py::arg("caustic_clip"), py::arg("absorption"), py::arg("tol"),
-      py::arg("angle_grid"),
+      py::arg("angle_grid"), py::arg("frequency") = 0.0,
       "refraction.py `solve` in C++: eigenrays through the profile with knots (depth, speed) (the provider's "
       "LayeredProfile, built in Python) from depth zs to (zt, horizontal_range); a dict of flat arrays, or None "
-      "when no root is bracketed. `angle_grid` is refraction.ANGLE_GRID.");
+      "when no root is bracketed. `angle_grid` is refraction.ANGLE_GRID; `frequency` (> 0 Hz) regularises caustics.");
   m.def(
       "sim_refracted_ray_points",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& a, const ArrD& d0,

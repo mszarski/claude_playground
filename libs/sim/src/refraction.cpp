@@ -18,9 +18,26 @@ namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-constexpr double kPi = 3.141592653589793;  // np.pi
+constexpr double kPi = 3.141592653589793;            // np.pi
+constexpr double kAi0 = 0.3550280538878172;          // Ai(0) = 1 / (3^(2/3) Gamma(2/3))
+constexpr double kGamma54 = 0.9064024770554771;      // Gamma(5/4)
+constexpr double kXiA2 = 1.0 / ((2.0 * kPi * kAi0 * kAi0) * (2.0 * kPi * kAi0 * kAi0));
+constexpr double kPhiA3 = (9.0 * kPi * kPi) / (64.0 * (kGamma54 * kGamma54) * (kGamma54 * kGamma54));
+constexpr double kPearceyFloor = kPi / (2.0 * (kGamma54 * kGamma54));
 
 double clip(double v, double lo, double hi) { return std::min(std::max(v, lo), hi); }
+
+double catastrophe_scale(double u, double c) {
+  if (!(u > 0.0)) return 0.0;
+  if (u <= c) {
+    const double r = u / c;
+    const double r2 = r * r;
+    return std::sqrt(std::sqrt(r)) / std::pow(1.0 + r2 * r2, 0.0625);
+  }
+  const double w = c / u;
+  const double w2 = w * w;
+  return std::pow(1.0 + w2 * w2, -0.0625);
+}
 
 double log1p_ratio(double y) {
   if (std::abs(y) < 1e-8) return 1.0 - 0.5 * y;
@@ -135,6 +152,13 @@ int Profile::layer_index(double z) const {
   const auto it = std::upper_bound(depth.begin(), depth.end(), z);
   const int i = static_cast<int>(it - depth.begin()) - 1;
   return std::min(std::max(i, 0), n_layers - 1);
+}
+
+bool Profile::isovelocity() const {
+  for (const double v : speed) {
+    if (v != speed[0]) return false;
+  }
+  return true;
 }
 
 Ray make_ray(double a, double c_s) {
@@ -308,7 +332,7 @@ struct Bracket {
 
 Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, const std::vector<double>& horizontal_range,
                int max_order, int max_turns, double caustic_clip, const double* absorption, double tol,
-               const std::vector<double>& grid) {
+               const std::vector<double>& grid, double frequency) {
   const std::size_t n_pts = zt.size();
   if (horizontal_range.size() != n_pts) throw std::invalid_argument("refraction::solve: zt and range differ in length");
   std::vector<double> rng(n_pts), zt_direct(n_pts);
@@ -426,9 +450,10 @@ Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, co
   }
   // --- everything at the roots
   const double c_s = prof.c(zs);
+  const bool wave_caustics = (frequency > 0.0) && !prof.isovelocity();
   struct Row {
-    std::int64_t point, n_surface, n_bottom, turns, d0, m;
-    double a, t, l, x, amp, sin_arrival, p, att;
+    std::int64_t point, n_surface, n_bottom, turns, n_caustic, d0, m;
+    double a, abs_a, t, l, x, amp, q_go, sin_arrival, p, att;
     bool caustic, kmah;
   };
   std::vector<Row> rows;
@@ -461,28 +486,36 @@ Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, co
     // the mirror flip of each boundary reflection undone; a turning point is no flip (refraction.py)
     const double j_tube =
         deriv * static_cast<double>(d0[k]) * ft.sin_arrival * ((ft.n_surface + ft.n_bottom) % 2 == 0 ? 1.0 : -1.0);
-    const double denom = rng[pt] * std::abs(deriv) * std::abs(ft.sin_arrival);
+    const double q_go = std::abs(deriv) * std::abs(ft.sin_arrival);
+    const double denom = rng[pt] * q_go;
     const double intensity = denom > 0.0 ? (c_r / c_s) * std::cos(a) / denom : kInf;
     const double slant = std::hypot(rng[pt], zt_root[k] - zs);
     const double cr = caustic_clip / slant;
     const double cap = cr * cr;
+    const bool kmah = j_tube > 0.0;
+    const std::int64_t turns_i = ft.turns;
+    const std::int64_t post_caustic = (turns_i % 2 == 1) ? (j_tube > 0.0 ? 1 : 0) : (j_tube < 0.0 ? 1 : 0);
+    const std::int64_t n_caustic = turns_i > 0 ? (turns_i - 1) + post_caustic : 0;
     Row row;
     row.point = br[k].point;
     row.n_surface = ft.n_surface;
     row.n_bottom = ft.n_bottom;
-    row.turns = ft.turns;
+    row.turns = turns_i;
+    row.n_caustic = n_caustic;
     row.d0 = d0[k];
     row.m = m[k];
     row.a = static_cast<double>(d0[k]) * a;
+    row.abs_a = a;
     row.t = ft.t;
     row.l = ft.l;
     row.x = ft.x;
-    row.amp = std::sqrt(std::min(intensity, cap));
+    row.amp = wave_caustics ? std::sqrt(intensity) : std::sqrt(std::min(intensity, cap));
+    row.q_go = q_go;
     row.sin_arrival = ft.sin_arrival;
     row.p = ft.p;
     row.att = ft.att;
-    row.caustic = intensity > cap;
-    row.kmah = j_tube > 0.0;
+    row.caustic = wave_caustics ? false : (intensity > cap);
+    row.kmah = kmah;
     rows.push_back(row);
   }
   // np.lexsort((t, n_bottom, n_surface, turns, point)): stable
@@ -497,6 +530,11 @@ Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, co
     if (u.n_bottom != v.n_bottom) return u.n_bottom < v.n_bottom;
     return u.t < v.t;
   });
+  std::vector<double> kept_abs_a, kept_q_go;
+  if (wave_caustics) {
+    kept_abs_a.reserve(order.size());
+    kept_q_go.reserve(order.size());
+  }
   for (std::size_t q = 0; q < order.size(); ++q) {
     const Row& u = rows[order[q]];
     if (q > 0) {
@@ -516,12 +554,126 @@ Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, co
     out.n_surface.push_back(u.n_surface);
     out.n_bottom.push_back(u.n_bottom);
     out.turns.push_back(u.turns);
+    out.n_caustic.push_back(u.n_caustic);
     out.caustic.push_back(u.caustic ? 1 : 0);
     out.kmah.push_back(u.kmah ? 1 : 0);
     out.p.push_back(u.p);
     out.family_d0.push_back(u.d0);
     out.family_m.push_back(u.m);
     if (out.has_att) out.att.push_back(u.att);
+    if (wave_caustics) {
+      kept_abs_a.push_back(u.abs_a);
+      kept_q_go.push_back(u.q_go);
+    }
+  }
+  if (wave_caustics && !out.point.empty()) {
+    const double omega = 2.0 * kPi * frequency;
+    const double c_surf = prof.c(0.0);
+    const double c_bot = prof.c(prof.bottom);
+    const double g_s = std::abs(prof.gradient[static_cast<std::size_t>(prof.layer_index(zs))]);
+    const std::size_t n_out = out.point.size();
+    std::vector<std::uint8_t> in_multiplet(n_out, 0);
+    std::size_t p0 = 0;
+    while (p0 < n_out) {
+      const std::int64_t pt_id = out.point[p0];
+      std::size_t p1 = p0 + 1;
+      while (p1 < n_out && out.point[p1] == pt_id) ++p1;
+      // Group within [p0, p1) by (n_surface, n_bottom), sorted by signed launch angle `a`.
+      std::vector<std::uint8_t> visited(p1 - p0, 0);
+      for (std::size_t i = p0; i < p1; ++i) {
+        if (visited[i - p0] != 0) continue;
+        std::vector<std::size_t> idx;
+        for (std::size_t k = i; k < p1; ++k) {
+          if (visited[k - p0] == 0 && out.n_surface[k] == out.n_surface[i] && out.n_bottom[k] == out.n_bottom[i]) {
+            visited[k - p0] = 1;
+            idx.push_back(k);
+          }
+        }
+        if (idx.size() >= 2) {
+          std::stable_sort(idx.begin(), idx.end(), [&](std::size_t u, std::size_t v) { return out.a[u] < out.a[v]; });
+          std::size_t j = 0;
+          while (j < idx.size()) {
+            if (j + 2 < idx.size()) {
+              const std::size_t i0 = idx[j], i1 = idx[j + 1], i2 = idx[j + 2];
+              const std::int64_t nc0 = out.n_caustic[i0], nc1 = out.n_caustic[i1], nc2 = out.n_caustic[i2];
+              if (nc0 == nc2 && std::abs(nc1 - nc0) == 1 && std::abs(out.a[i2] - out.a[i0]) < 0.35) {
+                const double dphi = omega * std::abs(out.t[i1] - 0.5 * (out.t[i0] + out.t[i2]));
+                if (std::isfinite(out.amplitude[i0]) && std::isfinite(out.amplitude[i1]) &&
+                    std::isfinite(out.amplitude[i2]) && dphi > 0.0) {
+                  const double s = catastrophe_scale(dphi, kPhiA3);
+                  out.amplitude[i0] *= s;
+                  out.amplitude[i1] *= s;
+                  out.amplitude[i2] *= s;
+                  in_multiplet[i0] = in_multiplet[i1] = in_multiplet[i2] = 1;
+                  if (dphi <= kPhiA3) out.caustic[i0] = out.caustic[i1] = out.caustic[i2] = 1;
+                  j += 3;
+                  continue;
+                }
+              }
+            }
+            if (j + 1 < idx.size()) {
+              const std::size_t i0 = idx[j], i1 = idx[j + 1];
+              const std::int64_t nc0 = out.n_caustic[i0], nc1 = out.n_caustic[i1];
+              const bool same_dir = (out.sin_arrival[i0] * out.sin_arrival[i1] >= 0.0) ||
+                                    (std::max(std::abs(out.sin_arrival[i0]), std::abs(out.sin_arrival[i1])) < 0.2);
+              if (std::abs(nc1 - nc0) == 1 && std::abs(out.a[i1] - out.a[i0]) < 0.35 && same_dir) {
+                const double dphi = omega * std::abs(out.t[i1] - out.t[i0]);
+                const double xi = std::pow(0.75 * dphi, 2.0 / 3.0);
+                if (std::isfinite(out.amplitude[i0]) && std::isfinite(out.amplitude[i1]) && xi > 0.0) {
+                  const double s = catastrophe_scale(xi, kXiA2);
+                  out.amplitude[i0] *= s;
+                  out.amplitude[i1] *= s;
+                  in_multiplet[i0] = in_multiplet[i1] = 1;
+                  if (xi <= kXiA2) out.caustic[i0] = out.caustic[i1] = 1;
+                  j += 2;
+                  continue;
+                }
+              }
+            }
+            ++j;
+          }
+        }
+      }
+      // Pre-cusp single-ray grazing boundary-cusp floor + final caustic_clip cap for [p0, p1):
+      const auto pt_u = static_cast<std::size_t>(pt_id);
+      const double rk = rng[pt_u];
+      for (std::size_t k = p0; k < p1; ++k) {
+        const double zt_k = out.family_m[k] == 0 ? zt_direct[pt_u] : zt[pt_u];
+        if (in_multiplet[k] == 0 && (out.n_surface[k] + out.n_bottom[k] > 0)) {
+          const double g_r = std::abs(prof.gradient[static_cast<std::size_t>(prof.layer_index(zt_k))]);
+          const double g_loc = std::max(g_s, g_r);
+          if (g_loc > 0.0) {
+            const double sin_airy = std::pow(4.0 * g_loc / omega, 1.0 / 3.0);
+            const double sin_a = std::sin(kept_abs_a[k]);
+            const double sin_r = std::abs(out.sin_arrival[k]);
+            if (sin_a < sin_airy && sin_r < sin_airy) {
+              const double pk = out.p[k];
+              const double gb_s = out.n_surface[k] > 0 ? std::sqrt(std::max(1.0 - (pk * c_surf) * (pk * c_surf), 0.0)) : 0.0;
+              const double gb_b = out.n_bottom[k] > 0 ? std::sqrt(std::max(1.0 - (pk * c_bot) * (pk * c_bot), 0.0)) : 0.0;
+              const double gamma_bnd = std::max(gb_s, gb_b);
+              if (gamma_bnd > sin_airy) {
+                const double q_pearcey = kPearceyFloor * c_s / std::sqrt(4.0 * omega * g_loc * gamma_bnd);
+                const double q_go = kept_q_go[k];
+                const double q_max = std::max(q_go, q_pearcey);
+                const double rq = std::min(q_go, q_pearcey) / q_max;
+                const double rq2 = rq * rq;
+                const double q_eff = q_max * std::pow(1.0 + rq2 * rq2, 0.25);
+                const double cr_k = prof.c(zt_k);
+                out.amplitude[k] = std::sqrt((cr_k / c_s) * std::cos(kept_abs_a[k]) / (rk * q_eff));
+                if (q_go <= q_pearcey) out.caustic[k] = 1;
+              }
+            }
+          }
+        }
+        const double slant = std::hypot(rk, zt_k - zs);
+        const double cap_amp = caustic_clip / slant;
+        if (!(out.amplitude[k] <= cap_amp)) {
+          out.amplitude[k] = cap_amp;
+          out.caustic[k] = 1;
+        }
+      }
+      p0 = p1;
+    }
   }
   return out;
 }

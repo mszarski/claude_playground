@@ -410,3 +410,138 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
             reps = chain.run([r.copy() for r in shipped_records])
         d = max(reps[0]["detections"], key=lambda x: x["snr_db"])
         assert abs(d["elevation_deg"]) < 8.0 and not d["elevation_ambiguous"], (engine, d)
+
+
+# --- D-366: refracted tier cumulative KMAH caustic counts and gradient-duct cusp regularisation ----------------------------
+
+def test_refracted_cumulative_kmah_caustic_count_and_multiturn_bellhop_phase():
+    """D-366 (sonar-qxbw): `refraction.solve` tracks exact integer cumulative KMAH caustic passages `n_caustic` on both
+    NumPy and C++ engines (< 1e-12 parity), agreeing with `caustic_passages` interior leg walks across m = 0..5, applying
+    (+j)^m in exp(+i omega t) and (-j)^m in legacy_d36, and raising multi-turn sound-channel phase agreement against
+    Bellhop (0.5-6 km, up to 6 turns) from 56 % (0/1 kmah) to >= 95 % (measured 425/443 = 95.9 %; own_rays 460/466 = 98.7 %)."""
+    from gpusonar.sim import engine as sim_engine
+    from gpusonar.sim import own_rays as orr
+    from gpusonar.sim import refraction as rf
+    from gpusonar.sim.bellhop import OceanEnvironment, find_bellhop, run_bellhop
+
+    z_ch, c_ch = [0.0, 40.0, 200.0], [1504.0, 1496.0, 1512.0]
+    bottom = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}
+    prof = rf.LayeredProfile(z_ch, c_ch, 200.0)
+    ranges = np.arange(500.0, 6001.0, 100.0)
+    rr_grid, zz_grid = np.meshgrid(ranges, [25.0, 40.0, 60.0])
+    r_all, zt = rr_grid.ravel(), zz_grid.ravel()
+
+    sol_np = rf.solve_on("numpy", prof, 30.0, zt, r_all, 0, max_turns=6, frequency=12.0e3)
+    assert set(sol_np["n_caustic"].tolist()) >= {0, 1, 2, 3, 4, 5}
+    walked = rf.caustic_passages(prof, 30.0, np.abs(sol_np["a"]), sol_np["family_d0"], sol_np["family_m"],
+                                 zt[sol_np["point"]], k=64)
+    walked = np.where(walked % 2 != sol_np["kmah"] % 2, walked + 1, walked)
+    assert np.array_equal(sol_np["n_caustic"], walked)
+
+    if sim_engine.HAVE_CPP and hasattr(sim_engine.core, "sim_refracted_solve"):
+        sol_cpp = rf.solve_on("cpp", prof, 30.0, zt, r_all, 0, max_turns=6, frequency=12.0e3)
+        assert np.array_equal(sol_np["n_caustic"], sol_cpp["n_caustic"])
+        assert np.array_equal(sol_np["caustic"], sol_cpp["caustic"])
+        assert np.max(np.abs(sol_np["amplitude"] - sol_cpp["amplitude"])) < 1e-12
+        assert np.max(np.abs(sol_np["t"] - sol_cpp["t"])) < 1e-12
+
+    for conv, unit in (("exp_plus_iwt", 1j), ("legacy_d36", -1j)):
+        prov = rf.RefractedProvider(1500.0, {"depth": z_ch, "speed": c_ch}, bottom_z=200.0, bottom=bottom,
+                                    max_order=0, max_turns=6, reflection_phase=conv, engine="numpy")
+        es = prov.eigenrays([0.0, 0.0, 30.0], np.column_stack([r_all, np.zeros_like(r_all), zt]))
+        sol = prov.last
+        for target_m in (0, 1, 2, 3, 4, 5):
+            j = int(np.flatnonzero(sol["n_caustic"] == target_m)[0])
+            pt = int(sol["point"][j])
+            slot = int(np.flatnonzero(np.isclose(es.delay[pt], sol["t"][j], rtol=0.0, atol=1e-12))[0])
+            assert es.n_caustic[pt, slot] == target_m
+            assert es.amplitude[pt, slot] == pytest.approx(sol["amplitude"][j] * (unit ** (target_m % 4)), rel=1e-12)
+
+    env = OceanEnvironment(depth=200.0, ssp_depth=np.array(z_ch), ssp_speed=np.array(c_ch),
+                           bottom_speed=bottom["speed"], bottom_density=bottom["density"],
+                           bottom_attenuation=bottom["attenuation"])
+    depths = [25.0, 40.0, 60.0]
+    oracles = [("own_rays", orr.arrivals(env, 12.0e3, 30.0, np.array(depths), ranges, n_beams=801), 0.97)]
+    exe = find_bellhop()
+    if exe is not None:
+        oracles.append(("bellhop", run_bellhop(env, 12.0e3, 30.0, np.array(depths), ranges, executable=exe), 0.95))
+
+    for name, arr, min_frac in oracles:
+        scores = {}
+        for corr in (False, True):
+            prov = rf.RefractedProvider(1500.0, {"depth": z_ch, "speed": c_ch}, bottom_z=200.0, bottom=bottom,
+                                        max_order=0, max_turns=6, caustic_correction=corr)
+            agree, n = 0, 0
+            for iz, depth in enumerate(depths):
+                es = prov.eigenrays([0.0, 0.0, 30.0],
+                                    np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, depth)]))
+                sol = prov.last
+                for ir in range(len(ranges)):
+                    for k in np.flatnonzero(es.valid[ir]):
+                        same = np.flatnonzero((arr.n_surface[iz][ir] == es.n_surface[ir, k]) & (arr.n_bottom[iz][ir] == 0))
+                        if not len(same):
+                            continue
+                        j = same[np.argmin(np.abs(arr.delay[iz][ir][same] - es.delay[ir, k]))]
+                        if abs(arr.delay[iz][ir][j] - es.delay[ir, k]) > 5e-6:
+                            continue
+                        i = int(np.flatnonzero((sol["point"] == ir) & np.isclose(sol["t"], es.delay[ir, k], rtol=0, atol=1e-12))[0])
+                        if sol["caustic"][i]:
+                            continue
+                        n += 1
+                        agree += int(abs(np.degrees(np.angle(es.amplitude[ir, k] / arr.amplitude[iz][ir][j]))) < 20.0)
+            scores[corr] = (agree, n)
+        assert scores[True][1] > 300, (name, scores)
+        assert scores[False][0] < 0.65 * scores[False][1], (name, scores)
+        assert scores[True][0] >= min_frac * scores[True][1], (name, scores)
+
+
+def test_refracted_gradient_duct_cusp_regularization_and_cpp_numpy_parity():
+    """D-366 (sonar-ljvs): near-grazing surface gradient duct (1500 to 1530 m/s over 60 m; zs = zt = 10 m, f = 1 kHz)
+    forms an A3 Pearcey cusp at R0 = 490.31 m. At R = 500 m three 1-surface-bounce rays coalesce within 0.43 us:
+    unregularised geometric optics (`caustic_correction=False`) leaves them unflagged and 15.9 dB above SPARC's
+    3.9808e-3 wave-equation amplitude; default catastrophe regularisation flags all three `caustic=True`, brings the
+    coherent sum within 1.6 dB of SPARC, leaves R = 300 m unflagged within 0.3 dB, and matches bit-for-bit (< 1e-12)
+    between NumPy and C++."""
+    from gpusonar.sim import engine as sim_engine
+    from gpusonar.sim import refraction as rf
+
+    profile = {"depth": [0.0, 60.0], "speed": [1500.0, 1530.0]}
+    bottom = {"speed": 1800.0, "density": 1.8, "attenuation": 0.0}
+    ranges = np.array([300.0, 400.0, 500.0])
+    pts = np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, 10.0)])
+    engines = ("numpy", "cpp") if (sim_engine.HAVE_CPP and hasattr(sim_engine.core, "sim_refracted_solve")) else ("numpy",)
+
+    by_mode = {}
+    for corr in (False, True):
+        per_eng = {}
+        for eng in engines:
+            prov = rf.RefractedProvider(1505.0, profile, bottom_z=60.0, bottom=bottom, max_order=2, max_turns=8,
+                                        frequency=1000.0, caustic_correction=corr, engine=eng)
+            per_eng[eng] = (prov.eigenrays([0.0, 0.0, 10.0], pts), prov.last)
+        if len(engines) == 2:
+            es_np, sol_np = per_eng["numpy"]
+            es_cpp, sol_cpp = per_eng["cpp"]
+            assert np.array_equal(sol_np["caustic"], sol_cpp["caustic"])
+            assert np.array_equal(sol_np["n_caustic"], sol_cpp["n_caustic"])
+            assert np.max(np.abs(sol_np["amplitude"] - sol_cpp["amplitude"])) < 1e-12
+            assert np.max(np.abs(es_np.amplitude[es_np.valid] - es_cpp.amplitude[es_cpp.valid])) < 1e-12
+        by_mode[corr] = per_eng[engines[0]]
+
+    def ns1_coherent(es, row):
+        sel = es.valid[row] & (es.n_surface[row] == 1) & (es.n_bottom[row] == 0)
+        val = np.sum(es.amplitude[row, sel] * np.exp(-2j * np.pi * 1000.0 * es.delay[row, sel]))
+        return float(np.abs(val)), int(np.sum(sel)), int(np.sum(es.caustic[row, sel]))
+
+    es_old, _ = by_mode[False]
+    es_new, _ = by_mode[True]
+    amp_old_500, n_500, flag_old_500 = ns1_coherent(es_old, 2)
+    amp_new_500, n_500_new, flag_new_500 = ns1_coherent(es_new, 2)
+    assert n_500 == n_500_new == 3
+    assert flag_old_500 == 0 and flag_new_500 == 3
+    assert amp_old_500 > 0.024                                                    # > 15 dB above SPARC (3.9808e-3)
+    assert abs(20.0 * np.log10(amp_new_500 / 3.9808e-3)) < 1.6                    # measured +1.48 dB vs SPARC
+
+    amp_old_300, n_300, flag_old_300 = ns1_coherent(es_old, 0)
+    amp_new_300, _, flag_new_300 = ns1_coherent(es_new, 0)
+    assert n_300 == 1 and flag_old_300 == 0 and flag_new_300 == 0
+    assert abs(20.0 * np.log10(amp_new_300 / amp_old_300)) < 0.3

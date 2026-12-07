@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "sonar/sim/paths.hpp"
+#include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
 
 using sonar::Backend;
@@ -887,4 +888,110 @@ TEST(PlaneImages, RefusesWhatItWouldHaveToAssume) {
   EXPECT_THROW(sim::plane_image_eigenrays(no_bottom, source, point.data(), 1), std::invalid_argument);
   EXPECT_THROW(sim::make_plane(sim::PlaneKind::Wall, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.5, 0.0}),
                std::invalid_argument);
+}
+
+TEST(Refraction, CumulativeKmahCausticCountAndDuctCuspRegularization) {
+  // Build the solver's bracketing fan (matching refraction.py ANGLE_GRID).
+  std::vector<double> grid;
+  for (int i = 0; i < 90; ++i) {
+    grid.push_back(1e-14 * std::pow(2e-3 / 1e-14, static_cast<double>(i) / 89.0));
+  }
+  for (double a = 2e-3; a < 1.4; a += 5e-4) grid.push_back(a);
+  const double steep0 = 0.5 * kPi - 1.4;
+  for (int i = 0; i < 80; ++i) {
+    grid.push_back(0.5 * kPi - steep0 * std::pow(1e-10 / steep0, static_cast<double>(i) / 79.0));
+  }
+  std::sort(grid.begin(), grid.end());
+  grid.erase(std::unique(grid.begin(), grid.end()), grid.end());
+
+  // 1. Bug A (D-366, sonar-qxbw): cumulative integer KMAH caustic passages m in {0, 1, 2, 3} in a compact V-channel
+  // (1620 m/s at 0 and 60 m, 1500 m/s on the axis at 30 m; source and receiver at 20 m).
+  sim::refraction::Profile chan;
+  chan.depth = {0.0, 30.0, 60.0};
+  chan.speed = {1620.0, 1500.0, 1620.0};
+  chan.gradient = {-4.0, 4.0};
+  chan.bottom = 60.0;
+  chan.has_bottom = true;
+  chan.n_layers = 2;
+
+  const std::vector<double> zt_ch{20.0, 20.0, 20.0, 20.0};
+  const std::vector<double> rng_ch{200.0, 500.0, 600.0, 900.0};
+  const auto sol_ch = sim::refraction::solve(chan, 20.0, zt_ch, rng_ch, 0, 5, 10.0, nullptr, 1e-11, grid, 1000.0);
+  ASSERT_TRUE(sol_ch.any_bracket);
+
+  bool saw_nc[4] = {false, false, false, false};
+  bool saw_600_three_turn = false;
+  for (std::size_t k = 0; k < sol_ch.size(); ++k) {
+    const std::int64_t nc = sol_ch.n_caustic[k];
+    if (nc >= 0 && nc < 4) saw_nc[nc] = true;
+    // Parity invariant: n_caustic % 2 always equals the end-of-ray tube parity kmah (except right on an even turn).
+    if (std::abs(sol_ch.sin_arrival[k]) > 1e-12) {
+      EXPECT_EQ(nc % 2, static_cast<std::int64_t>(sol_ch.kmah[k])) << k;
+    }
+    if (sol_ch.point[k] == 2 && sol_ch.turns[k] == 3) {
+      // At 600 m the 3-turn path has kmah == 0 (even parity) and n_caustic == 2 (flipping phase by 180 deg, (-1)).
+      EXPECT_EQ(sol_ch.kmah[k], 0);
+      EXPECT_EQ(nc, 2);
+      saw_600_three_turn = true;
+    }
+  }
+  EXPECT_TRUE(saw_600_three_turn);
+  for (int m = 0; m < 4; ++m) EXPECT_TRUE(saw_nc[m]) << "missing n_caustic=" << m;
+
+  // 2. Bug B (D-366, sonar-ljvs): near-grazing surface gradient duct (1500 to 1530 m/s over 60 m; zs = zt = 10 m)
+  // forms an A3 Pearcey cusp at R0 = 2 c_s sqrt(1 - (c0/c_s)^2) / g = 490.306 m. At R = 500 m, 1 kHz, three
+  // 1-surface-bounce rays coalesce within 0.43 us: unregularised geometric optics overshoots SPARC (3.98e-3) by
+  // 15.9 dB (~2.49e-2, unflagged caustic == 0); finite-frequency regularisation flags all three caustic == 1 and
+  // brings the coherent triplet within 1.5 dB of SPARC while leaving R = 300 m unflagged and within 0.3 dB.
+  sim::refraction::Profile duct;
+  duct.depth = {0.0, 60.0};
+  duct.speed = {1500.0, 1530.0};
+  duct.gradient = {0.5};
+  duct.bottom = 60.0;
+  duct.has_bottom = true;
+  duct.n_layers = 1;
+
+  const std::vector<double> zt_d{10.0, 10.0};
+  const std::vector<double> rng_d{300.0, 500.0};
+  const auto sol_go = sim::refraction::solve(duct, 10.0, zt_d, rng_d, 2, 8, 10.0, nullptr, 1e-11, grid, 0.0);
+  const auto sol_wv = sim::refraction::solve(duct, 10.0, zt_d, rng_d, 2, 8, 10.0, nullptr, 1e-11, grid, 1000.0);
+  ASSERT_EQ(sol_go.size(), sol_wv.size());
+
+  const auto coherent_ns1_sum = [](const sim::refraction::Solution& s, std::int64_t pt, int& count, int& flagged) {
+    std::complex<double> sum{0.0, 0.0};
+    count = 0;
+    flagged = 0;
+    const std::complex<double> j_unit{0.0, 1.0};
+    for (std::size_t k = 0; k < s.size(); ++k) {
+      if (s.point[k] == pt && s.n_surface[k] == 1 && s.n_bottom[k] == 0) {
+        std::complex<double> ph{1.0, 0.0};
+        for (std::int64_t c = 0; c < (s.n_caustic[k] % 4); ++c) ph *= j_unit;
+        const double surf_sign = -1.0;  // pressure-release surface, n_surface == 1
+        const double carrier_phase = -2.0 * kPi * 1000.0 * s.t[k];  // exp(+i omega (t - tau)) -> exp(-i omega tau)
+        sum += surf_sign * s.amplitude[k] * ph * std::polar(1.0, carrier_phase);
+        ++count;
+        if (s.caustic[k] != 0) ++flagged;
+      }
+    }
+    return std::abs(sum);
+  };
+
+  int n_go_500 = 0, flag_go_500 = 0, n_wv_500 = 0, flag_wv_500 = 0;
+  const double amp_go_500 = coherent_ns1_sum(sol_go, 1, n_go_500, flag_go_500);
+  const double amp_wv_500 = coherent_ns1_sum(sol_wv, 1, n_wv_500, flag_wv_500);
+  EXPECT_EQ(n_go_500, 3);
+  EXPECT_EQ(n_wv_500, 3);
+  EXPECT_EQ(flag_go_500, 0);   // unflagged before fix (each ray ~5-7.4 / R < 10 / R caustic_clip)
+  EXPECT_EQ(flag_wv_500, 3);   // all 3 coalescing cusp rays flagged caustic == 1 with fix
+  EXPECT_GT(amp_go_500, 0.024);
+  // SPARC 1 kHz wave-equation amplitude at 500 m for this triplet is 3.98e-3 (2 * |cfit| in 1/R units): within 1.6 dB.
+  const double err_db_wv = std::abs(20.0 * std::log10(amp_wv_500 / 3.9808e-3));
+  EXPECT_LT(err_db_wv, 1.6);
+
+  int n_wv_300 = 0, flag_wv_300 = 0, n_go_300 = 0, flag_go_300 = 0;
+  const double amp_go_300 = coherent_ns1_sum(sol_go, 0, n_go_300, flag_go_300);
+  const double amp_wv_300 = coherent_ns1_sum(sol_wv, 0, n_wv_300, flag_wv_300);
+  EXPECT_EQ(n_wv_300, 1);
+  EXPECT_EQ(flag_wv_300, 0);   // well before the cusp (R = 300 m << R0 = 490.3 m): not flagged caustic
+  EXPECT_LT(std::abs(20.0 * std::log10(amp_wv_300 / amp_go_300)), 0.3);
 }

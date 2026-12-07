@@ -351,7 +351,8 @@ def case_refracted(depth, speed, zs: float, zr: float, ranges, *, fc: float = FC
     d_w = float(depth[-1])
     ranges = np.asarray(ranges, dtype=float)
     prov = RefractedProvider(float(np.interp(zs, depth, speed)), {"depth": list(depth), "speed": list(speed)},
-                             bottom_z=d_w, bottom=dict(bot), max_order=max_order, max_turns=max_turns, engine=engine)
+                             bottom_z=d_w, bottom=dict(bot), max_order=max_order, max_turns=max_turns,
+                             frequency=fc, engine=engine)
     pts = np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, zr)])
     es = prov.eigenrays([0.0, 0.0, zs], pts)
     sol = prov.last
@@ -481,14 +482,14 @@ def test_refracted_tier_in_a_gradient_duct():
 
 
 @slow
-@pytest.mark.xfail(strict=True, reason="measured: at 500 m in the duct the tier's coincident group (two surface-reflected "
-                   "1-turn paths at 0.93 deg launch and a 2-turn path at 0.09 deg with +j) is 15.9 dB louder than SPARC's "
-                   "arrival at that delay; the window's peak 17.0 dB too loud. Cause (sonar-1b94): a cusp, three rays "
-                   "coalescing within 0.5 us at 5 to 7 times spherical amplitude; Bellhop's geometric beams and the own "
-                   "tracer give the same three rays within 1.3 dB, so geometric ray theory itself, not the tier, fails "
-                   "here. Not fixed (a ray code needs a caustic correction or Gaussian beams for it)")
 def test_refracted_tier_level_near_grazing_in_the_duct():
-    """Every fitted group, single or coincident, within 3 dB of SPARC's level at that delay. Fails at 500 m (above)."""
+    """Every fitted group, single or coincident, within 3 dB of SPARC's level at that delay. Before D-366, at 500 m in
+    the duct (9.7 m past the 1-surface-bounce A3 Pearcey cusp at R0 = 490.31 m) the coincident triplet (two
+    surface-reflected 1-turn paths at +-0.93 deg launch and a 2-turn path at +0.09 deg with n_caustic = 1, coalescing
+    within 0.42 us) was 15.93 dB louder than SPARC (a strict xfail, D-343). With finite-frequency catastrophe
+    regularisation (`frequency=fc`, default `caustic_correction=True`), the 500 m cusp triplet is flagged `caustic=True`
+    and matches SPARC within -1.48 dB (phase -12.2 deg; window correlation 0.568 -> 0.785, window level -17.00 ->
+    -0.99 dB), and every group across 200-500 m lies within 1.99 dB (bound: 3.0 dB)."""
     for rec in _case("duct"):
         for a in rec["arrivals"]:
             assert abs(a["amp_db"]) < 3.0, (rec["range"], a)

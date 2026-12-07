@@ -32,6 +32,8 @@ struct Profile {
   double c(double z) const;
   /// clip(searchsorted(depth, z, 'right') - 1, 0, n_layers - 1).
   int layer_index(double z) const;
+  /// np.all(speed == speed[0]).
+  bool isovelocity() const;
 };
 
 /// (p, sin^2 a, c_s) of a launch grazing angle a at a source where the speed is c_s.
@@ -73,14 +75,14 @@ double family_x(const Profile& prof, double zs, double a, int d0, int m, double 
 struct Solution {
   bool any_bracket = false;  ///< false: NumPy returns None
   bool has_att = false;
-  std::vector<std::int64_t> point, n_surface, n_bottom, turns, family_d0, family_m;
+  std::vector<std::int64_t> point, n_surface, n_bottom, turns, n_caustic, family_d0, family_m;
   std::vector<double> a, t, l, x, amplitude, sin_arrival, p, att;
   std::vector<std::uint8_t> caustic, kmah;
   std::size_t size() const { return point.size(); }
 };
 Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, const std::vector<double>& horizontal_range,
                int max_order, int max_turns, double caustic_clip, const double* absorption, double tol,
-               const std::vector<double>& angle_grid);
+               const std::vector<double>& angle_grid, double frequency = 0.0);
 
 /// [R, n + 1, 2] (horizontal distance, depth) along each eigenray, row-major.
 std::vector<double> ray_points(const Profile& prof, double zs, const std::vector<double>& a, const std::vector<double>& d0,
