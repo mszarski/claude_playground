@@ -758,3 +758,14 @@ shipped result moves. The two sites, and Quinault (fine sand, sigma2 0.001) and 
 City (coarse sand), are named site rows used only when named. The recommendation of section 0 (option E) stands;
 the evidence for "the class value is low" is a little stronger at the upper end (+7.0 dB at one bimodal site) and
 unchanged in kind (one paper, two sites).
+
+## Addendum 2026-12-07 (`SIM-4`, `sonar-cct8`, `sonar-uc2c`): `small_slope` vs `williams_jackson_1998` and `spectral_3d` bistatic volume
+
+What differs or remains unmeasured first:
+
+- **Roughness join (`small_slope` default vs opt-in `williams_jackson_1998`):** Both models are `confirmed` in primary print (J&R 2007 eq. `(13.11)` vs Williams and Jackson 1998 eq. `(10)` smooth minimum `(sigma_kr^-2 + sigma_pr^-2)^(-1/2)`). Where Kirchhoff falls below perturbation theory on rough sands at intermediate backscatter grazing (`20–45 deg`), `williams_jackson_1998` follows the smaller Kirchhoff term rather than the perturbation/SSA plateau (`ours`, computed with `python/gpusonar/sim/bottom.py`, `c_w = 1500 m/s`):
+  - `williams_jackson_1998_panama_city` (`40 kHz`, roughness term): `-6.1 dB` below `small_slope` at `20 deg` backscatter (`-29.80` vs `-23.72 dB`), `-10.2 dB` at `35 deg`, within `0.2 dB` at `5 deg` and `0.0 dB` at exact specular (`docs/references/bottom_bistatic_williams_jackson_1998.md` Sec. 4 item 1).
+  - `medium_sand` (`30 kHz`, roughness term): `-6.8 dB` below `small_slope` at `30 deg` backscatter (`-32.27` vs `-25.49 dB`), `-3.1 dB` at `20 deg`, `-8.4 dB` at `45 deg`, within `0.15 dB` at `5 deg`.
+- **3-D spectral bistatic volume (`stockhausen` default vs opt-in `spectral_3d`):** J&R eqs. `(14.10)`, `(14.13)–(14.19)`, `(14.26)–(14.28)` (`confirmed`) replace the angle-independent `sigma2` volume cross section with a 3-D power-law heterogeneity spectrum parameterized by `(w3, gamma3, mu, rho_rk, anisotropy_z, cutoff_k0)`. Evaluated on J&R Fig. 14.3's mud parameters (`35 kHz`, `c_w = 1500 m/s`, `rho = 1.5`, `nu = 0.98`, `delta = 0.01`, `gamma3 = 3.0`, `w3 = 5.0e-4`, `mu = 1.0`, `grazing_in = grazing_out = 20 deg`, `confirmed` inputs; `ours` evaluation):
+  - Forward scatter (`azimuth = 0 deg`) minus backscatter (`azimuth = 180 deg`) is `-4.05 dB` for anti-correlated fluctuations (`rho_rk = -1.0`) versus `+10.96 dB` for uncorrelated fluctuations (`rho_rk = 0.0`) — a `15.01 dB` forward-to-backscatter ratio shift (`-4.0` vs `+10.6 dB` at `azimuth = 10 deg`, matching `[N4]` Sec. 3.6), whereas `stockhausen` is `0.00 dB` across all bistatic azimuths.
+- **Defaults unchanged (per `D-86` and `D-229`):** `DEFAULT_ROUGHNESS_MODEL = "small_slope"` (J&R 2007 p. 336 recommendation, `confirmed`) and `volume_model = "stockhausen"` stay the defaults (`0 ULP` change to all shipped scenarios). `spectral_3d` and `williams_jackson_1998` stay opt-in because no sediment-class table exists for `(w3, gamma3, mu)` and `rho_rk` is unmeasured in field cores (J&R p. 389, `confirmed`).

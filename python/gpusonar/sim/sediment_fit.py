@@ -285,6 +285,7 @@ class SedimentFit:
     # Fitted parameters that ended on a bound: {key: {"bound": value, "side": "low" | "high", "kind": "prior bound"
     # | "search limit"}}. Such a value is set by the bound, not measured (also in `unconstrained` and `notes`).
     on_bound: dict = field(default_factory=dict)
+    volume_model: str = "stockhausen"
 
     def prediction_std_db(self, grazing_deg, frequency) -> np.ndarray:
         """1 sigma of the predicted backscattering strength (dB) at the given angles and frequencies,
@@ -296,14 +297,18 @@ class SedimentFit:
         f = np.broadcast_to(np.asarray(frequency, dtype=float).ravel(), g.shape).copy()
         keys = self.fitted
         held = {k: v for k, v in self.params.items() if k not in keys}
+        if self.held:
+            for k, v in self.held.items():
+                if k not in keys and k not in held:
+                    held[k] = v
         x = _pack(self.params, keys)
         jac = np.empty((len(g), len(keys)))
         for j in range(len(keys)):
             h = 1e-4 * max(1.0, abs(x[j]))
             up, dn = x.copy(), x.copy()
             up[j], dn[j] = x[j] + h, x[j] - h
-            jac[:, j] = (_model_db(_unpack(up, keys, held), g, f, self.sound_speed, self.roughness_model)
-                         - _model_db(_unpack(dn, keys, held), g, f, self.sound_speed, self.roughness_model)) / (2.0 * h)
+            jac[:, j] = (_model_db(_unpack(up, keys, held), g, f, self.sound_speed, self.roughness_model, self.volume_model)
+                         - _model_db(_unpack(dn, keys, held), g, f, self.sound_speed, self.roughness_model, self.volume_model)) / (2.0 * h)
         return np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", jac, self.covariance, jac), 0.0))
 
     def factor(self, key: str) -> float:
@@ -312,8 +317,9 @@ class SedimentFit:
         return float(10.0 ** self.std[key]) if self.std[key] < 300.0 else float("inf")
 
     def model_db(self, grazing_deg, frequency):
-        return _model_db(self.params, np.radians(np.asarray(grazing_deg, dtype=float)), np.asarray(frequency, dtype=float),
-                         self.sound_speed, self.roughness_model)
+        par = dict(self.params, **({k: v for k, v in (self.held or {}).items() if k not in self.params}))
+        return _model_db(par, np.radians(np.asarray(grazing_deg, dtype=float)), np.asarray(frequency, dtype=float),
+                         self.sound_speed, self.roughness_model, self.volume_model)
 
     def yaml_row(self, name: str, data_source: str) -> str:
         """An entry for configs/sediments.yaml. `status: fitted (...)`; parameters the data do
@@ -325,8 +331,10 @@ class SedimentFit:
             lines.append(f"  unconfirmed_fields: [{', '.join(self.unconstrained)}]")
         held = [k for k in bottom.SEDIMENT_KEYS if k not in self.fitted]
         freqs = ", ".join(f"{f / 1e3:g}" for f in self.frequencies)
+        model_tag = (f"{self.roughness_model} roughness model" if self.volume_model == "stockhausen"
+                     else f"{self.roughness_model} roughness, {self.volume_model} volume model")
         lines += ["  source: >-",
-                  f"    Fitted by tools/fit_sediment.py ({self.roughness_model} roughness model) to {self.n_points} values of",
+                  f"    Fitted by tools/fit_sediment.py ({model_tag}) to {self.n_points} values of",
                   f"    backscattering strength, {self.grazing_deg[0]:g} to {self.grazing_deg[1]:g} degrees grazing, at {freqs} kHz:",
                   f"    {data_source}. Held: {', '.join(held) if held else 'nothing'}.",
                   "  fit:",
@@ -354,21 +362,24 @@ class SedimentFit:
         return "\n".join(lines) + "\n"
 
 
-def _model_db(params: dict, grazing, frequency, sound_speed: float, roughness_model: str):
+def _model_db(params: dict, grazing, frequency, sound_speed: float, roughness_model: str, volume_model: str = "stockhausen"):
     out = np.empty(grazing.shape)
+    extra = {} if volume_model == "stockhausen" else {"volume_model": volume_model}
     for f in np.unique(frequency):
         m = frequency == f
-        out[m] = bottom.backscattering_strength_db(grazing[m], float(f), sound_speed, roughness_model=roughness_model, **params)
+        out[m] = bottom.backscattering_strength_db(grazing[m], float(f), sound_speed, roughness_model=roughness_model,
+                                                   **extra, **params)
     return out
 
 
-def _shares(params: dict, grazing, frequency, sound_speed: float, roughness_model: str):
+def _shares(params: dict, grazing, frequency, sound_speed: float, roughness_model: str, volume_model: str = "stockhausen"):
     """Roughness intensity / total intensity at each data point."""
     share = np.empty(grazing.shape)
+    extra = {} if volume_model == "stockhausen" else {"volume_model": volume_model}
     for f in np.unique(frequency):
         m = frequency == f
         r = np.asarray(bottom.roughness_strength(grazing[m], grazing[m], float(f), sound_speed, roughness_model=roughness_model, **params))
-        v = np.asarray(bottom.volume_strength(grazing[m], grazing[m], float(f), sound_speed, **params))
+        v = np.asarray(bottom.volume_strength(grazing[m], grazing[m], float(f), sound_speed, **extra, **params))
         share[m] = r / np.maximum(r + v, 1e-300)
     return share
 
@@ -412,9 +423,14 @@ def _row(sediment, sediment_file, row_prior: bool, geo: dict, bounds, bounds_sou
     return geo, bounds, bounds_source
 
 
+DEFAULT_VOLUME_MODEL = "stockhausen"
+SPECTRAL_VOLUME_KEYS = bottom.VOLUME_SPECTRAL_KEYS + bottom.SPECTRAL_3D_OPTIONAL_KEYS
+
+
 def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: float | None = None, delta: float | None = None,
         sound_speed: float = NOMINAL_SOUND_SPEED,
-        sigma_db=None, fit_geoacoustic: bool = False, roughness_model: str = DEFAULT_ROUGHNESS_MODEL, start: dict | None = None,
+        sigma_db=None, fit_geoacoustic: bool = False, roughness_model: str = DEFAULT_ROUGHNESS_MODEL,
+        volume_model: str = DEFAULT_VOLUME_MODEL, start: dict | None = None,
         n_starts: int = 12, seed: int = 0, independent_samples=None, bounds: dict | None = None,
         bounds_source: str | None = None, hold: dict | None = None, sample_error: str = "book",
         sediment: str | None = None, sediment_file=None, row_prior: bool = True) -> SedimentFit:
@@ -426,7 +442,10 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
     Several starts are tried and the best kept, because the dB misfit has local minima.
     `roughness_model` is recorded in the result and the row: `DEFAULT_ROUGHNESS_MODEL`
     ("small_slope", the forward model's default) unless given; "perturbation" was the default
-    before A10 and reproduces those fits. Below about 60 degrees the two agree to a few tenths
+    before A10 and reproduces those fits. `volume_model` defaults to `"stockhausen"` (bit-identical
+    when omitted) and accepts any model in `bottom.VOLUME_MODELS` (spectral volume parameters
+    `w3`, `gamma3`, `mu`, `rho_rk`, `anisotropy_z`, `cutoff_k0` may be held via `hold` or read from
+    a named `sediment`'s `volume_spectral:` block). Below about 60 degrees the two agree to a few tenths
     of a dB; above, only small-slope is valid. Every model but "perturbation" needs
     2 < gamma2 < 4: bounds or a held gamma2 outside that are refused. A small-slope fit builds a
     Kirchhoff table at every new gamma2: seconds, not a fraction of one.
@@ -446,6 +465,11 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
     given are the row's, and unless `bounds` are given the row's default prior (`row_prior_bounds`) is
     applied, as by tools/fit_sediment.py --sediment; `row_prior=False` applies none (--no-prior-bounds).
     rho, nu, delta are required unless a row is named."""
+    if volume_model not in bottom.VOLUME_MODELS:
+        import difflib
+        near = difflib.get_close_matches(str(volume_model), bottom.VOLUME_MODELS, n=1)
+        raise ValueError(f"fit: volume_model {volume_model!r}: unknown" + (f"; did you mean {near[0]!r}?" if near else
+                         f" (known: {', '.join(bottom.VOLUME_MODELS)})"))
     geo, bounds, bounds_source = _row(sediment, sediment_file, row_prior, {"rho": rho, "nu": nu, "delta": delta},
                                       bounds, bounds_source)
     if any(v is None for v in geo.values()):
@@ -486,7 +510,18 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
         raise ValueError(f"fit: roughness_model {roughness_model!r}: unknown" + (f"; did you mean {near[0]!r}?" if near else
                          f" (known: {', '.join(fittable)})"))
     hold = dict(hold or {})
-    _refuse_unknown(hold, bottom.SEDIMENT_KEYS, "fit: hold.")
+    allowed_hold = bottom.SEDIMENT_KEYS + (SPECTRAL_VOLUME_KEYS if volume_model in (bottom.WILLIAMS_JACKSON_1998, bottom.SPECTRAL_3D) else ())
+    _refuse_unknown(hold, allowed_hold, "fit: hold.")
+    if volume_model in (bottom.WILLIAMS_JACKSON_1998, bottom.SPECTRAL_3D):
+        if sediment is not None and any(k not in hold for k in bottom.VOLUME_SPECTRAL_KEYS):
+            for k, v in bottom.volume_spectral(sediment, sediment_file).items():
+                hold.setdefault(k, v)
+        missing_spec = [k for k in bottom.VOLUME_SPECTRAL_KEYS if k not in hold]
+        if missing_spec:
+            raise ValueError(f"fit: volume_model {volume_model!r} needs w3, gamma3 and mu (missing {missing_spec}) "
+                             "in `hold` or from a `sediment` row with a `volume_spectral:` block")
+        if volume_model == bottom.SPECTRAL_3D:
+            bottom._check_spectral_3d_params(hold.get("rho_rk", -1.0), hold.get("anisotropy_z", 1.0), hold.get("cutoff_k0", 0.0))
     active = dict(BOUNDS)
     if bounds is not None:
         _refuse_unknown(bounds, bottom.SEDIMENT_KEYS, "fit: bounds.")
@@ -494,12 +529,13 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
             if not (np.isfinite(b_lo) and np.isfinite(b_hi) and b_lo < b_hi) or (k in LOG_KEYS and b_lo <= 0.0):
                 raise ValueError(f"fit: bounds.{k}: need finite low < high" + (" and low > 0" if k in LOG_KEYS else ""))
             active[k] = (float(b_lo), float(b_hi))
-    if roughness_model != "perturbation":
+    if roughness_model != "perturbation" or volume_model == bottom.MOURAD_JACKSON_1989:
         # The structure function of a power-law spectrum exists only for 2 < gamma2 < 4 (bottom.structure_constant):
         # outside it every step would raise, and the starts would fail one by one without saying why.
         g_lo, g_hi = (hold["gamma2"],) * 2 if "gamma2" in hold else active["gamma2"]
         if not 2.0 < g_lo <= g_hi < 4.0:
-            raise ValueError(f"fit: roughness_model {roughness_model!r} needs 2 < gamma2 < 4; gamma2 is "
+            which = f"roughness_model {roughness_model!r}" if roughness_model != "perturbation" else f"volume_model {volume_model!r}"
+            raise ValueError(f"fit: {which} needs 2 < gamma2 < 4; gamma2 is "
                              + (f"held at {g_lo:g}" if "gamma2" in hold else f"bounded by {g_lo:g} to {g_hi:g}")
                              + " (use roughness_model 'perturbation')")
     weight = np.ones(len(y)) if sigma_db is None else 1.0 / np.broadcast_to(np.asarray(sigma_db, dtype=float).ravel(), y.shape)
@@ -514,7 +550,7 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
     hi = _pack({k: active[k][1] for k in keys}, keys)
 
     def residual(x):
-        return weight * (_model_db(_unpack(x, keys, held), g, f, sound_speed, roughness_model) - y)
+        return weight * (_model_db(_unpack(x, keys, held), g, f, sound_speed, roughness_model, volume_model) - y)
 
     first = dict({"w2": 1e-5, "gamma2": 3.0, "sigma2": 1e-3, "rho": rho, "nu": nu, "delta": delta}, **(start or {}))
     rng = np.random.default_rng(seed)
@@ -532,7 +568,7 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
     if best is None:
         raise RuntimeError("fit: no start converged")
     params = _unpack(best.x, keys, held)
-    resid = _model_db(params, g, f, sound_speed, roughness_model) - y
+    resid = _model_db(params, g, f, sound_speed, roughness_model, volume_model) - y
     dof = max(len(y) - len(keys), 1)
     rms = float(np.sqrt(np.sum(resid**2) / dof))
     sigma_used = rms if sigma_db is None else float(np.mean(1.0 / weight))
@@ -544,8 +580,8 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
         h = 1e-4 * max(1.0, abs(best.x[j]))
         up, dn = best.x.copy(), best.x.copy()
         up[j], dn[j] = min(best.x[j] + h, hi[j]), max(best.x[j] - h, lo[j])
-        jac[:, j] = (_model_db(_unpack(up, keys, held), g, f, sound_speed, roughness_model)
-                     - _model_db(_unpack(dn, keys, held), g, f, sound_speed, roughness_model)) / (up[j] - dn[j])
+        jac[:, j] = (_model_db(_unpack(up, keys, held), g, f, sound_speed, roughness_model, volume_model)
+                     - _model_db(_unpack(dn, keys, held), g, f, sound_speed, roughness_model, volume_model)) / (up[j] - dn[j])
     jw = jac * (weight[:, None] if sigma_db is not None else 1.0 / max(rms, 1e-6))
     # Pseudo-inverse: a direction the data do not see gets a huge, not an infinite, variance.
     u, s, vt = np.linalg.svd(jw, full_matrices=False)
@@ -556,7 +592,7 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
     std = np.sqrt(np.diag(cov))
     corr = cov / np.outer(std, std)
 
-    share = _shares(params, g, f, sound_speed, roughness_model)
+    share = _shares(params, g, f, sound_speed, roughness_model, volume_model)
     freqs = tuple(float(v) for v in np.unique(f))
     unconstrained, notes, on_bound = [], [], {}
 
@@ -626,4 +662,4 @@ def fit(grazing_deg, frequency, strength_db, *, rho: float | None = None, nu: fl
                        independent_samples=None if n_used is None else (float(n_used.min()), float(n_used.max())),
                        sample_error=None if n_used is None else sample_error,
                        bounds=None if bounds is None else {k: active[k] for k in bounds}, bounds_source=bounds_source,
-                       held=hold or None, on_bound=on_bound)
+                       held=hold or None, on_bound=on_bound, volume_model=volume_model)
