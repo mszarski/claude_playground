@@ -1,0 +1,14 @@
+# Stripmap SAS processing chain on sas_auv_multipath with multipath suppression enabled by default
+# (sonar-ya2c / D-368, `ours`): pulse compression, spectral whitening, seafloor-referenced
+# backprojection with resolution-preserving azimuth sub-aperture coherence gating (`auto`),
+# and dynamic-range compression.
+source: {type: scenario, name: sas_auv_multipath}
+steps:
+  - {stage: prepare}
+  - {stage: whiten, gamma: 0.1}
+  - {stage: sas_image, ground_range: [36.0, 49.0], pixel: [0.025, 0.025], interp: linear, plane_z: seafloor,
+     multipath_suppression: auto}
+  - {stage: drc, target_median: 0.2}
+output:
+  geotiff: sas_auv_multipath.tif
+  log: sas_auv_multipath.jsonl

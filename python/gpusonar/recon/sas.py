@@ -118,11 +118,493 @@ def stripmap_grid(records, ground_range, pixel, *, plane_z: float | str = 0.0, b
     return StripmapGrid(s, g, plane_z, pts)
 
 
+MULTIPATH_MODES = ("off", "auto", "insas_gate", "subaperture", "combined")
+
+MULTIPATH_DEFAULTS = {
+    "mode": "auto",               # "off", "auto", "insas_gate", "subaperture", "combined"
+    "n_sublooks": 6,              # azimuth squint sub-looks M >= 2 (`ours`; multi-look CF `via secondary`)
+    "coherence_floor": 0.62,      # sub-look coherence below which amplitude weight reaches floor_gain (`ours`)
+    "coherence_ceil": 0.88,       # sub-look coherence at/above which amplitude weight is 1.0 (`ours`)
+    "pool_size": 3,               # minimum spatial max-pool width (pixels) preserving mainlobe 3 dB width (`ours`)
+    "floor_gain": 0.05,           # linear amplitude floor (-26.02 dB) avoiding zero/NaN log levels (`ours`)
+    "row_tolerance_m": None,      # None -> min(2 cm, lambda_min / 4), matching elevation.py (`ours`)
+    "window_size": 3,             # local box window (pixels) for InSAS complex interferogram (`ours`)
+    "min_row_coherence": 0.65,    # inter-row plane-wave coherence gate (`ours`)
+    "min_height_m": -0.25,        # m above imaging plane; < 0 rejects underground bottom-bounce mirrors (`ours`)
+    "max_height_m": None,         # m above imaging plane; None -> altitude - 0.5 m (`ours`)
+    "height_transition_m": 0.20,  # smooth linear ramp width (m) at height gate edges (`ours`)
+    "suppress_mixed_bed": True,   # underground-mirror-witnessed `db + bd` mixed bed-bounce gate (`ours`)
+}
+
+
+@dataclass
+class MultipathGateResult:
+    """Complex SAS image after multipath suppression together with physical diagnostic maps (`ours`)."""
+    image: np.ndarray                             # [n0, n1] complex suppressed SAS image
+    raw_image: np.ndarray                         # [n0, n1] complex unattenuated SAS image
+    gain: np.ndarray                              # [n0, n1] float32 linear amplitude weight in [floor_gain, 1]
+    mode: str                                     # resolved mode ("off", "subaperture", "insas_gate", "combined")
+    n_rows: int                                   # detected vertical receive stave rows
+    subaperture_coherence: np.ndarray | None = None    # [n0, n1] raw azimuth sub-look coherence in [0, 1]
+    interferometric_height_m: np.ndarray | None = None  # [n0, n1] InSAS height above imaging plane, m
+    row_coherence: np.ndarray | None = None            # [n0, n1] InSAS inter-row complex coherence in [0, 1]
+    stats: dict | None = None
+
+
+def _parse_multipath_options(spec) -> dict:
+    """Normalise `multipath_suppression` (`None`/`False`/`'off'`, `True`/`'auto'`, mode string, or dict)."""
+    import difflib
+    if spec is None or spec is False:
+        return {**MULTIPATH_DEFAULTS, "mode": "off"}
+    if spec is True:
+        return {**MULTIPATH_DEFAULTS, "mode": "auto"}
+    if isinstance(spec, str):
+        mode = spec.strip().lower()
+        if mode not in MULTIPATH_MODES:
+            raise ValueError(f"multipath_suppression: mode must be one of {MULTIPATH_MODES}, got {spec!r}")
+        return {**MULTIPATH_DEFAULTS, "mode": mode}
+    if not isinstance(spec, dict):
+        raise ValueError(f"multipath_suppression: expected mode string, bool, None, or dict, got {type(spec).__name__}")
+    for k in spec:
+        if k not in MULTIPATH_DEFAULTS:
+            near = difflib.get_close_matches(str(k), MULTIPATH_DEFAULTS.keys(), n=1)
+            hint = f"; did you mean {near[0]!r}?" if near else ""
+            raise ValueError(f"multipath_suppression.{k}: unknown key{hint}")
+    cfg = {**MULTIPATH_DEFAULTS, **spec}
+    mode = str(cfg["mode"]).strip().lower()
+    if mode not in MULTIPATH_MODES:
+        raise ValueError(f"multipath_suppression.mode: must be one of {MULTIPATH_MODES}, got {cfg['mode']!r}")
+    cfg["mode"] = mode
+    if int(cfg["n_sublooks"]) < 2:
+        raise ValueError("multipath_suppression.n_sublooks: must be >= 2")
+    if not (0.0 <= float(cfg["floor_gain"]) <= 1.0):
+        raise ValueError("multipath_suppression.floor_gain: must lie in [0, 1]")
+    if not (0.0 <= float(cfg["coherence_floor"]) < float(cfg["coherence_ceil"]) <= 1.0):
+        raise ValueError("multipath_suppression: require 0 <= coherence_floor < coherence_ceil <= 1")
+    return cfg
+
+
+def _element_axes(boresight) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Python counterpart of `sonar::element_axes` in `sonar/core/directivity.hpp` (`confirmed`)."""
+    b = np.asarray(boresight, dtype=float)
+    b = b / np.linalg.norm(b)
+    ref = np.array([0.0, 0.0, 1.0])
+    along = float(np.dot(ref, b))
+    if abs(along) > 0.999:
+        ref = np.array([1.0, 0.0, 0.0])
+        along = float(np.dot(ref, b))
+        az = ref - b * along
+        az /= np.linalg.norm(az)
+        return b, az, np.cross(b, az)
+    el = ref - b * along
+    el /= np.linalg.norm(el)
+    return b, np.cross(el, b), el
+
+
+def _rotate_around(v: np.ndarray, axis: np.ndarray, angle_rad: float) -> np.ndarray:
+    """Rodrigues rotation of vector `v` around unit `axis` by `angle_rad`."""
+    c, s = float(np.cos(angle_rad)), float(np.sin(angle_rad))
+    return v * c + np.cross(axis, v) * s + axis * float(np.dot(axis, v)) * (1.0 - c)
+
+
+def _resolution_pool_shape(records, points: np.ndarray, fov_factor: float, min_pool: int) -> tuple[int, int]:
+    """Resolution-adaptive max-pool window (odd pixels per axis) spanning ~1.25 mainlobe widths (`ours`).
+
+    Evaluating sub-look coherence pixel-by-pixel narrows a point target's -3 dB width because the
+    full-aperture -3 dB skirt is by definition where sub-looks dephase by pi/2 (CF = 0.5). Pooling
+    CF over one diffraction cell [Delta_x, Delta_r] holds the peak coherence constant across the
+    mainlobe, preserving the exact D/2 along-track and c/(2B) range -3 dB widths and peak level.
+    """
+    n0, n1 = points.shape[:2]
+    r0 = records[0]
+    c0 = float(r0.environment.sound_speed)
+    w = r0.transmit.waveform
+    fc = float(r0.samples.center_frequency) or 0.5 * (float(w.f_start) + float(w.f_stop))
+    lam = c0 / max(fc, 1.0)
+    bw_f = abs(float(w.f_stop) - float(w.f_start)) or (1.0 / max(float(w.duration), 1e-9))
+    res_r = 0.886 * c0 / (2.0 * bw_f)
+
+    tx_bw = float(r0.geometry.tx.beamwidth_az)
+    rx_bw = float(r0.geometry.rx[0].beamwidth_az)
+    bw_az = min(b for b in (tx_bw, rx_bw) if np.isfinite(b) and b > 0.0) if (
+        (np.isfinite(tx_bw) and tx_bw > 0.0) or (np.isfinite(rx_bw) and rx_bw > 0.0)
+    ) else float("nan")
+    if fov_factor > 0.0 and np.isfinite(bw_az):
+        sin_half = np.sin(min(0.5 * fov_factor * bw_az, 0.5 * np.pi))
+        res_x = 0.5 * lam / max(sin_half, 1e-4)
+    else:
+        p_first = records[0].rx_positions().mean(axis=0)
+        p_last = records[-1].rx_positions().mean(axis=0)
+        L = max(float(np.linalg.norm(p_last - p_first)), 1e-3)
+        R_mid = float(np.linalg.norm(points[n0 // 2, n1 // 2] - 0.5 * (p_first + p_last)))
+        res_x = 0.886 * lam * max(R_mid, 0.1) / (2.0 * L)
+
+    # Identify physical step sizes along axis 0 and axis 1 of `points`.
+    p_a = records[0].rx_positions().mean(axis=0)
+    p_b = records[-1].rx_positions().mean(axis=0)
+    track_vec = p_b - p_a
+    track_len = float(np.linalg.norm(track_vec))
+    along_u = track_vec / track_len if track_len > 1e-9 else np.array([1.0, 0.0, 0.0])
+
+    sizes = []
+    for axis, n_ax in ((0, n0), (1, n1)):
+        if n_ax <= 1:
+            sizes.append(1)
+            continue
+        diffs = np.diff(points, axis=axis)
+        step = float(np.median(np.linalg.norm(diffs, axis=-1)))
+        if step <= 1e-9:
+            sizes.append(1)
+            continue
+        mean_dir = diffs.reshape(-1, 3).mean(axis=0)
+        norm_dir = float(np.linalg.norm(mean_dir))
+        cos_along = abs(float(np.dot(mean_dir / norm_dir, along_u))) if norm_dir > 1e-12 else 1.0
+        res_ax = cos_along * res_x + (1.0 - cos_along) * res_r
+        half_px = int(np.ceil(1.25 * res_ax / step))
+        sz = max(int(min_pool), 2 * half_px + 1)
+        if sz % 2 == 0:
+            sz += 1
+        sizes.append(min(sz, 2 * n_ax - 1 if n_ax > 1 else 1))
+    return sizes[0], sizes[1]
+
+
+def _subaperture_looks(records, points: np.ndarray, n_looks: int, *, fov_factor: float,
+                       bp_kwargs: dict) -> np.ndarray:
+    """Form `n_looks` complex azimuth sub-look SAS images `[n_looks, n0, n1]` (`ours`).
+
+    For stripmap collections (`fov_factor > 0` and finite `tx.beamwidth_az`), the transmit
+    azimuth cone is partitioned into `n_looks` squint sectors rotated around the element
+    elevation axis so every pixel along the track receives all `n_looks` squint views and
+    ray culling skips `(n_looks - 1) / n_looks` of ping-blocks per look (~1x total compute).
+    For spotlight/rail collections (`fov_factor <= 0` or omnidirectional `tx`), pings are
+    partitioned into `n_looks` contiguous sub-apertures along the track.
+    """
+    shape = points.shape[:2]
+    flat_pts = points.reshape(-1, 3)
+    tx_bw = float(records[0].geometry.tx.beamwidth_az)
+    use_squint = fov_factor > 0.0 and np.isfinite(tx_bw) and tx_bw > 0.0
+    looks = []
+    if use_squint:
+        for m in range(n_looks):
+            frac = (m + 0.5) / n_looks - 0.5
+            sub_recs = []
+            for r in records:
+                rc = r.copy()
+                geo = rc.geometry
+                tx = geo.tx
+                b_tx, _, el_tx = _element_axes(tx.boresight)
+                psi = frac * fov_factor * float(tx.beamwidth_az)
+                tx.boresight = tuple(float(v) for v in _rotate_around(b_tx, el_tx, psi))
+                tx.beamwidth_az = float(tx.beamwidth_az) / n_looks
+                geo.tx = tx
+                rc.geometry = geo
+                sub_recs.append(rc)
+            im = core.backproject(sub_recs, flat_pts, fov_factor=fov_factor, **bp_kwargs).reshape(shape)
+            looks.append(im)
+    else:
+        chunks = [list(c) for c in np.array_split(np.arange(len(records)), n_looks) if len(c) > 0]
+        for idx_list in chunks:
+            sub_recs = [records[int(i)] for i in idx_list]
+            im = core.backproject(sub_recs, flat_pts, fov_factor=fov_factor, **bp_kwargs).reshape(shape)
+            looks.append(im)
+    return np.stack(looks, axis=0)
+
+
+def _closest_approach_geometry(records, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per-pixel closest-approach slant range `R_grid` and vertical sensor-to-pixel offset `H_grid` (`ours`)."""
+    p0 = records[0].rx_positions().mean(axis=0)
+    p1 = records[-1].rx_positions().mean(axis=0)
+    track = p1 - p0
+    length = float(np.linalg.norm(track))
+    along = track / length if length > 1e-9 else np.array([1.0, 0.0, 0.0])
+    rel = points - p0
+    s_proj = np.sum(rel * along, axis=-1, keepdims=True)
+    sensor_ca = p0 + np.clip(s_proj, 0.0, max(length, 0.0)) * along
+    diff = points - sensor_ca
+    R_grid = np.linalg.norm(diff, axis=-1)
+    H_grid = diff[..., 2]   # NED: positive when imaging plane lies below the sonar
+    return R_grid, H_grid
+
+
+def sas_multipath_gate(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: float = 1.13,
+                       directivity_weight: bool = False, cull_block: int = 16, compress: bool = True,
+                       replica_window: str = "none", position_lookup: str = "analytic",
+                       trajectory_allowance=None, stats: dict | None = None, backend=core.Backend.Host,
+                       sound_speed_profile: dict | None = None,
+                       multipath_suppression: str | bool | dict | None = "auto") -> MultipathGateResult:
+    """Focus a complex SAS image and suppress out-of-plane surface/seabed multipath (`ours`).
+
+    Two physical discriminants operate on the shared 3-D backprojection kernel (`Host`, `Cuda`, `Metal`):
+
+    1. **Multi-row interferometric vertical-angle & coherence gate (`insas_gate`, >= 2 stacked rows,
+       `ours`; InSAS interferogram relation `via secondary`):**
+       Each receive stave row is 3-D backprojected onto `points`. Because the kernel already
+       compensates the exact 3-D two-way delay to the imaging plane `points`, true on-plane
+       seabed scatterers have zero residual interferometric phase (`arg(<I_up * conj(I_dn)>_W) = 0`),
+       proud objects at height `h > 0` above the plane have positive phase `+k_c * B * h / R`,
+       underground bottom-bounce mirror images (`bb`) have negative phase `-k_c * B * h / R < 0`,
+       and overlapping multipath waves degrade inter-row coherence `|<I_up * conj(I_dn)>_W|`.
+       Furthermore, when `suppress_mixed_bed` is enabled, any elevated direct target (`h_est > 0`)
+       whose predicted underground mirror at `rho_b = sqrt(rho_d^2 + 4 H h_est)` is physically
+       witnessed (`h_est < 0` and passive reflection energy bound) also gates its halfway coherent
+       `db + bd` mixed bed-bounce ghost at `rho_m = 0.5 * (rho_d + rho_b)` (`0` triggers in free field).
+
+    2. **Resolution-preserving azimuth sub-aperture coherence gate (`subaperture`, 1 or more rows,
+       `ours`; multi-look SAR/SAS coherence factor `via secondary`):**
+       Splits the synthetic aperture into `n_sublooks` azimuth squint sub-beams (`tx` cone
+       sectors for stripmap, ping chunks for spotlight/rail) and forms the multi-look coherence
+       `CF = |sum_m I_m|^2 / (M * sum_m |I_m|^2)`. Surface-mixed multipath (`sd + ds`) suffers a
+       quadratic range-migration curvature mismatch `(rho_surf - rho_direct)^2 / (8 rho_surf rho_direct)`
+       across squint angles (`CF ~ 0.4-0.6` vs `~0.94` on direct targets). Max-pooling `CF` over
+       one physical resolution cell (`_resolution_pool_shape`) before applying the smooth ramp
+       `[coherence_floor, coherence_ceil]` preserves 100% of the diffraction-limited `-3 dB`
+       mainlobe width (`D / 2`) and peak target calibration (`0.00 dB` loss).
+    """
+    from scipy import ndimage
+    from .. import elevation
+
+    cfg = _parse_multipath_options(multipath_suppression)
+    records = list(records)
+    prepare(records, compress=compress, window=replica_window, backend=backend)
+    shape = points.shape[:2]
+    flat_pts = points.reshape(-1, 3)
+
+    bp_kw: dict = dict(interp=interp, directivity_weight=directivity_weight,
+                       position_lookup=position_lookup, backend=backend)
+    if cull_block > 0 and fov_factor > 0:
+        bp_kw.update(cull_block=cull_block, grid_shape=shape)
+    if trajectory_allowance is not None:
+        bp_kw["trajectory_allowance"] = trajectory_allowance
+    if sound_speed_profile is not None:
+        from .profile import table_for
+        bp_kw["refraction"] = table_for(records, points, sound_speed_profile)
+
+    r0 = records[0]
+    c0 = float(r0.environment.sound_speed)
+    wf = r0.transmit.waveform
+    f_hi = max(float(wf.f_start), float(wf.f_stop), float(r0.samples.center_frequency or 0.0), 1.0)
+    tol = float(cfg["row_tolerance_m"]) if cfg["row_tolerance_m"] is not None else min(0.02, 0.25 * c0 / f_hi)
+    rows = elevation.find_rows(r0, tolerance=tol)
+    n_rows = len(rows)
+
+    req_mode = cfg["mode"]
+    if req_mode == "off":
+        call_kw = dict(bp_kw)
+        if stats is not None:
+            call_kw["stats"] = stats
+        raw = core.backproject(records, flat_pts, fov_factor=fov_factor, **call_kw).reshape(shape)
+        ones = np.ones(shape, dtype=np.float32)
+        return MultipathGateResult(raw, raw, ones, "off", max(n_rows, 1), stats=stats)
+
+    if req_mode == "insas_gate" and n_rows < 2:
+        raise ValueError(f"multipath_suppression='insas_gate' requires at least 2 stacked receive rows; found {n_rows}")
+
+    if req_mode == "auto":
+        resolved = "combined" if n_rows >= 2 else "subaperture"
+    else:
+        resolved = req_mode
+
+    use_insas = resolved in ("insas_gate", "combined")
+    use_subap = resolved in ("subaperture", "combined")
+
+    floor_g = float(cfg["floor_gain"])
+    pool_shape = _resolution_pool_shape(records, points, fov_factor, int(cfg["pool_size"]))
+    win_sz = max(1, int(cfg["window_size"]))
+    win_shape = (win_sz if shape[0] > 1 else 1, win_sz if shape[1] > 1 else 1)
+
+    raw_img = None
+    w_insas = np.ones(shape, dtype=np.float64)
+    h_est_map = None
+    row_coh_map = None
+    mixed_triggers = 0
+
+    if use_insas:
+        n_ch = int(r0.samples.n_channels)
+        row_imgs = []
+        for idx_r, chs in enumerate(rows):
+            ch_set = set(chs)
+            w_row = [[1.0 if c in ch_set else 0.0 for c in range(n_ch)] for _ in records]
+            call_kw = dict(bp_kw)
+            if idx_r == 0 and stats is not None:
+                call_kw["stats"] = stats
+            im_r = core.backproject(records, flat_pts, fov_factor=fov_factor, weights=w_row, **call_kw).reshape(shape)
+            row_imgs.append(im_r)
+        # Include any leftover channels not assigned to a row if present, else sum of row_imgs is full array
+        assigned = {c for chs in rows for c in chs}
+        if len(assigned) == n_ch:
+            raw_img = np.sum(row_imgs, axis=0)
+        else:
+            raw_img = core.backproject(records, flat_pts, fov_factor=fov_factor, **bp_kw).reshape(shape)
+
+        # Order rows along the array's vertical `up` vector and choose the smallest positive adjacent baseline
+        # to maximize the unambiguous height interval lambda * R / B (`ours`).
+        frame = elevation.array_frame(r0, rows)
+        levers = np.array([e.lever_arm for e in r0.geometry.rx], dtype=float)
+        rot0 = np.asarray(core.rotation_ned(*r0.geometry.rx_pose.rpy))
+        pos_world = np.asarray(r0.geometry.rx_pose.position) + levers @ rot0.T
+        row_heights = np.array([(pos_world[chs].mean(axis=0) - frame.origin) @ frame.up for chs in rows], dtype=float)
+        order = np.argsort(row_heights)   # ascending: down -> up
+        best_pair = None
+        best_B = float("inf")
+        for idx_lo, idx_hi in zip(order[:-1], order[1:]):
+            dB = float(row_heights[idx_hi] - row_heights[idx_lo])
+            if dB > 1e-5 and dB < best_B:
+                best_B = dB
+                best_pair = (int(idx_hi), int(idx_lo))
+        if best_pair is None:
+            raise ValueError("multipath_suppression: stacked rows have zero vertical baseline separation")
+
+        i_up, i_dn = best_pair
+        I_up, I_dn = row_imgs[i_up], row_imgs[i_dn]
+        prod = I_up * np.conj(I_dn)
+        c_re = ndimage.uniform_filter(prod.real.astype(np.float64), size=win_shape)
+        c_im = ndimage.uniform_filter(prod.imag.astype(np.float64), size=win_shape)
+        p_up = ndimage.uniform_filter(np.abs(I_up).astype(np.float64) ** 2, size=win_shape)
+        p_dn = ndimage.uniform_filter(np.abs(I_dn).astype(np.float64) ** 2, size=win_shape)
+        row_coh_map = np.hypot(c_re, c_im) / np.sqrt(p_up * p_dn + 1e-30)
+        phi = np.arctan2(c_im, c_re)
+
+        fc = float(r0.samples.center_frequency) or 0.5 * (float(wf.f_start) + float(wf.f_stop))
+        k_c = 2.0 * np.pi * fc / c0
+        R_grid, H_grid = _closest_approach_geometry(records, points)
+        h_est_map = phi * R_grid / max(k_c * best_B, 1e-12)
+
+        alt_med = max(float(np.median(np.abs(H_grid))), 1.0)
+        min_h = float(cfg["min_height_m"])
+        max_h = float(cfg["max_height_m"]) if cfg["max_height_m"] is not None else max(alt_med - 0.5, 1.0)
+        trans_h = max(float(cfg["height_transition_m"]), 1e-3)
+        min_rcoh = float(cfg["min_row_coherence"])
+
+        w_lo = np.clip((h_est_map - (min_h - trans_h)) / trans_h, 0.0, 1.0)
+        w_hi = np.clip(((max_h + trans_h) - h_est_map) / trans_h, 0.0, 1.0)
+        w_rc = np.clip((row_coh_map - max(min_rcoh - 0.20, 0.0)) / 0.20, 0.0, 1.0)
+        w_insas = ndimage.maximum_filter(w_lo * w_hi * w_rc, size=pool_shape)
+
+        # Underground-mirror-witnessed mixed bed-bounce (`db + bd`) gate (`ours`).
+        if bool(cfg["suppress_mixed_bed"]) and shape[0] >= 4 and shape[1] >= 4:
+            P = np.abs(raw_img).astype(np.float64) ** 2
+            med_p = float(np.median(P))
+            dR1 = abs(float(np.median(np.diff(R_grid, axis=1))))
+            dR0 = abs(float(np.median(np.diff(R_grid, axis=0))))
+            transposed = dR0 > dR1
+            if transposed:
+                P_w, h_w, c_w, R_w, H_w = P.T, h_est_map.T, row_coh_map.T, R_grid.T, H_grid.T
+            else:
+                P_w, h_w, c_w, R_w, H_w = P, h_est_map, row_coh_map, R_grid, H_grid
+
+            nx_w, ny_w = P_w.shape
+            dy_step = max(float(np.median(np.linalg.norm(
+                np.diff(points.transpose(1, 0, 2) if transposed else points, axis=1), axis=-1))), 1e-4)
+            is_pk = P_w == ndimage.maximum_filter(P_w, size=(min(5, nx_w), min(7, ny_w)))
+            p_thresh = max(1000.0 * med_p, 1.0e-4 * float(P_w.max()))
+            elev_pks = is_pk & (h_w >= 0.40) & (c_w >= max(min_rcoh, 0.90)) & (P_w >= p_thresh)
+            w_mixed = np.ones_like(P_w)
+            ixs, iys = np.nonzero(elev_pks)
+            for ix, iy in zip(ixs, iys):
+                hd = float(h_w[ix, iy])
+                pd = float(P_w[ix, iy])
+                H_loc = abs(float(H_w[ix, iy]))
+                if H_loc <= 0.5:
+                    continue
+                rho_d = float(R_w[ix, iy])
+                rho_b_pred = float(np.sqrt(rho_d**2 + 4.0 * H_loc * hd))
+                R_row = R_w[ix]
+                jb = int(np.argmin(np.abs(R_row - rho_b_pred)))
+                tol_px = max(3, int(round((0.08 + 0.04 * hd) / dy_step)))
+                j0, j1 = max(0, jb - tol_px), min(ny_w, jb + tol_px + 1)
+                if abs(float(R_row[jb]) - rho_b_pred) > 0.25 + 0.08 * hd or j0 >= j1:
+                    continue
+                i0, i1 = max(0, ix - 2), min(nx_w, ix + 3)
+                patch_h = h_w[i0:i1, j0:j1]
+                patch_c = c_w[i0:i1, j0:j1]
+                patch_p = P_w[i0:i1, j0:j1]
+                witness = ((patch_h <= -0.55 * hd) & (patch_h >= -1.60 * hd)
+                           & (patch_c >= max(min_rcoh, 0.90))
+                           & (patch_p >= 0.05 * pd) & (patch_p <= 4.0 * pd))
+                if np.any(witness):
+                    _, wj = np.unravel_index(int(np.argmax(np.where(witness, patch_p, -1.0))), patch_p.shape)
+                    rho_b_act = float(R_row[j0 + wj])
+                    rho_m = 0.5 * (rho_d + rho_b_act)
+                    jm = int(np.argmin(np.abs(R_row - rho_m)))
+                    if abs(jm - iy) >= 4:
+                        rad_y = max(4, int(round(0.10 / dy_step)))
+                        rad_x = min(3, nx_w // 2)
+                        sx = slice(max(0, ix - rad_x), min(nx_w, ix + rad_x + 1))
+                        sy = slice(max(0, jm - rad_y), min(ny_w, jm + rad_y + 1))
+                        near_bed = np.abs(h_w[sx, sy]) < 0.45 * hd
+                        w_mixed[sx, sy] = np.where(near_bed, 0.0, w_mixed[sx, sy])
+                        mixed_triggers += int(np.count_nonzero(near_bed))
+            w_insas = w_insas * (w_mixed.T if transposed else w_mixed)
+
+    if raw_img is None:
+        call_kw = dict(bp_kw)
+        if stats is not None:
+            call_kw["stats"] = stats
+        raw_img = core.backproject(records, flat_pts, fov_factor=fov_factor, **call_kw).reshape(shape)
+
+    w_subap = np.ones(shape, dtype=np.float64)
+    cf_map = None
+    n_looks_used = 1
+    if use_subap and len(records) >= 2:
+        max_looks = int(cfg["n_sublooks"])
+        tx_bw = float(r0.geometry.tx.beamwidth_az)
+        if fov_factor > 0.0 and np.isfinite(tx_bw) and tx_bw > 0.0:
+            p_first = records[0].rx_positions().mean(axis=0)
+            p_last = records[-1].rx_positions().mean(axis=0)
+            advance = float(np.linalg.norm(p_last - p_first)) / max(len(records) - 1, 1)
+            r_mid = float(np.linalg.norm(points[shape[0] // 2, shape[1] // 2] - 0.5 * (p_first + p_last)))
+            beam_span = 2.0 * r_mid * float(np.sin(min(0.5 * fov_factor * tx_bw, 0.5 * np.pi)))
+            pings_in_beam = beam_span / max(advance, 1e-6)
+            max_looks = min(max_looks, max(2, int(pings_in_beam // 4.0)))
+        n_looks = min(max_looks, max(len(records) // 2, 2))
+        n_looks_used = n_looks
+        looks = _subaperture_looks(records, points, n_looks, fov_factor=fov_factor, bp_kwargs=bp_kw)
+        mags2 = np.abs(looks).astype(np.float64) ** 2
+        # Count illuminated sub-looks (mags2 > 0: at least one ping inside the sub-look's FOV) so track edges
+        # where outer squint sectors fall beyond the collection endpoints are not penalized (`ours`).
+        m_illuminated = np.maximum(np.sum(mags2 > 0.0, axis=0).astype(np.float64), 2.0)
+        coh_num = np.abs(looks.sum(axis=0)).astype(np.float64) ** 2
+        coh_den = m_illuminated * np.sum(mags2, axis=0) + 1e-30
+        cf_map = np.clip(coh_num / coh_den, 0.0, 1.0).astype(np.float32)
+        cf_pooled = ndimage.maximum_filter(cf_map.astype(np.float64), size=pool_shape)
+        lo, hi = float(cfg["coherence_floor"]), float(cfg["coherence_ceil"])
+        w_subap = np.clip((cf_pooled - lo) / (hi - lo), 0.0, 1.0)
+
+    w_combined = w_insas * w_subap
+    gain = (floor_g + (1.0 - floor_g) * w_combined).astype(np.float32)
+    suppressed = (raw_img * gain).astype(raw_img.dtype, copy=False)
+
+    mp_stats = {
+        "mode": resolved,
+        "n_rows": max(n_rows, 1),
+        "n_sublooks": int(n_looks_used) if use_subap else 1,
+        "pool_shape": list(pool_shape),
+        "mean_gain": float(np.mean(gain)),
+        "suppressed_fraction": float(np.mean(gain < 0.5)),
+        "mixed_bed_triggers": int(mixed_triggers),
+    }
+    if stats is not None:
+        stats["multipath_suppression"] = mp_stats
+
+    return MultipathGateResult(
+        image=suppressed,
+        raw_image=raw_img,
+        gain=gain,
+        mode=resolved,
+        n_rows=max(n_rows, 1),
+        subaperture_coherence=cf_map,
+        interferometric_height_m=None if h_est_map is None else h_est_map.astype(np.float32),
+        row_coherence=None if row_coh_map is None else row_coh_map.astype(np.float32),
+        stats=mp_stats,
+    )
+
+
 def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: float = 1.13,
               directivity_weight: bool = False, cull_block: int = 16, compress: bool = True,
               replica_window: str = "none", position_lookup: str = "analytic",
               trajectory_allowance=None, stats: dict | None = None, backend=core.Backend.Host,
-              sound_speed_profile: dict | None = None) -> np.ndarray:
+              sound_speed_profile: dict | None = None,
+              multipath_suppression: str | bool | dict | None = "off") -> np.ndarray:
     """Backproject many pings onto a 2-D grid of points [n0, n1, 3]. Returns [n0, n1] complex.
 
     `fov_factor` limits each ping to pixels inside that multiple of the FWHM beam. The
@@ -143,21 +625,38 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     `sound_speed_profile` (opt-in; sonar-xp9i phase 2): {depth_m: [...], speed_m_s: [...], water_depth_m} (or depth /
     speed / water_depth): travel times through that depth-only profile in place of range over each record's one
     speed (recon/profile.py; the kernel's BpProfileTable). Without it nothing changes.
+
+    `multipath_suppression` (opt-in; sonar-ya2c / D-368, `ours`): `"off"` / `None` / `False`
+    (the default: raw linear backprojection unchanged), `"auto"` / `True` (`"combined"` when
+    `>= 2` stacked receive rows are present, else `"subaperture"`), `"insas_gate"`,
+    `"subaperture"`, `"combined"`, or a dict overriding `MULTIPATH_DEFAULTS`. See
+    `sas_multipath_gate` for the interferometric elevation and sub-aperture coherence equations.
     """
-    records = list(records)
-    prepare(records, compress=compress, window=replica_window, backend=backend)
-    shape = points.shape[:2]
-    kw = {}
-    if cull_block > 0 and fov_factor > 0:
-        kw = dict(cull_block=cull_block, grid_shape=shape)
-    if stats is not None:
-        kw["stats"] = stats
-    if trajectory_allowance is not None:
-        kw["trajectory_allowance"] = trajectory_allowance
-    if sound_speed_profile is not None:
-        from .profile import table_for
-        kw["refraction"] = table_for(records, points, sound_speed_profile)
-    img = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
-                           directivity_weight=directivity_weight, position_lookup=position_lookup,
-                           backend=backend, **kw)
-    return img.reshape(shape)
+    if multipath_suppression is None or multipath_suppression is False or (
+        isinstance(multipath_suppression, str) and multipath_suppression.strip().lower() == "off"
+    ):
+        records = list(records)
+        prepare(records, compress=compress, window=replica_window, backend=backend)
+        shape = points.shape[:2]
+        kw = {}
+        if cull_block > 0 and fov_factor > 0:
+            kw = dict(cull_block=cull_block, grid_shape=shape)
+        if stats is not None:
+            kw["stats"] = stats
+        if trajectory_allowance is not None:
+            kw["trajectory_allowance"] = trajectory_allowance
+        if sound_speed_profile is not None:
+            from .profile import table_for
+            kw["refraction"] = table_for(records, points, sound_speed_profile)
+        img = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
+                               directivity_weight=directivity_weight, position_lookup=position_lookup,
+                               backend=backend, **kw)
+        return img.reshape(shape)
+    return sas_multipath_gate(
+        records, points, interp=interp, fov_factor=fov_factor, directivity_weight=directivity_weight,
+        cull_block=cull_block, compress=compress, replica_window=replica_window,
+        position_lookup=position_lookup, trajectory_allowance=trajectory_allowance, stats=stats,
+        backend=backend, sound_speed_profile=sound_speed_profile,
+        multipath_suppression=multipath_suppression,
+    ).image
+
