@@ -2354,7 +2354,7 @@ def test_the_imaging_profile_gives_the_same_report_in_both_engines(case, fls_the
     else:
         records = long_thermocline
         cfg = _long_chain(True, imaging_profile={"mode": "on", "water_depth_m": 200.0})
-        plain_cfg = _long_chain(True)
+        plain_cfg = _long_chain(True, imaging_profile={"mode": "off"})
     rows = 3 if case == "long_range_elevation" else 1          # a table set per row (each its own depth), once: the depth is still
     with LiveChain(dict(cfg, engine="python")) as chain:
         want = chain.run(copies(records))
@@ -2394,21 +2394,22 @@ def test_without_a_profile_the_chain_is_bit_for_bit_as_before(pings, engine):
     ssp = {"depth": [0.0, 50.0], "speed": [1500.0, 1490.0]}
     lines = {}
     for name, extra in (("default", {}), ("auto", {"imaging_profile": {"mode": "auto"}}),
+                        ("scene_no_cast", {"imaging_profile": {"mode": "scene"}}),
                         ("off_with_profile", {"imaging_profile": {"mode": "off", "ssp": ssp}})):
         with LiveChain(dict(CHAIN, engine=engine, **extra)) as chain:
             lines[name] = _line_hash(chain.run(copies(pings)))
             assert (chain._imaging if engine == "python" else chain._cpp.imaging_table_builds) in (None, 0)
-    assert lines["default"] == lines["auto"] == lines["off_with_profile"]
+    assert lines["default"] == lines["auto"] == lines["scene_no_cast"] == lines["off_with_profile"]
 
 
 @needs_exe
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_the_face_files_chain_is_bit_for_bit_as_before_by_default(long_thermocline, engine):
-    """The shipped face file's chain carries elevation.ssp: by default (auto) it does not image through it (the
-    orchestrator's ruling for D-353), its report lines are those of imaging_profile off, the chain before, to the bit.
-    test_live_imaging_profile.py checks all seven profile-carrying files resolve to the one-speed map."""
+    """With `mode: auto` on a chain carrying `elevation.ssp` (`D-353`), `elevation.ssp` alone does not switch profile
+    imaging on, and its report lines match `mode: off` bit for bit (whereas `mode: scene` in `D-362` images through
+    `elevation.ssp`; `test_live_imaging_profile.py`)."""
     lines = []
-    for extra in ({}, {"imaging_profile": {"mode": "off"}}):
+    for extra in ({"imaging_profile": {"mode": "auto"}}, {"imaging_profile": {"mode": "off"}}):
         with LiveChain(dict(_long_chain(True), engine=engine, **extra)) as chain:
             reps = chain.run(copies(long_thermocline))
         assert all("imaging_fallback_pixels" not in r for r in reps)
@@ -2435,6 +2436,27 @@ def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tm
         want = chain.run(copies(fls_thermocline))
     assert [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in got] == \
         [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in want]
+
+    # Also verify --imaging-profile scene on a recording whose PingRecord carries its own CTD cast (no static ssp CLI keys)
+    cast_path = tmp_path / "cast_ping.h5"
+    rec_cast = fls_thermocline[0].copy()
+    env = rec_cast.environment
+    env.profile_depth = [float(v) for v in FLS_SSP["depth"]]
+    env.profile_speed = [float(v) for v in FLS_SSP["speed"]]
+    env.water_depth = 60.0
+    rec_cast.environment = env
+    w_cast = core.RecordWriter(str(cast_path))
+    w_cast.write(rec_cast)
+    w_cast.close()
+    scene_flat = {k: v for k, v in live.program_options(_fls_chain()).items() if not k.startswith("imaging_profile")}
+    out_sc = subprocess.run([str(EXE), "--replay", str(cast_path), "--report", str(tmp_path / "rep_sc.jsonl"),
+                             "--imaging-profile", "scene"] + [f"{k}={v}" for k, v in scene_flat.items()],
+                            capture_output=True, text=True, timeout=600)
+    assert out_sc.returncode == 0, out_sc.stderr
+    got_sc = json.loads((tmp_path / "rep_sc.jsonl").read_text().splitlines()[0])
+    assert got_sc["imaging_fallback_pixels"] == want[0]["imaging_fallback_pixels"] > 0
+    assert [(d["range_m"], d["bearing_deg"]) for d in got_sc["detections"]] == \
+        [(d["range_m"], d["bearing_deg"]) for d in want[0]["detections"]]
 
 
 # --- sonar-lmxz: opt-in cfar.background (smallest_of) and causal multipath-tail merge (tail_span_m) ---------------------

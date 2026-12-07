@@ -142,58 +142,87 @@ std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, cons
   if (!(z_hi >= z_lo)) throw std::invalid_argument("profile_table: the image's depths lie outside the water");
   const auto nz = static_cast<std::int64_t>(std::ceil((z_hi - z_lo) / dz)) + 2;
   const auto nr = static_cast<std::int64_t>(std::ceil(max_range / dr)) + 2;
-  const sim::refraction::Profile sp(prof.depth, prof.speed, prof.has_bottom);
-  const std::vector<double> grid = refracted_angle_grid();
   auto out = std::make_unique<ImagingTable>();
   out->id = g_next_imaging_table_id.fetch_add(1, std::memory_order_relaxed);
   const std::size_t n_zs = nodes.size();
   const auto per = static_cast<std::size_t>(nz * nr);
-  out->excess.resize(n_zs * per);
-  out->dsin.resize(n_zs * per);
-
-  sim::refraction::ArrivalTable all_t =
-      sim::refraction::first_arrival_tables(sp, nodes, c_ref, 0.0, dr, nr, z_lo, dz, nz, max_turns, grid, tol);
-  parallel_for_host(static_cast<std::int64_t>(n_zs), [&](std::int64_t is) {
-    const auto base = static_cast<std::size_t>(is) * per;
-    drop_jumps_slice(all_t.excess.data() + base, all_t.dsin.data() + base, per, nz, nr, jump_tol);
-  });
-
-  // Cast to float and compute the largest bend of a launch direction across all (izs, iz) rows in parallel.
   const std::int64_t total_rows = static_cast<std::int64_t>(n_zs) * nz;
-  std::vector<double> row_margin(static_cast<std::size_t>(total_rows), -1.0);
-  std::vector<std::uint8_t> row_any(static_cast<std::size_t>(total_rows), 0);
-  parallel_for_host(total_rows, [&](std::int64_t row_idx) {
-    const auto i = static_cast<std::size_t>(row_idx / nz);
-    const std::int64_t iz = row_idx % nz;
-    const std::size_t row_base = i * per + static_cast<std::size_t>(iz * nr);
-    const double zz = (z_lo + dz * static_cast<double>(iz)) - nodes[i];
-    double local_margin = -1.0;
-    bool local_any = false;
-    for (std::int64_t k = 0; k < nr; ++k) {
-      const std::size_t idx = row_base + static_cast<std::size_t>(k);
-      const float ex_f = static_cast<float>(all_t.excess[idx]);
-      const float ds_f = static_cast<float>(all_t.dsin[idx]);
-      out->excess[idx] = ex_f;
-      out->dsin[idx] = ds_f;
-      const double rr = dr * static_cast<double>(k);
-      const double slant = std::hypot(rr, zz);
-      const double s0 = slant > 0.0 ? zz / slant : 0.0;
-      const double ds = static_cast<double>(ds_f);
-      const double bend = std::abs(std::asin(std::min(std::max(s0 + ds, -1.0), 1.0)) - std::asin(s0));
-      if (std::isfinite(bend)) {
-        local_any = true;
-        local_margin = std::max(local_margin, bend);
-      }
-    }
-    row_margin[static_cast<std::size_t>(row_idx)] = local_margin;
-    row_any[static_cast<std::size_t>(row_idx)] = local_any ? 1 : 0;
-  });
+  const auto [min_c_it, max_c_it] = std::minmax_element(prof.speed.begin(), prof.speed.end());
+  const bool is_flat = (*max_c_it - *min_c_it) == 0.0;
+
   double margin = -1.0;
   bool any = false;
-  for (std::int64_t row_idx = 0; row_idx < total_rows; ++row_idx) {
-    if (row_any[static_cast<std::size_t>(row_idx)] != 0) {
-      any = true;
-      margin = std::max(margin, row_margin[static_cast<std::size_t>(row_idx)]);
+  if (is_flat && prof.speed.front() == c_ref) {
+    // Flat / isovelocity profile at c_ref: straight rays with zero excess and zero dsin everywhere (< 1 ms at 12.7 km).
+    out->excess.assign(n_zs * per, 0.0F);
+    out->dsin.assign(n_zs * per, 0.0F);
+    margin = 0.0;
+    any = true;
+  } else if (is_flat) {
+    // Flat / isovelocity profile at c0 != c_ref (e.g. anchor_local=false): straight rays, exact slant * (1/c0 - 1/c_ref).
+    const double c0 = prof.speed.front();
+    const double inv_diff = (c_ref - c0) / (c0 * c_ref);
+    out->excess.resize(n_zs * per);
+    out->dsin.assign(n_zs * per, 0.0F);
+    parallel_for_host(total_rows, [&](std::int64_t row_idx) {
+      const auto i = static_cast<std::size_t>(row_idx / nz);
+      const std::int64_t iz = row_idx % nz;
+      const std::size_t row_base = i * per + static_cast<std::size_t>(iz * nr);
+      const double zz = (z_lo + dz * static_cast<double>(iz)) - nodes[i];
+      for (std::int64_t k = 0; k < nr; ++k) {
+        const double rr = dr * static_cast<double>(k);
+        out->excess[row_base + static_cast<std::size_t>(k)] = static_cast<float>(std::hypot(rr, zz) * inv_diff);
+      }
+    });
+    margin = 0.0;
+    any = true;
+  } else {
+    const sim::refraction::Profile sp(prof.depth, prof.speed, prof.has_bottom);
+    const std::vector<double> grid = refracted_angle_grid();
+    out->excess.resize(n_zs * per);
+    out->dsin.resize(n_zs * per);
+
+    sim::refraction::ArrivalTable all_t =
+        sim::refraction::first_arrival_tables(sp, nodes, c_ref, 0.0, dr, nr, z_lo, dz, nz, max_turns, grid, tol);
+    parallel_for_host(static_cast<std::int64_t>(n_zs), [&](std::int64_t is) {
+      const auto base = static_cast<std::size_t>(is) * per;
+      drop_jumps_slice(all_t.excess.data() + base, all_t.dsin.data() + base, per, nz, nr, jump_tol);
+    });
+
+    // Cast to float and compute the largest bend of a launch direction across all (izs, iz) rows in parallel.
+    std::vector<double> row_margin(static_cast<std::size_t>(total_rows), -1.0);
+    std::vector<std::uint8_t> row_any(static_cast<std::size_t>(total_rows), 0);
+    parallel_for_host(total_rows, [&](std::int64_t row_idx) {
+      const auto i = static_cast<std::size_t>(row_idx / nz);
+      const std::int64_t iz = row_idx % nz;
+      const std::size_t row_base = i * per + static_cast<std::size_t>(iz * nr);
+      const double zz = (z_lo + dz * static_cast<double>(iz)) - nodes[i];
+      double local_margin = -1.0;
+      bool local_any = false;
+      for (std::int64_t k = 0; k < nr; ++k) {
+        const std::size_t idx = row_base + static_cast<std::size_t>(k);
+        const float ex_f = static_cast<float>(all_t.excess[idx]);
+        const float ds_f = static_cast<float>(all_t.dsin[idx]);
+        out->excess[idx] = ex_f;
+        out->dsin[idx] = ds_f;
+        const double rr = dr * static_cast<double>(k);
+        const double slant = std::hypot(rr, zz);
+        const double s0 = slant > 0.0 ? zz / slant : 0.0;
+        const double ds = static_cast<double>(ds_f);
+        const double bend = std::abs(std::asin(std::min(std::max(s0 + ds, -1.0), 1.0)) - std::asin(s0));
+        if (std::isfinite(bend)) {
+          local_any = true;
+          local_margin = std::max(local_margin, bend);
+        }
+      }
+      row_margin[static_cast<std::size_t>(row_idx)] = local_margin;
+      row_any[static_cast<std::size_t>(row_idx)] = local_any ? 1 : 0;
+    });
+    for (std::int64_t row_idx = 0; row_idx < total_rows; ++row_idx) {
+      if (row_any[static_cast<std::size_t>(row_idx)] != 0) {
+        any = true;
+        margin = std::max(margin, row_margin[static_cast<std::size_t>(row_idx)]);
+      }
     }
   }
 
@@ -693,12 +722,17 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
     const double own = spec.sensor_depths.front();
     const double sound = record.environment.sound_speed;
     spec.knot_depth = anchored_knots(depth_, own, anchor_decay_m_);
-    const double dc = sound - interp(own, depth_, speed_);
     const double lz = anchor_decay_m_;
-    for (double z : spec.knot_depth) {
-      const double dz = z - own;
-      const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
-      spec.knot_speed.push_back((z == own && own >= depth_.front() && own <= depth_.back()) ? sound : interp(z, depth_, speed_) + rho * dc);
+    const auto [min_in, max_in] = std::minmax_element(speed_.begin(), speed_.end());
+    if (lz == 0.0 && (*max_in - *min_in) == 0.0) {
+      spec.knot_speed.assign(spec.knot_depth.size(), sound);
+    } else {
+      const double dc = sound - interp(own, depth_, speed_);
+      for (double z : spec.knot_depth) {
+        const double dz = z - own;
+        const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+        spec.knot_speed.push_back((z == own && own >= depth_.front() && own <= depth_.back()) ? sound : interp(z, depth_, speed_) + rho * dc);
+      }
     }
   } else {
     spec.knot_depth = depth_;
@@ -718,25 +752,28 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
   const std::int64_t total_rows = static_cast<std::int64_t>(v.n_zs) * v.nz;
   const auto nr = static_cast<std::int64_t>(v.nr);
   t->fallback.assign(t->excess.size(), 0);
-  std::vector<std::uint8_t> row_has_fb(static_cast<std::size_t>(total_rows), 0);
-  parallel_for_host(total_rows, [&](std::int64_t row_idx) {
-    const std::size_t base = static_cast<std::size_t>(row_idx * nr);
-    std::uint8_t any_fb = 0;
-    for (std::int64_t k = 0; k < nr; ++k) {
-      const std::size_t q = base + static_cast<std::size_t>(k);
-      if (std::isnan(t->excess[q]) || std::isnan(t->dsin[q])) {
-        t->fallback[q] = 1;
-        t->excess[q] = 0.0F;
-        t->dsin[q] = 0.0F;
-        any_fb = 1;
+  const auto [min_k, max_k] = std::minmax_element(spec.knot_speed.begin(), spec.knot_speed.end());
+  if ((*max_k - *min_k) != 0.0) {
+    std::vector<std::uint8_t> row_has_fb(static_cast<std::size_t>(total_rows), 0);
+    parallel_for_host(total_rows, [&](std::int64_t row_idx) {
+      const std::size_t base = static_cast<std::size_t>(row_idx * nr);
+      std::uint8_t any_fb = 0;
+      for (std::int64_t k = 0; k < nr; ++k) {
+        const std::size_t q = base + static_cast<std::size_t>(k);
+        if (std::isnan(t->excess[q]) || std::isnan(t->dsin[q])) {
+          t->fallback[q] = 1;
+          t->excess[q] = 0.0F;
+          t->dsin[q] = 0.0F;
+          any_fb = 1;
+        }
       }
-    }
-    row_has_fb[static_cast<std::size_t>(row_idx)] = any_fb;
-  });
-  for (std::uint8_t f : row_has_fb) {
-    if (f != 0) {
-      t->any_fallback = true;
-      break;
+      row_has_fb[static_cast<std::size_t>(row_idx)] = any_fb;
+    });
+    for (std::uint8_t f : row_has_fb) {
+      if (f != 0) {
+        t->any_fallback = true;
+        break;
+      }
     }
   }
   if (t->any_fallback) {

@@ -35,6 +35,8 @@ chain:
     max_fit_rms: 0.05          # m: five cells
     max_step_fraction: 0.65    # Q64 (sonar-ya9s): stationary cluster-hop guard
     multipath: null            # no channel echo grouping: 800 m excess range exceeds the 2.2 m pool window
+  imaging_profile:
+    mode: scene
 
 output:
   report: /data/sonar/l12_5d_%Y%m%d_%H%M%S.jsonl

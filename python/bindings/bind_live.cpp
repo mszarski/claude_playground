@@ -2089,11 +2089,13 @@ void bind_live(py::module_& m) {
           o.cuda_graph = kw["cuda_graph"].cast<bool>();
         }
         get("sound_speed", o.sound_speed);
-        // D-353: the map through a depth-only sound-speed profile (live.py cpp_chain_options says these only when not
+        // D-353 / D-362: the map through a depth-only sound-speed profile (live.py cpp_chain_options says these only when not
         // the default).
         if (kw.contains("imaging_profile")) {
           const auto mode = kw["imaging_profile"].cast<std::string>();
-          if (mode != "auto" && mode != "on" && mode != "off") throw py::value_error("imaging_profile: one of auto, on, off");
+          if (mode != "auto" && mode != "on" && mode != "off" && mode != "scene") {
+            throw py::value_error("imaging_profile: one of auto, on, off, scene");
+          }
           o.imaging_profile.mode = mode;
         }
         if (kw.contains("imaging_profile_ssp_depth")) o.imaging_profile.ssp_depth = kw["imaging_profile_ssp_depth"].cast<std::vector<double>>();
@@ -2307,9 +2309,9 @@ void bind_live(py::module_& m) {
         return py::make_tuple(power, c.last_ranges, c.bearings);
       })
       .def_property_readonly("imaging_profile", &live::LiveChain::imaging_profile,
-                             "D-353: True when the map is imaged through a sound-speed profile (imaging_profile auto with one, or on).")
+                             "D-353 / D-362: True when the map is imaged through a sound-speed profile (static, or the last ping's record cast under mode 'scene').")
       .def_property_readonly("imaging_table_builds", &live::LiveChain::imaging_table_builds,
-                             "D-353: profile tables the chain has built (0 when off).")
+                             "D-353 / D-362: profile tables the chain has built (0 when off).")
       .def_property_readonly(
           "cuda_graph_launches", &live::LiveChain::cuda_graph_launches,
           "Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API, "

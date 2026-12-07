@@ -143,17 +143,19 @@ DEFAULTS = {
                 "range_rate": "off", "range_rate_from": "tone", "range_rate_nav_sigma_m_s": 0.05},
     "elevation": None,                         # stacked rows: {} or {sector_deg: ..., ...} switches elevation and depth on (elevation.py)
     "sound_speed": None,                       # m/s at the vehicle, when navigation does not send it: replaces the record's
-    # The map through a depth-only sound-speed profile (D-353, sonar-87rm): the backprojection kernel takes each leg's travel
-    # time through the profile (the offline imaging correction of D-332, recon/profile.py) instead of range over the record's
-    # one speed. mode "auto": on where this section gives a profile (ssp; elevation.ssp alone does not switch it on, so the
-    # shipped face files stay as they were), with beamformer backprojection and the Doppler sweep bank off, else off and
-    # the chain bit for bit as before; "on": the same, elevation.ssp taken when ssp is not given, refused where it cannot
-    # act; "off": the record's one speed even with a profile (the chain before D-353). ssp: any form elevation.ssp takes
-    # (depths below elevation.surface_z); water_depth_m: the bed for the tables (None: none); anchor_local (default on) and
-    # anchor_decay_m (0: a uniform shift): the profile anchored to the record's speed at the array as the ladder's supplied
-    # rung anchors elevation.ssp. Where the profile has no boundary-free path the map keeps the one-speed delay and the
-    # report counts those points (imaging_fallback_pixels). With the elevation stage on, the map's range and bearing are
-    # reported (the elevation's bearing correction is not applied a second time).
+    # The map through a depth-only sound-speed profile (D-353, D-362; sonar-87rm): the backprojection kernel takes each leg's
+    # travel time through the profile (the offline imaging correction of D-332, recon/profile.py) instead of range over the
+    # record's one speed. mode "auto" (code default): on where this section gives a profile (ssp; elevation.ssp alone does not
+    # switch it on), with beamformer backprojection and the Doppler sweep bank off, else off and the chain bit for bit as
+    # before; "scene" (the shipped deployment files' mode): uses ssp if given, else elevation.ssp when elevation is on, else
+    # per-ping record.environment.profile_depth / profile_speed (>= 2 samples, cached across pings), and cleanly runs one-speed
+    # backprojection when no profile is present or when beamformer != "backprojection" / sweep_bank is on; "on": as auto,
+    # elevation.ssp taken when ssp is not given, refused where it cannot act; "off": the record's one speed even with a profile
+    # (the chain before D-353). ssp: any form elevation.ssp takes (depths below elevation.surface_z); water_depth_m: the bed for
+    # the tables (None: none); anchor_local (default on) and anchor_decay_m (0: a uniform shift): the profile anchored to the
+    # record's speed at the array as the ladder's supplied rung anchors elevation.ssp. Where the profile has no boundary-free
+    # path the map keeps the one-speed delay and the report counts those points (imaging_fallback_pixels). With the elevation
+    # stage on, the map's range and bearing are reported (the elevation's bearing correction is not applied a second time).
     # libs/live ChainOptions::imaging_profile is the same rule (chain_imaging_profile); both build their tables with
     # core.LiveImagingProfile (libs/live imaging_profile.hpp).
     "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0},
@@ -766,15 +768,17 @@ def live_detection_rules(detections: dict | None) -> dict:
     return det
 
 
-IMAGING_PROFILE_MODES = ("auto", "on", "off")
+IMAGING_PROFILE_MODES = ("auto", "on", "off", "scene")
 
 
 def imaging_profile_choice(cfg: dict) -> dict | None:
-    """The profile the map is imaged through with this (merged) chain configuration, {depth, speed, water_depth,
-    surface_z}, or None for the record's one speed (D-353; libs/live chain_imaging_profile is the same rule): `imaging_profile`
-    mode auto takes imaging_profile.ssp only (elevation.ssp alone does not switch it on), when the beamformer is
-    backprojection and the Doppler sweep bank is off; on takes elevation.ssp (elevation on) when ssp is not given and
-    refuses a configuration it cannot act in; off is the chain before D-353."""
+    """The static profile the map is imaged through with this (merged) chain configuration, {depth, speed, water_depth,
+    surface_z}, or None when no static profile applies (D-353, D-362; libs/live chain_imaging_profile is the same rule):
+    `imaging_profile` mode auto takes imaging_profile.ssp only (elevation.ssp alone does not switch it on), when the
+    beamformer is backprojection and the Doppler sweep bank is off; scene takes imaging_profile.ssp else elevation.ssp
+    (elevation on) without raising when absent (per-ping record casts are resolved in LiveChain.process); on takes
+    elevation.ssp (elevation on) when ssp is not given and refuses a configuration it cannot act in; off is the chain
+    before D-353."""
     from .elevation import normalise_ssp
     ip = cfg.get("imaging_profile")
     if ip is None:
@@ -784,7 +788,7 @@ def imaging_profile_choice(cfg: dict) -> dict | None:
     ip = {**DEFAULTS["imaging_profile"], **ip}
     mode = ip["mode"]
     if mode not in IMAGING_PROFILE_MODES:
-        raise ValueError(f"chain.imaging_profile.mode: {mode!r} (auto, on or off)")
+        raise ValueError(f"chain.imaging_profile.mode: {mode!r} (auto, on, off or scene)")
     wd = ip["water_depth_m"]
     if wd is not None and not (np.isfinite(float(wd)) and float(wd) > 0.0):
         raise ValueError(f"chain.imaging_profile.water_depth_m: {wd!r} (metres above 0; None: no bed)")
@@ -802,6 +806,10 @@ def imaging_profile_choice(cfg: dict) -> dict | None:
     surface_z = float(el.get("surface_z", 0.0)) if isinstance(el, dict) else 0.0
     if ssp is None and el is not None:
         ssp = normalise_ssp((el or {}).get("ssp"))
+        if mode == "scene" and ssp is not None and wd is None and isinstance(el, dict):
+            el_wd = el.get("water_depth")
+            if el_wd is not None and np.isfinite(float(el_wd)) and float(el_wd) > 0.0:
+                wd = float(el_wd)
 
     def cannot(why):
         if mode == "on":
@@ -1753,10 +1761,14 @@ class LiveChain:
                 _check_profile_ssp(self._elevation["ssp"], po)
                 if self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
                     self._ladder = core.SoundSpeedLadder(po)
-        # D-353: the map through the configuration's sound-speed profile (auto: where one is given); the tables come from
-        # libs/live (core.LiveImagingProfile), as the C++ chain's do.
+        # D-353 / D-362: the map through the configuration's sound-speed profile (auto: where one is given; scene: static
+        # ssp or elevation.ssp when present, else per-ping record.environment.profile_depth / profile_speed); the tables
+        # come from libs/live (core.LiveImagingProfile), as the C++ chain's do.
         choice = imaging_profile_choice(self.cfg)
         self._imaging = None
+        self._imaging_static = choice is not None
+        self._imaging_dynamic_cache = []
+        self._evicted_imaging_builds = 0
         if choice is not None and self.cfg["engine"] != "cpp":
             self._imaging = core.LiveImagingProfile(choice["depth"], choice["speed"],
                                                     float("nan") if choice["water_depth"] is None else choice["water_depth"],
@@ -1834,13 +1846,71 @@ class LiveChain:
         self._bank = self._which = self._normalised = None        # the Doppler bank's plan and its hypothesis per map sample, this ping (D4)
 
     @property
+    def imaging_profile(self) -> bool:
+        """D-353 / D-362: True when the map is imaged through a sound-speed profile (static, or the last ping's record cast
+        under mode 'scene')."""
+        if self._cpp is not None:
+            return bool(self._cpp.imaging_profile)
+        return self._imaging is not None
+
+    @property
+    def imaging_table_builds(self) -> int:
+        """D-353 / D-362: cumulative profile tables built by this chain instance (0 when off)."""
+        if self._cpp is not None:
+            return int(self._cpp.imaging_table_builds)
+        if self._imaging_static:
+            return int(self._imaging.builds) if self._imaging is not None else 0
+        return int(self._evicted_imaging_builds + sum(int(p.builds) for _, p in self._imaging_dynamic_cache))
+
+    def _resolve_dynamic_imaging(self, record) -> None:
+        if self._imaging_static:
+            return
+        self._imaging = None
+        ip = {**DEFAULTS["imaging_profile"], **(self.cfg.get("imaging_profile") or {})}
+        if (ip["mode"] != "scene" or self.cfg.get("beamformer", DEFAULTS["beamformer"]) != "backprojection"
+                or doppler.on(self.cfg.get("doppler"))):
+            return
+        env = record.environment
+        pd = [float(v) for v in env.profile_depth]
+        ps = [float(v) for v in env.profile_speed]
+        if len(pd) < 2 or len(pd) != len(ps):
+            return
+        wd = ip["water_depth_m"]
+        if wd is not None:
+            wd = float(wd)
+        else:
+            r_wd = float(env.water_depth)
+            if np.isfinite(r_wd) and r_wd > 0.0 and r_wd >= max(pd):
+                wd = r_wd
+            else:
+                wd = None
+        key = (tuple(pd), tuple(ps), wd)
+        for idx, (k_cached, prof_cached) in enumerate(self._imaging_dynamic_cache):
+            if k_cached == key:
+                if idx > 0:
+                    self._imaging_dynamic_cache.insert(0, self._imaging_dynamic_cache.pop(idx))
+                self._imaging = prof_cached
+                return
+        surface_z = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
+        prof = core.LiveImagingProfile(pd, ps, float("nan") if wd is None else wd, surface_z,
+                                       bool(ip["anchor_local"]), float(ip["anchor_decay_m"]))
+        self._imaging_dynamic_cache.insert(0, (key, prof))
+        if len(self._imaging_dynamic_cache) > 8:
+            _, evicted = self._imaging_dynamic_cache.pop()
+            self._evicted_imaging_builds += int(evicted.builds)
+        self._imaging = prof
+
+    @property
     def cuda_graph_launches(self) -> int:
         """Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API,
         `confirmed`; the steady-state replay is our design, `ours`; a related idea in `NVIDIA/cuRF` v0.1.0,
         Apache-2.0, README level only: docs/OPEN_SOURCE.md 3.15)."""
         if self._cpp is not None:
             return int(self._cpp.cuda_graph_launches)
-        return int(self._py_cuda_graph_launches)
+        launches = int(self._gpu_map_runner.cuda_graph_launches) if self._gpu_map_runner is not None else 0
+        if self._bp_graph_sessions and self._bp_graph_sessions[0] is not None:
+            launches += int(self._bp_graph_sessions[0].cuda_graph_launches())
+        return launches
 
     def fine_power_dlpack(self):
         """Zero-copy borrowed DLPack v1.0 `DeviceTensorView` (`confirmed`; the view is our design, `ours`; a
@@ -1985,6 +2055,7 @@ class LiveChain:
             from . import sync
             dead = {int(v) for v in cfg["dead_channels"]}
             record = sync.select_channels(record, [r for r in range(record.samples.n_channels) if r not in dead])
+        self._resolve_dynamic_imaging(record)
         # D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
         # sweep ping, and a tone-only ping before it is reported but not tracked (libs/live chain.cpp the same).
         is_sweep = record.transmit.waveform.type in (core.WaveformType.Lfm, core.WaveformType.Hfm)

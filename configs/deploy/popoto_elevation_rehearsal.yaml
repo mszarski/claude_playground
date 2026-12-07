@@ -46,6 +46,8 @@ chain:
     reverberation: {note: "not included: the rehearsal scene (popoto_elevation_rehearsal) simulates no reverberation"}
     own_depth_limits_m: [5.0, 500.0]
     bottom_clearance_m: 10.0
+  imaging_profile:
+    mode: scene
 
 output:
   recording: /tmp/popoto_elevation_rehearsal.h5
