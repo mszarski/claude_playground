@@ -214,7 +214,7 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
     """A TEXT check, not a compile (no Metal compiler on Linux; the shaders have never been compiled): balanced
     delimiters, no `double`, atomics where needed, every `.mm` pipeline name defined as a kernel in its `.metal`."""
     shader_pairs = [
-        ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", True),
+        ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", False),
         ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm", True),
         ("libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm", False),
         ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", False),
@@ -259,6 +259,10 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
         if need_atomic:
             assert "atomic_float" in code, f"{metal_rel} missing Metal 3 atomic_float"
             assert "atomic_fetch_add_explicit" in code, f"{metal_rel} missing atomic_fetch_add_explicit"
+
+        if metal_rel == "libs/sim/src/synth_metal.metal":
+            assert "atomic_float" not in code
+            assert "atomic_fetch_add_explicit" not in code
 
         defined = set(kernel_re.findall(code))
         assert defined, f"no kernel entry points in {metal_rel}"
@@ -802,5 +806,24 @@ def test_metal_live_resident_bp_profile_text_and_struct_parity():
     assert "p.angle_margin" in metal
     for struct in ("MetalLiveBpRowParams", "MetalLiveBpCellParams"):
         assert _struct_fields(metal, struct) == _struct_fields(mm, struct), struct
+
+
+def test_metal_synth_two_stage_zero_atomic_pipeline_and_structs():
+    """D-367 (sonar-c0gl): `synth_metal.metal` and `synth_metal.mm` implement the 2-stage zero-atomic
+    sample-tiled synthesis pipeline (`synth_prepare_pairs_kernel`, `synth_compact_pairs_kernel`,
+    `synth_accumulate_tiles_kernel`) with matching `MetalSynthBatchParams` and `MetalPreparedPair`
+    layouts, zero atomic_float operations, and threadgroup tile accumulation."""
+    metal = _strip_comments((REPO_ROOT / "libs/sim/src/synth_metal.metal").read_text(encoding="utf-8"))
+    mm = _strip_comments((REPO_ROOT / "libs/sim/src/synth_metal.mm").read_text(encoding="utf-8"))
+    assert "atomic_float" not in metal
+    assert "atomic_fetch_add_explicit" not in metal
+    for kname in ("synth_prepare_pairs_kernel", "synth_compact_pairs_kernel", "synth_accumulate_tiles_kernel"):
+        assert f"kernel void {kname}(" in metal, kname
+        assert f'"{kname}"' in mm, kname
+    for struct in ("MetalSynthBatchParams", "MetalPreparedPair"):
+        assert _struct_fields(metal, struct) == _struct_fields(mm, struct), struct
+    assert "threadgroup float s_tile[1024]" in metal
+    assert "threadgroup MetalPreparedPair s_pairs[16]" in metal
+
 
 

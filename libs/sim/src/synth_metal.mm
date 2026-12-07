@@ -2,6 +2,7 @@
 
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -13,6 +14,10 @@
 namespace sonar::sim {
 
 namespace {
+
+constexpr std::int64_t kSynthMetalTileSamples = 512;
+constexpr std::int64_t kSynthMetalMaxPairsPerBatch = 262144;
+constexpr std::int64_t kSynthMetalMaxChannelSlab = 32768;
 
 struct MetalSynthElement {
   ds_vec3 position;
@@ -64,9 +69,36 @@ struct MetalSynthParams {
   ds_float env_offset;
   ds_float env_carrier;
   float knot_frequency[kMaxEnvelopeBands];
-  std::int32_t hfm_reseed_interval;  // sonar-td8u; the slot of the former pad_end (same size and offset)
+  std::int32_t hfm_reseed_interval;  // sonar-td8u
   // A steered transmit line (core/directivity.hpp line_directivity): its unit axis (world) and b.a; NaN x: none.
   float tx_line_x, tx_line_y, tx_line_z, tx_line_offset;
+};
+
+struct MetalSynthBatchParams {
+  std::int64_t chan_offset;
+  std::int64_t batch_chans;
+  std::int64_t path_offset;
+  std::int64_t batch_paths;
+  std::int64_t n_tiles;
+  std::int64_t pad0;
+};
+
+struct MetalPreparedPair {
+  ds_float t0;
+  ds_float tm;
+  ds_float t1;
+  ds_float ua;
+  ds_float ub;
+  ds_float start;
+  ds_float inv_fs;
+  float a_re;
+  float a_im;
+  std::int64_t n_first;
+  std::int64_t n_last;
+  std::int32_t aux;
+  std::int32_t pad0;
+  float knot[kMaxEnvelopeBands];
+  std::int32_t pad1;
 };
 
 MetalSynthElement pack_element(const SynthElement& e) {
@@ -172,18 +204,69 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
                                 : SharedMetalBuffer::wrap_or_upload(device, env_f32.data(), env_f32.size() * sizeof(float));
   SharedMetalBuffer b_out = SharedMetalBuffer::wrap_or_upload(device, out, out_bytes, true);
 
-  id<MTLComputePipelineState> pso = metal_get_pipeline(
-      device, "synth_metal", metal_shaders::kSynthMetalSource, "synth_pairs_kernel");
+  const std::int64_t n_tiles = (mp.n_samples + kSynthMetalTileSamples - 1) / kSynthMetalTileSamples;
+  const std::int64_t max_chan_slab = std::min(mp.n_channels, kSynthMetalMaxChannelSlab);
+  std::int64_t chunk_paths = kSynthMetalMaxPairsPerBatch / max_chan_slab;
+  if (chunk_paths < 1) chunk_paths = 1;
+  if (chunk_paths > mp.n_paths) chunk_paths = mp.n_paths;
 
-  const std::int64_t total_pairs = mp.n_channels * mp.n_paths;
-  metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
-    [enc setBuffer:b_params.handle() offset:0 atIndex:0];
-    [enc setBuffer:b_rx.handle() offset:0 atIndex:1];
-    [enc setBuffer:b_paths.handle() offset:0 atIndex:2];
-    [enc setBuffer:b_env.handle() offset:0 atIndex:3];
-    [enc setBuffer:b_out.handle() offset:0 atIndex:4];
-    metal_encode_1d(enc, pso, total_pairs);
-  });
+  const auto max_slab_pairs = static_cast<std::size_t>(max_chan_slab * chunk_paths);
+  SharedMetalBuffer b_prepared = SharedMetalBuffer::alloc(device, max_slab_pairs * sizeof(MetalPreparedPair));
+  SharedMetalBuffer b_active_flag = SharedMetalBuffer::alloc(device, max_slab_pairs * sizeof(std::uint8_t));
+  SharedMetalBuffer b_active_idx = SharedMetalBuffer::alloc(device, max_slab_pairs * sizeof(std::int32_t));
+  SharedMetalBuffer b_active_count = SharedMetalBuffer::alloc(device, static_cast<std::size_t>(max_chan_slab) * sizeof(std::int32_t));
+
+  id<MTLComputePipelineState> pso_prepare = metal_get_pipeline(
+      device, "synth_metal", metal_shaders::kSynthMetalSource, "synth_prepare_pairs_kernel");
+  id<MTLComputePipelineState> pso_compact = metal_get_pipeline(
+      device, "synth_metal", metal_shaders::kSynthMetalSource, "synth_compact_pairs_kernel");
+  id<MTLComputePipelineState> pso_accum = metal_get_pipeline(
+      device, "synth_metal", metal_shaders::kSynthMetalSource, "synth_accumulate_tiles_kernel");
+
+  for (std::int64_t chan_off = 0; chan_off < mp.n_channels; chan_off += max_chan_slab) {
+    const std::int64_t batch_chans = std::min(max_chan_slab, mp.n_channels - chan_off);
+    for (std::int64_t path_off = 0; path_off < mp.n_paths; path_off += chunk_paths) {
+      const std::int64_t batch_paths = std::min(chunk_paths, mp.n_paths - path_off);
+      MetalSynthBatchParams bp{};
+      bp.chan_offset = chan_off;
+      bp.batch_chans = batch_chans;
+      bp.path_offset = path_off;
+      bp.batch_paths = batch_paths;
+      bp.n_tiles = n_tiles;
+      bp.pad0 = 0;
+      SharedMetalBuffer b_batch = SharedMetalBuffer::wrap_or_upload(device, &bp, sizeof(bp));
+
+      const std::int64_t total_pairs = batch_chans * batch_paths;
+      metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
+        [enc setBuffer:b_params.handle() offset:0 atIndex:0];
+        [enc setBuffer:b_batch.handle() offset:0 atIndex:1];
+        [enc setBuffer:b_rx.handle() offset:0 atIndex:2];
+        [enc setBuffer:b_paths.handle() offset:0 atIndex:3];
+        [enc setBuffer:b_prepared.handle() offset:0 atIndex:4];
+        [enc setBuffer:b_active_flag.handle() offset:0 atIndex:5];
+        metal_encode_1d(enc, pso_prepare, total_pairs);
+
+        [enc setBuffer:b_batch.handle() offset:0 atIndex:0];
+        [enc setBuffer:b_active_flag.handle() offset:0 atIndex:1];
+        [enc setBuffer:b_active_idx.handle() offset:0 atIndex:2];
+        [enc setBuffer:b_active_count.handle() offset:0 atIndex:3];
+        [enc setComputePipelineState:pso_compact];
+        [enc dispatchThreadgroups:MTLSizeMake(static_cast<NSUInteger>(batch_chans), 1U, 1U)
+            threadsPerThreadgroup:MTLSizeMake(128U, 1U, 1U)];
+
+        [enc setBuffer:b_params.handle() offset:0 atIndex:0];
+        [enc setBuffer:b_batch.handle() offset:0 atIndex:1];
+        [enc setBuffer:b_prepared.handle() offset:0 atIndex:2];
+        [enc setBuffer:b_active_idx.handle() offset:0 atIndex:3];
+        [enc setBuffer:b_active_count.handle() offset:0 atIndex:4];
+        [enc setBuffer:b_env.handle() offset:0 atIndex:5];
+        [enc setBuffer:b_out.handle() offset:0 atIndex:6];
+        [enc setComputePipelineState:pso_accum];
+        [enc dispatchThreadgroups:MTLSizeMake(static_cast<NSUInteger>(n_tiles), static_cast<NSUInteger>(batch_chans), 1U)
+            threadsPerThreadgroup:MTLSizeMake(128U, 1U, 1U)];
+      });
+    }
+  }
 
   b_out.download(out, out_bytes);
 }

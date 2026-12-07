@@ -36,18 +36,45 @@ Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Sequence
 
 import numpy as np
 
+from .. import _gpusonar as core
+from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
+
+
+def have_cpp_mesh() -> bool:
+    """True when the compiled `_gpusonar` extension includes the C++20 + OpenMP mesh kernels."""
+    return hasattr(core, "sim_mesh_bvh_build")
+
+
+def _use_cpp_mesh(engine: str | None = None) -> bool:
+    if engine is not None:
+        resolved = sim_engine.resolve(engine)
+        if resolved == "numpy":
+            return False
+        if not have_cpp_mesh():
+            raise sim_engine.StaleModuleError(
+                "the loaded _gpusonar module lacks sim_mesh_bvh_build; rebuild _gpusonar or pass engine='numpy'"
+            )
+        return True
+    env = os.environ.get("GPUSONAR_SIM_ENGINE", "").strip().lower()
+    if env == "numpy":
+        return False
+    if env == "cpp" and not have_cpp_mesh():
+        sim_engine.resolve("cpp")
+    return have_cpp_mesh()
 
 
 # --- closed-form planar-triangle Kirchhoff integral -------------------------------------------
 
 def triangle_phase_integral(v0: np.ndarray, v1: np.ndarray, v2: np.ndarray,
-                            areas: np.ndarray, q: np.ndarray) -> np.ndarray:
+                            areas: np.ndarray, q: np.ndarray, *,
+                            engine: str | None = None) -> np.ndarray:
     """Exact surface integral I_Delta(q) = integral_Delta exp(+i q . (x - x_c)) dS over F
     planar triangles (v0, v1, v2) of area `areas` [F] and centroid `x_c = (v0 + v1 + v2) / 3`
     (Gordon 1975 IEEE Trans. AP-23(5):690-694 `via secondary`; symmetric barycentric `sinc`
@@ -66,6 +93,8 @@ def triangle_phase_integral(v0: np.ndarray, v1: np.ndarray, v2: np.ndarray,
     q = np.asarray(q, dtype=float)
     if len(areas) == 0:
         return np.zeros(0, dtype=np.complex128)
+    if _use_cpp_mesh(engine):
+        return core.sim_triangle_phase_integral(v0, v1, v2, areas, q)
     xc = (v0 + v1 + v2) / 3.0
     dv = np.stack([v0 - xc, v1 - xc, v2 - xc], axis=1)                # [F, 3, 3]
     if q.ndim == 1:
@@ -790,8 +819,9 @@ def _moller_trumbore_pairs(origins: np.ndarray, dirs: np.ndarray,
 
 
 class MeshBVH:
-    """30-bit Morton-sorted complete binary AABB hierarchy in vectorized NumPy (Lauterbach et al.
-    2009 LBVH ordering `via secondary`; heap layout and wavefront level-compaction traversal `ours`)."""
+    """30-bit Morton-sorted complete binary AABB hierarchy in C++20 + OpenMP (`libs/sim/src/mesh_targets.cpp`),
+    with an identical vectorized NumPy fallback (Lauterbach et al. 2009 LBVH ordering `via secondary`;
+    heap layout, stack-based C++ traversal, and wavefront NumPy traversal `ours`)."""
 
     AABB_PAD = 1e-9
     RAY_CHUNK = 32768
@@ -800,40 +830,113 @@ class MeshBVH:
         self.mesh = mesh
         n_f = mesh.n_faces
         self.n_faces = n_f
+        self._cpp_bvh = None
+        self._np_ready = False
+        self._order: np.ndarray | None = None
+        self._bmin: np.ndarray | None = None
+        self._bmax: np.ndarray | None = None
+        self._v0: np.ndarray | None = None
+        self._e1: np.ndarray | None = None
+        self._e2: np.ndarray | None = None
         if n_f == 0:
             self.depth = 0
             self.leaf_base = 1
-            self.order = np.zeros(0, dtype=np.int64)
-            self.bmin = np.full((2, 3), np.inf)
-            self.bmax = np.full((2, 3), -np.inf)
-            self.v0 = np.zeros((0, 3))
-            self.e1 = np.zeros((0, 3))
-            self.e2 = np.zeros((0, 3))
+            self._order = np.zeros(0, dtype=np.int64)
+            self._bmin = np.full((2, 3), np.inf)
+            self._bmax = np.full((2, 3), -np.inf)
+            self._v0 = np.zeros((0, 3))
+            self._e1 = np.zeros((0, 3))
+            self._e2 = np.zeros((0, 3))
+            self._np_ready = True
             return
 
+        depth = 0
+        while (1 << depth) < n_f:
+            depth += 1
+        self.depth = depth
+        self.leaf_base = 1 << depth
+        if not _use_cpp_mesh(None):
+            self._ensure_numpy()
+
+    def _get_cpp_bvh(self):
+        if self._cpp_bvh is None:
+            m = self.mesh
+            lo, hi = m.bounds
+            max_e = float(m.max_edge.max()) if m.n_faces > 0 else 0.0
+            self._cpp_bvh = core.sim_mesh_bvh_build(
+                m.v0, m.v1, m.v2, m.areas, m.normals, m.centroids,
+                m.bbox_min, m.bbox_max, m.reflection,
+                (float(lo[0]), float(lo[1]), float(lo[2])),
+                (float(hi[0]), float(hi[1]), float(hi[2])),
+                max_e, bool(m.two_sided),
+            )
+        return self._cpp_bvh
+
+    def _ensure_numpy(self) -> None:
+        if self._np_ready:
+            return
+        mesh = self.mesh
+        n_f = self.n_faces
         lo, hi = mesh.bounds
         codes = _morton_codes_30(mesh.centroids, lo, hi)
-        self.order = np.argsort(codes, kind="stable")
-        self.v0 = mesh.v0[self.order]
-        self.e1 = (mesh.v1 - mesh.v0)[self.order]
-        self.e2 = (mesh.v2 - mesh.v0)[self.order]
+        order = np.argsort(codes, kind="stable")
+        self._order = order
+        self._v0 = mesh.v0[order]
+        self._e1 = (mesh.v1 - mesh.v0)[order]
+        self._e2 = (mesh.v2 - mesh.v0)[order]
 
-        depth = int(np.ceil(np.log2(max(n_f, 1))))
-        leaf_base = 1 << depth
-        self.depth = depth
-        self.leaf_base = leaf_base
-        self.bmin = np.full((2 * leaf_base, 3), np.inf, dtype=float)
-        self.bmax = np.full((2 * leaf_base, 3), -np.inf, dtype=float)
-        self.bmin[leaf_base:leaf_base + n_f] = mesh.bbox_min[self.order] - self.AABB_PAD
-        self.bmax[leaf_base:leaf_base + n_f] = mesh.bbox_max[self.order] + self.AABB_PAD
+        leaf_base = self.leaf_base
+        bmin = np.full((2 * leaf_base, 3), np.inf, dtype=float)
+        bmax = np.full((2 * leaf_base, 3), -np.inf, dtype=float)
+        bmin[leaf_base:leaf_base + n_f] = mesh.bbox_min[order] - self.AABB_PAD
+        bmax[leaf_base:leaf_base + n_f] = mesh.bbox_max[order] + self.AABB_PAD
 
         level = leaf_base >> 1
         while level >= 1:
-            self.bmin[level:2 * level] = np.minimum(self.bmin[2 * level:4 * level:2],
-                                                    self.bmin[2 * level + 1:4 * level:2])
-            self.bmax[level:2 * level] = np.maximum(self.bmax[2 * level:4 * level:2],
-                                                    self.bmax[2 * level + 1:4 * level:2])
+            bmin[level:2 * level] = np.minimum(bmin[2 * level:4 * level:2],
+                                               bmin[2 * level + 1:4 * level:2])
+            bmax[level:2 * level] = np.maximum(bmax[2 * level:4 * level:2],
+                                               bmax[2 * level + 1:4 * level:2])
             level >>= 1
+        self._bmin = bmin
+        self._bmax = bmax
+        self._np_ready = True
+
+    @property
+    def order(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._order is not None
+        return self._order
+
+    @property
+    def bmin(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._bmin is not None
+        return self._bmin
+
+    @property
+    def bmax(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._bmax is not None
+        return self._bmax
+
+    @property
+    def v0(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._v0 is not None
+        return self._v0
+
+    @property
+    def e1(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._e1 is not None
+        return self._e1
+
+    @property
+    def e2(self) -> np.ndarray:
+        self._ensure_numpy()
+        assert self._e2 is not None
+        return self._e2
 
     @staticmethod
     def _slab_test(orig: np.ndarray, inv_d: np.ndarray, nz: np.ndarray,
@@ -857,11 +960,14 @@ class MeshBVH:
             empty = np.zeros(0, dtype=np.int64)
             return empty, empty
 
+        self._ensure_numpy()
+        bmin, bmax = self._bmin, self._bmax
+        assert bmin is not None and bmax is not None
         nz = np.abs(dirs) > 1e-30
         inv_d = np.where(nz, 1.0 / np.where(nz, dirs, 1.0), 0.0)
 
         root_hit = self._slab_test(origins, inv_d, nz,
-                                   self.bmin[1][None, :], self.bmax[1][None, :], t_min, t_max)
+                                   bmin[1][None, :], bmax[1][None, :], t_min, t_max)
         ray_ids = np.nonzero(root_hit)[0]
         if len(ray_ids) == 0:
             empty = np.zeros(0, dtype=np.int64)
@@ -874,7 +980,7 @@ class MeshBVH:
             cand_rays = np.concatenate([ray_ids, ray_ids])
             cand_nodes = np.concatenate([left, right])
             hit = self._slab_test(origins[cand_rays], inv_d[cand_rays], nz[cand_rays],
-                                  self.bmin[cand_nodes], self.bmax[cand_nodes], t_min, t_max)
+                                  bmin[cand_nodes], bmax[cand_nodes], t_min, t_max)
             ray_ids = cand_rays[hit]
             node_ids = cand_nodes[hit]
             if len(ray_ids) == 0:
@@ -885,15 +991,23 @@ class MeshBVH:
         return ray_ids[valid_leaf], leaf_idx[valid_leaf]
 
     def occluded(self, origins, targets, *, t_min: float = 1e-5, t_max: float = 1.0 - 1e-4,
-                 ignore_face: np.ndarray | None = None) -> np.ndarray:
+                 ignore_face: np.ndarray | None = None,
+                 engine: str | None = None) -> np.ndarray:
         """`[N]` bool: True where the open segment `origins + t (targets - origins)`,
         `t in (t_min, t_max)`, hits at least one mesh triangle."""
         org_raw = np.atleast_2d(np.asarray(origins, dtype=float))
         tgt_raw = np.atleast_2d(np.asarray(targets, dtype=float))
         n_r = max(len(org_raw), len(tgt_raw)) if (len(org_raw) and len(tgt_raw)) else 0
-        out = np.zeros(n_r, dtype=bool)
         if n_r == 0 or self.n_faces == 0:
-            return out
+            return np.zeros(n_r, dtype=bool)
+        if _use_cpp_mesh(engine):
+            ign_arr = (None if ignore_face is None
+                       else np.atleast_1d(np.asarray(ignore_face, dtype=np.int64)))
+            return core.sim_mesh_bvh_occluded(
+                self._get_cpp_bvh(), org_raw, tgt_raw, float(t_min), float(t_max), ign_arr
+            )
+        out = np.zeros(n_r, dtype=bool)
+        self._ensure_numpy()
         org = np.broadcast_to(org_raw, (n_r, 3))
         tgt = np.broadcast_to(tgt_raw, (n_r, 3))
         ign = None if ignore_face is None else np.broadcast_to(np.asarray(ignore_face, dtype=np.int64), (n_r,))
@@ -918,7 +1032,8 @@ class MeshBVH:
         return out
 
     def first_hit(self, origins, directions, *, t_min: float = 1e-5, t_max: float = np.inf,
-                  ignore_face: np.ndarray | None = None):
+                  ignore_face: np.ndarray | None = None,
+                  engine: str | None = None):
         """Closest intersection along `origins + t * directions` (`t in (t_min, t_max)`).
 
         Returns `(hit [N] bool, t [N] float, face [N] int64, point [N, 3] float)`.
@@ -926,10 +1041,18 @@ class MeshBVH:
         org_raw = np.atleast_2d(np.asarray(origins, dtype=float))
         dir_raw = np.atleast_2d(np.asarray(directions, dtype=float))
         n_r = max(len(org_raw), len(dir_raw)) if (len(org_raw) and len(dir_raw)) else 0
+        if n_r == 0 or self.n_faces == 0:
+            return (np.zeros(n_r, dtype=bool), np.full(n_r, np.inf, dtype=float),
+                    np.full(n_r, -1, dtype=np.int64), np.zeros((n_r, 3)))
+        if _use_cpp_mesh(engine):
+            ign_arr = (None if ignore_face is None
+                       else np.atleast_1d(np.asarray(ignore_face, dtype=np.int64)))
+            return core.sim_mesh_bvh_first_hit(
+                self._get_cpp_bvh(), org_raw, dir_raw, float(t_min), float(t_max), ign_arr
+            )
         best_t = np.full(n_r, np.inf, dtype=float)
         best_face = np.full(n_r, -1, dtype=np.int64)
-        if n_r == 0 or self.n_faces == 0:
-            return np.zeros(n_r, dtype=bool), best_t, best_face, np.zeros((n_r, 3))
+        self._ensure_numpy()
         org = np.broadcast_to(org_raw, (n_r, 3))
         dirs = np.broadcast_to(dir_raw, (n_r, 3))
         ign = None if ignore_face is None else np.broadcast_to(np.asarray(ignore_face, dtype=np.int64), (n_r,))
@@ -1044,10 +1167,18 @@ class MeshShape(Shape):
         self.n_sbr = 0 if self.sbr_mesh is None else self.sbr_mesh.n_faces
         self.n = self.n_po + self.n_sbr
 
-    def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float) -> tuple[np.ndarray, np.ndarray]:
+    def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                     engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         m = self.mesh
         if m.n_faces == 0:
             return np.zeros((0, 3)), np.zeros(0, dtype=np.complex128)
+        if _use_cpp_mesh(engine):
+            return core.sim_mesh_po_evaluate(
+                m.bvh._get_cpp_bvh(),
+                (float(tx[0]), float(tx[1]), float(tx[2])),
+                (float(rx[0]), float(rx[1]), float(rx[2])),
+                float(k), bool(self.self_shadow),
+            )
         pts = m.centroids
         s, r = _directions(pts, tx, rx)
         cs = np.einsum("fc,fc->f", s, m.normals)
@@ -1061,9 +1192,9 @@ class MeshShape(Shape):
 
         idx = np.nonzero(lit)[0]
         if self.self_shadow:
-            occ_tx = m.bvh.occluded(tx, pts[idx], ignore_face=idx)
+            occ_tx = m.bvh.occluded(tx, pts[idx], ignore_face=idx, engine="numpy")
             occ_rx = (occ_tx if np.allclose(tx, rx)
-                      else m.bvh.occluded(rx, pts[idx], ignore_face=idx))
+                      else m.bvh.occluded(rx, pts[idx], ignore_face=idx, engine="numpy"))
             idx = idx[~(occ_tx | occ_rx)]
             if len(idx) == 0:
                 return pts.copy(), amp
@@ -1071,18 +1202,28 @@ class MeshShape(Shape):
         sign = np.where(lit_front[idx], 1.0, -1.0)
         obliquity = 0.5 * sign * (cs[idx] + cr[idx])
         q = k * (s[idx] + r[idx])
-        integral = triangle_phase_integral(m.v0[idx], m.v1[idx], m.v2[idx], m.areas[idx], q)
+        integral = triangle_phase_integral(m.v0[idx], m.v1[idx], m.v2[idx], m.areas[idx], q, engine="numpy")
         amp[idx] = FLAT_PHASE * m.reflection[idx] * (k / (2.0 * np.pi)) * obliquity * integral
         return pts.copy(), amp
 
-    def _sbr_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float) -> tuple[np.ndarray, np.ndarray]:
+    def _sbr_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                      engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         sm = self.sbr_mesh
         assert sm is not None
         n_m = sm.n_faces
+        if n_m == 0:
+            return sm.centroids.copy(), np.zeros(0, dtype=np.complex128)
+        if _use_cpp_mesh(engine):
+            return core.sim_mesh_sbr_evaluate(
+                self.mesh.bvh._get_cpp_bvh(),
+                sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection,
+                bool(sm.two_sided),
+                (float(tx[0]), float(tx[1]), float(tx[2])),
+                (float(rx[0]), float(rx[1]), float(rx[2])),
+                float(k), int(self.sbr_bounces), bool(self.self_shadow),
+            )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)
-        if n_m == 0:
-            return out_pts, out_amp
 
         bvh = self.mesh.bvh
         # Tiny irrational barycentric perturbation (~1e-6) prevents rays on symmetric sub-triangles
@@ -1099,7 +1240,7 @@ class MeshShape(Shape):
         n1 = sm.normals[active] * n1_sign[:, None]
         lift = max(1e-5, 1e-5 * float(self.mesh.max_edge.max()))
         if self.self_shadow:
-            occ1 = bvh.occluded(tx, p1[active] + lift * n1, t_min=1e-6, t_max=1.0 - 1e-6)
+            occ1 = bvh.occluded(tx, p1[active] + lift * n1, t_min=1e-6, t_max=1.0 - 1e-6, engine="numpy")
             active = active[~occ1]
             n1 = n1[~occ1]
             if len(active) == 0:
@@ -1127,7 +1268,7 @@ class MeshShape(Shape):
             ray_origin = pos + lift * n1 if bounce == 2 else pos
             ign = None if bounce == 2 else cur_face
             hit_tmin = 1e-6 if bounce == 2 else 1e-9
-            hit, tau, face_b, p_b = bvh.first_hit(ray_origin, k_dir, t_min=hit_tmin, ignore_face=ign)
+            hit, tau, face_b, p_b = bvh.first_hit(ray_origin, k_dir, t_min=hit_tmin, ignore_face=ign, engine="numpy")
             if not np.any(hit):
                 break
             if bounce == 2:
@@ -1165,7 +1306,7 @@ class MeshShape(Shape):
 
             # Determine which rays exit at this bounce vs continue to bounce + 1
             if bounce < self.sbr_bounces:
-                next_hit, _, _, _ = bvh.first_hit(pos, k_out, t_min=1e-9, ignore_face=cur_face)
+                next_hit, _, _, _ = bvh.first_hit(pos, k_out, t_min=1e-9, ignore_face=cur_face, engine="numpy")
                 exits = ~next_hit
             else:
                 exits = np.ones(len(pos), dtype=bool)
@@ -1181,7 +1322,7 @@ class MeshShape(Shape):
                 vis_rx = cr_ex > 1e-6
                 if self.self_shadow and np.any(vis_rx):
                     occ_rx = bvh.occluded(p_ex[vis_rx], rx, t_min=1e-6, t_max=1.0 - 1e-5,
-                                          ignore_face=cur_face[ex][vis_rx])
+                                          ignore_face=cur_face[ex][vis_rx], engine="numpy")
                     vis_idx = np.nonzero(vis_rx)[0]
                     vis_rx[vis_idx[occ_rx]] = False
                 if np.any(vis_rx):
@@ -1194,7 +1335,7 @@ class MeshShape(Shape):
                     ew0, ew1, ew2 = w0[ok], w1[ok], w2[ok]
                     area_b = 0.5 * np.linalg.norm(np.cross(ew1 - ew0, ew2 - ew0), axis=1)
                     q_sbr = k * (r_ok - kout_ok)
-                    integ = triangle_phase_integral(ew0, ew1, ew2, area_b, q_sbr)
+                    integ = triangle_phase_integral(ew0, ew1, ew2, area_b, q_sbr, engine="numpy")
                     obliq = 0.5 * np.einsum("rc,rc->r", -kin_ok + r_ok, n_ok)
                     tot_path = d1[ok] + internal_len[ok] + d_rx[vis_rx]
                     p_virt, sp_scale = _virtual_bounce_points(
@@ -1219,13 +1360,13 @@ class MeshShape(Shape):
 
         return out_pts, out_amp
 
-    def evaluate(self, tx, rx, k):
+    def evaluate(self, tx, rx, k, *, engine: str | None = None):
         tx_a = np.asarray(tx, dtype=float)
         rx_a = np.asarray(rx, dtype=float)
-        po_pts, po_amp = self._po_evaluate(tx_a, rx_a, float(k))
+        po_pts, po_amp = self._po_evaluate(tx_a, rx_a, float(k), engine=engine)
         if self.sbr_bounces < 2:
             return po_pts, po_amp
-        sbr_pts, sbr_amp = self._sbr_evaluate(tx_a, rx_a, float(k))
+        sbr_pts, sbr_amp = self._sbr_evaluate(tx_a, rx_a, float(k), engine=engine)
         return np.vstack([po_pts, sbr_pts]), np.concatenate([po_amp, sbr_amp])
 
     def nominal(self):

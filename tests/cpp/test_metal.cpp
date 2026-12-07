@@ -469,7 +469,7 @@ TEST(MetalShaders, TextCheckBalancedDelimitersNoDoubleAndEntryPointParity) {
     bool require_atomic_float;
   };
   const std::vector<ShaderPair> pairs = {
-      {"libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", true},
+      {"libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", false},
       {"libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm", true},
       {"libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm", false},
       {"libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", false},
@@ -522,6 +522,15 @@ TEST(MetalShaders, TextCheckBalancedDelimitersNoDoubleAndEntryPointParity) {
     if (sp.require_atomic_float) {
       EXPECT_NE(code.find("atomic_float"), std::string::npos) << sp.metal_rel;
       EXPECT_NE(code.find("atomic_fetch_add_explicit"), std::string::npos) << sp.metal_rel;
+    }
+
+    if (std::string(sp.metal_rel) == "libs/sim/src/synth_metal.metal") {
+      // D-367: zero-atomic 2-stage sample-tiled synthesis pipeline.
+      EXPECT_EQ(code.find("atomic_float"), std::string::npos);
+      EXPECT_EQ(code.find("atomic_fetch_add_explicit"), std::string::npos);
+      EXPECT_NE(code.find("synth_prepare_pairs_kernel"), std::string::npos);
+      EXPECT_NE(code.find("synth_compact_pairs_kernel"), std::string::npos);
+      EXPECT_NE(code.find("synth_accumulate_tiles_kernel"), std::string::npos);
     }
 
     std::set<std::string> defined_kernels;

@@ -12,6 +12,7 @@
 #include "sonar/sim/paths.hpp"
 #include "sonar/sim/synth.hpp"
 #include "sonar/sim/synth_kernel.hpp"
+#include "sonar/sim/synth_tiled.hpp"
 
 using namespace sonar;  // NOLINT(google-build-using-namespace)
 
@@ -356,6 +357,143 @@ TEST(Synth, CudaHonoursTheHfmReseedInterval) {
     const auto device = run_hfm(p, Backend::Cuda);
     EXPECT_LT(worst_diff(host, device), 1e-6 * peak_of(host)) << "interval " << b;
   }
+}
+
+TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
+  // Verify the exact Stage A (prepare_synth_pair + deterministic compaction) and Stage B
+  // (512-sample tile accumulation across tile boundaries) shared with synth_cuda.cu against
+  // Backend::Host across CW (0), LFM (1), Gaussian (2), Sampled (3), and 12 km HFM (4),
+  // both baseband and real passband, with clock drift/offset, acceleration, directional
+  // elements, culled paths, non-zero initial output, and forced multi-batch path chunking.
+  std::vector<sim::SynthElement> rx(5);
+  for (int i = 0; i < 5; ++i) {
+    rx[static_cast<std::size_t>(i)] =
+        element(Vec3d{0.12 * i, -0.05 * i, 10.0 + 0.02 * i}, Vec3d{1.6, -0.3, 0.05});
+    rx[static_cast<std::size_t>(i)].clock_offset = 1.5e-6 * (i - 2);
+    rx[static_cast<std::size_t>(i)].clock_drift = 2.0e-6 * (i - 2);
+    rx[static_cast<std::size_t>(i)].beamwidth_az = 0.9;
+    rx[static_cast<std::size_t>(i)].beamwidth_el = 0.7;
+  }
+  rx[4].axes = element_axes(Vec3d{0.0, -1.0, 0.0});  // facing away: culled by directivity!
+
+  std::vector<sim::SynthPath> paths;
+  for (int ip = 0; ip < 18; ++ip) {
+    sim::SynthPath sp{};
+    sp.q = Vec3d{25.0 * (ip - 8), 380.0 + 9.0 * ip, 8.0 + 1.5 * ip};
+    sp.p = Vec3d{25.0 * (ip - 8) + 2.0, 382.0 + 9.0 * ip, 12.0 - 1.2 * ip};
+    sp.q_velocity = Vec3d{-3.5 + 0.4 * ip, -6.0, 0.1};
+    sp.p_velocity = sp.q_velocity;
+    if (ip % 5 == 2) {
+      sp.amp_re = 0.0F;  // culled zero-amplitude path
+      sp.amp_im = 0.0F;
+    } else if (ip % 7 == 3) {
+      sp.q = sp.p = Vec3d{0.0, 25000.0, 10.0};  // culled out-of-window path
+      sp.amp_re = 1.0F;
+    } else {
+      sp.amp_re = static_cast<float>(0.35 * std::cos(0.7 * ip));
+      sp.amp_im = static_cast<float>(0.35 * std::sin(0.7 * ip));
+    }
+    paths.push_back(sp);
+  }
+
+  for (const bool baseband : {true, false}) {
+    for (const int type : {0, 1, 2, 3, 4}) {
+      sim::SynthParams p;
+      p.waveform.type = type;
+      p.waveform.f_start = 6000.0;
+      p.waveform.f_stop = type == 0 ? 6000.0 : 9500.0;
+      p.waveform.duration = 0.035;  // > 512 samples so pulses cross multiple 512-sample tiles
+      p.waveform.window_alpha = 0.15;
+      p.waveform.amplitude = 1.25;
+      p.sound_speed = kC;
+      p.sample_rate = baseband ? 24000.0 : 48000.0;
+      p.start_time = 0.46;
+      p.n_samples = static_cast<std::int64_t>(0.09 * p.sample_rate);
+      p.complex_baseband = baseband;
+      p.center_frequency = 7750.0;
+      p.platform_acceleration = Vec3d{0.08, -0.04, 0.02};
+      p.absorption_f_min = 5000.0;
+      p.absorption_f_max = 11000.0;
+      for (int i = 0; i < sim::kAbsorptionTableSize; ++i) {
+        p.absorption_db_per_m[i] = 0.0004 + 0.0001 * i;
+      }
+      p.tx = element(Vec3d{0.0, 0.0, 10.0}, Vec3d{1.6, -0.3, 0.05});
+      p.tx.beamwidth_az = 1.1;
+      p.tx.beamwidth_el = 0.8;
+      p.hfm_reseed_interval = 8;
+
+      const std::int64_t n_fine = 600;
+      const int bands = 4;
+      std::vector<double> table;
+      if (type == 3) {
+        p.arrival_passes_out = p.arrival_passes_back = sim::kSampledArrivalPasses;
+        table = ones_table(n_fine, bands);
+        for (std::int64_t m = 0; m < n_fine; ++m) {
+          const double x = static_cast<double>(m) / static_cast<double>(n_fine);
+          for (int i = 0; i <= bands; ++i) {
+            const double sc = i == bands ? 1.0 : 1.0 / bands;
+            table[static_cast<std::size_t>(2 * (m * (bands + 1) + i))] = sc * std::sin(3.14159 * x);
+            table[static_cast<std::size_t>(2 * (m * (bands + 1) + i) + 1)] = sc * 0.4 * std::cos(6.0 * x);
+          }
+        }
+        p.envelope.data = table.data();
+        p.envelope.n_fine = n_fine;
+        p.envelope.n_bands = bands;
+        p.envelope.rate = static_cast<double>(n_fine - 6) / p.waveform.duration;
+        p.envelope.offset = 2.0;
+        p.envelope.carrier = p.center_frequency;
+        for (int i = 0; i < bands; ++i) p.envelope.knot_frequency[i] = 6000.0 + 1000.0 * i;
+      }
+
+      const std::size_t stride = baseband ? 2U : 1U;
+      const std::size_t n_out = rx.size() * static_cast<std::size_t>(p.n_samples) * stride;
+      std::vector<float> ref(n_out), tiled(n_out);
+      for (std::size_t i = 0; i < n_out; ++i) {
+        const float init = 1.0e-5F * static_cast<float>(static_cast<int>(i % 13) - 6);
+        ref[i] = init;
+        tiled[i] = init;
+      }
+
+      sim::synthesize(Backend::Host, p, rx, paths, ref.data());
+      // Force max_pairs_per_batch = 17 so 5 channels * 18 paths splits into 6 path batches!
+      sim::synthesize_tiled_host_reference(p, rx, paths, tiled.data(), 17);
+
+      double peak = 0.0, worst = 0.0;
+      for (std::size_t i = 0; i < n_out; ++i) {
+        peak = std::max(peak, static_cast<double>(std::abs(ref[i])));
+        worst = std::max(worst, static_cast<double>(std::abs(ref[i] - tiled[i])));
+      }
+      EXPECT_GT(peak, 1e-5) << "type " << type << " baseband " << baseband;
+      EXPECT_LT(worst, 1e-7 * peak) << "type " << type << " baseband " << baseband
+                                    << " worst=" << worst << " peak=" << peak;
+    }
+  }
+}
+
+TEST(Synth, CudaTiledPipelineIsDeterministicAndMatchesHost) {
+  if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
+  sim::SynthParams p = hfm_params();
+  std::vector<sim::SynthElement> rx(8);
+  for (int i = 0; i < 8; ++i) {
+    rx[static_cast<std::size_t>(i)] =
+        element(Vec3d{0.0, 0.15 * i, 10.0}, Vec3d{1.5, 0.0, 0.0});
+  }
+  std::vector<sim::SynthPath> paths(40);
+  for (int ip = 0; ip < 40; ++ip) {
+    paths[static_cast<std::size_t>(ip)].q = Vec3d{700.0 + 3.0 * ip, 11980.0 + 2.0 * ip, 4.0 + 0.2 * ip};
+    paths[static_cast<std::size_t>(ip)].p = paths[static_cast<std::size_t>(ip)].q;
+    paths[static_cast<std::size_t>(ip)].q_velocity = Vec3d{-5.0, 0.2 * (ip % 5), 0.0};
+    paths[static_cast<std::size_t>(ip)].p_velocity = paths[static_cast<std::size_t>(ip)].q_velocity;
+    paths[static_cast<std::size_t>(ip)].amp_re = static_cast<float>(0.5 * std::cos(0.4 * ip));
+    paths[static_cast<std::size_t>(ip)].amp_im = static_cast<float>(0.5 * std::sin(0.4 * ip));
+  }
+  const std::size_t n_out = rx.size() * static_cast<std::size_t>(p.n_samples) * 2U;
+  std::vector<float> host(n_out, 0.0F), cuda_a(n_out, 0.0F), cuda_b(n_out, 0.0F);
+  sim::synthesize(Backend::Host, p, rx, paths, host.data());
+  sim::synthesize(Backend::Cuda, p, rx, paths, cuda_a.data());
+  sim::synthesize(Backend::Cuda, p, rx, paths, cuda_b.data());
+  EXPECT_EQ(cuda_a, cuda_b);  // 100% bit-for-bit run-to-run determinism on CUDA
+  EXPECT_LT(worst_diff(host, cuda_a), 1e-7 * peak_of(host));
 }
 
 TEST(Paths, TwoWayPathsCarryARangeRatePerRay) {

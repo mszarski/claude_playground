@@ -8,8 +8,10 @@
 #include <pybind11/stl.h>
 
 #include <cstring>
+#include <memory>
 #include <optional>
 
+#include "sonar/sim/mesh_targets.hpp"
 #include "sonar/sim/own_rays.hpp"
 #include "sonar/sim/paths.hpp"
 #include "sonar/sim/refraction.hpp"
@@ -843,4 +845,208 @@ void bind_simcpp(py::module_& m) {
       "The earliest path without a boundary contact from depth zs to every node of a (depth z0 + i dz, range "
       "r0 + k dr) grid: (excess [nz, nr], dsin [nz, nr]) = travel time minus hypot(R, dz) / c_ref, and the launch "
       "sine minus the straight line's; NaN where no such path exists (the imaging correction's table).");
+
+  // --- triangle-mesh Kirchhoff PO, multi-bounce SBR, and 30-bit Morton LBVH (sonar-c0gl)
+  using ArrI = py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>;
+
+  py::class_<sim::MeshBvh, std::shared_ptr<sim::MeshBvh>>(m, "MeshBvhCpp")
+      .def_property_readonly("n_faces", &sim::MeshBvh::n_faces)
+      .def_property_readonly("depth", &sim::MeshBvh::depth)
+      .def_property_readonly("leaf_base", &sim::MeshBvh::leaf_base);
+
+  m.def(
+      "sim_triangle_phase_integral",
+      [](const ArrD& v0, const ArrD& v1, const ArrD& v2, const ArrD& areas, const ArrD& q) {
+        require_points(v0, "v0");
+        require_points(v1, "v1");
+        require_points(v2, "v2");
+        const py::ssize_t f = v0.shape(0);
+        if (v1.shape(0) != f || v2.shape(0) != f || areas.ndim() != 1 || areas.shape(0) != f) {
+          throw std::invalid_argument("v0, v1, v2 [F, 3] and areas [F] must share length F");
+        }
+        const bool q_shared = (q.ndim() == 1 && q.shape(0) == 3);
+        if (!q_shared && (q.ndim() != 2 || q.shape(0) != f || q.shape(1) != 3)) {
+          throw std::invalid_argument("q must have shape [3] or [F, 3]");
+        }
+        std::vector<cd> out(static_cast<std::size_t>(f));
+        if (f > 0) {
+          py::gil_scoped_release release;
+          sim::triangle_phase_integral(v0.data(), v1.data(), v2.data(), areas.data(), q.data(),
+                                       q_shared, f, out.data());
+        }
+        return to_array(std::move(out), {f});
+      },
+      py::arg("v0"), py::arg("v1"), py::arg("v2"), py::arg("areas"), py::arg("q"),
+      "Closed-form planar-triangle Kirchhoff phase integral in C++ + OpenMP: [F] complex128.");
+
+  m.def(
+      "sim_mesh_bvh_build",
+      [](const ArrD& v0, const ArrD& v1, const ArrD& v2, const ArrD& areas,
+         const ArrD& normals, const ArrD& centroids, const ArrD& bbox_min,
+         const ArrD& bbox_max, const ArrC& reflection, const Vec3d& bounds_lo,
+         const Vec3d& bounds_hi, double max_edge_max, bool two_sided) {
+        require_points(v0, "v0");
+        require_points(v1, "v1");
+        require_points(v2, "v2");
+        require_points(normals, "normals");
+        require_points(centroids, "centroids");
+        require_points(bbox_min, "bbox_min");
+        require_points(bbox_max, "bbox_max");
+        const py::ssize_t f = v0.shape(0);
+        if (v1.shape(0) != f || v2.shape(0) != f || normals.shape(0) != f ||
+            centroids.shape(0) != f || bbox_min.shape(0) != f || bbox_max.shape(0) != f ||
+            areas.ndim() != 1 || areas.shape(0) != f || reflection.ndim() != 1 ||
+            reflection.shape(0) != f) {
+          throw std::invalid_argument("sim_mesh_bvh_build: inconsistent facet array shapes");
+        }
+        std::shared_ptr<sim::MeshBvh> bvh;
+        {
+          py::gil_scoped_release release;
+          bvh = std::make_shared<sim::MeshBvh>(
+              f, v0.data(), v1.data(), v2.data(), areas.data(), normals.data(),
+              centroids.data(), bbox_min.data(), bbox_max.data(), reflection.data(),
+              bounds_lo, bounds_hi, max_edge_max, two_sided);
+        }
+        return bvh;
+      },
+      py::arg("v0"), py::arg("v1"), py::arg("v2"), py::arg("areas"), py::arg("normals"),
+      py::arg("centroids"), py::arg("bbox_min"), py::arg("bbox_max"), py::arg("reflection"),
+      py::arg("bounds_lo"), py::arg("bounds_hi"), py::arg("max_edge_max"), py::arg("two_sided"),
+      "Build a 30-bit Morton LBVH + mesh facet table in C++.");
+
+  m.def(
+      "sim_mesh_bvh_occluded",
+      [](const sim::MeshBvh& bvh, const ArrD& origins, const ArrD& targets, double t_min,
+         double t_max, const std::optional<ArrI>& ignore_face) {
+        require_points(origins, "origins");
+        require_points(targets, "targets");
+        const py::ssize_t no = origins.shape(0), nt = targets.shape(0);
+        const py::ssize_t n_rays = (no > 0 && nt > 0) ? std::max(no, nt) : 0;
+        if (n_rays > 0 && ((no != 1 && no != n_rays) || (nt != 1 && nt != n_rays))) {
+          throw std::invalid_argument("origins and targets must broadcast to [N, 3]");
+        }
+        const std::int64_t* ign_ptr = nullptr;
+        py::ssize_t n_ign = 0;
+        if (ignore_face) {
+          if (ignore_face->ndim() != 1 ||
+              (n_rays > 0 && ignore_face->shape(0) != 1 && ignore_face->shape(0) != n_rays)) {
+            throw std::invalid_argument("ignore_face must have shape [1] or [N]");
+          }
+          ign_ptr = ignore_face->data();
+          n_ign = ignore_face->shape(0);
+        }
+        std::vector<std::uint8_t> out(static_cast<std::size_t>(n_rays), 0);
+        if (n_rays > 0) {
+          py::gil_scoped_release release;
+          bvh.occluded_batch(origins.data(), no, targets.data(), nt, t_min, t_max, ign_ptr,
+                             n_ign, out.data());
+        }
+        return to_array<std::uint8_t, bool>(std::move(out), {n_rays});
+      },
+      py::arg("bvh"), py::arg("origins"), py::arg("targets"), py::arg("t_min") = 1e-5,
+      py::arg("t_max") = 1.0 - 1e-4, py::arg("ignore_face") = py::none(),
+      "Batched stack-based LBVH segment occlusion in C++ + OpenMP: [N] bool.");
+
+  m.def(
+      "sim_mesh_bvh_first_hit",
+      [](const sim::MeshBvh& bvh, const ArrD& origins, const ArrD& directions, double t_min,
+         double t_max, const std::optional<ArrI>& ignore_face) {
+        require_points(origins, "origins");
+        require_points(directions, "directions");
+        const py::ssize_t no = origins.shape(0), nd = directions.shape(0);
+        const py::ssize_t n_rays = (no > 0 && nd > 0) ? std::max(no, nd) : 0;
+        if (n_rays > 0 && ((no != 1 && no != n_rays) || (nd != 1 && nd != n_rays))) {
+          throw std::invalid_argument("origins and directions must broadcast to [N, 3]");
+        }
+        const std::int64_t* ign_ptr = nullptr;
+        py::ssize_t n_ign = 0;
+        if (ignore_face) {
+          if (ignore_face->ndim() != 1 ||
+              (n_rays > 0 && ignore_face->shape(0) != 1 && ignore_face->shape(0) != n_rays)) {
+            throw std::invalid_argument("ignore_face must have shape [1] or [N]");
+          }
+          ign_ptr = ignore_face->data();
+          n_ign = ignore_face->shape(0);
+        }
+        std::vector<std::uint8_t> hit(static_cast<std::size_t>(n_rays), 0);
+        std::vector<double> t_out(static_cast<std::size_t>(n_rays),
+                                  std::numeric_limits<double>::infinity());
+        std::vector<std::int64_t> face(static_cast<std::size_t>(n_rays), -1);
+        std::vector<double> pts(static_cast<std::size_t>(3 * n_rays), 0.0);
+        if (n_rays > 0) {
+          py::gil_scoped_release release;
+          bvh.first_hit_batch(origins.data(), no, directions.data(), nd, t_min, t_max,
+                              ign_ptr, n_ign, hit.data(), t_out.data(), face.data(),
+                              pts.data());
+        }
+        return py::make_tuple(to_array<std::uint8_t, bool>(std::move(hit), {n_rays}),
+                              to_array(std::move(t_out), {n_rays}),
+                              to_array(std::move(face), {n_rays}),
+                              to_array(std::move(pts), {n_rays, 3}));
+      },
+      py::arg("bvh"), py::arg("origins"), py::arg("directions"), py::arg("t_min") = 1e-5,
+      py::arg("t_max") = std::numeric_limits<double>::infinity(),
+      py::arg("ignore_face") = py::none(),
+      "Batched closest LBVH ray intersection in C++ + OpenMP: (hit [N], t [N], face [N], points [N, 3]).");
+
+  m.def(
+      "sim_mesh_po_evaluate",
+      [](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
+         bool self_shadow) {
+        const py::ssize_t f = bvh.n_faces();
+        std::vector<double> pts(static_cast<std::size_t>(3 * f), 0.0);
+        std::vector<cd> amp(static_cast<std::size_t>(f), cd{0.0, 0.0});
+        if (f > 0) {
+          py::gil_scoped_release release;
+          bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
+        }
+        return py::make_tuple(to_array(std::move(pts), {f, 3}),
+                              to_array(std::move(amp), {f}));
+      },
+      py::arg("bvh"), py::arg("tx"), py::arg("rx"), py::arg("k"),
+      py::arg("self_shadow") = true,
+      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP: (points [F, 3], amp [F]).");
+
+  m.def(
+      "sim_mesh_sbr_evaluate",
+      [](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
+         const ArrD& sbr_normals, const ArrD& sbr_centroids, const ArrC& sbr_reflection,
+         bool sbr_two_sided, const Vec3d& tx, const Vec3d& rx, double k, int sbr_bounces,
+         bool self_shadow) {
+        require_points(sbr_v0, "sbr_v0");
+        require_points(sbr_v1, "sbr_v1");
+        require_points(sbr_v2, "sbr_v2");
+        require_points(sbr_normals, "sbr_normals");
+        require_points(sbr_centroids, "sbr_centroids");
+        const py::ssize_t m_faces = sbr_v0.shape(0);
+        if (sbr_v1.shape(0) != m_faces || sbr_v2.shape(0) != m_faces ||
+            sbr_normals.shape(0) != m_faces || sbr_centroids.shape(0) != m_faces ||
+            sbr_reflection.ndim() != 1 || sbr_reflection.shape(0) != m_faces) {
+          throw std::invalid_argument("sim_mesh_sbr_evaluate: inconsistent SBR facet shapes");
+        }
+        sim::MeshFacetView sm;
+        sm.n_faces = m_faces;
+        sm.v0 = sbr_v0.data();
+        sm.v1 = sbr_v1.data();
+        sm.v2 = sbr_v2.data();
+        sm.normals = sbr_normals.data();
+        sm.centroids = sbr_centroids.data();
+        sm.reflection = sbr_reflection.data();
+        sm.two_sided = sbr_two_sided;
+
+        std::vector<double> pts(static_cast<std::size_t>(3 * m_faces), 0.0);
+        std::vector<cd> amp(static_cast<std::size_t>(m_faces), cd{0.0, 0.0});
+        if (m_faces > 0) {
+          py::gil_scoped_release release;
+          bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+        }
+        return py::make_tuple(to_array(std::move(pts), {m_faces, 3}),
+                              to_array(std::move(amp), {m_faces}));
+      },
+      py::arg("bvh"), py::arg("sbr_v0"), py::arg("sbr_v1"), py::arg("sbr_v2"),
+      py::arg("sbr_normals"), py::arg("sbr_centroids"), py::arg("sbr_reflection"),
+      py::arg("sbr_two_sided"), py::arg("tx"), py::arg("rx"), py::arg("k"),
+      py::arg("sbr_bounces"), py::arg("self_shadow") = true,
+      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP: (points [M, 3], amp [M]).");
+  m.attr("SIM_MESH_TARGETS") = true;
 }
