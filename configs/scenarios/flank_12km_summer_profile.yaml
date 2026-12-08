@@ -19,6 +19,7 @@ sonar_overrides:
 environment: {base: shelf_100m_sand_summer_profile, absorption: ainslie_mccolm, water_depth_known: false}
 propagation:
   paths: own
+  n_beams: 26402             # paths: bellhop only; converged by D-355's ladder rule (tools/bellhop_nbeams_study.py, L4, sonar-h8wx)
   max_range: 13200.0
   range_step: 40.0
   depth_step: 2.0

@@ -28,9 +28,10 @@ def test_a_profile_scene_is_the_control_with_another_environment(name):
     b = copy.deepcopy(load_scenario_config(name, expand=False))
     assert b["environment"]["base"] == SCENES[name] and a["environment"]["base"] == "shelf_100m_sand_12c"
     assert b["propagation"]["paths"] == "own" and b["propagation"]["wind_speed"] == 0.0           # the control's flat surface
+    assert b["propagation"]["n_beams"] == {"flank_12km_summer_profile": 26402, "flank_12km_winter_profile": 13201}[name]   # converged (L4 ladder)
     assert set(a["environment_overrides"]) == set(b["environment_overrides"]) == {"propagation.wind_speed"}   # reasons differ in words
     for c in (a, b):
-        c.pop("name"), c["environment"].pop("base"), c.pop("environment_overrides")
+        c.pop("name"), c["environment"].pop("base"), c.pop("environment_overrides"), c["propagation"].pop("n_beams", None)
     assert a == b
 
 
