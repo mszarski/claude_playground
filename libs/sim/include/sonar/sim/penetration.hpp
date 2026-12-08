@@ -53,6 +53,11 @@ struct SedimentRoughness {
   /// fluid ray and the delay bins). More raises std::invalid_argument (`rough_cost_message`)
   /// before any pairing; nothing is ever dropped. >= 1.
   std::int64_t max_pairs = kRoughMaxPairs;
+  /// Opt-in (SIM-6, sonar-zl0i; `roughness.centre: entry`): refine the quadtree about the ping's Snell
+  /// entry point (the least-time crossing of the interface from the source to the point,
+  /// `snell_crossing`) as well as about the point's projection. The cells and their deviates stay
+  /// those of the global world grid (seed, level, i, j). false (`centre: point`): as before, bit for bit.
+  bool refine_entry = false;
 };
 
 /// The refusal of the cost cap, word for word python/gpusonar/sim/penetration.py
@@ -68,12 +73,20 @@ std::complex<double> rough_patch_coefficient(std::uint64_t seed, std::int64_t le
 /// Interface cells about (px, py): squares of a global quadtree whose finest side is `finest`,
 /// split while the cell's centre is nearer than `refine` sides to the point, kept while any part
 /// of the cell is within `radius`. Cell (level, i, j) covers [i s, (i + 1) s) x [j s, (j + 1) s),
-/// s = finest 2^level. The order is penetration.quadtree_cells's.
+/// s = finest 2^level. The order is penetration.quadtree_cells's. With `has_entry` a cell is also
+/// split while its centre is nearer than `refine` sides to (ex, ey) (SIM-6's entry refinement); the
+/// kept region stays `radius` about (px, py).
 struct QuadtreeCells {
   std::vector<std::int64_t> level, i, j;
   std::vector<double> cx, cy, side;
 };
-QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double finest, double refine);
+QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double finest, double refine,
+                                   bool has_entry = false, double ex = 0.0, double ey = 0.0);
+
+/// The ping's Snell entry point of `point` from `source` (x, y of `snell_crossing`'s least-time crossing
+/// of the interface at `interface_z`), the centre of SIM-6's entry refinement.
+void rough_entry_point(const Vec3d& source, const Vec3d& point, double c_water, double c_sediment, double interface_z,
+                       double& ex, double& ey);
 
 /// Horizontal reach about a point `depth` under the interface: where the sediment leg's spreading
 /// and attenuation, 20 log10(L / depth) + (20 / ln 10) k_loss (L - depth), reach `floor_db` (ours).

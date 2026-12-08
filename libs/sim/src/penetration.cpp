@@ -165,7 +165,8 @@ std::complex<double> rough_patch_coefficient(std::uint64_t seed, std::int64_t le
   return {r * e.real(), r * e.imag()};
 }
 
-QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double finest, double refine) {
+QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double finest, double refine,
+                                   bool has_entry, double ex, double ey) {
   QuadtreeCells out;
   const int top = std::max(0, static_cast<int>(std::ceil(std::log2(std::max(radius, finest) / finest))));
   double s = finest * std::ldexp(1.0, top);
@@ -189,7 +190,9 @@ QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double f
       const double cy = (static_cast<double>(J[k]) + 0.5) * s;
       const double near = std::hypot(std::max(std::abs(px - cx) - s / 2, 0.0), std::max(std::abs(py - cy) - s / 2, 0.0));
       if (!(near <= radius)) continue;
-      const bool split = level > 0 && std::hypot(px - cx, py - cy) < refine * s;
+      // split near the point's projection, or (SIM-6, opt-in) near the ping's entry point
+      const bool split = level > 0 && (std::hypot(px - cx, py - cy) < refine * s ||
+                                       (has_entry && std::hypot(ex - cx, ey - cy) < refine * s));
       if (split) {
         si.push_back(I[k]);
         sj.push_back(J[k]);
@@ -217,6 +220,16 @@ QuadtreeCells rough_quadtree_cells(double px, double py, double radius, double f
     --level;
   }
   return out;
+}
+
+void rough_entry_point(const Vec3d& source, const Vec3d& point, double c_water, double c_sediment, double interface_z,
+                       double& ex, double& ey) {
+  const double p[3] = {point.x, point.y, point.z};
+  double t = 0.0;
+  double cross[3] = {0.0, 0.0, 0.0};
+  snell_crossing(source, p, 1, c_water, c_sediment, interface_z, &t, cross);
+  ex = cross[0];
+  ey = cross[1];
 }
 
 double rough_sediment_radius(double depth, double k_loss, double floor_db) {
@@ -260,7 +273,9 @@ RoughBins rough_point_rays(const SedimentConfig& config, const Vec3d& source, co
 
   const double depth = point.z - iz;
   const double radius = rough_sediment_radius(depth, k_loss, r.floor_db);
-  const QuadtreeCells cells = rough_quadtree_cells(point.x, point.y, radius, r.patch, r.refine);
+  double ex = 0.0, ey = 0.0;
+  if (r.refine_entry) rough_entry_point(source, point, c_w, c_s, iz, ex, ey);
+  const QuadtreeCells cells = rough_quadtree_cells(point.x, point.y, radius, r.patch, r.refine, r.refine_entry, ex, ey);
   const std::size_t n = cells.cx.size();
   std::vector<cd> amp(n);
   std::vector<double> t(n), lau(3 * n), arr(3 * n);

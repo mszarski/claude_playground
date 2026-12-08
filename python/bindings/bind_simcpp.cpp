@@ -85,6 +85,27 @@ constexpr double kSoundSpeedNotUsed = 1500.0;
 
 /// A bottom half-space from propagation._fluid_bottom's tuple: (speed, density, attenuation, water_density) for a
 /// fluid, or those and (shear_speed, shear_attenuation) for an elastic solid (A8).
+/// `roughness` of penetration: rough as RoughPatches.cpp_args gives it: (w2, gamma2, K0, seed, patch, refine, floor_db,
+/// bin, max_pairs), every field stated, and optionally a tenth, refine_entry (SIM-6, opt-in; absent: false).
+sim::SedimentRoughness rough_config(const py::object& roughness) {
+  const auto t = roughness.cast<py::tuple>();
+  if (t.size() != 9 && t.size() != 10) {
+    throw std::invalid_argument("roughness: (w2, gamma2, K0, seed, patch, refine, floor_db, bin, max_pairs[, refine_entry])");
+  }
+  sim::SedimentRoughness r;
+  r.w2 = t[0].cast<double>();
+  r.gamma2 = t[1].cast<double>();
+  r.K0 = t[2].cast<double>();
+  r.seed = t[3].cast<std::uint64_t>();
+  r.patch = t[4].cast<double>();
+  r.refine = t[5].cast<double>();
+  r.floor_db = t[6].cast<double>();
+  r.bin = t[7].cast<double>();
+  r.max_pairs = t[8].cast<std::int64_t>();
+  r.refine_entry = t.size() == 10 && t[9].cast<bool>();
+  return r;
+}
+
 sim::FluidBottom fluid_bottom(const py::object& bottom, bool legacy_phase = false) {
   const auto t = bottom.cast<py::tuple>();
   if (t.size() != 4 && t.size() != 6) {
@@ -303,12 +324,8 @@ void bind_simcpp(py::module_& m) {
           cfg.evanescent = evanescent;
         }
         if (!roughness.is_none()) {
-          // (w2, gamma2, K0, seed, patch, refine, floor_db, bin, max_pairs): G-13's penetration: rough, every field stated
-          const auto r =
-              roughness.cast<std::tuple<double, double, double, std::uint64_t, double, double, double, double, std::int64_t>>();
           cfg.rough = true;
-          cfg.roughness = {std::get<0>(r), std::get<1>(r), std::get<2>(r), std::get<3>(r),
-                           std::get<4>(r), std::get<5>(r), std::get<6>(r), std::get<7>(r), std::get<8>(r)};
+          cfg.roughness = rough_config(roughness);
         }
         sim::EigenraySet e;
         {
@@ -325,7 +342,40 @@ void bind_simcpp(py::module_& m) {
       "penetration (transmission coefficient, reciprocity factor, attenuation in the sediment; `evanescent`: the evanescent field below the critical angle). "
       "With `roughness` (w2, gamma2, K0, seed, patch, refine, floor_db, bin, max_pairs) as well: penetration: rough (G-13), the "
       "roughness-scattered bins of the sub-critical points as further rays (sonar/sim/penetration.hpp); a point whose leg's rays "
-      "squared exceed max_pairs raises ValueError (the cost cap).");
+      "squared exceed max_pairs raises ValueError (the cost cap). A tenth field `refine_entry` (bool, SIM-6, opt-in) refines "
+      "the quadtree about each ping's Snell entry point too.");
+
+  m.def(
+      "sim_rough_point_rays",
+      [](double sound_speed, double interface_z, const py::object& bottom, double frequency, const Vec3d& source,
+         const Vec3d& point, const py::object& roughness, bool legacy_phase) {
+        sim::SedimentConfig cfg;
+        cfg.sound_speed = sound_speed;
+        cfg.interface_z = interface_z;
+        const auto t = bottom.cast<std::tuple<double, double, double, double>>();
+        cfg.bottom = {std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)};
+        cfg.bottom.legacy_phase = legacy_phase;
+        cfg.sediment_speed = std::get<0>(t);
+        cfg.fluid = true;
+        cfg.evanescent = true;
+        cfg.frequency = frequency;
+        cfg.rough = true;
+        cfg.roughness = rough_config(roughness);
+        sim::RoughBins b;
+        {
+          py::gil_scoped_release release;
+          b = sim::rough_point_rays(cfg, source, point);
+        }
+        const auto n = static_cast<py::ssize_t>(b.delay.size());
+        return py::make_tuple(to_array(std::move(b.delay), {n}), to_array(std::move(b.amplitude), {n}),
+                              to_array(std::move(b.launch), {n, py::ssize_t{3}}),
+                              to_array(std::move(b.arrival), {n, py::ssize_t{3}}));
+      },
+      py::arg("sound_speed"), py::arg("interface_z"), py::arg("bottom"), py::arg("frequency"), py::arg("source"),
+      py::arg("point"), py::arg("roughness"), py::arg("legacy_phase") = false,
+      "The delay bins of one buried point (penetration.RoughPatches.point_rays): (delay [B], amplitude [B], launch [B, 3], "
+      "arrival [B, 3]); `bottom` (speed, density, attenuation dB/wavelength, water_density), `roughness` as "
+      "sim_sediment_eigenrays takes it.");
 
   m.def(
       "sim_rough_patch_coefficients",
@@ -344,15 +394,23 @@ void bind_simcpp(py::module_& m) {
 
   m.def(
       "sim_rough_quadtree_cells",
-      [](double px, double py, double radius, double finest, double refine) {
-        sim::QuadtreeCells c = sim::rough_quadtree_cells(px, py, radius, finest, refine);
+      [](double px, double py, double radius, double finest, double refine, const py::object& entry) {
+        const bool has_entry = !entry.is_none();
+        double ex = 0.0, ey = 0.0;
+        if (has_entry) {
+          const auto e = entry.cast<std::tuple<double, double>>();
+          ex = std::get<0>(e);
+          ey = std::get<1>(e);
+        }
+        sim::QuadtreeCells c = sim::rough_quadtree_cells(px, py, radius, finest, refine, has_entry, ex, ey);
         const auto n = static_cast<py::ssize_t>(c.cx.size());
         return py::make_tuple(to_array(std::move(c.level), {n}), to_array(std::move(c.i), {n}),
                               to_array(std::move(c.j), {n}), to_array(std::move(c.cx), {n}),
                               to_array(std::move(c.cy), {n}), to_array(std::move(c.side), {n}));
       },
-      py::arg("px"), py::arg("py"), py::arg("radius"), py::arg("finest"), py::arg("refine"),
-      "Interface cells of the global quadtree about a point: (level, i, j, cx, cy, side) (penetration.quadtree_cells).");
+      py::arg("px"), py::arg("py"), py::arg("radius"), py::arg("finest"), py::arg("refine"), py::arg("entry") = py::none(),
+      "Interface cells of the global quadtree about a point: (level, i, j, cx, cy, side) (penetration.quadtree_cells); "
+      "`entry` (x, y): refine about that point too (SIM-6).");
 
   m.def("sim_rough_sediment_radius", &sim::rough_sediment_radius, py::arg("depth"), py::arg("k_loss"),
         py::arg("floor_db"), "Horizontal reach of the cells about a buried point (penetration._sediment_radius).");

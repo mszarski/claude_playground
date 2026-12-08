@@ -40,6 +40,16 @@ deviates come from an explicit SplitMix64 chain over (seed, level, i, j) and a p
 generator. The two differ only by the rounding of NumPy's vectorised exp, log, pow, hypot and complex product
 (tests/python/test_sim_cpp.py measures it). Not ported (no caller in the simulator, tests only): `sigma_wp` with
 one-dimensional wave numbers or obliquity=False, `ripple_*`, `mean_square_field`.
+
+SIM-6 (sonar-zl0i): every `sim_rough_*` binding is reached through sim/engine.py `call` (`quadtree_cells`,
+`patch_coefficients`, `_sediment_radius`, `sigma_wp` and `RoughPatches.point_rays` take `engine=`: "numpy", their
+default and what they always were; "cpp"; None for GPUSONAR_SIM_ENGINE / the default), so a stale module fails with
+StaleModuleError and the environment variable selects them as it selects the providers. Opt-in `roughness.centre:
+entry` refines the quadtree about each ping's Snell entry point as well (`CENTRES`); the deviates stay hashed by world
+cell (seed, level, i, j). Measured (ours, tests/python/test_sediment_penetration.py): the entry of a shallow
+sub-critical point lies beyond the cells' reach (14.5 m against 2.3 m at 12 deg, SAX99, 20 kHz), where it changes
+nothing; near the critical angle (28 deg) it adds cells and moves one realisation by about 2 dB, and the mean over 200
+seeds by 0.1 dB against (15.14) (within the sampling error): it is not a correction of the mean level.
 """
 
 from __future__ import annotations
@@ -48,7 +58,13 @@ import numpy as np
 
 from . import bottom as bottom_model
 
-ROUGHNESS_KEYS = ("sediment", "sediment_file", "w2", "gamma2", "K0", "seed", "patch", "refine", "floor_db", "bin", "max_pairs")
+ROUGHNESS_KEYS = ("sediment", "sediment_file", "w2", "gamma2", "K0", "seed", "patch", "refine", "floor_db", "bin", "max_pairs",
+                  "centre")
+# `roughness.centre` (SIM-6, sonar-zl0i; opt-in): where the quadtree refines. "point" (the default, as before, bit for bit):
+# about the buried point's projection only. "entry": about that AND each ping's Snell entry point (the least-time crossing
+# of the interface from the source, `propagation.snell_crossing`), so the cells there are the finest ones. Every cell keeps
+# its world deviate (seed, level, i, j): which cells are used moves with the ping, the interface does not.
+CENTRES = ("point", "entry")
 # The cost cap (D-213's question, the owner's answer in D-229: a cap that raises, never truncates): the most ray pairs one
 # echo of a sub-critical point may need, estimated as the square of the rays of its leg (`rough_cost_check`). Ours: 1000
 # rays a leg, about 8.5 times the most any existing test needs (342 rays a leg, 116 964 pairs: test_sim_cpp.py's finest
@@ -66,14 +82,29 @@ def rough_cost_message(rays: int, point: int, max_pairs: int) -> str:
 
 def rough_cost_check(counts, points, max_pairs: int) -> None:
     """Raise (ValueError) before any pairing or synthesis when a sub-critical point's echo would need more than
-    `max_pairs` ray pairs. `counts[k]` is the number of rays of one leg of point `points[k]` (the `fluid` ray and its
+    `max_pairs` ray pairs (never truncate: D-229; `max_pairs` < 1 is refused too). `counts[k]` is the number of rays of one leg of point `points[k]` (the `fluid` ray and its
     delay bins); an echo pairs a transmit leg with a receive leg, each about as many rays when the two ends are near,
     so the estimate is counts[k]^2. The first point with the most rays is named."""
+    if isinstance(max_pairs, bool) or int(max_pairs) != max_pairs or int(max_pairs) < 1:
+        raise ValueError(f"sediment: roughness.max_pairs {max_pairs!r}: a whole number >= 1 (ray pairs an echo)")
     if len(counts) == 0:
         return
     k = int(np.argmax(counts))
     if int(counts[k]) ** 2 > int(max_pairs):
         raise ValueError(rough_cost_message(int(counts[k]), int(points[k]), int(max_pairs)))
+
+
+def _use_cpp(engine: str | None) -> bool:
+    """The helpers below are the NumPy engine by default (engine="numpy", what they always were); engine="cpp" runs the
+    C++ twin through sim/engine.py `call` (a stale module fails with StaleModuleError, a module without the C++
+    simulator with EngineUnavailable), and engine=None takes GPUSONAR_SIM_ENGINE / the default (`engine.resolve`)."""
+    from . import engine as _engine
+    return _engine.resolve(engine) == "cpp"
+
+
+def _call(name: str, *args, **kwargs):
+    from . import engine as _engine
+    return _engine.call(name, *args, **kwargs)
 
 
 def _branch(b):
@@ -127,13 +158,19 @@ def roughness_spectrum(Q, w2: float, gamma2: float, K0: float = 0.0):
 
 
 def sigma_wp(K_s, K_i, k_w: float, a_rho: float, nu: float, delta: float, w2: float, gamma2: float, K0: float = 0.0,
-             obliquity: bool = True):
+             obliquity: bool = True, engine: str | None = "numpy"):
     """Cross section per unit area and solid angle for scattering from the water into the sediment.
 
     obliquity=True (used everywhere): the far field of (15.2)-(15.3) by stationary phase (ours),
     k_w^2 k_p'^2 |beta_p(K_s) / beta_w(K_s)|^2 |A_wp|^2 W(K_s - K_i), k_p' = k_w / nu.
-    obliquity=False: (15.11) as retyped in [N3] Sec. 2.7, (k_w^4 / nu^2) |A_wp|^2 W (for comparison only)."""
+    obliquity=False: (15.11) as retyped in [N3] Sec. 2.7, (k_w^4 / nu^2) |A_wp|^2 W (for comparison only).
+    `engine` as `_use_cpp`; the C++ twin takes [n, 2] wave vectors and obliquity=True only."""
     K_s, K_i = np.asarray(K_s, dtype=float), np.asarray(K_i, dtype=float)
+    if engine != "numpy" and _use_cpp(engine):
+        if not obliquity or K_s.ndim != 2 or K_s.shape[-1] != 2:
+            raise ValueError("sigma_wp: the C++ engine takes [n, 2] wave vectors with obliquity=True")
+        return _call("sim_rough_sigma_wp", K_s, K_i, float(k_w), float(a_rho), float(nu), float(delta), float(w2),
+                     float(gamma2), float(K0))
     two_d = K_s.ndim and K_s.shape[-1] == 2
     Q = np.linalg.norm(K_s - K_i, axis=-1) if two_d else np.abs(K_s - K_i)
     ks = np.linalg.norm(K_s, axis=-1) if two_d else np.abs(K_s)
@@ -238,7 +275,7 @@ def _splitmix(x):
     return x ^ (x >> np.uint64(31))
 
 
-def patch_coefficients(seed: int, level, i, j):
+def patch_coefficients(seed: int, level, i, j, engine: str | None = "numpy"):
     """Complex Gaussian deviates with <|c|^2> = 1, one per interface cell (level, i, j), the same wherever and
     whenever the cell is used (a frozen interface): a hash of (seed, level, i, j), engine independent.
 
@@ -246,7 +283,12 @@ def patch_coefficients(seed: int, level, i, j):
     complement), h2 = SplitMix64(h); u1 = ((h >> 11) + 0.5) / 2^53 in (0, 1), u2 = (h2 >> 11) / 2^53 in [0, 1);
     c = sqrt(-ln u1) exp(2 pi i u2): |c|^2 is exponential with mean 1 and the phase uniform (Box-Muller in polar
     form). SplitMix64 with its usual published constants (unconfirmed: the source was not reread; the constants are
-    the ones in the code, and both engines use these, so the realisation is fixed whatever their origin). The C++ copy: libs/sim/src/penetration.cpp `rough_patch_coefficient`."""
+    the ones in the code, and both engines use these, so the realisation is fixed whatever their origin). The C++ copy: libs/sim/src/penetration.cpp `rough_patch_coefficient`
+    (`engine` as `_use_cpp`)."""
+    if engine != "numpy" and _use_cpp(engine):
+        return _call("sim_rough_patch_coefficients", int(seed) & 0xFFFFFFFFFFFFFFFF,
+                     np.atleast_1d(np.asarray(level, dtype=np.int64)), np.atleast_1d(np.asarray(i, dtype=np.int64)),
+                     np.atleast_1d(np.asarray(j, dtype=np.int64)))
     with np.errstate(over="ignore"):
         key = np.uint64(int(seed) & 0xFFFFFFFFFFFFFFFF)
         h = _splitmix(key)
@@ -258,11 +300,17 @@ def patch_coefficients(seed: int, level, i, j):
     return np.sqrt(-np.log(u1)) * np.exp(2j * np.pi * u2)
 
 
-def quadtree_cells(px: float, py: float, radius: float, finest: float, refine: float):
+def quadtree_cells(px: float, py: float, radius: float, finest: float, refine: float, entry=None,
+                   engine: str | None = "numpy"):
     """Interface cells about the point (px, py): squares of a global quadtree whose finest cells have side `finest`,
     split while the cell's centre is nearer than `refine` sides to the point, kept while any part is within
     `radius`. Returns (level, i, j, centre x, centre y, side) arrays; cell (level, i, j) covers
-    [i s, (i + 1) s) x [j s, (j + 1) s), s = finest 2^level, the same square for every point that uses it."""
+    [i s, (i + 1) s) x [j s, (j + 1) s), s = finest 2^level, the same square for every point that uses it.
+    `entry` (x, y), SIM-6's `centre: entry`: split while nearer than `refine` sides to that point as well (the kept
+    region stays `radius` about (px, py)). `engine` as `_use_cpp`."""
+    if engine != "numpy" and _use_cpp(engine):
+        return _call("sim_rough_quadtree_cells", float(px), float(py), float(radius), float(finest), float(refine),
+                     entry=None if entry is None else (float(entry[0]), float(entry[1])))
     top = max(0, int(np.ceil(np.log2(max(radius, finest) / finest))))
     s = finest * 2.0**top
     i = np.arange(int(np.floor((px - radius) / s)), int(np.floor((px + radius) / s)) + 1)
@@ -277,6 +325,8 @@ def quadtree_cells(px: float, py: float, radius: float, finest: float, refine: f
         keep = near <= radius
         I, J, cx, cy = I[keep], J[keep], cx[keep], cy[keep]
         split = (np.hypot(px - cx, py - cy) < refine * s) if level > 0 else np.zeros(I.size, dtype=bool)
+        if entry is not None and level > 0:
+            split = split | (np.hypot(entry[0] - cx, entry[1] - cy) < refine * s)
         leaf = ~split
         out.append((np.full(int(leaf.sum()), level), I[leaf], J[leaf], cx[leaf], cy[leaf], np.full(int(leaf.sum()), s)))
         if level == 0 or not split.any():
@@ -287,9 +337,11 @@ def quadtree_cells(px: float, py: float, radius: float, finest: float, refine: f
     return tuple(np.concatenate([o[k] for o in out]) for k in range(6))
 
 
-def _sediment_radius(depth: float, k_loss: float, floor_db: float) -> float:
+def _sediment_radius(depth: float, k_loss: float, floor_db: float, engine: str | None = "numpy") -> float:
     """Horizontal reach about a point at `depth`: where the sediment leg's spreading and attenuation,
-    20 log10(L / depth) + (20 / ln 10) k_loss (L - depth), reach floor_db (ours)."""
+    20 log10(L / depth) + (20 / ln 10) k_loss (L - depth), reach floor_db (ours). `engine` as `_use_cpp`."""
+    if engine != "numpy" and _use_cpp(engine):
+        return float(_call("sim_rough_sediment_radius", float(depth), float(k_loss), float(floor_db)))
     lo, hi = depth, depth * 10.0 ** (floor_db / 20.0) + 1e-9
     for _ in range(80):
         mid = 0.5 * (lo + hi)
@@ -327,13 +379,15 @@ class RoughPatches:
     where their quadtrees coincide; (c) the delay bin and the band-centre cross section blur the arrival structure
     at the scale of `bin`. Expect a buried point below the critical angle to image as a speckled, displaced and
     smeared copy of itself at about the mean level; a single ping's level is one draw of an exponential
-    intensity (Rayleigh amplitude) about the mean.
+    intensity (Rayleigh amplitude) about the mean. Measured (SIM-6, ours): a 40-ping stripmap SAS (D = 0.3 m, 20 kHz,
+    12 deg grazing, 0.3 m deep in SAX99 sand) focuses it to 0.118 m -3 dB along track, 0.79 D / 2 and 0.80 of an ideal
+    point's 0.148 m through the same aperture: sharper, as (a) predicts; (a) is not fixed (sonar-zl0i).
     """
 
     def __init__(self, *, c_w: float, c_s: float, interface_z: float, a_rho: float, nu: float, delta: float,
                  frequency: float, w2: float, gamma2: float, K0: float, seed: int = 0, patch: float | None = None,
                  refine: float = 3.0, floor_db: float = 30.0, bin: float | None = None, max_pairs: int = DEFAULT_MAX_PAIRS,
-                 shear_speed: float = 0.0):
+                 shear_speed: float = 0.0, centre: str = "point", engine: str | None = "numpy"):
         if float(shear_speed) > 0.0:
             import warnings
             warnings.warn(
@@ -350,21 +404,47 @@ class RoughPatches:
         self.refine, self.floor_db = float(refine), float(floor_db)
         self.bin = float(bin) if bin is not None else 1.0 / (4.0 * frequency)           # a quarter period (ours)
         self.max_pairs = int(max_pairs)                                                  # the cost cap: rough_cost_check
+        if centre not in CENTRES:
+            raise ValueError(f"sediment: roughness.centre {centre!r}: one of {', '.join(CENTRES)}")
+        self.centre = str(centre)                                                        # SIM-6 (opt-in "entry")
+        # The engine of `point_rays` (the provider's NumPy path; the C++ provider runs `sim_sediment_eigenrays` with
+        # `cpp_args` instead): "numpy" as before; "cpp" or None (GPUSONAR_SIM_ENGINE / the default) through engine.call.
+        self.engine = engine
         self.k_w = 2.0 * np.pi * self.frequency / self.c_w
         self.k_loss = self.k_w * self.delta / self.nu
 
     def cpp_args(self) -> tuple:
         """(w2, gamma2, K0, seed, patch, refine, floor_db, bin, max_pairs) for the C++ engine's `sim_sediment_eigenrays`
-        (libs/sim/src/penetration.cpp), every value stated; the seed as its 64-bit pattern, as the hash takes it."""
-        return (self.w2, self.gamma2, self.K0, self.seed & 0xFFFFFFFFFFFFFFFF, self.patch, self.refine, self.floor_db,
-                self.bin, self.max_pairs)
+        (libs/sim/src/penetration.cpp), every value stated; the seed as its 64-bit pattern, as the hash takes it. With
+        `centre: entry` (SIM-6) a tenth value, True (refine_entry); the default's tuple is what it was."""
+        out = (self.w2, self.gamma2, self.K0, self.seed & 0xFFFFFFFFFFFFFFFF, self.patch, self.refine, self.floor_db,
+               self.bin, self.max_pairs)
+        return out + (True,) if self.centre == "entry" else out
 
-    def point_rays(self, source, point):
-        """(delay [B], amplitude [B] complex, launch [B, 3], arrival [B, 3]) of the delay bins for one point."""
+    def entry_point(self, source, point) -> tuple:
+        """(x, y) of the ping's Snell entry point of `point` from `source`: the least-time crossing of the interface
+        (`propagation.snell_crossing`, NumPy; the C++ twin `rough_entry_point` calls paths.cpp `snell_crossing`)."""
+        from .propagation import snell_crossing
+        _, cross = snell_crossing(np.asarray(source, dtype=float), np.asarray(point, dtype=float)[None], self.c_w,
+                                  self.c_s, self.interface_z, engine="numpy")
+        return float(cross[0, 0]), float(cross[0, 1])
+
+    def point_rays(self, source, point, engine: str | None = "self"):
+        """(delay [B], amplitude [B] complex, launch [B, 3], arrival [B, 3]) of the delay bins for one point. `engine`:
+        the object's own (`self.engine`, "numpy" unless given) by default; "cpp" runs `sim_rough_point_rays` (C++,
+        libs/sim/src/penetration.cpp `rough_point_rays`) through sim/engine.py `call`."""
         source, point = np.asarray(source, dtype=float), np.asarray(point, dtype=float)
+        engine = self.engine if engine == "self" else engine
+        if engine != "numpy" and _use_cpp(engine):
+            att = self.delta * (40.0 * np.pi * np.log10(np.e))
+            t, a, lau, arr = _call("sim_rough_point_rays", self.c_w, self.interface_z,
+                                   (self.c_s, self.a_rho, att, 1.0), self.frequency, tuple(source), tuple(point),
+                                   self.cpp_args())
+            return np.asarray(t), np.asarray(a), np.asarray(lau), np.asarray(arr)
         depth = point[2] - self.interface_z
         radius = _sediment_radius(depth, self.k_loss, self.floor_db)
-        level, i, j, cx, cy, side = quadtree_cells(point[0], point[1], radius, self.patch, self.refine)
+        entry = self.entry_point(source, point) if self.centre == "entry" else None
+        level, i, j, cx, cy, side = quadtree_cells(point[0], point[1], radius, self.patch, self.refine, entry=entry)
         K_i, K_s, p_i, L, r_i = _patch_geometry(cx, cy, self.interface_z, point, self.k_w, self.nu, source=source)
         sig = sigma_wp(K_s, K_i, self.k_w, self.a_rho, self.nu, self.delta, self.w2, self.gamma2, self.K0)
         amp = (patch_coefficients(self.seed, level, i, j) * np.sqrt(sig * side**2) * np.exp(-self.k_loss * L)
@@ -436,6 +516,11 @@ def roughness_from_config(roughness: dict) -> dict:
             res[k] = float(out[k])
     if "max_pairs" in out:
         res["max_pairs"] = int(out["max_pairs"])
+    if "centre" in out:
+        if out["centre"] not in CENTRES:
+            raise ValueError(f"sediment: roughness.centre {out['centre']!r}: one of {', '.join(CENTRES)} (where the quadtree "
+                             f"refines: the point's projection, or that and each ping's Snell entry point)")
+        res["centre"] = str(out["centre"])
     return res
 
 

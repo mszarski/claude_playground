@@ -335,3 +335,257 @@ def test_proud_scatterers_of_a_buried_scene_do_not_move():
     assert len(off) == len(on) == 3
     for a, b in zip(off, on):
         np.testing.assert_array_equal(a, b)
+
+
+# --- SIM-6 (sonar-zl0i): rough penetration through sim/engine.py, entry-point refinement, the cost cap, SAS focusing ----
+# SAX99 (Table 13.1 via [N4] Sec. 2.3; K0 = 10 1/m and c_w = 1530 m/s are Fig. 15.8's), as tests/python/test_sediment_roughness.py.
+from gpusonar.sim import penetration as pen  # noqa: E402
+
+C_SAX = 1530.0
+SAX99_BOTTOM = {"speed": 1.16 * C_SAX, "density": 2.00, "attenuation": 0.010 * 40 * np.pi / LN10}
+SAX99_ROUGH = dict(w2=0.0000433, gamma2=3.04, K0=10.0)
+CPP = pytest.mark.skipif(not engine.HAVE_CPP, reason="the module was built without the C++ simulator")
+
+
+def rough_provider(eng, f=20e3, **rough):
+    return SedimentProvider(C_SAX, SAX99_BOTTOM["speed"], 0.0, penetration="rough", bottom=SAX99_BOTTOM, frequency=f,
+                            roughness=dict(SAX99_ROUGH, **rough), engine=eng)
+
+
+def patches(centre="point", seed=0, f=20e3):
+    delta = SAX99_BOTTOM["attenuation"] / (40.0 * np.pi * np.log10(np.e))
+    return pen.RoughPatches(c_w=C_SAX, c_s=SAX99_BOTTOM["speed"], interface_z=0.0, a_rho=2.0, nu=1.16, delta=delta,
+                            frequency=f, seed=seed, centre=centre, **SAX99_ROUGH)
+
+
+def quiet(fn, *a, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return fn(*a, **kw)
+
+
+def _cw_field(t, a, f):
+    return np.sum(a * np.exp(-2j * np.pi * f * t))
+
+
+SUB_SRC = np.array([0.0, 0.0, -5.0])
+SUB_PT = np.array([23.0, 0.4, 0.3])          # 12 deg grazing on the straight line: below SAX99's 30.4 deg critical angle
+# 28 deg on the straight line, just below critical: its Snell entry (1.5 m away) lies inside the cells' reach (2.3 m);
+# SUB_PT's (14.5 m away) does not, so `centre: entry` changes nothing there (measured: printed below)
+NEAR_PT = np.array([9.9, 0.2, 0.3])
+
+
+@CPP
+def test_rough_helpers_run_through_engine_call_on_either_engine(monkeypatch):
+    """Every `sim_rough_*` binding is reached through sim/engine.py `call` (engine="cpp"), equal to the NumPy helper (the
+    quadtree and the radius exactly; deviates, cross section and a point's bins to rounding); engine=None follows
+    GPUSONAR_SIM_ENGINE; a module without a binding fails with StaleModuleError naming it, not AttributeError."""
+    for args in ((10.0, 0.0, 1.5, 0.04, 3.0), (-3.3, 7.1, 6.0, 0.0375, 3.0)):
+        for entry in (None, (args[0] - 2.0, args[1] + 0.5)):
+            got = pen.quadtree_cells(*args, entry=entry, engine="cpp")
+            want = pen.quadtree_cells(*args, entry=entry)
+            for g, w in zip(got, want):
+                np.testing.assert_array_equal(g, w)
+    assert pen._sediment_radius(0.3, 0.8, 30.0, engine="cpp") == pen._sediment_radius(0.3, 0.8, 30.0)
+    rng = np.random.default_rng(5)
+    lv, i, j = rng.integers(0, 8, 2000), rng.integers(-10**6, 10**6, 2000), rng.integers(-10**6, 10**6, 2000)
+    np.testing.assert_allclose(pen.patch_coefficients(7, lv, i, j, engine="cpp"), pen.patch_coefficients(7, lv, i, j),
+                               rtol=5e-16, atol=0.0)
+    k = 2 * np.pi * 20e3 / C_SAX
+    K_i = np.column_stack([k * np.cos(rng.uniform(0.1, 0.5, 500)), np.zeros(500)])
+    K_s = np.column_stack([rng.uniform(-0.8, 0.8, 500) * k, rng.uniform(-0.3, 0.3, 500) * k])
+    args = (k, 2.0, 1.16, 0.010, *SAX99_ROUGH.values())
+    np.testing.assert_allclose(pen.sigma_wp(K_s, K_i, *args, engine="cpp"), pen.sigma_wp(K_s, K_i, *args), rtol=1e-14)
+    for centre in ("point", "entry"):
+        p = patches(centre)
+        t0, a0, l0, r0 = p.point_rays(SUB_SRC, SUB_PT)
+        t1, a1, l1, r1 = p.point_rays(SUB_SRC, SUB_PT, engine="cpp")
+        np.testing.assert_allclose(t1, t0, rtol=1e-14, atol=0.0)
+        rel = float(np.max(np.abs(a1 - a0)) / np.max(np.abs(a0)))
+        print(f"point_rays {centre}: {len(t0)} bins, C++ against NumPy max |diff| / max {rel:.1e}")
+        assert rel < 1e-12
+        np.testing.assert_allclose(l1, l0, atol=1e-14)
+        np.testing.assert_allclose(r1, r0, atol=1e-14)
+    # engine=None follows GPUSONAR_SIM_ENGINE: numpy never calls the module
+    calls = []
+    real = engine.core.sim_rough_quadtree_cells
+    monkeypatch.setattr(engine.core, "sim_rough_quadtree_cells", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setenv("GPUSONAR_SIM_ENGINE", "numpy")
+    pen.quadtree_cells(0.0, 0.0, 1.0, 0.05, 3.0, engine=None)
+    assert calls == []
+    monkeypatch.setenv("GPUSONAR_SIM_ENGINE", "cpp")
+    pen.quadtree_cells(0.0, 0.0, 1.0, 0.05, 3.0, engine=None)
+    assert calls == [1]
+    monkeypatch.delattr(engine.core, "sim_rough_point_rays")
+    with pytest.raises(engine.StaleModuleError, match="sim_rough_point_rays"):
+        patches().point_rays(SUB_SRC, SUB_PT, engine="cpp")
+
+
+def test_entry_refinement_refines_about_the_snell_entry_on_the_world_grid():
+    """`centre: entry`: the quadtree also splits about the ping's least-time interface crossing (propagation.snell_crossing),
+    so the finest cells sit there as well as above the point; the kept region and the cells' world squares are the
+    same (each cell (level, i, j) covers [i s, (i + 1) s) x [j s, (j + 1) s), s = patch 2^level, and its deviate is
+    a hash of (seed, level, i, j) only). `centre: point` is the quadtree of before, bit for bit."""
+    p_pt, p_en = patches("point"), patches("entry")
+    from gpusonar.sim.propagation import snell_crossing
+    for pt in (SUB_PT, NEAR_PT):
+        ex, ey = p_en.entry_point(SUB_SRC, pt)
+        _, cross = snell_crossing(SUB_SRC, pt[None], C_SAX, SAX99_BOTTOM["speed"], 0.0, engine="numpy")
+        assert (ex, ey) == (cross[0, 0], cross[0, 1])
+        # Snell: the least-time water leg is at or above the critical angle, 5 m / tan(30.4 deg) = 8.5 m at most from the
+        # source; for SUB_PT's long, nearly horizontal sediment leg within 0.2 % of it
+        crit = 5.0 / np.tan(np.arccos(1.0 / 1.16))
+        assert np.hypot(ex, ey) <= crit * (1.0 + 1e-12)
+        if pt is SUB_PT:
+            assert np.hypot(ex, ey) == pytest.approx(crit, rel=2e-3)
+        radius = pen._sediment_radius(pt[2], p_pt.k_loss, p_pt.floor_db)
+        print(f"point {pt[:2]}: entry {np.hypot(ex - pt[0], ey - pt[1]):.2f} m from its projection; reach {radius:.2f} m")
+    pt = NEAR_PT
+    ex, ey = p_en.entry_point(SUB_SRC, pt)
+    radius = pen._sediment_radius(pt[2], p_pt.k_loss, p_pt.floor_db)
+    assert radius > np.hypot(ex - pt[0], ey - pt[1]) + p_pt.patch
+    a = pen.quadtree_cells(pt[0], pt[1], radius, p_pt.patch, p_pt.refine)
+    b = pen.quadtree_cells(pt[0], pt[1], radius, p_pt.patch, p_pt.refine, entry=(ex, ey))
+    for x, y in zip(a, pen.quadtree_cells(pt[0], pt[1], radius, p_pt.patch, p_pt.refine, entry=None)):
+        np.testing.assert_array_equal(x, y)
+    # the same reach, tiled by world squares (finer squares at the reach's edge cover less beyond it)
+    assert np.pi * radius ** 2 < float(np.sum(b[5] ** 2)) <= float(np.sum(a[5] ** 2))
+    np.testing.assert_allclose(b[3], (b[1] + 0.5) * b[5], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(b[4], (b[2] + 0.5) * b[5], rtol=0, atol=1e-12)
+    # finer near the entry point, unchanged near the point
+    near_entry = lambda c: np.hypot(c[3] - ex, c[4] - ey) < 3 * p_pt.patch          # noqa: E731
+    assert b[5][near_entry(b)].min() == p_pt.patch < a[5][near_entry(a)].min()
+    near_pt = lambda c: np.hypot(c[3] - pt[0], c[4] - pt[1]) < 3 * p_pt.patch       # noqa: E731
+    assert set(zip(a[0][near_pt(a)], a[1][near_pt(a)], a[2][near_pt(a)])) == \
+        set(zip(b[0][near_pt(b)], b[1][near_pt(b)], b[2][near_pt(b)]))
+    print(f"near-critical point: {len(a[0])} cells (centre point) -> {len(b[0])} (entry)")
+    # a shared cell keeps its deviate whichever tree uses it
+    shared = set(zip(*(x.tolist() for x in a[:3]))) & set(zip(*(x.tolist() for x in b[:3])))
+    lv, i, j = (np.array(v) for v in zip(*sorted(shared)))
+    np.testing.assert_array_equal(pen.patch_coefficients(3, lv, i, j), pen.patch_coefficients(3, lv, i, j))
+
+
+@pytest.mark.parametrize("eng", ENGINES)
+def test_centre_point_is_the_default_bit_for_bit_and_entry_is_opt_in(eng):
+    pts = np.array([NEAR_PT, [0.5, 0.2, 0.3], SUB_PT])
+    a = quiet(rough_provider(eng).eigenrays, SUB_SRC, pts)
+    b = quiet(rough_provider(eng, centre="point").eigenrays, SUB_SRC, pts)
+    for name in ("delay", "amplitude", "launch", "arrival", "valid"):
+        np.testing.assert_array_equal(getattr(a, name), getattr(b, name))
+    assert rough_provider(eng).rough.cpp_args() == rough_provider(eng, centre="point").rough.cpp_args()
+    assert len(rough_provider(eng).rough.cpp_args()) == 9 and rough_provider(eng, centre="entry").rough.cpp_args()[9] is True
+    c = quiet(rough_provider(eng, centre="entry").eigenrays, SUB_SRC, pts)
+    np.testing.assert_array_equal(c.amplitude[1], a.amplitude[1])            # above critical: the fluid ray, untouched
+    assert not np.array_equal(c.amplitude[0], a.amplitude[0])                # the near-critical point's cells change
+    np.testing.assert_array_equal(c.amplitude[2], a.amplitude[2])            # its entry beyond the reach: nothing does
+    lvl = [10 * np.log10(abs(_cw_field(e.delay[0, 1:][e.valid[0, 1:]], e.amplitude[0, 1:][e.valid[0, 1:]], 20e3)) ** 2)
+           for e in (a, c)]
+    print(f"{eng}: near-critical point, one realisation: scattered CW level {lvl[0]:.2f} dB (point) -> {lvl[1]:.2f} dB (entry)")
+    with pytest.raises(ValueError, match="roughness.centre 'middle'"):
+        rough_provider(eng, centre="middle")
+
+
+@CPP
+def test_entry_refinement_engines_agree():
+    """centre: entry through the providers: NumPy against C++ (`sim_sediment_eigenrays` with the tenth roughness field)
+    to < 1e-12 of the largest scattered amplitude; delays and directions to rounding."""
+    rng = np.random.default_rng(3)
+    pts = np.column_stack([rng.uniform(15, 30, 6), rng.uniform(-3, 3, 6), rng.uniform(0.1, 0.5, 6)])
+    a = quiet(rough_provider("numpy", centre="entry").eigenrays, SUB_SRC, pts)
+    b = quiet(rough_provider("cpp", centre="entry").eigenrays, SUB_SRC, pts)
+    np.testing.assert_array_equal(a.valid, b.valid)
+    np.testing.assert_allclose(b.delay, a.delay, rtol=1e-14, atol=0.0)
+    rel = float(np.max(np.abs(b.amplitude[:, 1:] - a.amplitude[:, 1:])) / np.max(np.abs(a.amplitude[:, 1:])))
+    print(f"centre entry, 6 sub-critical points: C++ against NumPy max |diff| / max {rel:.1e}")
+    assert rel < 1e-12
+
+
+def test_world_translation_leaves_the_statistics_unchanged():
+    """The interface is a stationary world realisation: moving source and point together by a distance that is not a
+    whole number of cells puts them over other cells (another draw) with the same mean scattered intensity. 120 seeds
+    each: the two means within 1 dB (the sample mean of exponential intensities, about 3 standard deviations), and the
+    pair of means against the (15.14) quadrature within 1.5 dB (`centre: entry`; 1 / a_rho, as test_sediment_roughness)."""
+    shift = np.array([0.37, -1.13, 0.0])
+    eng = "cpp" if engine.HAVE_CPP else "numpy"
+    means = []
+    for d in (np.zeros(3), shift):
+        vals = [abs(_cw_field(*patches("entry", seed=s).point_rays(SUB_SRC + d, SUB_PT + d, engine=eng)[:2], 20e3)) ** 2
+                for s in range(120)]
+        means.append(np.mean(vals))
+    gap = 10 * np.log10(means[1] / means[0])
+    mean = pen.mean_square_field(SUB_PT, 20e3, C_SAX, 0.0, source=SUB_SRC, radius=6.0, n=801, a_rho=2.0, nu=1.16,
+                                 delta=0.010, **SAX99_ROUGH)
+    level = 10 * np.log10(0.5 * (means[0] + means[1]) / (mean / 2.0))
+    print(f"translated by {shift[:2]} m: mean intensity {gap:+.2f} dB; against (15.14) {level:+.2f} dB")
+    assert abs(gap) < 1.0
+    assert abs(level) < 1.5
+
+
+@pytest.mark.parametrize("eng", ENGINES)
+def test_cost_cap_raises_value_error_and_never_truncates(eng):
+    """`max_pairs` below what a sub-critical point's echo needs raises ValueError before any pairing, on either centre;
+    rough_cost_check refuses a cap below 1."""
+    pts = SUB_PT[None]
+    full = quiet(rough_provider(eng, centre="entry").eigenrays, SUB_SRC, pts)
+    n = int(full.valid[0].sum())
+    quiet(rough_provider(eng, centre="entry", max_pairs=n * n).eigenrays, SUB_SRC, pts)
+    with pytest.raises(ValueError, match="more than roughness.max_pairs"):
+        quiet(rough_provider(eng, centre="entry", max_pairs=n * n - 1).eigenrays, SUB_SRC, pts)
+    with pytest.raises(ValueError, match="max_pairs"):
+        pen.rough_cost_check([3], [0], 0)
+    with pytest.raises(ValueError, match="more than roughness.max_pairs 8"):
+        pen.rough_cost_check([2, 3], [4, 5], 8)
+
+
+@pytest.mark.parametrize("centre", ["point", "entry"])
+def test_forty_ping_sas_focuses_a_sub_critical_buried_point(centre):
+    """The playbook's acceptance (SIM-6): a 40-ping stripmap SAS (element D = 0.3 m along track, pings D / 2 apart, 20
+    kHz, 5 m above the interface) on a point 0.3 m deep in SAX99 sand 23 m across track (12 deg grazing: sub-critical,
+    reached only by the roughness-scattered field). The synthetic aperture (40 D / 2 = 6 m) is the two-way beam's
+    footprint there (lambda R / D = 6.0 m), so a focused point has the stripmap resolution D / 2: the band-centre
+    image's -3 dB along-track width is within 1.25 D / 2, and within 0.75 to 1.25 of the width an ideal point on the
+    interface above the target gives through the same aperture and beam (0.148 m = 0.99 D / 2), its peak within D / 2 of
+    the point's along-track position. The frozen world interface keeps the scattered
+    paths coherent ping to ping. Measured (ours): printed."""
+    eng = "cpp" if engine.HAVE_CPP else "numpy"
+    f, D = 20e3, 0.3
+    lam = C_SAX / f
+    k = 2 * np.pi * f
+    target = np.array([23.0, 0.0, 0.3])
+    ys = (np.arange(40) - 19.5) * D / 2
+    prov = rough_provider(eng, centre=centre)
+    fields = []
+    for y in ys:
+        src = np.array([0.0, y, -5.0])
+        e = quiet(prov.eigenrays, src, target[None])
+        one_way = np.sum(np.where(e.valid[0], e.amplitude[0] * np.exp(-1j * k * e.delay[0]), 0))
+        sin_psi = (target[1] - y) / np.linalg.norm(target - src)
+        fields.append(one_way ** 2 * np.sinc(D * sin_psi / lam) ** 2)     # monostatic; the element's two-way pattern
+    fields = np.asarray(fields)
+    ideal = []                                      # a point on the interface above the target, free field, same beam
+    for y in ys:
+        r = np.linalg.norm(np.array([target[0], target[1], 0.0]) - np.array([0.0, y, -5.0]))
+        ideal.append(np.exp(-2j * k * r / C_SAX) / r ** 2 * np.sinc(D * (target[1] - y) / r / lam) ** 2)
+    ideal = np.asarray(ideal)
+    # back-project at straight water delays onto the interface plane above the point (where the scattered paths enter)
+    xs = np.arange(22.0, 24.0, 0.01)
+    yi = np.arange(-1.0, 1.0, 0.002)
+    X, Y = np.meshgrid(xs, yi, indexing="ij")
+    def focus(flds):
+        img = np.zeros(X.shape, dtype=complex)
+        for y, fld in zip(ys, flds):
+            tau = 2.0 * np.sqrt(X ** 2 + (Y - y) ** 2 + 25.0) / C_SAX
+            img += fld * np.exp(1j * k * tau)
+        p = np.abs(img) ** 2
+        i, j = np.unravel_index(np.argmax(p), p.shape)
+        above = np.flatnonzero(p[i] >= 0.5 * p[i].max())
+        return float(yi[above[-1]] - yi[above[0]]), xs[i], yi[j]
+    width, px, py = focus(fields)
+    w_ideal, _, _ = focus(ideal)
+    print(f"centre {centre}: peak at x {px:.2f} m, y {py:+.3f} m; -3 dB along-track width {width:.3f} m "
+          f"= {width / (D / 2):.2f} D/2 (an ideal point on the interface: {w_ideal:.3f} m)")
+    assert width <= 1.25 * D / 2
+    # measured: 0.80 of the ideal point's (sharper; RoughPatches' docstring (a): one frozen deviate a cell, whatever the
+    # Bragg wave number, makes the realisation too coherent across an aperture); held between 0.75 and 1.25
+    assert 0.75 * w_ideal <= width <= 1.25 * w_ideal
+    assert abs(py - target[1]) < D / 2
