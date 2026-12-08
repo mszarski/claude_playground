@@ -30,6 +30,16 @@ scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 
 unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
 surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
 Rayleigh surface from a K bottom where they overlap.
+**Still open: the fitted shape is high by a systematic +0.2 to +0.7** (`sonar-s9mc`, measured on the same scene with
+seeds 1, 2, 3, 4 and 99: `k_shape` 3.20, 3.03, 2.87, 2.73, 2.96, mean 2.96, every one above the truth 2.5; bottom
++4.43 to +4.63 dB, noise 42.08 to 42.33 dB, correlation 9.6 to 10.3 m, fit RMS 0.23 to 0.32 dB, all within the
+test's bounds). Neither supplied paper corrects it (`docs/references/k_reverberation_lyons_abraham_1999_2002.md`
+section 4: no finite-sample bias correction is printed). Likely cause (ours, not tested): the texture band runs to
+where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude turns the texture tau into
+s tau + (1 - s) (s the bottom's share), whose shape is nu / s^2; over the band's shares (0.79 to 0.99, 6-ping run)
+the mean of s^2 is about 0.88, and 2.96 x 0.88 = 2.61. Proposed, not made (an estimator change of ours, no source):
+divide the fitted shape by the band's mean s^-2, or raise the band's share threshold. Checked and ruled out: the
+speckle's own log variance is not below psi'(1) (the Rayleigh run's band gives nu 58, i.e. slightly above).
 
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.

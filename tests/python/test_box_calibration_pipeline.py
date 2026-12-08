@@ -44,7 +44,7 @@ def k_frames(nu, corr_m, *, pings=6, rows=600, cols=400, step_m=0.5, trend_db=20
     return np.asarray(out), np.arange(rows) * step_m + 50.0, np.arange(cols) * step_m / 100.0
 
 
-@pytest.mark.parametrize("nu", [1.0, 2.5, 6.0])
+@pytest.mark.parametrize("nu", [0.8, 1.0, 2.5, 6.0])     # 0.8: the spikiest printed by Lyons and Abraham 1999 Table VI (0.769)
 def test_k_shape_from_known_compound_k_frames(nu):
     frames, r, b = k_frames(nu, 10.0)
     fit = k_clutter_fit.fit_k_clutter_texture(frames, r, b, speckle_range_m=0.5, speckle_bearing_rad=0.005, bootstrap=50)

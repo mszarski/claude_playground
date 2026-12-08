@@ -4,12 +4,18 @@ D-371 gave the simulator compound K-distributed reverberation (a reverberation i
 `correlation_length_m`, `decorrelation_time_s`); this estimates those from imaged frames of a real log, so the
 values come from data, not from a guess (sim/reverb.py refuses a K model without a shape for that reason).
 
-Model (Abraham and Lyons 2002, IEEE JOE 27(4), eqs. 7, 15, 19; confirmed as D-371 records it, via secondary here):
-intensity I = tau * E with E exponential of unit mean (speckle) and tau Gamma(nu, 1/nu) of unit mean (texture), so
+Model (Abraham and Lyons 2002, IEEE JOE 27(4), eqs. 7, 12-13: confirmed, read on the page images, sonar-s9mc;
+notes in docs/references/k_reverberation_lyons_abraham_1999_2002.md): intensity I = tau * E with E exponential of
+unit mean (speckle) and tau Gamma(nu, 1/nu) of unit mean (texture); our nu is that paper's shape alpha and Lyons and
+Abraham (1999)'s nu (their alpha is the scale). So
 
-    <I^2> / <I>^2 = 2 (1 + 1 / nu)                        (fourth-order normalised moment)
-    Var(ln I) = psi'(1) + psi'(nu)                         (log-intensity variance; psi' the trigamma function)
-    P(I > x <I>) = 2 / Gamma(nu) (nu x)^(nu / 2) K_nu(2 sqrt(nu x))   (exact K CDF, for the KS goodness of fit)
+    <I^2> / <I>^2 = 2 (1 + 1 / nu)        (Abraham and Lyons 2002 eq. 48, SI = 1 + 2 / alpha: confirmed)
+    Var(ln I) = psi'(1) + psi'(nu)         (log-intensity variance, psi' the trigamma function: ours, in neither paper)
+    P(I > x <I>) = 2 / Gamma(nu) (nu x)^(nu / 2) K_nu(2 sqrt(nu x))   (the K CDF of Lyons and Abraham 1999,
+                                           J. Acoust. Soc. Am. 106, Table I, with scale 1 / nu: confirmed)
+
+Neither paper uses our log statistic: both fit the K shape by the method of moments (Abraham and Lyons 2002 App. B;
+Lyons and Abraham 1999 p. 1309), and neither prints a finite-sample bias correction.
 
 Steps (ours):
 1. De-trend: the mean reverberation power falls with range (spreading, absorption, grazing), and a range trend
@@ -72,7 +78,8 @@ def k_exceedance(x, nu: float) -> np.ndarray:
 def k_median_ratio(nu: float | None) -> float:
     """The median of unit-mean K intensity of shape nu over the median of unit-mean exponential (Rayleigh) intensity,
     ln 2: the factor by which a median-based level reads a K seabed low against a Rayleigh basis of the same mean
-    power (sonar-s9mc; ours, from the exact exceedance above: solve P(I > m) = 1/2). 1.0 for nu None (Rayleigh) or
+    power (sonar-s9mc). The CDF it inverts is Lyons and Abraham (1999) Table I (confirmed); the median, solved from
+    P(I > m) = 1/2, is ours (neither paper prints it). 1.0 for nu None (Rayleigh) or
     nu >= 1e4 (the K law tends to the exponential as nu grows; at nu 9999 the ratio is 1 - 6.5e-5). Values: nu 1
     0.5700 (-2.44 dB), nu 2.5 0.7834 (-1.06 dB; 2 M Monte-Carlo draws -1.065 dB), nu 6 -0.46 dB, nu 30 -0.09 dB."""
     if nu is None or not np.isfinite(nu) or nu >= 1.0e4:
