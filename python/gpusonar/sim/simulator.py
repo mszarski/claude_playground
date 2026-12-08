@@ -193,6 +193,50 @@ def _tx_line_kwargs(record) -> dict:
     return {} if axis is None else {"tx_line": axis}
 
 
+def _coded_setup(sonar, record, *, direct_cfg, cross_ping, beam_floor_db, previous_pings) -> list | None:
+    """Coded transmit (SIM-2, opt-in `transmit.schedule: {mode: coded, ...}`, transmit_beams.py): write the ping's beam
+    table into record.metadata.extra_json (gpusonar.transmit_coded) and return it; None (nothing written) for every
+    other sonar. What coded mode does not build is refused here."""
+    from .. import transmit_beams as tb
+    table = tb.coded_table(sonar.beam_plan, record) if sonar.beam_plan is not None else None
+    if table is None:
+        return None
+    for what, on in (("the projector's direct path or a receiver overload model", direct_cfg is not None),
+                     ("cross-ping ghosts", cross_ping is not None and bool(previous_pings)),
+                     ("beam_floor_db", beam_floor_db is not None)):
+        if on:
+            raise ValueError(f"coded transmit (transmit.schedule mode coded): {what} is not built with it")
+    extra = json.loads(record.metadata.extra_json or "{}")
+    extra.setdefault("gpusonar", {})[tb.CODED_KEY] = table
+    meta = record.metadata
+    meta.extra_json = json.dumps(extra)
+    record.metadata = meta
+    return table
+
+
+def _coded_beams(record, table, rng=None):
+    """Yield once per transmit of the ping: once, untouched, without a coded table; else once per coded beam with the
+    record made that beam's (waveform, level, transmit element, beam block: transmit_beams.apply_coded_beam), so a
+    synthesis call inside the loop adds that beam's echoes into the same samples. The record's transmit, geometry and
+    metadata are put back afterwards; `rng`'s state is reset to the same point before every beam, so the reverberation
+    of every beam is drawn from one realisation of the scatterers (ours)."""
+    if table is None:
+        yield None
+        return
+    from .. import transmit_beams as tb
+    snap = tb.beam_fields(record)
+    state = rng.bit_generator.state if rng is not None else None
+    try:
+        for entry in table:
+            if state is not None:
+                rng.bit_generator.state = state
+            tb.apply_coded_beam(record, entry)
+            yield entry
+            tb.restore_beam_fields(record, snap)
+    finally:
+        tb.restore_beam_fields(record, snap)
+
+
 def _copy_beam_block(source, target) -> None:
     """A cross-ping ghost takes the earlier ping's transmit: its beam block (extra_json) goes with it."""
     from ..transmit_beams import EXTRA_KEY, beam_of
@@ -318,6 +362,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         cal = record.calibration
         cal.position_offset = [tuple(p) for p in np.asarray(channel_errors["position"], dtype=float)]
         record.calibration = cal
+    coded = _coded_setup(sonar, record, direct_cfg=direct_cfg, cross_ping=cross_ping, beam_floor_db=beam_floor_db,
+                         previous_pings=previous_pings) if transmit else None
     _timer.lap("setup")
     if transmit and len(scene) > 0:
         tx_position = np.array(record.tx_position())
@@ -456,7 +502,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                                      platform_acceleration=tuple(float(a) for a in acceleration),
                                      backend=backend, engine=engine)
             _engine.ran("synthesis", "numpy" if how == "numpy" else _engine.on_backend(backend))
-        elif _overlap.enabled(backend, provider, transmit, reverberation) and aq is None:
+        elif _overlap.enabled(backend, provider, transmit, reverberation) and aq is None and coded is None:
             # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
             _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
                            absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
@@ -465,11 +511,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             _engine.ran("synthesis", _engine.on_backend(backend))
         else:
             _t_synth = _timer.start()
-            core.synthesize_into(record, q, p, amp, vq, vp,
-                                 absorption=absorption_table(sonar, env, absorption_model),
-                                 spreading=spreading, backend=backend,
-                                 platform_acceleration=tuple(float(a) for a in acceleration),
-                                 **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record), **accel_kw)
+            for _ in _coded_beams(record, coded):         # once, unless coded transmit (SIM-2): once a beam
+                core.synthesize_into(record, q, p, amp, vq, vp,
+                                     absorption=absorption_table(sonar, env, absorption_model),
+                                     spreading=spreading, backend=backend,
+                                     platform_acceleration=tuple(float(a) for a in acceleration),
+                                     **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record), **accel_kw)
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
@@ -480,8 +527,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     _timer.lap("echo_taps_and_basin")
     items = list(reverberation or []) if transmit else []
     taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
-    _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
-                             prepared=_overlap.prepared(), scenario_time=float(scenario_time))
+    for _ in _coded_beams(record, coded if items else None, rng):     # once a beam in coded transmit (SIM-2)
+        _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
+                                 prepared=_overlap.prepared(), scenario_time=float(scenario_time))
     _overlap.finish(record)                                   # each item's series in order, the echoes in, then the series
     cross_cfg = check_cross_ping(cross_ping)
     cross_applied = 0

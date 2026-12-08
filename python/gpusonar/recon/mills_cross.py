@@ -20,6 +20,14 @@ travel time (`launch_depth`), not `range sin(elevation)`.
 
 Elevation convention: radians, positive DOWN (fls3d.py Sec. 4.1 of docs/FLS_3D_DESIGN.md), from the horizontal
 plane through the transmitter.
+
+Coded mode (SIM-2, opt-in `transmit.schedule: {mode: coded, ...}`): ONE ping carries every beam, each with its own
+waveform (transmit_beams.py). `coded_records` gives one copy of the ping per beam, made that beam's (waveform band,
+level, transmit element, beam block), and `coded_images` images each copy with its own replica (`recon.fan_image`:
+the matched filter of beam m's sub-band or sweep direction keeps beam m's echoes and leaves the others as leakage);
+`narrow_elevation(coded_images(r, ...), coded_records(r))` then fits the beams' levels as for a cycle, from one ping: no
+platform or target motion between the levels. What it costs: subband coding's range resolution (each beam has 1 / M
+of the band, less the guards); up_down_chirp's cross-beam leakage (about -10 log10(B T) dB, spread in range).
 """
 
 from __future__ import annotations
@@ -98,6 +106,33 @@ def cycle_images(records, ranges, bearings_rad, *, interp: str = "sinc", window:
         flat = core.backproject([r], pts.reshape(-1, 3), interp=interp, weights=[w], backend=backend, **extra)
         out.append(FanImage(np.asarray(flat).reshape(pts.shape[:2]), first.ranges, first.bearings, pts))
     return out
+
+
+def coded_records(record) -> list:
+    """One copy of a coded ping per beam (transmit_beams.coded_of / apply_coded_beam), in the table's order."""
+    from ..transmit_beams import apply_coded_beam, coded_of
+    table = coded_of(record)
+    if not table:
+        raise ValueError("coded_records: the record carries no coded beam table (metadata.extra_json "
+                         "gpusonar.transmit_coded): simulate a cross sonar with transmit.schedule {mode: coded, ...}")
+    out = []
+    for entry in table:
+        r = record.copy()
+        apply_coded_beam(r, entry)
+        out.append(r)
+    return out
+
+
+def coded_images(record, ranges, bearings_rad, *, interp: str = "sinc", window: str = "hann",
+                 replica_window: str = REPLICA_WINDOW, backend=core.Backend.Host,
+                 sound_speed_profile: dict | None = None, image_depth=None) -> list:
+    """One image per coded beam of ONE ping (SIM-2): `recon.fan_image` of each `coded_records` copy, all on the same
+    (ranges, bearings) fan (one ping: one pose). Pass the images with `coded_records(record)` to `narrow_elevation`.
+    Keywords as `cycle_images`."""
+    from .fls import fan_image
+    return [fan_image([r], ranges, bearings_rad, interp=interp, window=window, replica_window=replica_window,
+                      backend=backend, sound_speed_profile=sound_speed_profile, image_depth=image_depth)
+            for r in coded_records(record)]
 
 
 def combine_steers(images, how: str = "max") -> np.ndarray:

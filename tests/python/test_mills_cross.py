@@ -661,7 +661,257 @@ def test_metal_synthesis_carries_the_line_fields_in_both_struct_copies():
     mm = _strip_comments((REPO / "libs/sim/src/synth_metal.mm").read_text())
     f_metal, f_mm = _struct_fields(metal, "MetalSynthParams"), _struct_fields(mm, "MetalSynthParams")
     assert f_metal == f_mm
-    assert [f[0] for f in f_metal[-4:]] == ["tx_line_x", "tx_line_y", "tx_line_z", "tx_line_offset"]
-    assert {f[1] for f in f_metal[-4:]} == {"f32"}
+    # the four line fields, in order (no longer the struct's last: RTSIM-1 appended fields after them)
+    names = [f[0] for f in f_metal]
+    k = names.index("tx_line_x")
+    assert names[k:k + 4] == ["tx_line_x", "tx_line_y", "tx_line_z", "tx_line_offset"]
+    assert {f[1] for f in f_metal[k:k + 4]} == {"f32"}
     assert metal.count("synth_tx_directivity(params,") == 2
     assert "mp.tx_line_offset" in mm
+
+
+# --- coded mode: several beams in one ping (SIM-2, sonar-j530) and the sub-aperture level law (sonar-dzz8, sonar-il2r) -
+
+NARROW4 = ["n1", "n2", "n3", "n4"]
+# Two 6-element beams (20 deg wide) steered +-6 deg: up_down_chirp's pair (ours; the 6 of n1..n4's 24 elements would
+# leave a target at +-9 deg in the other beam's sidelobes).
+PAIR = [{"id": "u", "steer_deg": 6.0, "elements": {"first": 9, "count": 6}},
+        {"id": "d", "steer_deg": -6.0, "elements": {"first": 9, "count": 6}}]
+
+
+def _coded(coding, beams=None, ids=None, extra=None, **sched):
+    over = {"transmit": {"schedule": {"mode": "coded", "coding": coding, "beams": ids or NARROW4, **sched}}}
+    if beams is not None:
+        over["transmit"]["beams"] = beams
+        over["transmit"]["default_beam"] = beams[0]["id"]
+    if extra:
+        over = gs.config.deep_merge(over, extra)
+    return SonarModel.load("fls_120k_cross", over)
+
+
+def test_coded_schedules_parse_and_bad_ones_are_refused():
+    plan = _coded("subband").beam_plan
+    assert plan["coded"] == {"coding": "subband", "beams": NARROW4, "guard_fraction": 0.1, "window_alpha": 0.25}
+    assert plan["schedule"] == [NARROW4]
+    plan = _coded("up_down_chirp", PAIR, ["u", "d"]).beam_plan
+    assert plan["coded"]["coding"] == "up_down_chirp" and plan["coded"]["beams"] == ["u", "d"]
+    sched = lambda **k: {"transmit": {"schedule": {"mode": "coded", "coding": "subband", "beams": NARROW4, **k}}}  # noqa: E731
+    _bad(sched(coding="ofdm"), "coding 'ofdm'")
+    _bad(sched(beams=["n1"]), "at least two")
+    _bad(sched(beams=["n1", "n1"]), "a beam twice")
+    _bad(sched(beams=["n1", "n9"]), "no beam 'n9'")
+    _bad(sched(mode="cycle"), "a mapping is coded mode")
+    _bad(sched(bogus=1), "unknown keys")
+    _bad(sched(guard_fraction=1.0), "guard_fraction")
+    _bad(sched(beams=["v20", "n1"]), "beamwidth_el_deg: transmit")
+    _bad({"transmit": {"schedule": {"mode": "coded", "coding": "up_down_chirp", "beams": ["n1", "n2", "n3"]}}}, "exactly 2")
+    _bad({"transmit": {"schedule": {"mode": "coded", "coding": "up_down_chirp", "beams": ["n1", "n2"],
+                                    "window_alpha": 0.3}}}, "subband's")
+    _bad(gs.config.deep_merge(sched(), {"transmit": {"waveform": {"type": "sampled", "source": "lfm"}}}), "analytic lfm")
+    _bad({"transmit": {"schedule": [["n1", "n2"]]}}, "one beam per ping.*coded")      # a list entry stays one beam
+
+
+def test_coded_waveforms_cut_the_band_and_the_record_carries_the_table():
+    """subband: four disjoint sub-bands of 110-130 kHz, 4.5 kHz each after the 10 % guard, in sweep order, full duration;
+    up_down_chirp: the band up and down. The record's own waveform stays the sonar's (the carrier), its beam block is the
+    unsteered `coded` carrier's, and the table is in extra_json gpusonar.transmit_coded (no schema change)."""
+    plan = _coded("subband").beam_plan
+    w = tb.coded_waveforms(plan, 110e3, 130e3, 10e-3, 0.1)
+    assert [(x["f_start"], x["f_stop"]) for x in w] == [(110250.0, 114750.0), (115250.0, 119750.0),
+                                                        (120250.0, 124750.0), (125250.0, 129750.0)]
+    assert all(x["duration"] == 10e-3 and x["window_alpha"] == 0.25 for x in w)
+    w2 = tb.coded_waveforms(_coded("up_down_chirp", PAIR, ["u", "d"]).beam_plan, 110e3, 130e3, 10e-3, 0.1)
+    assert [(x["f_start"], x["f_stop"], x["window_alpha"]) for x in w2] == [(110e3, 130e3, 0.1), (130e3, 110e3, 0.1)]
+    son = _coded("subband", extra={"receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [45.0, 55.0]}}})
+    rec = simulate_ping(son, make_pose((0.0, 0.0, 20.0)), Scene().add_points(np.array([[50.0, 0.0, 20.0]])),
+                        environment={"sound_speed": 1500.0}, adc=False, absorption_model="none")
+    table = tb.coded_of(rec)
+    assert [e["id"] for e in table] == NARROW4 and [e["slot"] for e in table] == [0, 1, 2, 3]
+    assert [e["steer_deg"] for e in table] == [-7.5, -2.5, 2.5, 7.5]
+    assert rec.transmit.waveform.f_start == 110e3 and rec.transmit.waveform.f_stop == 130e3
+    assert tb.beam_of(rec)["id"] == "coded" and tb.transmit_line_of(rec) is None
+    lam = [1500.0 / (0.5 * (e["waveform"]["f_start"] + e["waveform"]["f_stop"])) for e in table]
+    for e, l_ in zip(table, lam):
+        assert e["beamwidth_el"] == pytest.approx(0.886 * l_ / (24 * 5.288e-3), rel=1e-12)
+        assert np.degrees(np.arcsin(-e["boresight"][2])) == pytest.approx(e["steer_deg"], abs=1e-9)
+
+
+def test_subaperture_level_mode_physical_takes_the_shading_gain():
+    """`physical` (opt-in): 20 log10(n g / (n_d g_d)); a Hann-shaded whole line against the uniform 6-element default:
+    +12.04 - 6.02 dB; a quarter line unshaded -12.04 dB re the whole line as before. `configured` (the default) keeps
+    20 log10(n / n_d) whatever the shading; a Hann beam's width without a stated one is 1.44 lambda / L."""
+    beams = [{"id": "q", "elements": {"first": 9, "count": 6}}, {"id": "h", "shading": "hann"}, {"id": "f"}]
+    for mode, want_h in (("configured", 20 * np.log10(4.0)), ("physical", 20 * np.log10(4.0 * 0.5))):
+        plan = SonarModel.load("fls_120k_cross", {"transmit": {"beams": beams, "default_beam": "q",
+                                                               "subaperture_level_mode": mode}}).beam_plan
+        assert tb.level_db(plan, plan["beams"]["h"]) == pytest.approx(want_h, abs=1e-12)
+        assert tb.level_db(plan, plan["beams"]["f"]) == pytest.approx(20 * np.log10(4.0), abs=1e-12)
+    assert tb.coherent_gain("hann", 24) == pytest.approx(0.5, abs=1e-15)
+    assert 20 * np.log10(tb.coherent_gain("hann", 24)) == pytest.approx(-6.02, abs=0.005)
+    plan = SonarModel.load("fls_120k_cross", {"transmit": {"beams": beams, "default_beam": "q",
+                                                           "schedule": [["h"]]}}).beam_plan
+    lam = 1500.0 / 120e3
+    assert tb.beam_width_rad(plan["beams"]["h"], plan["line"], lam, 0.0) == pytest.approx(1.44 * lam / (24 * 5.288e-3))
+    # the shipped crosses are `configured` and unshaded: their levels are the rule of before
+    for name in LINE_SONARS:
+        plan = SonarModel.load(name + "_cross").beam_plan
+        assert "level_mode" not in plan and all("shading" not in b for b in plan["beams"].values())
+    _bad({"transmit": {"subaperture_level_mode": "loud"}}, "subaperture_level_mode")
+    _bad({"transmit": {"beams": [{"id": "a", "shading": "kaiser"}], "default_beam": "a"}}, "shading 'kaiser'")
+
+
+AUV = {"z0": 10.0, "surge": 2.0, "yaw_deg_s": 5.0, "interval": 0.5}
+# three targets 50 m from the transmitter at ping 0, at 2, 10 and 18 m depth (the playbook's acceptance), apart in bearing
+TARGETS = [(-12.0, 2.0), (0.0, 10.0), (12.0, 18.0)]
+
+
+def _auv_pose(k):
+    t = k * AUV["interval"]
+    yaw = np.radians(AUV["yaw_deg_s"]) * t
+    # heading turns at 5 deg/s; the track integrates the surge along it
+    if AUV["yaw_deg_s"]:
+        w = np.radians(AUV["yaw_deg_s"])
+        x, y = AUV["surge"] * np.sin(w * t) / w, AUV["surge"] * (1.0 - np.cos(w * t)) / w
+    else:
+        x, y = AUV["surge"] * t, 0.0
+    vel = (AUV["surge"] * np.cos(yaw), AUV["surge"] * np.sin(yaw), 0.0)
+    return make_pose((x, y, AUV["z0"]), (0.0, 0.0, yaw), vel, (0.0, 0.0, np.radians(AUV["yaw_deg_s"]))), t
+
+
+def _auv_scene():
+    z_tx = AUV["z0"] + 0.1
+    pts = []
+    for az, depth in TARGETS:
+        dz = depth - z_tx
+        h = np.sqrt(50.0 ** 2 - dz ** 2)
+        pts.append([h * np.cos(np.radians(az)), h * np.sin(np.radians(az)), depth])
+    return Scene().add_points(np.array(pts), target_strength_db=10.0), np.array(pts)
+
+
+def _auv_sonar(schedule, beams=None):
+    over = {"transmit": {"schedule": schedule},
+            "receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [44.0, 56.0]}}}
+    if beams is not None:
+        over["transmit"]["beams"] = beams
+        over["transmit"]["default_beam"] = beams[0]["id"]
+    return SonarModel.load("fls_120k_cross", over)
+
+
+def _auv_pings(sonar, n, engine=None):
+    scene, _ = _auv_scene()
+    out = []
+    for k in range(n):
+        pose, t = _auv_pose(k)
+        out.append(simulate_ping(sonar, pose, scene, sequence=k, scenario_time=t, engine=engine,
+                                 environment={"sound_speed": 1500.0}, adc=False, absorption_model="none"))
+    return out
+
+
+def _target_elevations(images, est, rec):
+    """The estimate at each target's pixel (the strongest of the combined image near its true range and bearing in the
+    record's own fan), and the truth: (estimated deg down, true deg down) per target."""
+    _, pts = _auv_scene()
+    both = combine_steers(images)
+    fan = np.asarray(images[0].points, dtype=float)
+    tx = np.asarray(rec.tx_position(0.0))
+    rot = np.asarray(core.rotation_ned(*rec.geometry.tx_pose.rpy))
+    across = rot @ np.array([0.0, 1.0, 0.0])                    # the receive line's axis (body y) in the world
+    f_r = np.linalg.norm(fan - tx, axis=-1)
+    f_c = ((fan - tx) / f_r[..., None]) @ across                # a pixel's cone coordinate about the receive line
+    out = []
+    for p in pts:
+        r = float(np.linalg.norm(p - tx))
+        # the pixel of the same slant range and cone angle (the fan fixes those, not the elevation)
+        d = np.hypot((f_r - r) / 0.02, (f_c - ((p - tx) / r) @ across) / np.radians(0.25))
+        i, j = np.unravel_index(np.argmin(d), d.shape)
+        sl_i, sl_j = slice(max(i - 8, 0), i + 9), slice(max(j - 8, 0), j + 9)
+        k, m = np.unravel_index(np.argmax(both[sl_i, sl_j]), both[sl_i, sl_j].shape)
+        out.append((float(np.degrees(est.elevation_rad[k + sl_i.start, m + sl_j.start])),
+                    float(np.degrees(np.arcsin((p[2] - tx[2]) / r)))))
+    return out
+
+
+def combine_steers(images):
+    from gpusonar.recon import mills_cross
+    return mills_cross.combine_steers(images)
+
+
+RANGES = np.arange(45.0, 52.5, 0.02)
+BEARINGS = np.radians(np.arange(-22.0, 22.0, 0.25))
+
+
+@pytest.mark.parametrize("coding", ["subband", "up_down_chirp"])
+def test_coded_single_ping_recovers_elevation_on_a_moving_turning_auv(coding):
+    """The playbook's acceptance (SIM-2): an AUV at 2 m/s surge turning at 5 deg/s images three points at 2, 10 and 18 m
+    depth 50 m away (-9.3, -0.1, +9.1 deg). One coded ping, on pings 0 and 3 of the run:
+    - subband (M = 4, n1..n4): every target within 0.4 deg (0.35 m of depth at 50 m). Met: worst 0.35 deg (printed).
+    - up_down_chirp (M = 2, two 20 deg beams at +-6 deg): the centre target within 0.4 deg; the two outer ones, 7.6 dB
+      down in one beam, NOT within 0.4 deg: the other beam's chirp leaks through the matched filter about -24 dB re its
+      own peak (-10 log10(B T) = -23 dB for B T = 200), 16 dB re the weak beam's level, and moves the level ratio by up to
+      1.4 dB: measured 1.1 to 1.4 deg, held below 2 deg (ours). Up and down sweeps also shift apart in range under the
+      platform's Doppler (LFM range-Doppler coupling, +-0.12 m at 2 m/s here): a per-beam maximum over +-0.3 m
+      (`cell=(15, 1)`) is needed, or the pixel holds one beam's peak and the other's skirt (errors of 5 to 15 deg).
+    The four-ping cycle n1..n4 imaged on each ping's own fan (no ownship compensation) puts each target in other pixels
+    ping to ping (5 deg/s x 0.5 s = 2.5 deg of bearing a ping) and misses by far more. Measured (ours): printed."""
+    from gpusonar.recon import fls, mills_cross
+    if coding == "subband":
+        son, cell = _auv_sonar({"mode": "coded", "coding": "subband", "beams": NARROW4}), 0
+    else:
+        son, cell = _auv_sonar({"mode": "coded", "coding": "up_down_chirp", "beams": ["u", "d"]}, PAIR), (15, 1)
+    recs = _auv_pings(son, 4)
+    errs = []
+    for k in (0, 3):
+        rec = recs[k]
+        imgs = mills_cross.coded_images(rec, RANGES, BEARINGS)
+        est = mills_cross.narrow_elevation(imgs, mills_cross.coded_records(rec), cell=cell)
+        got = _target_elevations(imgs, est, rec)
+        print(f"{coding}, ping {k}: (estimate, truth) deg down "
+              + ", ".join(f"({a:+.3f}, {b:+.3f})" for a, b in got))
+        errs.append([abs(a - b) for a, b in got])
+    errs = np.asarray(errs)
+    if coding == "subband":
+        assert errs.max() < 0.4
+    else:
+        assert errs[:, 1].max() < 0.4 and errs.max() < 2.0
+    # the cycle on each ping's own fan (uncompensated), on the same run's poses
+    cyc = _auv_pings(_auv_sonar([[b] for b in NARROW4]), 4)
+    imgs = [fls.fan_image([r], RANGES, BEARINGS, replica_window="hann") for r in cyc]
+    est = mills_cross.narrow_elevation(imgs, cyc)
+    got = _target_elevations(imgs, est, cyc[0])
+    err = max(abs(a - b) if np.isfinite(a) else np.inf for a, b in got)
+    print("4-ping cycle without ownship compensation: (estimate, truth) "
+          + ", ".join(f"({a:+.3f}, {b:+.3f})" for a, b in got) + f"; worst {err:.2f} deg")
+    assert err > 1.0
+
+
+def test_coded_ping_is_the_same_on_both_engines_and_leaves_no_trace_in_the_record():
+    """NumPy (eigenrays, pairing) against C++ on the coded ping, to rounding; the coded ping's samples are the sum of
+    each beam's synthesis (zero scene: nothing); the record's transmit, geometry and beam block after synthesis are the
+    carrier's, as make_record left them."""
+    son = _auv_sonar({"mode": "coded", "coding": "subband", "beams": NARROW4})
+    a, b = _auv_pings(son, 1, "cpp")[0], _auv_pings(son, 1, "numpy")[0]
+    x, y = np.asarray(a.samples.array), np.asarray(b.samples.array)
+    err = float(np.max(np.abs(x - y)) / np.max(np.abs(x)))
+    print(f"coded subband ping: NumPy against C++ engine, max |diff| / max {err:.2e}")
+    assert err < 1e-6
+    tmpl = son.make_record(_auv_pose(0)[0], environment={"sound_speed": 1500.0})
+    assert _dump(a.transmit) == _dump(tmpl.transmit) and _dump(a.geometry.tx) == _dump(tmpl.geometry.tx)
+    assert tb.beam_of(a) == tb.beam_of(tmpl)
+
+
+@pytest.mark.skipif(not core.cuda_available(), reason="no CUDA device")
+def test_coded_ping_on_cuda_matches_the_host():
+    from test_sampled_engine import assert_same
+    son = _auv_sonar({"mode": "coded", "coding": "up_down_chirp", "beams": ["u", "d"]}, PAIR)
+    scene, _ = _auv_scene()
+    pose, _ = _auv_pose(0)
+    recs = [simulate_ping(son, pose, scene, backend=bk, environment={"sound_speed": 1500.0}, adc=False)
+            for bk in (core.Backend.Host, core.Backend.Cuda)]
+    assert_same(recs[1].samples.array, recs[0].samples.array, "coded up_down_chirp, CUDA against host")
+
+
+def test_coded_mode_refuses_what_it_does_not_build():
+    son = _auv_sonar({"mode": "coded", "coding": "subband", "beams": NARROW4})
+    scene, _ = _auv_scene()
+    with pytest.raises(ValueError, match="beam_floor_db is not built"):
+        simulate_ping(son, _auv_pose(0)[0], scene, environment={"sound_speed": 1500.0}, beam_floor_db=-30.0)

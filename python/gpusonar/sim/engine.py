@@ -125,7 +125,8 @@ def call(name: str, *args, **kwargs):
     """Call the extension module's binding `name`; a module older than the sources fails with
     StaleModuleError naming the binding (and the keyword it lacks), not a bare AttributeError/TypeError.
 
-    Every call of a `sim_*` binding in gpusonar/sim (propagation.py, reverb.py) goes through here, so a binding
+    Every call of a `sim_*` binding in gpusonar/sim (propagation.py, reverb.py, penetration.py's `sim_rough_*`, SIM-6)
+    goes through here, so a binding
     or keyword added to python/bindings later is covered by calling it this way. Looked up at each call (tests
     replace bindings on the module)."""
     fn = getattr(core, name, None)
