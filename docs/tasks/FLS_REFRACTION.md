@@ -480,6 +480,12 @@ give a line-array FLS a coarse measured elevation, and with it the depth per pix
 - **The refracted tier's per-path mesh aspect and curved shadows are in `sim/perpath.py` but the simulator does not
   call them yet**: `simulator.py` (another package's file in this wave) keeps its gate `curved is None`; wiring an
   opt-in key there is a follow-up. So no shipped `refracted` scene moved, and none was measured end to end.
+  Since wave 9 (2026-12-08) it is wired as the opt-in key `synthesis.per_path_refracted` (default false, records
+  bit-identical; docs/CONFIGURATION.md). Measured, one ping of each shipped `refracted` scene, key off -> on (total
+  record energy, C++ engine): the two mesh scenes `fls_120k_thermocline_mesh` -0.184 dB and its `_iso` twin -0.138 dB
+  (the difference record 14.8 and 15.9 dB under the record); the OBJ scenes, the point/occluder scenes and the 3-D
+  scenes within 0.004 dB (the difference 33 to 54 dB under); the two SAS scenes (no rigid target, no occluder)
+  bit-identical. No default moved; switching it on by default is the owner's call.
 
 ### What was found and built
 

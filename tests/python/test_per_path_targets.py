@@ -143,3 +143,96 @@ def test_a_scene_without_rigid_targets_or_occluders_is_the_same_with_the_keys_on
     base = run_scenario(cfg, engine=engine).records[0].samples.array
     off = run_scenario({**cfg, "synthesis": {"per_path_targets": False, "per_path_shadows": False}}, engine=engine).records[0].samples.array
     assert np.array_equal(base, off)                  # no rigid target, no occluder: the module is not used at all
+
+
+# --- synthesis.per_path_refracted (opt-in): the per-path treatment on the refracted tier, wired into simulate_ping ------
+
+ISO_PROFILE = [1499.443, 1499.443, 1499.443, 1499.443]            # fls_120k_thermocline_mesh_iso's (uniform)
+THERMOCLINE = [1512.0, 1512.3, 1497.3, 1497.0]                     # fls_120k_thermocline's
+FACING_SURFACE_IMAGE = [-0.829, 0.0, -0.560]   # from (80, 0, 30) towards the sonar's surface image at z = -24 (ours)
+
+
+def _refracted_cfg(tier, profile, scene, **synthesis):
+    """A 60 m water column, the sonar at 24 m, one ping, no wind, no noise, no reverberation; `profile` None: the
+    isovelocity speed of the uniform profile (for image_source)."""
+    env = {"name": "pp", "water_depth_m": 60.0, "bottom": "medium_sand", "wind_speed_m_s": 0.0, "reference_depth_m": 24.0}
+    if profile is None:
+        env["sound_speed_m_s"] = ISO_PROFILE[0]
+    else:
+        env["profile"] = {"depth_m": [0.0, 18.0, 25.0, 60.0], "speed_m_s": list(profile)}
+    return {"name": "pp", "sonar": "fls_120k_cross", "fidelity": tier,
+            "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 40.0e+3, "window": {"range": [60.0, 140.0]}}},
+            "environment": env, "propagation": {"max_order": 1}, "platform": {"position": [0.0, 0.0, 24.0]},
+            "pings": {"count": 1}, "scene": scene, "receiver": {"noise_rms": 0.0, "adc": False}, "seed": 1,
+            "synthesis": synthesis}
+
+
+def _plate(normal):
+    return [{"type": "mesh", "label": "plate", "primitive": "plate", "lx": 2.0, "ly": 2.0, "normal": list(normal),
+             "origin": [80.0, 0.0, 30.0], "reflection": 1.0, "max_edge_m": 0.25, "cast_shadow": False}]
+
+
+def _record(cfg, engine):
+    import warnings
+    from gpusonar.sim.simulator import run_scenario
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")                 # the scene's site notes; nothing here is about them
+        return run_scenario(cfg, engine=engine).records[0].samples.array
+
+
+def _db(a):
+    return 10.0 * np.log10(np.sum(np.abs(a.astype(np.complex128)) ** 2))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_per_path_refracted_absent_is_false_to_the_bit(engine):
+    """Default false: a refracted scene with a rigid target and an occluder gives the record of before, bit for bit
+    (key absent against `false`), and the key changes nothing on a straight tier (image_source)."""
+    scene = _plate(FACING_SURFACE_IMAGE) + [{"type": "points", "positions": [[100.0, 5.0, 40.0]], "target_strength_db": 0.0}]
+    scene[0]["cast_shadow"] = True
+    absent = _record(_refracted_cfg("refracted", THERMOCLINE, scene), engine)
+    false = _record(_refracted_cfg("refracted", THERMOCLINE, scene, per_path_refracted=False), engine)
+    assert np.array_equal(absent, false)
+    img = _record(_refracted_cfg("image_source", None, scene), engine)
+    img_on = _record(_refracted_cfg("image_source", None, scene, per_path_refracted=True), engine)
+    assert np.array_equal(img, img_on)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_per_path_refracted_mesh_aspect_matches_the_isovelocity_tier(engine):
+    """A 2 m square plate (PO mesh, 120 kHz) at 80 m, 30 m deep, turned to face the sonar's surface image: the straight
+    line misses its lobe, the surface-surface pair hits it. On a uniform profile the refracted tier with
+    `per_path_refracted: true` gives the image_source tier's per-path echo (the virtual sensor of each leg is then the
+    image itself): measured 0.0000 dB apart (bound 0.1 dB, ours), and the key moves the echo up as the per-path aspect
+    does on image_source (measured +9.156 dB on both tiers; bound: more than +6 dB). Before the wiring the key was not
+    read and on == off. Over the thermocline it moves the echo too (measured +2.521 dB; bound: more than +1 dB). The
+    same numbers on the numpy and cpp engines (2026-12-08)."""
+    plate = _plate(FACING_SURFACE_IMAGE)
+    img_off = _db(_record(_refracted_cfg("image_source", None, plate, per_path_targets=False), engine))
+    img_on = _db(_record(_refracted_cfg("image_source", None, plate), engine))
+    iso_off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate), engine))
+    iso_on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate, per_path_refracted=True), engine))
+    assert img_on - img_off > 6.0, (img_on, img_off)
+    assert iso_on - iso_off > 6.0, (iso_on, iso_off)              # the same direction as the straight tier
+    assert abs(iso_on - img_on) < 0.1, (iso_on, img_on)
+    assert abs(iso_off - img_off) < 0.1, (iso_off, img_off)       # the tiers agree before the key too
+    th_off = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate), engine))
+    th_on = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate, per_path_refracted=True), engine))
+    assert th_on - th_off > 1.0, (th_on, th_off)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_per_path_refracted_shadow_keeps_the_bounce_legs(engine):
+    """A point target behind a 3 m sphere on its direct line, uniform profile: the refracted tier's own shadow (the
+    earliest curved path, the default) drops the target's every path; with `per_path_refracted: true` each leg is
+    tested along its own curved polyline and the bounce pairs stay, as the image_source tier's per-path shadows keep
+    them (to 0.1 dB, ours). Measured on both engines: off -101.26 dB (the sphere's own scatterers), on -22.33 dB,
+    image_source -22.33 dB (0.0000 dB apart)."""
+    scene = [{"type": "points", "positions": [[80.0, 0.0, 30.0]], "target_strength_db": 0.0},
+             {"type": "sphere", "label": "blocker", "centre": [40.0, 0.0, 27.0], "radius": 3.0, "density": 0.2,
+              "mu_db": -100.0}]                         # its own scatterers: 100 dB down, nothing to see
+    off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene), engine))
+    on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene, per_path_refracted=True), engine))
+    img = _db(_record(_refracted_cfg("image_source", None, scene), engine))
+    assert on - off > 20.0, (on, off)                  # off: the target is gone (only the sphere's -100 dB is left)
+    assert abs(on - img) < 0.1, (on, img)

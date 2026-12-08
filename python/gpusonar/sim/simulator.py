@@ -295,6 +295,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   cross_ping=None, cross_rng: np.random.Generator | None = None,
                   hfm_reseed_interval: int | None = None, per_path_targets: bool = True,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
+                  per_path_refracted: bool = False,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
                   target_pose_buffers=None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
@@ -311,6 +312,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
 
     `exact_ray_doppler` (bool, default False; `synthesis.exact_ray_doppler`): map scatterer 3-D velocity through the
     exact Fermat ray-triad & mirror projector (`propagation.project_ray_target_velocity` / C++ `paths.cpp`).
+
+    `per_path_refracted` (bool, default False; `synthesis.per_path_refracted`, opt-in): on the `refracted` tier, take
+    the per-path target aspect and shadows of sim/perpath.py (`per_path_targets`, `per_path_shadows`) for every eigenray
+    pair: each leg's own Snell-refracted arrival for a rigid target, each leg's own curved polyline for an occluder
+    (`perpath.refracted_ray_paths`). False: the tier's own treatment, the earliest curved path for every pair (as before,
+    to the bit). It changes nothing on the other tiers.
     """
     hfm_reseed_interval = _reseed.check(hfm_reseed_interval, "simulate_ping: hfm_reseed_interval")
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
@@ -396,10 +403,14 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                 point_accels[idx_pt] = np.asarray(p_hit.acceleration, dtype=float)
                 point_hit_ts[idx_pt] = ts_hit
         from . import perpath
-        per_path = (curved is None and not exact_ray_doppler and not tbufs
-                    and (per_path_targets or per_path_shadows) and perpath.applies(provider, scene))
-        if (curved is None and (exact_ray_doppler or tbufs) and (per_path_targets or per_path_shadows)
-                and perpath.applies(provider, scene)):
+        # The refracted tier (curved is not None) takes the per-path treatment only when asked
+        # (synthesis.per_path_refracted, opt-in): each pair's legs then come from that tier's own eigenrays, the
+        # shadows along each ray's curved polyline (perpath.leg_visible -> refracted_ray_paths).
+        per_path_tier = curved is None or bool(per_path_refracted)
+        per_path_wanted = (per_path_tier and (per_path_targets or per_path_shadows)
+                           and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
+        per_path = per_path_wanted and not exact_ray_doppler and not tbufs
+        if per_path_wanted and (exact_ray_doppler or tbufs):
             # Project audit 2026-12: these paths have no per-path treatment; before, the rigid targets' aspect and the
             # shadows then fell back to the straight line without a word (a 2 m plate in the image_source tier: echo
             # energy -19.3 dB, the record of per_path_targets: false and per_path_shadows: false to the bit).
@@ -1222,7 +1233,8 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,
         per_path_targets=bool((cfg.get("synthesis") or {}).get("per_path_targets", True)),
         per_path_shadows=bool((cfg.get("synthesis") or {}).get("per_path_shadows", True)),
-        exact_ray_doppler=bool((cfg.get("synthesis") or {}).get("exact_ray_doppler", False)))
+        exact_ray_doppler=bool((cfg.get("synthesis") or {}).get("exact_ray_doppler", False)),
+        per_path_refracted=bool((cfg.get("synthesis") or {}).get("per_path_refracted", False)))
     if plat.get("tx_position") is not None:
         ping_kwargs["tx_pose"] = make_pose(
             plat["tx_position"],

@@ -22,7 +22,8 @@ one visible kept every path. Here:
 The `free_field` tier (one straight leg: nothing changes) does not use this module. The `refracted` tier has its own
 curved aspect and shadows on its EARLIEST path (sim/refraction.py `apparent_sensor`, `earliest_paths`; the simulator's
 default for it, unchanged). Since sonar-zbnm (SIM-3) this module also takes the refracted tier, opt-in for a caller
-that asks (`applies(..., refracted=True)`; the simulator does not yet: wiring it is a follow-up in simulator.py): each
+that asks (`applies(..., refracted=True)`; the simulator asks when `synthesis.per_path_refracted: true`,
+`simulate_ping(per_path_refracted=True)`, default false): each
 leg's virtual sensor is placed back along that ray's own Snell-refracted arrival unit vector at its travel-time
 distance (`pair_amplitudes`, the same construction as the straight tiers' unfolded image), and each leg is tested for
 shadows along its own curved polyline (`refracted_ray_paths`, every ray of the set, not only the earliest). Both simulator engines: the pairing is the
