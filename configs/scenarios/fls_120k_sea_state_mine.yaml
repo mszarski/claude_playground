@@ -9,6 +9,8 @@
 # Frame: x ahead, y to starboard, z down from the sea surface. 30 m of water over medium sand, the sonar 8 m deep,
 # still. Small on purpose: 2 pings, 20 to 80 m.
 # Placeholders: strengths, the mine's shape (the library's manta_mine), the sea state.
+# Mesh quality (sonar-r6hk): the mine tessellated to a chord sagitta of lambda/8 (`max_sagitta_m`) and given a
+# diffuse Lambert layer by its `material` (configs/materials/mesh_materials.yaml; ours, unconfirmed).
 name: fls_120k_sea_state_mine
 sonar: fls_120k_cross
 fidelity: image_source
@@ -25,7 +27,8 @@ platform:
 pings: {count: 2, interval: 0.5}
 scene:
   - {type: mesh, label: manta_mine, shape: manta_mine, origin: [55.0, 2.0, 29.5], radius_bottom_m: 0.50, radius_top_m: 0.38,
-     height_m: 0.50, n_azimuth: 24, reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 1, cast_shadow: true}
+     height_m: 0.50, n_azimuth: 24, reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 1, cast_shadow: true,
+     material: smooth_casing, max_sagitta_m: 1.5e-3}
   - {type: sphere, label: mooring_buoy, centre: [30.0, 1.0, 4.0], radius: 0.6, density: 60.0, mu_db: -8.0, occlude: true}
   - {type: points, label: moored_target, positions: [[62.0, -3.0, 15.0]], target_strength_db: 0.0}
 receiver: {noise_rms: 0.0, adc: false}
