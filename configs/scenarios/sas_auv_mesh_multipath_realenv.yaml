@@ -1,0 +1,23 @@
+# Realistic-environment twin of sas_auv_mesh_multipath (sonar-umqd; the owner, 2026-12-08: "add new twins, change
+# nothing"): the same sonar, track, mesh mine, point, sea state, pings and seed (`base: sas_auv_mesh_multipath`); only
+# the water and the tier that can carry it differ.
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): shallow temperate coastal water in
+# winter, mixed to the bed at 9.5 deg C and 35 PSU; speeds by Mackenzie (1981, `acoustics.sound_speed`), 1488.0 m/s at
+# the surface to 1488.4 m/s at 25 m (the pressure term alone). The base has 1496.8 m/s (12 deg C) everywhere: the
+# winter twin differs mostly by the speed itself, not by refraction.
+# Bed: the base's flat 25 m of medium sand. No relief here: the scene has no scatterer seabed and no bottom
+# reverberation for relief to act on, and the refracted tier's bounce paths reflect from a flat bed; a relief the
+# record cannot show is not written in.
+# Tier: `refracted` (the base is `image_source`); the bounce order is the base's (none typed: the energy rule, which the
+# refracted tier applies as the image-source tier does).
+# Limits: a depth-only profile.
+base: sas_auv_mesh_multipath
+name: sas_auv_mesh_multipath_realenv
+fidelity: refracted
+environment:
+  reference_depth_m: 10.0
+  profile:
+    depth_m: [0.0, 25.0]
+    speed_m_s: [1487.99, 1488.4]
+  illustrative: true
+  note: "winter mixed-layer profile from an illustrative isothermal cast by Mackenzie (ours), sonar-umqd"

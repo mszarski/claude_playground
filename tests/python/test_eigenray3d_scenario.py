@@ -53,8 +53,13 @@ def test_no_shipped_scenario_but_the_new_one_uses_the_new_keys():
              if load_scenario_config(n, expand=False).get("fidelity") == "eigenray3d"
              or "bathymetry" in load_scenario_config(n, expand=False)]
     # sonar-d7sw added four scenes at the tier and a level-bed control (tests/python/test_3d_scenarios.py)
-    assert users == ["flank_bank_3d", "flank_canyon_3d", "flank_level_3d", "flank_ridge_3d", "flank_seamount_3d",
-                     "flank_seamount_3d_opening"]
+    # sonar-umqd (2026-12-08) added seven realistic-environment twins whose bed is a top-level `bathymetry` (on the
+    # eigenray tier N x 2-D, on the refracted tier for the reverberation and the scatterer seabed only); none uses
+    # eigenray3d.
+    twins = ["fls_120k_transit_realenv", "fls_170k_traffic_realenv", "sas_auv_multipath_realenv", "flank_target_1km_realenv",
+             "flank_target_5km_realenv", "flank_trial_1000m_realenv", "flank_passive_moving_ships_realenv"]
+    assert users == sorted(["flank_bank_3d", "flank_canyon_3d", "flank_level_3d", "flank_ridge_3d", "flank_seamount_3d",
+                            "flank_seamount_3d_opening"] + twins)
 
 
 def _stand_in(self, key, it, iz, ir):

@@ -260,6 +260,11 @@ sample, so the interference pattern aliases [inferred]. It also shades a summer 
 image-source tier (one speed) [seen]. `docs/figures/environment/environment_overview_deep.png` and
 `docs/figures/environment/ambient_noise.png` look right [seen].
 
+*Follow-up (sonar-umqd, 2026-12-08; the owner: "add new twins, change nothing"):* nine realistic-environment twins
+(`<base>_realenv`) now sit beside two FLS, two SAS, three long-range active and two passive scenes, each with a
+depth-varying profile and, where the scene can show it, bed relief, on the `refracted` or `eigenray` tier; every shipped
+scene above is unchanged. Still illustrative (ours), not measured sites: `docs/tasks/REALENV_TWINS.md`.
+
 ## 6. What was run here
 
 - Mesh statistics for every mesh item of `configs/scenarios` (section 5): `mesh_from_config` on the built module, no
