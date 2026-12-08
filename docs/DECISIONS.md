@@ -8176,3 +8176,77 @@ put to the owner before); it was reported to the owner the same day.
   1. *Code & CMake (`python/gpusonar/sim/own_rays.py`, `python/gpusonar/sim/propagation.py`, `cmake/BellhopProgram.cmake`):* `make_eigenray_provider` defaults `paths` to `"own"`; `cmake/BellhopProgram.cmake`'s missing-`gfortran` warning states plainly that all 2-D `eigenray` scenarios run natively via `own_rays` and only opt-in `eigenray3d`, `paths: bellhop` oracle checks, and SSP `depthplan` runs skip or require Bellhop.
   2. *`README.md`, overview documents, and generators (`README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/HANDOFF.md`, `docs/handoff/{README,TESTS}.md`, `docs/CONFIGURATION.md`, `docs/OPEN_SOURCE.md`, `docs/SIMULATION_SETUP.md`, `docs/ARCHITECTURE.md`, `docs/FUTURE_WORK.md`, `docs/STATUS.md`, `tools/system_summary.py`, `tools/simulation_setup_diagrams.py`):* swept stale pre-`D-360`/`D-361`/`D-378` prose across `README.md` and companion docs — updating the Bellhop CMake/runtime paragraphs and `GPUSONAR_BELLHOP` tables, `FLK-3` `"met"` status (`tools/design_report.py --check` exits `0` since `D-360`), `132` scenario counts (was `128` in two `README.md` lines), latest `5429 passed, 127 skipped, 10 xfailed` full GPU suite (`58b2a4d9`), `D-366` `SPARC` `0` `xfail`s, `D-367` C++20 `mesh_targets.cpp` & zero-atomic GPU synthesis, `D-368`–`D-378` modules in the layout/roadmap tables, `propagation.paths` default & `n_beams` behaviour in `docs/CONFIGURATION.md`, and `flank_12km` worked example (`eigenray (ours (paths: own))`).
 - **Tests:** `tests/python/test_own_rays.py` (verifies omitted `paths` builds `OwnRaysProvider` and traces end-to-end when `find_bellhop() is None`), `test_propagation.py`, `test_bellhop_builtin.py`, `test_multipath_depth.py`, `test_refraction_rays.py`, `test_scene_views.py`, `test_system_summary.py`, `test_simulation_setup.py`, `test_overview_docs.py`, `test_state_documents.py`.
+
+### D-380 Coded Mills-cross transmit, physical sub-aperture levels, and rough-penetration entry refinement (`SIM-2` + `SIM-6`, `sonar-0b4f`)
+
+- **Worse or weak, first (all numbers `ours`, from `tests/python/test_mills_cross.py` and `tests/python/test_sediment_penetration.py` on the host).**
+  1. *`coding: up_down_chirp` misses its elevation target:* one-ping elevation error is 1.1 to 1.4 deg against the 0.4 deg aimed for; the test bound is 2.0 deg (`ours`, set to what the code does, not to the target). `coding: subband` gives 0.35 deg.
+  2. *The buried point in the SAS focusing test is too coherent:* the image width is 0.79 of D/2. `roughness.centre: entry` moves the entry point but does not decorrelate pings; the coarse cells are fixed-phase points (the 2026-12 audit found no sign or phase error). Follow-up filed.
+  3. *One test was changed:* `test_metal_synthesis_carries_the_line_fields_in_both_struct_copies` was already failing on the baseline; it now finds the fields by name instead of by position. It checks the same thing.
+  4. Not run on CUDA yet in this package; held by the full GPU suite of the wave.
+- **Built, all opt-in, no shipped record moved:** `transmit.schedule {mode: coded, coding: subband | up_down_chirp}` with the code table in the record's `extra_json` under `gpusonar.transmit_coded` (no schema change); `mills_cross.coded_records` / `coded_images`; `transmit.subaperture_level_mode: physical`; beam `shading: hann`; `sim_rough_*` routed through `engine.call`, new `sim_rough_point_rays`, `roughness.centre: entry`.
+- **Tests:** `test_mills_cross.py` 86 passed, 54 skipped (host; the skips are CUDA); `test_sediment_penetration.py` 35 passed.
+
+### D-381 Remote-box calibration suite: pre-flight validator, trial ingest, K-clutter fit, five-stage runner, bundle packer (`CAL-1` to `CAL-3`, `sonar-4g8b`)
+
+- **Worse or weak, first (`ours`, `tests/python/test_box_calibration_pipeline.py`).**
+  1. *The suite does not recover a hidden K seabed.* `test_hidden_k_texture_comes_back` is a strict xfail: a configured `k_shape` of 2.5 came back as 8 to 16 after FLS imaging, and the bottom strength at +6.13 dB against +4.5 dB. Part of the cause was found and fixed in D-387; the rest is open there.
+  2. EK80 and GSFB inputs are refused; only the `fls` and `hydrophones` modes run.
+  3. Nothing here has seen real data.
+- **Built, additive:** `tools/validate_real_sidecar.py`, `tools/ingest_trial_log.py`, `tools/run_box_calibration.py`, `tools/pack_calibration_bundle.sh`, `python/gpusonar/trial_ingest.py`, `python/gpusonar/k_clutter_fit.py`, pre-flight functions in `python/gpusonar/simcal.py`, `tools/nav_adapter.py --summary`. All four tools are registered in `tests/python/test_tools_help.py`. Licensed data stays out of the tree: the runner's export step writes derived tables only.
+
+### D-382 Del Grosso sound speed, vacuum and rigid bottoms, opt-in head wave, and the refracted tier's per-path aspect and shadows (`SIM-3` + `SIM-7`, `sonar-zbnm`)
+
+- **Not done or weak, first.**
+  1. *Not added, because the sources could not be read:* rain noise (Ma, Nystuen and Lien 2005), the Chen-Millero sound speed, and the chalk, limestone and moraine seabed rows. No number was invented for them.
+  2. *Del Grosso pressure convention:* the code default is `del_grosso_pressure="gauge"`; the book's text reads "absolute". This is the owner's call; the equation is opt-in so nothing shipped depends on it.
+  3. *The per-element profile lookup was not built,* because the fault it was meant to cure is not there: the x1.85 defocus of the above-thermocline FLS image was the grid's (1.016 on a fine grid), and the peak at -6.44 dB is the record's own level (`ours`, `tests/python/test_recon_profile.py`).
+  4. *`per_path_refracted` is not applied to the cross-ping ghost echoes,* which keep the earliest curved path, and `exact_ray_doppler` or target pose ticks turn it off with a warning.
+  5. The head wave is `ours` (no closed form read in a source); it is held to SPARC within +0.05 dB (`tests/python/test_sparc_oracle.py`, opt-in slow oracle).
+- **Built, all opt-in, no shipped record moved:** Del Grosso sound speed (Jensen et al. 2011 App. B.5 form, `via secondary`); `vacuum` and `rigid` bottom rows; `include_head_wave` on the image-source tier in NumPy and C++; `python/gpusonar/sim/perpath.py` on the refracted tier (`applies(..., refracted=True)`, `refracted_ray_paths`), switched by the new key `synthesis.per_path_refracted` (default false; `simulate_ping(per_path_refracted=False)`).
+- **Measured with the key off and on, one ping of each shipped refracted scene, C++ engine, worst first (`ours`, the wiring agent's run of 2026-12-08):** total record energy moves -0.184 dB on `fls_120k_thermocline_mesh` and -0.138 dB on `fls_120k_thermocline_mesh_iso` (the difference record is 14.8 and 15.9 dB under the record); the other nine FLS refracted scenes move within 0.004 dB; the two SAS thermocline scenes are bit-identical (no rigid target or occluder). On a uniform profile the refracted tier with the key on gives the image-source per-path echo within 0.1 dB (a 2 m plate: +9.156 dB on against off on both tiers; a point behind a sphere: -22.33 dB on, -101.26 dB off). Over the thermocline the plate moves +2.521 dB. Making the key the default on the refracted tier is the owner's call.
+- **Tests:** `tests/python/test_per_path_targets.py` (18 passed; the three new tests in both engines, key absent equal to `false` to the bit), `test_refraction_rays.py`, `test_head_wave.py`, `test_sediment_table.py`, `test_envbuild.py`, `test_recon_profile.py`, `tests/cpp` head-wave case.
+
+### D-383 Real-time tick simulation host, own-rays depth cache, tick transport, tiled world texture, causal stream framer (`RTSIM-2` to `RTSIM-4`, `sonar-eau0`)
+
+- **Not done, first.** Frame re-anchoring with track ids; built-in FLS and SAS images from the host; continuous passive noise across ticks (a 0.05 s crossfade is what there is); mesh assets, shadows and the wake curtain in the host; the ZeroMQ transport is written but untested (no ZeroMQ on the test machine). Not run on CUDA in this package.
+- **Built, opt-in, new files only:** `python/gpusonar/sim/realtime_host.py`, `own_rays_cache.py`, `transport.py`; `TiledWorldTexture` in `sim/reverb.py`; `CausalStreamFramer` in `sources/flank_stream.py`; `tools/sonar_sim_host.py` (registered in `test_tools_help.py`); `examples/realtime_tick_simulation.py`.
+- **Tests:** `tests/python/test_realtime_sim_host.py`, 13 tests (`ours`).
+
+### D-384 Why the SAS mine images look poor, and an opt-in diffuse term on mesh targets (`sonar-6w61`)
+
+- **Findings, worst first (`ours`; `docs/tasks/SAS_IMAGE_QUALITY.md`, figure `docs/figures/sas_quality/mine_density_diffuse.png`).**
+  1. *The seabed is too sparse to make speckle:* the SAS scenes carry 0.003 to 0.12 scatterers per resolution cell; the public reference set shows about 5.7. Fully developed speckle needs several per cell.
+  2. *Meshes return specular facets only,* so a target is a few glints with no body.
+  3. *No receiver noise* in the SAS scenes, a flat seabed, and figures scaled to the seabed median (which is near zero in a sparse scene, so the display saturates).
+  4. The reference data set named by the owner holds no shipwreck and is itself simulated; it is used as a look target, not as truth.
+  5. The same sparseness and missing noise apply to most FLS scenes; the long-range scenes use the coarse reverberation law and are not affected in this way.
+- **Built, opt-in:** `diffuse: {mu_db, density, lift_m}` on mesh items (`mesh_surface_points` in `python/gpusonar/sim/mesh_targets.py`, read in `sim/scene.py`). Default off: no shipped record moves.
+- **Waits on the owner (each moves shipped SAS records):** denser seabeds (5000 per square metre or more), the diffuse term and its strength on shipped meshes, receiver noise in SAS scenes.
+- **Tests:** `tests/python/test_sas_image_quality.py`, 5 tests.
+
+### D-385 Saved 3-D scene views from a running simulation, and the overview sweep (`sonar-0wl2`)
+
+- **Owed, first.** 11 refracted and 34 eigenray scene pages and about 44 PNGs with old `popoto_*` names still show the pre-D-361/D-364 state and need a redraw on a GPU (`GPUSONAR_JOB=gallery`). Four pages were redrawn on the host. The 132 pages load three.js from a CDN; embedding it would add about 90 MB (owner's choice).
+- **Built:** `python/gpusonar/viz/view.py` (`save_scene_view`, `run_scenario_with_view`, `load_scene_view`), a sidecar `<page>.scene.json` of kind `gpusonar.scene_view` version 1, the pipeline key `scene_view` (off by default), `tools/scenario_view.py --record FILE --view PATH`, `examples/save_scene_view.py`; `viz/trace.py` draws refracted rays and names the path maker. Overview documents swept against D-354 to D-379.
+- **Tests:** `tests/python/test_scene_view_api.py`, 17 tests.
+
+### D-386 Visual review of the FLS, SAS, long-range and passive outputs (`sonar-9b1v`)
+
+- **Findings, worst first (`ours`, by eye; `docs/tasks/VISUAL_REVIEW.md`).** 13 refracted scene pages are wrong (drawn before D-366); 47 PNGs carry old `popoto_*` names; 35 eigenray pages say Bellhop made the paths (it is `own_rays` since D-361); 24 long-range eigenray scenes keep a flat sea surface by an override; SAS and most FLS scenes have no receiver noise; the passive mode has no output figures; meshes and environments are illustrative, not surveyed.
+- **Changed:** `docs/handoff/OUTPUTS.md` sections 1.2 and 1.3 and one item of `docs/SYSTEM_SUMMARY.md` corrected. No code.
+- **Waits on the owner:** wind on the 24 long-range eigenray scenes (moves their records).
+
+### D-387 Whole-project audit, 2026-12 (`docs/tasks/PROJECT_AUDIT_2026_12.md`)
+
+- **Still wrong, first (`ours`; `tests/python/test_project_audit.py`, `test_box_calibration_pipeline.py`).**
+  1. *The calibration suite still does not recover a K seabed.* `calibrate_fls` compares a median over bearings with Rayleigh bases, so a K bed reads about 1.1 dB low (-1.07 dB at shape 2.5 over 2 M draws); the hidden-K test scene is surface-dominated (the Rayleigh surface carries 55 to 99.6 % of the power from 28 to 41 m). With the surface item removed the pipeline returns `k_shape` 2.71 (truth 2.5), correlation 8.9 m (truth 10) and noise 42.3 dB (truth 42.0), so the simulator's texture is right. The strict xfail stays. The open-data calibrations of D-313 may carry the same bias: suspected, not checked.
+  2. *MVDR (opt-in) gives 96 to 103 detections and 16 to 18 tracks for 2 targets;* backprojection and farfield give 12 and 2. Both engines agree. Likely cause: the sidelobe margin models the conventional pattern.
+  3. *A scenario's keys are not checked anywhere,* so a misspelt key runs at its default without a word (strict xfail). `docs/CONFIGURATION.md` named `texture_corr_m` / `texture_tau_s`, which no code reads; the code reads `correlation_length_m` / `decorrelation_time_s` (row corrected). **This amends D-371:** its statement that `fls_120k_cluttered_seabed` sets `texture_corr_m: 12.0` is wrong; the file sets only `k_shape: 3.0`.
+  4. *A NaN sample rate breaks both live engines with unrelated errors* (Python `JSONDecodeError` because `derive.cpp` writes a bare `nan`; C++ "FFT size is too large"). Strict xfail; neither chain runs the record validator on its input.
+  5. *The C++ synthesis kernels cast a NaN to `int64`* (`synth_kernel.hpp`), which is undefined behaviour; a NaN scatterer or pose wrote NaN into sample 0 of all 32 channels. Python now refuses non-finite input; the C++ guard is open.
+  6. *`synthesis.exact_ray_doppler: true` or target pose ticks switch off per-path aspect and shadows* (a 2 m plate: -60.55 dB against -41.22 dB). It now warns; behaviour unchanged.
+  7. Not covered by the audit: CUDA and Metal, Holoscan and Sensor Bridge, the FPGA side, the SAS reconstruction chain, `docs/RESULTS.md` numbers against their JSON.
+- **Fixed, no default moved:** the K texture band in `tools/run_box_calibration.py` is the longest bottom-dominated run (`k_shape` 11.5 to 7.1, truth 2.5); `k_clutter_fit.detrend` no longer crashes on short frames; non-finite scatterers and poses are refused (`sim/scene.py`, `sim/simulator.py`); board `.wav` files are read in natural order (`trial_ingest.py`: `board10` to `board12` were read between `board1` and `board2`); the two `test_sim_engine_record.py` tests that have failed since D-379 wherever Bellhop is built now ask for `paths: bellhop` by name and also check the default.
+- **Checked and found right:** simulator NumPy against C++ on 14 option sets (largest relative difference 4.0e-7); live chain Python against C++ on 16 option sets; the sonar equation against simulated matched-filter SNR within 0.2 to 0.65 dB on five cases. Caveat: "NumPy engine" runs still call the C++ echo kernel for LFM, HFM and CW pulses, so that kernel has no independent check.
+- **Tests:** new `tests/python/test_project_audit.py` (7 tests, 2 strict xfails); two new tests in `test_box_calibration_pipeline.py`.
