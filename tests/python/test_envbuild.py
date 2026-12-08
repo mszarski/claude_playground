@@ -76,10 +76,11 @@ def test_profiles_from_temperature_and_salinity_by_formula():
     assert eb.medwin_sound_speed(10.0, 35.0, 0.0) == pytest.approx(1489.99, abs=1e-9)
     # its stated agreement with Chen-Millero is 1 m/s; with Mackenzie at the same point (computed) it is closer still
     assert abs(eb.medwin_sound_speed(10.0, 35.0, 0.0) - acoustics.sound_speed(10.0, 35.0, 0.0)) < 1.0
-    # Chen-Millero (UNESCO) is still refused: its coefficients were not read (sonar-zbnm). Before sonar-zbnm this line
-    # asserted that Del Grosso was refused as well; Del Grosso is in now (test below).
-    with pytest.raises(ValueError, match="Chen-Millero"):
-        eb.sound_speed(10.0, formula="chen_millero")
+    # An unknown formula is refused. Before sonar-zbnm this line asserted that Del Grosso was refused, and before
+    # sonar-z25q that Chen-Millero was (its papers were then not read; it is in now: test_sound_speed_chen_millero.py).
+    with pytest.raises(ValueError, match="formula"):
+        eb.sound_speed(10.0, formula="unesco_1983")
+    assert eb.sound_speed(10.0, 35.0, 0.0, formula="chen_millero") == pytest.approx(1489.832, abs=5e-4)
 
 
 def test_del_grosso_as_printed_and_against_teos10():

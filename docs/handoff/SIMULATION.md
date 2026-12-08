@@ -496,8 +496,10 @@ scenario types against the new site are reported as for a file. Opt-in noise: `r
 `.extra` (docs/CONFIGURATION.md); a ship with its own source spectrum: `ship_signature.source_spectrum_db`. Bellhop
 can be given a surface shape (`altimetry`), a bottom that changes with range (`geoacoustics_by_range`) and the profile
 interpolation (`ssp_interpolation`) through `envbuild.ocean(...)`; a scenario's `propagation.environment` takes the same
-keys. What is not modelled (rain noise, moraine/chalk/limestone rows, vacuum and rigid bottoms, KRAKEN outside the tests):
-`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
+keys. Added since, all opt-in (sonar-z25q): rain noise (`receiver.ambient_noise.rain_rate_mm_hr`, Ma, Nystuen and Lien
+2005), the Chen-Millero sound speed (`formula="chen_millero"`, Wong and Zhu 1995) and the Jensen et al. (2011) Table 1.3
+seabed rows `jensen_2011_*` (moraine, chalk, limestone by name); vacuum and rigid bottoms came with D-382. What is not
+modelled (KRAKEN outside the tests and the rest): `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
 
 ## 5. Validation and calibration
 

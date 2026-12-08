@@ -1006,7 +1006,20 @@ def _synthesize_cross_ping_into(
 
 def _noise_spectrum(cfg):
     """Spectrum callable from a scenario's `receiver.ambient_noise` mapping:
-    {level_db: 45} for a flat spectrum, or {wind_speed: 5, shipping: 0.5} for the Wenz fit."""
+    {level_db: 45} for a flat spectrum, or {wind_speed: 5, shipping: 0.5} for the Wenz fit. Opt-in (sonar-z25q):
+    `rain_rate_mm_hr` (2-200; absent or 0: no rain, the spectrum below unchanged) adds Ma, Nystuen and Lien's (2005) rain
+    noise at the mapping's `wind_speed`, summed in power (sim/noise.py `with_rain`; 1-50 kHz only)."""
+    base = _base_noise_spectrum(cfg)
+    rain = (cfg or {}).get("rain_rate_mm_hr")
+    if rain and (cfg or {}).get("model") == "fitted":
+        raise ValueError("receiver.ambient_noise: rain_rate_mm_hr does not combine with model: fitted (a recording's noise)")
+    if base is None or not rain:
+        return base
+    from . import noise as noise_models
+    return noise_models.with_rain(base, float(rain), float(cfg.get("wind_speed", site.DEFAULT_WIND_SPEED_M_S)))
+
+
+def _base_noise_spectrum(cfg):
     if not cfg or cfg.get("model") == "fitted":
         return None
     from . import noise as noise_models
