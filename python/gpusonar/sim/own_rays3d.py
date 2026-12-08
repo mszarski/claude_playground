@@ -49,6 +49,7 @@ limited near the bed); hat or Gaussian beams in 3-D (the triangle construction o
 
 from __future__ import annotations
 
+import math
 import time
 
 import numpy as np
@@ -62,7 +63,8 @@ PROGRAM = "own3d"
 _P = slice(3, 6)
 _TAU = 6
 _DXA, _DPA, _DXB, _DPB = slice(7, 10), slice(10, 13), slice(13, 16), slice(16, 19)
-_NSTATE = 19
+_E = slice(19, 22)              # N x 2-D: the unit normal of the ray's vertical plane (zero in 3-D); constant
+_NSTATE = 22
 
 
 class OwnRays3DError(OwnRaysError):
@@ -75,7 +77,12 @@ class Medium3D:
     """c(x, y, z) = c_p(z) + gx (x - ox) + gy (y - oy): one c-linear profile (held below its last point) plus an
     optional constant horizontal gradient (m/s per m, `gradient`), (ox, oy) the point where the profile holds, in the
     run's frame. Within a depth layer every second derivative of c is zero; the layer edges are interfaces where c_z
-    jumps (the paraxial rays are kicked there)."""
+    jumps (the paraxial rays are kicked there). The cell of a ray is its depth layer; the faces of a cell are planes
+    normal to an axis (here z only: `face_axes`, `face_sides`)."""
+
+    face_axes = (2, 2)
+    face_sides = (-1, +1)
+    planar = False
 
     def __init__(self, z, c, z_max: float, gradient=(0.0, 0.0), origin=(0.0, 0.0)):
         z, c = np.asarray(z, float), np.asarray(c, float)
@@ -89,22 +96,138 @@ class Medium3D:
         self.gx, self.gy = (float(v) for v in gradient)
         self.ox, self.oy = (float(v) for v in origin)
         self.homogeneous = bool(np.all(self.gz == 0.0) and self.gx == 0.0 and self.gy == 0.0)
+        self.c_min = float(np.min(c))
 
     def layer(self, z):
         return np.clip(np.searchsorted(self.zg, z, side="right") - 1, 0, len(self.zg) - 2)
 
+    def cell(self, x, y, z):
+        return self.layer(z)
+
     def eval(self, x, y, z, j):
-        """c [n] and grad c [n, 3] on depth layer j (its linear form, also a little beyond its edges)."""
+        """c [n], grad c [n, 3] and the Hessian (None: zero) on depth layer j (its linear form, also a little beyond
+        its edges)."""
         c = self.cg[j] + self.gz[j] * (z - self.zg[j])
         if self.gx or self.gy:
             c = c + self.gx * (x - self.ox) + self.gy * (y - self.oy)
         g = np.empty((len(np.atleast_1d(z)), 3))
         g[:, 0], g[:, 1], g[:, 2] = self.gx, self.gy, self.gz[j]
-        return c, g
+        return c, g, None
+
+    def faces(self, x, y, z, j):
+        """Signed distances to the cell's faces (>= 0 inside), one row per face."""
+        return np.stack([z - self.zg[j], self.zg[j + 1] - z])
+
+    def neighbour(self, j, row):
+        new = j + (-1 if row == 0 else 1)
+        return new, (new >= 0) & (new <= len(self.zg) - 2)
 
     def c_at(self, x, y, z):
         z = np.atleast_1d(np.asarray(z, float))
         return self.eval(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float)), z, self.layer(z))[0]
+
+
+class GridMedium3D:
+    """A 3-D sound-speed field on a rectilinear grid, trilinear in each brick (the hexahedral interpolation that
+    Bellhop3D's user guide (Porter, 2024, section III.C, "confirmed": read in the guide) describes for its 'H' option:
+    c linear in depth at the four corners, then bilinear in x and y; the same as trilinear). Given in the world frame
+    (x north, y east, z down; m) and held beyond the grid (padded with copies of its edge values). Inside a brick the
+    Hessian has only its cross terms; the brick faces are interfaces where the gradient jumps (the paraxial rays are
+    kicked there). Ours as implemented (no Bellhop3D source read)."""
+
+    face_axes = (0, 0, 1, 1, 2, 2)
+    face_sides = (-1, +1, -1, +1, -1, +1)
+    planar = False
+    homogeneous = False
+
+    def __init__(self, x, y, z, c, source_xy=(0.0, 0.0), z_max: float = 0.0):
+        x, y, z = (np.asarray(v, float) for v in (x, y, z))
+        c = np.asarray(c, float)
+        if c.shape != (len(x), len(y), len(z)):
+            raise OwnRays3DError(f"own3d_ssp_grid: speed must be [len(x), len(y), len(z)] = {(len(x), len(y), len(z))}, got {c.shape}")
+        if np.any(np.diff(x) <= 0) or np.any(np.diff(y) <= 0) or np.any(np.diff(z) <= 0):
+            raise OwnRays3DError("own3d_ssp_grid: x, y and z must increase")
+        x = x - float(source_xy[0])
+        y = y - float(source_xy[1])
+        big = 1.0e7
+        x = np.r_[x[0] - big, x, x[-1] + big]
+        y = np.r_[y[0] - big, y, y[-1] + big]
+        c = np.concatenate([c[:1], c, c[-1:]], axis=0)
+        c = np.concatenate([c[:, :1], c, c[:, -1:]], axis=1)
+        lo, hi = min(0.0, z[0]) - 1.0, max(z[-1], z_max) + 10.0
+        if z[0] > lo:
+            z, c = np.r_[lo, z], np.concatenate([c[:, :, :1], c], axis=2)
+        if z[-1] < hi:
+            z, c = np.r_[z, hi], np.concatenate([c, c[:, :, -1:]], axis=2)
+        self.xg, self.yg, self.zg, self.C = x, y, z, c
+        self.nx, self.ny, self.nz = len(x) - 1, len(y) - 1, len(z) - 1          # cells per axis
+        self.c_min = float(np.min(c))
+
+    def _split(self, cell):
+        iz = cell % self.nz
+        iy = (cell // self.nz) % self.ny
+        ix = cell // (self.nz * self.ny)
+        return ix, iy, iz
+
+    def cell(self, x, y, z):
+        ix = np.clip(np.searchsorted(self.xg, x, side="right") - 1, 0, self.nx - 1)
+        iy = np.clip(np.searchsorted(self.yg, y, side="right") - 1, 0, self.ny - 1)
+        iz = np.clip(np.searchsorted(self.zg, z, side="right") - 1, 0, self.nz - 1)
+        return (ix * self.ny + iy) * self.nz + iz
+
+    def eval(self, x, y, z, cell):
+        ix, iy, iz = self._split(cell)
+        hx, hy, hz = self.xg[ix + 1] - self.xg[ix], self.yg[iy + 1] - self.yg[iy], self.zg[iz + 1] - self.zg[iz]
+        sx, sy, sz = (x - self.xg[ix]) / hx, (y - self.yg[iy]) / hy, (z - self.zg[iz]) / hz
+        C = self.C
+        k = [[[C[ix + a, iy + b, iz + d] for d in (0, 1)] for b in (0, 1)] for a in (0, 1)]
+        w = lambda s_, a: s_ if a else 1.0 - s_                                     # noqa: E731
+        dw = lambda a: 1.0 if a else -1.0                                           # noqa: E731
+        c = np.zeros(len(cell))
+        g = np.zeros((len(cell), 3))
+        H = np.zeros((len(cell), 3, 3))
+        for a in (0, 1):
+            for b in (0, 1):
+                for d in (0, 1):
+                    v = k[a][b][d]
+                    c += w(sx, a) * w(sy, b) * w(sz, d) * v
+                    g[:, 0] += dw(a) * w(sy, b) * w(sz, d) * v
+                    g[:, 1] += w(sx, a) * dw(b) * w(sz, d) * v
+                    g[:, 2] += w(sx, a) * w(sy, b) * dw(d) * v
+                    H[:, 0, 1] += dw(a) * dw(b) * w(sz, d) * v
+                    H[:, 0, 2] += dw(a) * w(sy, b) * dw(d) * v
+                    H[:, 1, 2] += w(sx, a) * dw(b) * dw(d) * v
+        g[:, 0] /= hx
+        g[:, 1] /= hy
+        g[:, 2] /= hz
+        H[:, 0, 1] /= hx * hy
+        H[:, 0, 2] /= hx * hz
+        H[:, 1, 2] /= hy * hz
+        H[:, 1, 0], H[:, 2, 0], H[:, 2, 1] = H[:, 0, 1], H[:, 0, 2], H[:, 1, 2]
+        return c, g, H
+
+    def faces(self, x, y, z, cell):
+        ix, iy, iz = self._split(cell)
+        return np.stack([x - self.xg[ix], self.xg[ix + 1] - x, y - self.yg[iy], self.yg[iy + 1] - y,
+                         z - self.zg[iz], self.zg[iz + 1] - z])
+
+    def neighbour(self, cell, row):
+        ix, iy, iz = self._split(cell)
+        step = -1 if row % 2 == 0 else 1
+        if row < 2:
+            ix = ix + step
+            ok = (ix >= 0) & (ix <= self.nx - 1)
+        elif row < 4:
+            iy = iy + step
+            ok = (iy >= 0) & (iy <= self.ny - 1)
+        else:
+            iz = iz + step
+            ok = (iz >= 0) & (iz <= self.nz - 1)
+        return (np.clip(ix, 0, self.nx - 1) * self.ny + np.clip(iy, 0, self.ny - 1)) * self.nz + np.clip(iz, 0, self.nz - 1), ok
+
+    def c_at(self, x, y, z):
+        x, y, z = (np.atleast_1d(np.asarray(v, float)) for v in (x, y, z))
+        return self.eval(x, y, z, self.cell(x, y, z))[0]
 
 
 class Bed3D:
@@ -161,19 +284,39 @@ def _dot(a, b):
     return np.einsum("ij,ij->i", a, b)
 
 
+def _effective(med, S, g):
+    """The gradient the ray turns by: grad c, or in N x 2-D its part in the ray's vertical plane (P g, P = I - e e^T)."""
+    if not med.planar:
+        return g
+    e = S[:, _E]
+    return g - e * _dot(e, g)[:, None]
+
+
 def _derivs(med, S, j):
-    c, g = med.eval(S[:, 0], S[:, 1], S[:, 2], j)
+    """d/ds of the state. N x 2-D (`med.planar`): the ray turns only by the part of grad c in its vertical plane, and
+    the paraxial rays by the change of that part (for the azimuthal one, also the turn of the plane itself, de/dbeta =
+    (-e_y, e_x, 0)); ours, docs/tasks/OWN_RAYS_3D.md section 2.7."""
+    c, g, H = med.eval(S[:, 0], S[:, 1], S[:, 2], j)
     c2 = c * c
     d = np.empty_like(S)
     p = S[:, _P]
+    ge = _effective(med, S, g)
     d[:, 0:3] = c[:, None] * p
-    d[:, _P] = -g / c2[:, None]
+    d[:, _P] = -ge / c2[:, None]
     d[:, _TAU] = 1.0 / c
+    d[:, _E] = 0.0
     for dx, dp in ((_DXA, _DPA), (_DXB, _DPB)):
         DX = S[:, dx]
         gd = _dot(g, DX)
         d[:, dx] = gd[:, None] * p + c[:, None] * S[:, dp]
-        d[:, dp] = (2.0 * gd / (c2 * c))[:, None] * g          # the Hessian of c is zero inside a layer
+        dG = np.zeros_like(DX) if H is None else np.einsum("nij,nj->ni", H, DX)
+        if med.planar:
+            e = S[:, _E]
+            dG = dG - e * _dot(e, dG)[:, None]
+            if dx == _DXB:
+                de = np.stack([-e[:, 1], e[:, 0], np.zeros(len(e))], axis=1)
+                dG = dG - de * _dot(e, g)[:, None] - e * _dot(de, g)[:, None]
+        d[:, dp] = -dG / c2[:, None] + (2.0 * gd / (c2 * c))[:, None] * ge
     return d
 
 
@@ -194,9 +337,9 @@ def _step(med, S, j, h):
 
 
 def _clearance(med, bed, S, j):
-    """Signed distances (>= 0 in the cell): layer top, layer bottom, surface, bed (vertical)."""
-    z = S[:, 2]
-    return np.stack([z - med.zg[j], med.zg[j + 1] - z, z, bed.depth(S[:, 0], S[:, 1]) - z])
+    """Signed distances (>= 0 in the cell): the cell's faces, then the surface, then the bed (vertical)."""
+    f = med.faces(S[:, 0], S[:, 1], S[:, 2], j)
+    return np.concatenate([f, S[None, :, 2], (bed.depth(S[:, 0], S[:, 1]) - S[:, 2])[None, :]])
 
 
 def _step_limit(med, bed, S, j, h_max, h_bed):
@@ -204,10 +347,11 @@ def _step_limit(med, bed, S, j, h_max, h_bed):
     t = c[:, None] * S[:, _P]
     d = _clearance(med, bed, S, j)
     gx, gy = bed.gradient(S[:, 0], S[:, 1])
-    rate = np.stack([t[:, 2], -t[:, 2], t[:, 2], gx * t[:, 0] + gy * t[:, 1] - t[:, 2]])
+    rate = [-sd * t[:, ax] for ax, sd in zip(med.face_axes, med.face_sides)]
+    rate = np.stack(rate + [t[:, 2], gx * t[:, 0] + gy * t[:, 1] - t[:, 2]])
     with np.errstate(divide="ignore", invalid="ignore"):
         reach = np.where(rate < 0.0, d / -rate, np.inf)
-    reach[3] = np.maximum(reach[3], h_bed)
+    reach[-1] = np.maximum(reach[-1], h_bed)
     return np.maximum(np.minimum(h_max, reach.min(axis=0)), 1e-9)
 
 
@@ -278,7 +422,7 @@ def _transform(S, rows, n, dn_of, grad_u, reflect: bool):
         if reflect:
             gu = grad_u
             dpi = DP + gu * ds[:, None]
-            dn = dn_of(dx_hit)
+            dn = dn_of(dx_hit, dx is _DXB)
             dph = dpi - 2.0 * _dot(dpi, n)[:, None] * n - 2.0 * _dot(p, dn)[:, None] * n - 2.0 * pn[:, None] * dn
             s[:, dx] = dx_hit - t_new * ds[:, None]
             s[:, dp] = dph - gu * ds[:, None]
@@ -308,7 +452,7 @@ def _fan(env, med2d_env, source_depth, angles, n_alpha, beta_deg, n_beta, bottom
 def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-30.0, 30.0), n_alpha=241,
             beta_deg=(-60.0, 60.0), n_beta=181, step: float | None = None, ssp_gradient=(0.0, 0.0), bottom=None,
             max_crossings: int = 2, min_coefficient: float = 1e-6, max_bounces: int = 1000, r_box: float | None = None,
-            keep_paths=None, tol: float = 1e-8):
+            keep_paths=None, tol: float = 1e-8, ssp_grid=None, mode: str = "3d"):
     """Trace a fan of rays from `source` (x, y, z; world frame, x north, y east, z down) and keep each ray's
     crossings of the cylinders of radius `ranges` about the source (module docstring).
 
@@ -317,7 +461,10 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     (own_rays.launch_angles refines it about critical angles; or an array of declinations in degrees); `beta_deg` and
     `n_beta`: the azimuth fan (deg from north towards east; or an array); `ssp_gradient`: (dc/dx, dc/dy) m/s per m
     about the world origin; `bottom`: a callable grazing (rad) -> complex coefficient in place of the environment's
-    (exp(+i omega t)); `keep_paths`: indices of rays whose polylines are kept (plots).
+    (exp(+i omega t)); `keep_paths`: indices of rays whose polylines are kept (plots); `ssp_grid`: a 3-D field
+    {x, y, z, c[len(x)][len(y)][len(z)]} (world frame, m and m/s; GridMedium3D) in place of the profile and gradient;
+    `mode`: "3d" (default) or "nx2d" (each ray stays in its launch azimuth's vertical plane: N x 2-D through the same
+    machinery, section 2.7).
 
     Returns a dict: alpha, beta (rad), the crossings (`cross`: flat arrays, one entry per crossing: ray, ir, m, x, y,
     z, tau, t [k, 3], c, J, dxa, dxb, dpa, dpb [k, 3], ns, nb, nc, refl, last_kind, last_coef), c_source, the
@@ -338,8 +485,16 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     bed = Bed3D(bathy, src[:2])
     if r_box is None:
         r_box = 1.05 * float(ranges.max()) + 100.0
-    z, c = env.profile()
-    med = Medium3D(z, c, bed.max_depth(r_box), ssp_gradient, origin=(-src[0], -src[1]))
+    if mode not in ("3d", "nx2d"):
+        raise ValueError(f"own3d: mode {mode!r}: 3d or nx2d")
+    if ssp_grid is not None:
+        if tuple(ssp_gradient) != (0.0, 0.0):
+            raise OwnRays3DError("own3d: give ssp_grid or ssp_gradient, not both")
+        med = GridMedium3D(ssp_grid["x"], ssp_grid["y"], ssp_grid["z"], ssp_grid["c"], src[:2], bed.max_depth(r_box))
+    else:
+        z, c = env.profile()
+        med = Medium3D(z, c, bed.max_depth(r_box), ssp_gradient, origin=(-src[0], -src[1]))
+    med.planar = mode == "nx2d"
     bottom_fn = bottom if bottom is not None else BottomTable(env, frequency)
     zs = float(src[2])
     if not (0.0 < zs < float(bed.depth(np.zeros(1), np.zeros(1))[0])):
@@ -353,7 +508,7 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     A, B = np.meshgrid(alpha, beta, indexing="ij")
     A, B = A.ravel(), B.ravel()
     n = len(A)
-    j = med.layer(np.full(n, zs))
+    j = med.cell(np.zeros(n), np.zeros(n), np.full(n, zs))
     c0 = med.eval(np.zeros(n), np.zeros(n), np.full(n, zs), j)[0]
     S = np.zeros((n, _NSTATE))
     S[:, 2] = zs
@@ -361,6 +516,8 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     S[:, 3], S[:, 4], S[:, 5] = ca * cb / c0, ca * sb / c0, sa / c0
     S[:, 10], S[:, 11], S[:, 12] = -sa * cb / c0, -sa * sb / c0, ca / c0
     S[:, 16], S[:, 17] = -ca * sb / c0, ca * cb / c0
+    if med.planar:
+        S[:, 19], S[:, 20] = -sb, cb
     ns = np.zeros(n, dtype=np.int64)
     nb = np.zeros(n, dtype=np.int64)
     nc = np.zeros(n, dtype=np.int64)
@@ -372,7 +529,7 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     stuck = np.zeros(n, dtype=np.int64)
     h_max = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
     h_bed = min(1.0, h_max)
-    tau_max = 3.0 * r_box / float(np.min(med.cg))
+    tau_max = 3.0 * r_box / med.c_min
     rec: list[dict] = []
     paths = None
     if keep_paths is not None:
@@ -404,7 +561,8 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     cross = _concat(rec)
     return {"alpha": alpha, "beta": beta, "n_alpha": na, "n_beta": nbeta, "cross": cross, "c_source": float(c0[0]),
             "source": src, "ranges": ranges, "medium": med, "bed": bed, "bottom": bottom_fn, "paths": paths,
-            "seconds": time.perf_counter() - t_start, "n_rays": n, "frequency": float(frequency), "max_crossings": int(max_crossings)}
+            "seconds": time.perf_counter() - t_start, "n_rays": n, "frequency": float(frequency), "max_crossings": int(max_crossings),
+            "mode": mode}
 
 
 _FIELDS = ("ray", "ir", "m", "x", "y", "z", "tau", "t", "c", "J", "dxa", "dxb", "dpa", "dpb", "gu", "ns", "nb", "nc",
@@ -456,13 +614,14 @@ def _record(rec, ranges, idx, S0, S1, h, ji, med, crossings, max_crossings, ns, 
         u = np.where(out[sel], (-qb + disc) / qa, (-qb - disc) / qa)
         u = np.clip(u, 0.0, 1.0)
         Sc = _step(med, S0[sel], ji[sel], u * h[sel])
-        c, g = med.eval(Sc[:, 0], Sc[:, 1], Sc[:, 2], ji[sel])
+        c = med.eval(Sc[:, 0], Sc[:, 1], Sc[:, 2], ji[sel])[0]
         rr = np.hypot(Sc[:, 0], Sc[:, 1])
         rhat = Sc[:, 0:2] / np.maximum(rr, 1e-300)[:, None]
         tr = _dot(c[:, None] * Sc[:, 3:5], rhat)
         ds = np.where(np.abs(tr) > 1e-9, (R - rr) / np.where(np.abs(tr) > 1e-9, tr, 1.0), 0.0)
         Sc = Sc + ds[:, None] * _derivs(med, Sc, ji[sel])
-        c, g = med.eval(Sc[:, 0], Sc[:, 1], Sc[:, 2], ji[sel])
+        c, g, _ = med.eval(Sc[:, 0], Sc[:, 1], Sc[:, 2], ji[sel])
+        g = _effective(med, Sc, g)
         Jc = jacobian(Sc, c)
         rec.append({"ray": rows, "ir": ir, "m": m, "x": Sc[:, 0], "y": Sc[:, 1], "z": Sc[:, 2], "tau": Sc[:, _TAU],
                     "t": c[:, None] * Sc[:, _P], "c": c, "J": Jc, "dxa": Sc[:, _DXA], "dxb": Sc[:, _DXB],
@@ -473,19 +632,22 @@ def _record(rec, ranges, idx, S0, S1, h, ji, med, crossings, max_crossings, ns, 
 
 def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, tol):
     """At the end of a step: the surface or the bed reflects a ray that stands on it moving into it (direction
-    mirrored, paraxial rays carried, coefficient and count); a layer edge moves the ray into the next layer and kicks
-    its paraxial rays."""
+    mirrored, paraxial rays carried, coefficient and count); a cell face moves the ray into the next cell and kicks
+    its paraxial rays. In N x 2-D the bed's normal is its part in the ray's vertical plane (the bed of that bearing's
+    profile), and the azimuthal paraxial ray sees its own plane's turn (section 2.7)."""
     s = S[idx]
     jj = j[idx].copy()
     d = _clearance(med, bed, s, jj)
+    nf = d.shape[0] - 2
     edge = d <= 10.0 * tol
-    c, g = med.eval(s[:, 0], s[:, 1], s[:, 2], jj)
+    c, g, _ = med.eval(s[:, 0], s[:, 1], s[:, 2], jj)
+    g = _effective(med, s, g)
     t = c[:, None] * s[:, _P]
     # the surface (flat, pressure release)
-    hit = np.flatnonzero(edge[2] & (t[:, 2] < 0.0))
+    hit = np.flatnonzero(edge[nf] & (t[:, 2] < 0.0))
     if len(hit):
         nrm = np.tile([0.0, 0.0, 1.0], (len(hit), 1))
-        _transform(s, hit, nrm, lambda dxh: np.zeros_like(dxh), -g[hit] / (c[hit] ** 2)[:, None], True)
+        _transform(s, hit, nrm, lambda dxh, isb: np.zeros_like(dxh), -g[hit] / (c[hit] ** 2)[:, None], True)
         rows = idx[hit]
         ns[rows] += 1
         refl[rows] *= -1.0
@@ -494,16 +656,32 @@ def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, 
         t[hit] = c[hit, None] * s[hit, 3:6]
     # the bed
     nw, L = bed.normal(s[:, 0], s[:, 1])
-    hit = np.flatnonzero(edge[3] & (_dot(t, nw) < 0.0))
+    if med.planar:
+        e = s[:, _E]
+        v = nw - e * _dot(e, nw)[:, None]
+        Lp = np.linalg.norm(v, axis=1)
+        nuse = v / Lp[:, None]
+    else:
+        nuse = nw
+    hit = np.flatnonzero(edge[nf + 1] & (_dot(t, nuse) < 0.0))
     if len(hit):
-        sin_g = np.clip(-_dot(t[hit], nw[hit]), 0.0, 1.0)
-        nh, Lh = nw[hit], L[hit]
+        sin_g = np.clip(-_dot(t[hit], nuse[hit]), 0.0, 1.0)
+        nh, Lh, nu = nw[hit], L[hit], nuse[hit]
         dxx, dxy, dyy = bed.hessian(s[hit, 0], s[hit, 1])
+        eh = s[hit, _E] if med.planar else None
+        Lph = Lp[hit] if med.planar else None
 
-        def dn_of(dxh, nh=nh, Lh=Lh, dxx=dxx, dxy=dxy, dyy=dyy):
+        def dn_of(dxh, isb, nh=nh, Lh=Lh, nu=nu, eh=eh, Lph=Lph, dxx=dxx, dxy=dxy, dyy=dyy):
             dm = np.stack([dxx * dxh[:, 0] + dxy * dxh[:, 1], dxy * dxh[:, 0] + dyy * dxh[:, 1], np.zeros(len(dxh))], axis=1)
-            return (dm - nh * _dot(nh, dm)[:, None]) / Lh[:, None]
-        _transform(s, hit, nh, dn_of, -g[hit] / (c[hit] ** 2)[:, None], True)
+            dn = (dm - nh * _dot(nh, dm)[:, None]) / Lh[:, None]
+            if eh is None:
+                return dn
+            dv = dn - eh * _dot(eh, dn)[:, None]
+            if isb:
+                de = np.stack([-eh[:, 1], eh[:, 0], np.zeros(len(eh))], axis=1)
+                dv = dv - de * _dot(eh, nh)[:, None] - eh * _dot(de, nh)[:, None]
+            return (dv - nu * _dot(nu, dv)[:, None]) / Lph[:, None]
+        _transform(s, hit, nu, dn_of, -g[hit] / (c[hit] ** 2)[:, None], True)
         rb = bottom_fn(np.arcsin(sin_g))
         rb = np.broadcast_to(np.asarray(rb, dtype=complex), sin_g.shape)
         rows = idx[hit]
@@ -512,18 +690,22 @@ def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, 
         last_kind[rows] = 2
         last_coef[rows] = rb
         t[hit] = c[hit, None] * s[hit, 3:6]
-    # depth layer edges (not the surface: the top layer's top is z = 0)
-    nl = len(med.zg) - 1
-    for row, stp in ((0, -1), (1, +1)):
-        moving = (t[:, 2] < 0.0) if stp < 0 else (t[:, 2] > 0.0)
-        cross = np.flatnonzero(edge[row] & moving & ((jj + stp) >= 0) & ((jj + stp) <= nl - 1) & ~edge[2])
+    # cell faces (not where the face is the surface), one a step
+    done = edge[nf].copy()
+    for row, (ax, sd) in enumerate(zip(med.face_axes, med.face_sides)):
+        moving = (sd * t[:, ax]) > 0.0
+        new_all, ok = med.neighbour(jj, row)
+        cross = np.flatnonzero(edge[row] & moving & ok & ~done)
         if len(cross):
-            new_j = jj[cross] + stp
-            cn, gn = med.eval(s[cross, 0], s[cross, 1], s[cross, 2], new_j)
+            new_j = new_all[cross]
+            cn, gn, _ = med.eval(s[cross, 0], s[cross, 1], s[cross, 2], new_j)
+            gn = _effective(med, s[cross], gn)
             co = c[cross]
-            nrm = np.tile([0.0, 0.0, 1.0], (len(cross), 1))
+            nrm = np.zeros((len(cross), 3))
+            nrm[:, ax] = 1.0
             _transform(s, cross, nrm, None, (-g[cross] / (co ** 2)[:, None], -gn / (co ** 2)[:, None]), False)
             jj[cross] = new_j
+            done[cross] = True
     S[idx] = s
     j[idx] = jj
 
@@ -563,6 +745,11 @@ def _images(cr, tr, keep):
                 nrm = np.tile([0.0, 0.0, 1.0], (int(sel.sum()), 1))
             else:
                 nrm, _ = bed.normal(e["x"], e["y"])      # the bed's tangent plane under the corner
+                if tr.get("mode") == "nx2d":                # N x 2-D: the bed of the ray's own plane
+                    bb = tr["beta"][e["ray"] % tr["n_beta"]]
+                    ev = np.stack([-np.sin(bb), np.cos(bb), np.zeros(len(bb))], axis=1)
+                    nrm = nrm - ev * _dot(ev, nrm)[:, None]
+                    nrm /= np.linalg.norm(nrm, axis=1)[:, None]
             # mirror across the boundary's (tangent) plane: positions about the point straight below / above, vectors
             # by I - 2 n n^T; then back onto the cylinder along the mirrored ray (first order)
             off = np.stack([np.zeros_like(e["z"]), np.zeros_like(e["z"]), e["z"] - zbound[sel]], axis=1)
@@ -584,8 +771,7 @@ def _images(cr, tr, keep):
                 if kind == 1:
                     coef = np.full(int(sel.sum()), -1.0 + 0j)
                 else:
-                    nw, _ = bed.normal(e["x"], e["y"])
-                    sin_g = np.clip(np.abs(_dot(cr["t"][sel], nw)), 0.0, 1.0)
+                    sin_g = np.clip(np.abs(_dot(cr["t"][sel], nrm)), 0.0, 1.0)
                     coef = np.broadcast_to(np.asarray(tr["bottom"](np.arcsin(sin_g)), dtype=complex), sin_g.shape)
                 e["refl"] = e["refl"] * coef
             else:
@@ -637,6 +823,10 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     order = np.argsort(K, kind="stable")
     Ks = K[order]
     ia, ib = cr["ray"] // nbeta, cr["ray"] % nbeta
+    ctx = dict(cr=cr, out=out, src=src, ranges=ranges, depths=depths, bearings=bearings, alpha=alpha, beta=beta,
+               nbeta=nbeta, c_s=c_s, tube=tube, caustic_clip=caustic_clip, reflection_phase=reflection_phase)
+    if tr.get("mode") == "nx2d":
+        return _assemble_pairs_nx2d(ctx, tr, hist, Ks, order, nl, ia, ib)
     # the two triangles of each quad: T1 = (i, j), (i+1, j), (i, j+1) anchored at (i, j); T2 = (i+1, j+1), (i+1, j),
     # (i, j+1) anchored at its (i+1, j) corner
     tris = []
@@ -709,12 +899,61 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     W = np.stack([w0, w1, w2], axis=1)
     V = tri[rep]                                         # [k, 3] crossing indices
     bi, zi = ob[kb], od[kz]
-    Rk = Rt[rep]
+    return _assemble(ctx, V, W, Rt[rep], bi, zi, 0.5 * np.abs(det[rep]))
+
+
+def _assemble_pairs_nx2d(ctx, tr, hist, Ks, order, nl, ia, ib):
+    """N x 2-D: each receiver bearing is one ray plane of the fan (the provider traces the fan on the bearings);
+    neighbouring declinations of one bounce history that bracket a receiver depth give one arrival, interpolated
+    linearly (the 2-D tracer's "pair" construction, own_rays.py, in its plane; the azimuthal tube is R dbeta)."""
+    cr, beta, nbeta = ctx["cr"], ctx["beta"], ctx["nbeta"]
+    bearings, depths, ranges, out = ctx["bearings"], ctx["depths"], ctx["ranges"], ctx["out"]
+    brad = np.radians(bearings)
+    jb = np.array([int(np.argmin(np.abs(np.angle(np.exp(1j * (beta - b)))))) for b in brad])
+    if np.any(np.abs(np.angle(np.exp(1j * (beta[jb] - brad)))) > 1e-9):
+        raise OwnRays3DError("own3d nx2d: the fan's azimuths must include every receiver bearing (trace on the bearings)")
+    v0 = np.flatnonzero(ia + 1 < tr["n_alpha"])
+    k = hist[v0] * nl + (ia[v0] + 1) * nbeta + ib[v0]
+    pos = np.clip(np.searchsorted(Ks, k), 0, len(Ks) - 1)
+    ok = Ks[pos] == k
+    seg = np.stack([v0[ok], order[pos[ok]]], axis=1)
+    od = np.argsort(depths)
+    ds_ = depths[od]
+    Vs, Ws, Rs, Bs, Zs, Dz = [], [], [], [], [], []
+    for b_i, j in enumerate(jb):
+        sg = seg[ib[seg[:, 0]] == j]
+        if len(sg) == 0:
+            continue
+        z0, z1 = cr["z"][sg[:, 0]], cr["z"][sg[:, 1]]
+        lo = np.searchsorted(ds_, np.minimum(z0, z1), side="left")
+        hi = np.searchsorted(ds_, np.maximum(z0, z1), side="left")          # receivers in [lo, hi)
+        cnt = np.maximum(hi - lo, 0)
+        rep_ = np.repeat(np.arange(len(sg)), cnt)
+        kz = lo[rep_] + np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+        dz = z1[rep_] - z0[rep_]
+        w = np.where(dz != 0.0, (ds_[kz] - z0[rep_]) / np.where(dz != 0.0, dz, 1.0), 0.5)
+        Rk = ranges[cr["ir"][sg[rep_, 0]]]
+        wet = ds_[kz] < tr["bed"].depth(Rk * np.cos(brad[b_i]) + 0.0 * Rk, Rk * np.sin(brad[b_i]))
+        Vs.append(sg[rep_][wet]); Ws.append(np.stack([1.0 - w, w], axis=1)[wet]); Rs.append(Rk[wet])
+        Bs.append(np.full(int(wet.sum()), b_i)); Zs.append(od[kz][wet]); Dz.append(np.abs(dz)[wet])
+    if not Vs or sum(len(v) for v in Vs) == 0:
+        return out
+    return _assemble(ctx, np.concatenate(Vs), np.concatenate(Ws), np.concatenate(Rs), np.concatenate(Bs),
+                     np.concatenate(Zs), np.concatenate(Dz))
+
+
+def _assemble(ctx, V, W, Rk, bi, zi, size):
+    """Arrivals from the simplices (triangles [k, 3] or N x 2-D pairs [k, 2]) that hold a receiver, with their
+    weights: second-order delays, the tube (`size`: the triangle's screen area, or the pair's depth span), the
+    caustic phase, the angles; written into ctx["out"] per receiver."""
+    cr, out, src, ranges, depths, bearings = ctx["cr"], ctx["out"], ctx["src"], ctx["ranges"], ctx["depths"], ctx["bearings"]
+    alpha, beta, nbeta, c_s, tube = ctx["alpha"], ctx["beta"], ctx["nbeta"], ctx["c_s"], ctx["tube"]
+    caustic_clip, reflection_phase = ctx["caustic_clip"], ctx["reflection_phase"]
     brg = np.radians(bearings[bi])
     xr = np.stack([src[0] + Rk * np.cos(brg), src[1] + Rk * np.sin(brg), depths[zi]], axis=1)
     # delays: each corner's, carried to the receiver to second order, then weighted
-    tau = np.zeros(len(rep))
-    for col in range(3):
+    tau = np.zeros(len(V))
+    for col in range(V.shape[1]):
         v = V[:, col]
         xv = np.stack([cr["x"][v] + src[0], cr["y"][v] + src[1], cr["z"][v]], axis=1)
         d = xr - xv
@@ -733,11 +972,13 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     c_r = np.sum(W * cr["c"][V], axis=1)
     if tube == "fd":
         aa, bb = alpha[cr["ray"][V] // nbeta], beta[cr["ray"][V] % nbeta]
-        omega = 0.5 * np.abs((aa[:, 1] - aa[:, 0]) * (bb[:, 2] - bb[:, 0]) - (aa[:, 2] - aa[:, 0]) * (bb[:, 1] - bb[:, 0]))
-        area = 0.5 * np.abs(det[rep])
         rhat = np.stack([np.cos(brg), np.sin(brg)], axis=1)
         tn = np.abs(_dot(tvec[:, 0:2], rhat))
-        amp2 = c_r * np.cos(a_launch) * omega / (c_s * np.maximum(area * tn, 1e-300))
+        if V.shape[1] == 3:
+            omega = 0.5 * np.abs((aa[:, 1] - aa[:, 0]) * (bb[:, 2] - bb[:, 0]) - (aa[:, 2] - aa[:, 0]) * (bb[:, 1] - bb[:, 0]))
+            amp2 = c_r * np.cos(a_launch) * omega / (c_s * np.maximum(size * tn, 1e-300))
+        else:                                            # a plane of the N x 2-D fan: per radian of azimuth, R
+            amp2 = c_r * np.cos(a_launch) * np.abs(aa[:, 1] - aa[:, 0]) / (c_s * np.maximum(Rk * size * tn, 1e-300))
     else:
         Jw = np.abs(np.sum(W * cr["J"][V], axis=1))
         amp2 = c_r * np.cos(a_launch) / (c_s * np.maximum(Jw, 1e-300))
@@ -774,13 +1015,55 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     return out
 
 
+# --- transmission loss on a bearing x depth x range grid -----------------------------------------------------------
+
+TL_KINDS = ("C", "I", "S")
+
+
+def field(arr: Arrivals3D, kind: str = "C", source_depth: float | None = None, c_source: float | None = None) -> np.ndarray:
+    """The pressure magnitude (re 1 m) at every receiver of `arr` [n_bearing, n_depth, n_range] from its arrivals:
+    "C" coherent, |sum a exp(-j omega tau)|; "I" incoherent, sqrt(sum |a|^2); "S" semi-coherent, the incoherent sum
+    with each arrival's intensity weighted by the source's Lloyd-mirror pattern 2 sin^2(k z_s sin alpha_s) (k at the
+    source; its mean over the pattern is 1, so it adds the surface image's interference to the incoherent field: the
+    semi-coherent option of Jensen et al., ch. 3, and of Bellhop3D's user guide, section IV.H, "confirmed" as an
+    option there; the weight is ours, compared with Bellhop3D's 'S' run as a black box)."""
+    if kind not in TL_KINDS:
+        raise ValueError(f"own3d: TL kind {kind!r}: one of {TL_KINDS}")
+    out = np.zeros((len(arr.bearings), len(arr.depths), len(arr.ranges)))
+    w = 2.0 * np.pi * arr.frequency
+    for key in arr.keys():
+        a, t = arr.amplitude[key], arr.delay[key]
+        if len(a) == 0:
+            continue
+        if kind == "C":
+            out[key] = abs(complex(np.sum(a * np.exp(-1j * w * t))))
+        elif kind == "I":
+            out[key] = math.sqrt(float(np.sum(np.abs(a) ** 2)))
+        else:
+            if source_depth is None or c_source is None:
+                raise ValueError("own3d: the semi-coherent field needs source_depth and c_source")
+            k = w / c_source
+            lloyd = 2.0 * np.sin(k * source_depth * np.sin(arr.source_decl[key])) ** 2
+            out[key] = math.sqrt(float(np.sum(lloyd * np.abs(a) ** 2)))
+    return out
+
+
+def transmission_loss(tr, bearings_deg, depths, kind: str = "C", **arrivals_kw) -> np.ndarray:
+    """TL (dB re 1 m) on the traced ranges x `depths` x `bearings_deg` (Bellhop3D's 'C', 'I', 'S' run types on a
+    range-depth-bearing grid), [n_bearing, n_depth, n_range]; a receiver no arrival reaches gets +inf."""
+    arr = arrivals3d(tr, bearings_deg, depths, **arrivals_kw)
+    p = field(arr, kind, float(tr["source"][2]), tr["c_source"])
+    with np.errstate(divide="ignore"):
+        return -20.0 * np.log10(p)
+
+
 # --- the provider ----------------------------------------------------------------------------------------------------
 
 PATHS3D = ("bellhop3d", "own3d")
 # keys of Bellhop3D's run that `own3d` does not take (refused, so nobody thinks they act)
 BELLHOP3D_ONLY_KEYS = ("n_alpha", "n_beta", "grid_step", "max_file_mb", "timeout", "tl_run_type")
 OWN3D_KEYS = ("own3d_alpha", "own3d_beta", "own3d_step", "own3d_tube", "own3d_caustic_clip", "own3d_crossings",
-              "own3d_ssp_gradient")
+              "own3d_ssp_gradient", "own3d_ssp_grid", "own3d_mode")
 
 
 class OwnRays3DProvider(Bellhop3DProvider):
@@ -795,11 +1078,14 @@ class OwnRays3DProvider(Bellhop3DProvider):
     default 241), `own3d_step` (largest step, m; default box / 300 within 1 to 50), `own3d_tube` (fd or drt),
     `own3d_caustic_clip` (10), `own3d_crossings` (2: crossings of a range cylinder kept per ray, out and back),
     `own3d_ssp_gradient` ([dc/dx, dc/dy] m/s per m about the world origin, added to the profile: water that varies
-    across the bearing; default none)."""
+    across the bearing; default none), `own3d_ssp_grid` ({x, y, z, c}: a 3-D sound-speed field, trilinear, in place of
+    the profile; Bellhop3D's 'H' option), `own3d_mode` ("3d", default, or "nx2d": every ray kept in the vertical plane
+    of its bearing, N x 2-D through the same machinery; `transmission_loss(..., mode=...)` gives either from one
+    provider, and so their difference)."""
 
     def __init__(self, env, frequency: float, max_range: float, *, own3d_alpha: int = 241, own3d_beta: int = 241,
                  own3d_step: float | None = None, own3d_tube: str = "fd", own3d_caustic_clip: float = 10.0,
-                 own3d_crossings: int = 2, own3d_ssp_gradient=None, **kw):
+                 own3d_crossings: int = 2, own3d_ssp_gradient=None, own3d_ssp_grid=None, own3d_mode: str = "3d", **kw):
         for key in BELLHOP3D_ONLY_KEYS:
             if key in kw:
                 raise ValueError(f"propagation.{key} is a key of Bellhop3D's run (`paths: bellhop3d`); `paths: own3d` "
@@ -815,6 +1101,18 @@ class OwnRays3DProvider(Bellhop3DProvider):
         self.own3d_caustic_clip = float(own3d_caustic_clip)
         self.own3d_crossings = int(own3d_crossings)
         self.own3d_ssp_gradient = (0.0, 0.0) if own3d_ssp_gradient is None else tuple(float(v) for v in own3d_ssp_gradient)
+        if own3d_ssp_grid is not None:
+            g = own3d_ssp_grid
+            missing = [k for k in ("x", "y", "z", "c") if k not in g]
+            if missing:
+                raise ValueError(f"propagation.own3d_ssp_grid: needs x, y, z and c (missing {missing})")
+            if own3d_ssp_gradient is not None:
+                raise ValueError("propagation.own3d_ssp_grid and own3d_ssp_gradient: give one")
+            GridMedium3D(g["x"], g["y"], g["z"], g["c"])               # refuse a bad grid now
+        self.own3d_ssp_grid = own3d_ssp_grid
+        if own3d_mode not in ("3d", "nx2d"):
+            raise ValueError(f"propagation.own3d_mode {own3d_mode!r}: 3d or nx2d")
+        self.own3d_mode = own3d_mode
         self.program = PROGRAM
         self.program_args = []
         self.bottom_table = BottomTable(env, frequency)
@@ -825,23 +1123,28 @@ class OwnRays3DProvider(Bellhop3DProvider):
     def _eigenray_label(self) -> str:
         return "own3d_numpy"
 
+    def _run(self, source, bearings, depths, ranges, mode):
+        """Trace and make the arrivals at bearings (deg) x depths x ranges (m) from `source` (x, y, z)."""
+        bearings = np.atleast_1d(np.asarray(bearings, float))
+        centre = float(np.degrees(np.angle(np.mean(np.exp(1j * np.radians(bearings))))))
+        spread = float(np.degrees(np.max(np.abs(np.angle(np.exp(1j * np.radians(bearings - centre))))))) if len(bearings) > 1 else 0.0
+        half = 0.5 * self.azimuth_span + spread
+        fan_b = bearings if mode == "nx2d" else self.own3d_beta
+        t0 = time.perf_counter()
+        tr = trace3d(self.env, self.frequency, source, ranges, bathymetry=self.bed, angles=self.angles,
+                     n_alpha=self.own3d_alpha, beta_deg=(centre - half, centre + half), n_beta=fan_b,
+                     step=self.own3d_step, ssp_gradient=self.own3d_ssp_gradient, bottom=self.bottom_table,
+                     max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode)
+        arr = arrivals3d(tr, bearings, depths, tube=self.own3d_tube, caustic_clip=self.own3d_caustic_clip,
+                         reflection_phase=self.reflection_phase, centre_deg=centre)
+        self.runs.append(dict(receivers=len(bearings) * len(depths) * len(ranges), seconds=time.perf_counter() - t0,
+                              bytes=0, program=PROGRAM, program_args=[], rays=int(tr["n_rays"]), mode=mode,
+                              trace_seconds=tr["seconds"]))
+        return tr, arr
+
     def _trace(self, key, it, iz, ir) -> None:
         th, zs, rs = np.unique(it), np.unique(iz), np.unique(ir)
-        bearings = th * self.bearing_step
-        centre = float(np.degrees(np.angle(np.mean(np.exp(1j * np.radians(bearings))))))
-        spread = float(np.degrees(np.max(np.abs(np.angle(np.exp(1j * np.radians(bearings - centre))))))) if len(th) > 1 else 0.0
-        half = 0.5 * self.azimuth_span + spread
-        sx, sy, sz = key
-        t0 = time.perf_counter()
-        gx, gy = self.own3d_ssp_gradient
-        tr = trace3d(self.env, self.frequency, (sx, sy, sz), self.ranges[rs], bathymetry=self.bed, angles=self.angles,
-                     n_alpha=self.own3d_alpha, beta_deg=(centre - half, centre + half), n_beta=self.own3d_beta,
-                     step=self.own3d_step, ssp_gradient=(gx, gy), bottom=self.bottom_table,
-                     max_crossings=self.own3d_crossings)
-        arr = arrivals3d(tr, bearings, self.depths[zs], tube=self.own3d_tube, caustic_clip=self.own3d_caustic_clip,
-                         reflection_phase=self.reflection_phase, centre_deg=centre)
-        self.runs.append(dict(receivers=len(th) * len(zs) * len(rs), seconds=time.perf_counter() - t0, bytes=0,
-                              program=PROGRAM, program_args=[], rays=int(tr["n_rays"]), trace_seconds=tr["seconds"]))
+        _, arr = self._run(key, th * self.bearing_step, self.depths[zs], self.ranges[rs], self.own3d_mode)
         cache = self._cache.setdefault(key, {})
         for k in arr.keys():
             amp = arr.amplitude[k]
@@ -850,6 +1153,16 @@ class OwnRays3DProvider(Bellhop3DProvider):
                 amp[order], arr.delay[k][order], arr.source_decl[k][order], arr.source_azim[k][order],
                 arr.receiver_decl[k][order], arr.receiver_azim[k][order], arr.n_surface[k][order],
                 arr.n_bottom[k][order], np.ones(len(amp), dtype=int))
+
+    def transmission_loss(self, source, bearings_deg, depths, ranges, kind: str = "C", mode: str | None = None) -> np.ndarray:
+        """TL (dB re 1 m) [n_bearing, n_depth, n_range] on a bearing x depth x range grid about `source` (x, y, z;
+        world frame): Bellhop3D's 'C' (coherent), 'I' (incoherent), 'S' (semi-coherent) run types, from the arrivals
+        (`field`); `mode` "3d" or "nx2d" (default: the provider's), so one provider gives both and their difference."""
+        mode = mode or self.own3d_mode
+        tr, arr = self._run(np.asarray(source, float), bearings_deg, np.atleast_1d(np.asarray(depths, float)),
+                            np.atleast_1d(np.asarray(ranges, float)), mode)
+        with np.errstate(divide="ignore"):
+            return -20.0 * np.log10(field(arr, kind, float(source[2]), tr["c_source"]))
 
 
 def make_eigenray3d_provider(env, options: dict):

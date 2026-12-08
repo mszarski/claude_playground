@@ -375,3 +375,118 @@ def test_provider_eigenrays_over_a_level_bed_against_the_images():
         k = int(np.argmin(np.where(valid, np.abs(es.delay[i] - R0 / 1500.0), np.inf)))
         assert abs(20 * math.log10(abs(es.amplitude[i][k]) * R0)) < 0.1
         assert abs(float(np.dot(es.launch[i][k], (x - src) / R0)) - 1.0) < 1e-6
+
+
+# --- N x 2-D mode, the 3-D sound-speed field, transmission loss (the owner, 2026-12-08: the features of Bellhop3D) ---
+
+def test_nx2d_mode_reduces_to_the_2d_tracer_on_every_bearing():
+    """`mode="nx2d"`: each ray stays in the vertical plane of its bearing and reflects off that plane's profile of the
+    3-D bed (the in-plane part of the bed's normal), so on every bearing it is the 2-D tracer over that bearing's
+    profile. Over the 6 degree slope of the wedge test, with the three-layer profile, on bearings 80 (shoaling), 90
+    (along the contour: a level profile) and 100 degrees, at 2 ranges and 3 depths, against sim/own_rays.py
+    (`construction="pair"`, `tube="pair"`) over the profile written as two points. Measured (ours): the same arrival
+    set (every bounce history, every delay), level within 0.02 dB, delay within 1e-8 s; the rays stay in their plane to
+    4e-10 rad. Bounds: none missed either way, 0.05 dB, 3e-6 s, 1e-8 rad."""
+    th = math.radians(6.0)
+    d0 = 200.0
+    xs = d0 / math.tan(th)
+    bed = plane(d0, (math.tan(th), 0.0), (xs, 0.0))
+    env = bh.OceanEnvironment(**PROFILE)
+    rr, rd = np.array([1000.0, 3000.0]), np.array([25.0, 77.0, 150.0])
+    for b in (80.0, 90.0, 100.0):
+        tr = o3.trace3d(env, 2000.0, (xs, 0.0, 40.0), rr, bathymetry=bed, angles=(-30.0, 30.0), n_alpha=241, n_beta=[b],
+                        mode="nx2d")
+        a3 = o3.arrivals3d(tr, [b], rd)
+        r = np.array([0.0, 3500.0])
+        dd = bed.depth(xs + r * math.cos(math.radians(b)), r * math.sin(math.radians(b)))
+        kw = dict(PROFILE, depth=float(max(dd.max(), d0)), bathymetry=np.c_[r, dd].tolist())
+        a2 = orr.arrivals(bh.OceanEnvironment(**kw), 2000.0, 40.0, rd, rr, 241, (-30.0, 30.0), construction="pair", tube="pair")
+        worst, inc, n, miss = _compare(a2, a3, rd, rr, floor=0.0)
+        n3 = sum(len(a3.delay[k]) for k in a3.keys())
+        assert miss == 0 and n == n3, (b, miss, n, n3)
+        assert worst[0] < 0.05 and worst[2] < 3e-6, (b, worst)
+        az = np.concatenate([a3.receiver_azim[k] for k in a3.keys()])
+        assert np.all(np.abs(az - math.radians(b)) < 1e-8)
+
+
+def test_sound_speed_grid_reduces_to_the_profile_and_to_the_circle_arcs():
+    """`ssp_grid` (GridMedium3D: trilinear bricks, Bellhop3D's hexahedral 'H' interpolation as its user guide
+    describes it): (1) a grid that holds the three-layer profile on every (x, y) node gives the profile tracer's
+    arrivals exactly (measured 4e-13 relative; bound 1e-9) although its rays cross the bricks' x and y faces; (2) a grid
+    that holds c = 1500 + 0.05 x (trilinear reproduces a linear field) gives the closed-form travel times of the
+    constant-gradient test within 1e-7 s, on rays that cross x faces every 1 km."""
+    env = bh.OceanEnvironment(**PROFILE)
+    rr, rd = np.array([1000.0, 3000.0]), np.array([25.0, 77.0, 150.0])
+    xg, yg = np.array([-5000.0, -1000.0, 2000.0, 5000.0]), np.array([-4000.0, 0.0, 4000.0])
+    zg, cz = np.array(PROFILE["ssp_depth"]), np.array(PROFILE["ssp_speed"])
+    grid = {"x": xg, "y": yg, "z": zg, "c": np.broadcast_to(cz, (len(xg), len(yg), len(zg))).copy()}
+    kw = dict(angles=(-30.0, 30.0), n_alpha=121, beta_deg=(80.0, 100.0), n_beta=5)
+    ap = o3.arrivals3d(o3.trace3d(env, 2000.0, (0.0, 0.0, 40.0), rr, **kw), [90.0, 93.0], rd)
+    ag = o3.arrivals3d(o3.trace3d(env, 2000.0, (0.0, 0.0, 40.0), rr, ssp_grid=grid, **kw), [90.0, 93.0], rd)
+    for k in ap.keys():
+        assert len(ap.delay[k]) == len(ag.delay[k])
+        o1, o2 = np.argsort(ap.delay[k]), np.argsort(ag.delay[k])
+        assert np.allclose(ag.delay[k][o2], ap.delay[k][o1], rtol=1e-9, atol=0)
+        assert np.allclose(np.abs(ag.amplitude[k][o2]), np.abs(ap.amplitude[k][o1]), rtol=1e-9, atol=0)
+    c0, gx = 1500.0, 0.05
+    xg = np.arange(-4000.0, 4001.0, 1000.0)
+    lin = {"x": xg, "y": np.array([-5000.0, 5000.0]), "z": np.array([0.0, 6000.0]),
+           "c": np.broadcast_to((c0 + gx * xg)[:, None, None], (len(xg), 2, 2)).copy()}
+    env_d = bh.OceanEnvironment(depth=6000.0, sound_speed=c0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    zs = 3000.0
+    tr = o3.trace3d(env_d, 1000.0, (0.0, 0.0, zs), [1000.0, 3000.0], angles=(-4.0, 4.0), n_alpha=np.linspace(-4, 4, 17),
+                    beta_deg=(70.0, 110.0), n_beta=41, ssp_grid=lin, step=50.0)
+    a3 = o3.arrivals3d(tr, [88.0, 92.0], [2950.0, 3040.0])
+    n = 0
+    for (ib, iz, ir) in a3.keys():
+        key = (ib, iz, ir)
+        brg = math.radians([88.0, 92.0][ib])
+        R = [1000.0, 3000.0][ir]
+        xr = np.array([R * math.cos(brg), R * math.sin(brg), [2950.0, 3040.0][iz]])
+        d2 = xr[0] ** 2 + xr[1] ** 2 + (xr[2] - zs) ** 2
+        t_ex = math.acosh(1.0 + gx * gx * d2 / (2.0 * c0 * (c0 + gx * xr[0]))) / gx
+        assert len(a3.delay[key]) == 1 and abs(a3.delay[key][0] - t_ex) < 1e-7, (key, a3.delay[key] - t_ex)
+        n += 1
+    assert n == 8
+
+
+def test_transmission_loss_against_the_images_and_one_provider_gives_both_modes():
+    """TL on a bearing x depth x range grid (Bellhop3D's 'C' and 'I' run types): isovelocity water 100 m deep with
+    pressure-release surface and bed (exact image sum), 4 bearings x 4 depths x 5 ranges, paths leaving the source
+    within 60 degrees of horizontal on both sides (steeper ones bounce so often that neighbouring rays of a 481-ray fan
+    differ in bounce count at 1.2 km: the fan's limit, not the field's): the incoherent field within 0.1 dB of the
+    image sum's, the coherent field within 0.05 of the incoherent level in |p - p_exact| / p_inc. Measured (ours):
+    see the assertion message. The provider's `transmission_loss` in "3d" and "nx2d" over a level bed
+    agree within 0.01 dB (nothing varies across the bearing)."""
+    from gpusonar.sim.propagation import make_provider
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    f, zs = 1000.0, 30.0
+    rr, rd, brg = np.array([300.0, 700.0, 1200.0, 1800.0, 2500.0]), np.array([10.0, 37.0, 61.0, 88.0]), [0.0, 45.0, 90.0, 135.0]
+    tr = o3.trace3d(env, f, (0.0, 0.0, zs), rr, angles=(-80.0, 80.0), n_alpha=481, beta_deg=(-20.0, 160.0), n_beta=91,
+                    bottom=lambda g: -np.ones(np.shape(g), complex))
+    arr = o3.arrivals3d(tr, brg, rd)
+    for key in arr.keys():                                    # keep paths within 60 degrees at the source
+        keep = np.abs(arr.source_decl[key]) <= math.radians(60.0)
+        arr.amplitude[key], arr.delay[key] = arr.amplitude[key][keep], arr.delay[key][keep]
+    pc, pi = o3.field(arr, "C"), o3.field(arr, "I")
+    worst_i, worst_c = 0.0, 0.0
+    for ib in range(len(brg)):
+        for iz, zr in enumerate(rd):
+            for ir, r in enumerate(rr):
+                # the exact image sum with both boundaries pressure release: the image at 2 m D + zs carries +1, at
+                # 2 m D - zs -1 (an odd number of reflections)
+                ex, inc = 0j, 0.0
+                for m in range(-30, 31):
+                    for zi, sg in ((2 * m * 100.0 + zs, 1.0), (2 * m * 100.0 - zs, -1.0)):
+                        R = math.hypot(r, zr - zi)
+                        if math.degrees(math.atan2(abs(zr - zi), r)) > 60.0:
+                            continue
+                        ex += sg * np.exp(-2j * math.pi * f * R / 1500.0) / R
+                        inc += 1.0 / R ** 2
+                worst_i = max(worst_i, abs(20 * math.log10(pi[ib, iz, ir] / math.sqrt(inc))))
+                worst_c = max(worst_c, abs(pc[ib, iz, ir] - abs(ex)) / math.sqrt(inc))
+    assert worst_i < 0.1 and worst_c < 0.05, (worst_i, worst_c)
+    p = make_provider("eigenray3d", 1500.0, _prop(own3d_alpha=241, own3d_beta=61, azimuth_span=30.0))
+    tl3 = p.transmission_loss((0.0, 0.0, 30.0), [10.0, 12.0], [20.0, 50.0], [500.0, 1500.0], kind="I")
+    tl2 = p.transmission_loss((0.0, 0.0, 30.0), [10.0, 12.0], [20.0, 50.0], [500.0, 1500.0], kind="I", mode="nx2d")
+    assert np.all(np.isfinite(tl3)) and np.max(np.abs(tl3 - tl2)) < 0.01, np.max(np.abs(tl3 - tl2))
