@@ -2953,6 +2953,209 @@ def from_display_db(grey: np.ndarray, db_min: float, db_max: float, grey_max: fl
     return 10.0 ** ((db_min + (db_max - db_min) * g / grey_max) / 10.0)
 
 
+# --- pre-flight checks of a real recording before any fit (CAL-1, sonar-4g8b; tools/validate_real_sidecar.py) --------
+#
+# Every threshold below is ours (named in docs/tasks/REMOTE_BOX_CALIBRATION_SUITE.md Step 1.2), not a paper's number.
+# The diffuse-noise coherence model is the spherically isotropic one, gamma_ij(f) = sin(k d_ij) / (k d_ij)
+# = sinc(2 f d_ij / c) (via secondary: the standard result attributed to Cron and Sherman 1962, JASA 34, as
+# compute_pairwise_coherence above uses it); a surface-noise field or a directional source makes it only approximate, which is why a channel-order
+# finding is reported with both costs, for a person to judge.
+
+PREFLIGHT_CLIP_LEVEL = 0.999          # |sample| >= this x full scale counts as on the rail (ours)
+PREFLIGHT_DEAD_DB = 12.0              # channel RMS this far below the array median: dead (ours)
+PREFLIGHT_HOT_DB = 20.0               # ... this far above: hot / shorted to something loud (ours)
+PREFLIGHT_HUM_DB = 15.0               # a mains line this far above its neighbouring spectrum (ours)
+PREFLIGHT_DC_FRACTION = 0.01          # |mean| above this fraction of full scale (ours)
+
+
+def adc_health(audio, sample_rate: float, ping_times_s, window_s: float, *, full_scale: float = 1.0,
+               clip_level: float = PREFLIGHT_CLIP_LEVEL, dead_db: float = PREFLIGHT_DEAD_DB,
+               hot_db: float = PREFLIGHT_HOT_DB) -> dict:
+    """ADC health of a recording `[channels, samples]` (sample units, `full_scale` at the rail): the fraction of
+    samples on the rail inside `[t_tx, t_tx + window_s]` of every ping and over the whole file, the time after each
+    transmit at which the last railed sample ends (the overload recovery), DC offset per channel (fraction of full
+    scale), and channels whose RMS lies `dead_db` below or `hot_db` above the array median."""
+    x = np.atleast_2d(np.asarray(audio, dtype=np.float64))
+    n_ch, n = x.shape
+    fs = float(sample_rate)
+    rail = float(clip_level) * float(full_scale)
+    on_rail = np.abs(x) >= rail
+    win_n = max(1, int(round(float(window_s) * fs)))
+    in_win = 0
+    clipped = 0
+    recovery = []
+    for t in np.asarray(ping_times_s, dtype=float):
+        i0 = int(round(t * fs))
+        if i0 < 0 or i0 >= n:
+            continue
+        seg = on_rail[:, i0:min(n, i0 + win_n)]
+        in_win += seg.size
+        clipped += int(seg.sum())
+        any_ch = np.nonzero(seg.any(axis=0))[0]
+        recovery.append(float((any_ch[-1] + 1) / fs) if len(any_ch) else 0.0)
+    dc = np.mean(x, axis=1) / float(full_scale)
+    rms = np.sqrt(np.mean((x - np.mean(x, axis=1, keepdims=True)) ** 2, axis=1))
+    rms_db = 20.0 * np.log10(np.maximum(rms, 1.0e-30))
+    med = float(np.median(rms_db))
+    return {
+        "clip_fraction_in_windows": float(clipped / in_win) if in_win else 0.0,
+        "clip_fraction_file": float(on_rail.mean()),
+        "clipped_channels": [int(k) for k in np.nonzero(on_rail.any(axis=1))[0]],
+        "recovery_s": recovery,
+        "recovery_s_max": float(max(recovery)) if recovery else 0.0,
+        "dc_offset_fraction": [float(v) for v in dc],
+        "rms_db_re_full_scale": [float(v - 20.0 * np.log10(float(full_scale))) for v in rms_db],
+        "rms_db_below_median": [float(med - v) for v in rms_db],
+        "dead_channels": [int(k) for k in range(n_ch) if rms_db[k] < med - float(dead_db)],
+        "hot_channels": [int(k) for k in range(n_ch) if rms_db[k] > med + float(hot_db)],
+    }
+
+
+def mains_hum_lines(audio, sample_rate: float, *, mains=(50.0, 60.0), harmonics: int = 3,
+                    threshold_db: float = PREFLIGHT_HUM_DB, resolution_hz: float = 2.0) -> list[dict]:
+    """Mains lines (and harmonics) standing `threshold_db` above the median of the spectrum around them, in the
+    channel-mean power spectrum. Returns [{frequency_hz, excess_db}]."""
+    from scipy.signal import welch
+    x = np.atleast_2d(np.asarray(audio, dtype=np.float64))
+    fs = float(sample_rate)
+    nper = int(2 ** np.ceil(np.log2(max(fs / float(resolution_hz), 64.0))))
+    nper = min(nper, x.shape[1])
+    f, p = welch(x, fs=fs, nperseg=nper, axis=-1)
+    p = np.mean(p, axis=0)
+    df = float(f[1] - f[0]) if len(f) > 1 else fs
+    out = []
+    for base in mains:
+        for h in range(1, int(harmonics) + 1):
+            fh = base * h
+            if fh >= 0.5 * fs or fh < 2.0 * df:
+                continue
+            k = int(round(fh / df))
+            lo, hi = max(1, k - 25), min(len(p), k + 26)
+            around = np.concatenate([p[lo:max(lo, k - 2)], p[min(hi, k + 3):hi]])
+            if len(around) < 5:
+                continue
+            excess = 10.0 * np.log10(max(float(np.max(p[max(0, k - 1):k + 2])), 1e-300) / max(float(np.median(around)), 1e-300))
+            if excess >= float(threshold_db):
+                out.append({"frequency_hz": float(fh), "excess_db": float(excess)})
+    return out
+
+
+def noise_coherence_matrix(segments, sample_rate: float, *, nfft: int = 512, f_band=None) -> tuple[np.ndarray, np.ndarray, int]:
+    """Welch cross-spectral coherence over a list of `[channels, n]` noise-only segments (each at least `nfft`
+    long; shorter ones are skipped). Returns `(f [F], gamma [F, M, M] complex, blocks averaged)`."""
+    fs = float(sample_rate)
+    win = np.hanning(nfft + 1)[:nfft]
+    hop = nfft // 2
+    s = None
+    blocks = 0
+    for seg in segments:
+        x = np.atleast_2d(np.asarray(seg, dtype=np.float64))
+        if x.shape[1] < nfft:
+            continue
+        x = x - np.mean(x, axis=1, keepdims=True)
+        for s0 in range(0, x.shape[1] - nfft + 1, hop):
+            xf = np.fft.rfft(x[:, s0:s0 + nfft] * win, axis=1)
+            c = np.einsum("af,bf->fab", xf, np.conj(xf))
+            s = c if s is None else s + c
+            blocks += 1
+    if s is None:
+        raise ValueError(f"no noise segment of at least {nfft} samples")
+    f = np.fft.rfftfreq(nfft, 1.0 / fs)
+    keep = f > 0.0
+    if f_band is not None:
+        keep &= (f >= float(f_band[0])) & (f <= float(f_band[1]))
+    f, s = f[keep], s[keep] / blocks
+    d = np.sqrt(np.maximum(np.real(np.einsum("fcc->fc", s)), 1e-300))
+    return f, s / (d[:, :, None] * d[:, None, :]), blocks
+
+
+def _coherence_cost(re_gamma, f, dist, c) -> float:
+    return float(np.mean((re_gamma - np.sinc(2.0 * f * dist / c)) ** 2))
+
+
+def audit_channel_order(f, gamma, positions, sound_speed: float, *, exclude=(), tie_fraction: float = 0.05,
+                        min_gain: float = 0.01, c_search=(1350.0, 1650.0), c_step: float = 0.5,
+                        max_brute_channels: int = 8) -> dict:
+    """Which element each recorded channel is wired to, from diffuse-noise coherence: the map of the live channels
+    (all but `exclude`, e.g. dead ones) onto the stated elements whose element-pair spacings best explain Re gamma_ij(f)
+    as sinc(2 f d / c) (mean squared misfit over pairs and frequencies). Exhaustive up to `max_brute_channels` live
+    channels (all injective maps), else pairwise swaps from the stated order. Among maps within `tie_fraction` of the
+    best (a uniform line read backwards fits as well as forwards), the one moving fewest channels is taken. A
+    re-wiring is reported (`permuted`) only when the stated order's misfit is twice the chosen map's and `min_gain`
+    worse in absolute terms. Then the sound speed is fitted on the chosen map (`sound_speed_coherence`)."""
+    import itertools
+    pos = np.asarray(positions, dtype=np.float64)
+    m = pos.shape[0]
+    live = [k for k in range(m) if k not in set(int(e) for e in exclude)]
+    f = np.asarray(f, dtype=float)
+    re_g = np.real(np.asarray(gamma))
+    dist = np.linalg.norm(pos[:, None, :] - pos[None, :, :], axis=-1)
+    pairs = [(p, q) for p in range(len(live)) for q in range(p + 1, len(live))]
+    out = {"live_channels": live, "excluded_channels": sorted(set(range(m)) - set(live)), "n_frequencies": int(len(f)),
+           "frequency_band_hz": [float(f[0]), float(f[-1])] if len(f) else None}
+    if len(pairs) == 0:
+        out.update(permuted=False, suspected_map=None, stated_cost=None, best_cost=None, sound_speed_coherence=None)
+        return out
+    c = float(sound_speed)
+    model = np.sinc(2.0 * f[None, None, :] * dist[:, :, None] / c)               # [M, M, F]
+    # misfit of measured pair (live p, live q) explained by element pair (a, b): [P, M, M]
+    cost_pair = np.stack([np.mean((re_g[None, None, :, live[p], live[q]] - model) ** 2, axis=-1) for p, q in pairs])
+    pi = np.array([p for p, _ in pairs])
+    qi = np.array([q for _, q in pairs])
+    ident = np.array(live)
+
+    def cost_of(maps):                                                            # maps [K, L] element of each live channel
+        return cost_pair[np.arange(len(pairs))[None, :], maps[:, pi], maps[:, qi]].mean(axis=1)
+
+    stated = float(cost_of(ident[None, :])[0])
+    if len(live) <= int(max_brute_channels) and m <= 10:
+        maps = np.array(list(itertools.permutations(range(m), len(live))), dtype=np.int64)
+        costs = cost_of(maps)
+    else:
+        cur, cur_cost = ident.copy(), stated
+        improved = True
+        while improved:
+            improved = False
+            for a in range(len(live)):
+                for b in range(a + 1, len(live)):
+                    trial = cur.copy()
+                    trial[a], trial[b] = trial[b], trial[a]
+                    tc = float(cost_of(trial[None, :])[0])
+                    if tc < cur_cost - 1e-12:
+                        cur, cur_cost, improved = trial, tc, True
+        maps = np.stack([ident, cur])
+        costs = np.array([stated, cur_cost])
+    best = float(costs.min())
+    near = np.nonzero(costs <= best + max(float(tie_fraction) * best, 1e-12))[0]
+    moved = (maps[near] != ident[None, :]).sum(axis=1)
+    pick = near[np.lexsort((costs[near], moved))[0]]
+    chosen, chosen_cost = maps[pick], float(costs[pick])
+    permuted = bool(np.any(chosen != ident) and stated > 2.0 * chosen_cost and stated - chosen_cost > float(min_gain))
+    use = chosen if permuted else ident
+    grid = np.arange(float(c_search[0]), float(c_search[1]) + 0.5 * c_step, float(c_step))
+    d_used = np.array([dist[use[p], use[q]] for p, q in pairs])                   # [P]
+    g_used = np.stack([re_g[:, live[p], live[q]] for p, q in pairs])               # [P, F]
+    c_cost = np.array([np.mean((g_used - np.sinc(2.0 * f[None, :] * d_used[:, None] / cc)) ** 2) for cc in grid])
+    c_hat = float(grid[int(np.argmin(c_cost))])
+    swaps = []
+    if permuted:
+        for k, ch in enumerate(live):
+            if int(chosen[k]) != ch:
+                swaps.append({"channel": int(ch), "element": int(chosen[k])})
+    out.update(
+        permuted=permuted,
+        suspected_map={int(ch): int(chosen[k]) for k, ch in enumerate(live)} if permuted else None,
+        moved_channels=swaps,
+        stated_cost=stated,
+        best_cost=chosen_cost,
+        sound_speed_coherence=c_hat,
+        sound_speed_cost=float(c_cost.min()),
+        pairs=[{"pair": [int(live[p]), int(live[q])], "spacing_m": float(dist[live[p], live[q]]),
+                "residual_rms": float(np.sqrt(cost_pair[k, live[p], live[q]]))} for k, (p, q) in enumerate(pairs)],
+    )
+    return out
+
+
 _SIMCAL_ARRAY_EXPORTS = {
     "FlankBeamspaceCalibrationResult",
     "PassiveArrayBtrCalibrationResult",

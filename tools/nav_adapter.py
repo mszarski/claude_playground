@@ -6,10 +6,13 @@
     tools/nav_adapter.py MAPPING --replay nav.csv --out-file nav.jsonl                  # the datagrams, one per line
     tools/nav_adapter.py MAPPING --in-udp 5710 --out-udp 127.0.0.1:5702                 # live: vendor lines on a UDP port
     some_reader | tools/nav_adapter.py MAPPING --stdin --out-udp 127.0.0.1:5702         # live: vendor lines on stdin
+    tools/nav_adapter.py MAPPING --replay nav.csv --summary                             # offline: span, rate, gaps (JSON)
 
 The mapping (a YAML file) describes the vendor's side: field names or columns, units, sign and
 frame conventions, angle order, time base and offset (python/gpusonar/navadapter.py). The same
-datagrams feed tools/sonar_live.py (`nav.port`) and build/bin/sonar_live (`--nav-port`).
+datagrams feed tools/sonar_live.py (`nav.port`) and build/bin/sonar_live (`--nav-port`). For a recording, a datagram
+file (`--out-file`) or the vendor log with its mapping goes to tools/ingest_trial_log.py, which puts the samples of each
+ping's interval into its record (python/gpusonar/trial_ingest.py); `--summary` checks such a log first.
 """
 import argparse
 import json
@@ -31,7 +34,15 @@ def main(argv=None):
     ap.add_argument("--stdin", action="store_true", help="live: vendor lines arrive on standard input")
     ap.add_argument("--out-udp", help="HOST:PORT of the chain's navigation port")
     ap.add_argument("--out-file", help="write the datagrams here, one JSON object per line")
+    ap.add_argument("--summary", action="store_true",
+                    help="with --replay: print the log's fix count, span, rate and largest gap as JSON (no positions) and stop")
     args = ap.parse_args(argv)
+    if args.summary:
+        if not args.replay:
+            ap.error("--summary needs --replay FILE")
+        from gpusonar import trial_ingest
+        print(json.dumps(trial_ingest.nav_summary(trial_ingest.load_nav_track(args.replay, args.mapping))))
+        return 0
     mapping = navadapter.Mapping.load(args.mapping)
     sinks = []
     out_file = open(args.out_file, "w", encoding="utf-8") if args.out_file else None
