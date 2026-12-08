@@ -88,15 +88,26 @@ times never take). GoogleTest: `Synth.NonFiniteInputIsRefusedBeforeTheKernels`,
 `Synth.KernelsSkipAPairWhoseArrivalIsNotFinite`. CUDA and Metal were not compiled here (no GPU, no Apple host): the
 Metal source is checked by `tests/python/test_metal_backend.py`, the CUDA build by the GPU suite.
 
-### A2. `synthesis.exact_ray_doppler: true` turned the per-path target aspect and shadows off without a word (warns now)
+### A2. `synthesis.exact_ray_doppler: true` turned the per-path target aspect and shadows off without a word (fixed, `sonar-rwcl`)
 
 A static 2 m mesh plate at 80 m in the `image_source` tier: echo energy -41.22 dB with the default synthesis, -60.55 dB
 with `exact_ray_doppler: true`, and the second record equals the record of `per_path_targets: false, per_path_shadows:
 false` to the bit. `simulate_ping` sets `per_path = (... and not exact_ray_doppler and not tbufs ...)`. The same holds
 for target pose ticks (RTSIM-1). Not a wrong default (the option is opt-in and no shipped scenario combines it with a
 mesh or occluder: the three example scenes that use it are points), but a silent wrong result for a user who combines
-them. Now a `RuntimeWarning` says so; behaviour unchanged. Test: `test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`.
-Real fix: the per-path treatment for those paths (or refusal).
+them. The audit added a `RuntimeWarning`, behaviour unchanged.
+**Fixed in `sonar-rwcl`:** the per-path treatment now runs with both, on every tier where it applies (`image_source`,
+`sediment`, `eigenray`, `eigenray3d`, `refracted`): every pairing call takes the exact ray-triad velocity of its own two
+legs, and a pose-ticked scatterer's retarded hit time and acceleration (D-377) are carried onto each of its kept pairs by
+the pair's indices (`perpath.kept_pairs`, `per_path_two_way(..., with_rows=True)`, `simulator._retarded_shift`). The
+warning is gone; nothing is refused. The static plate with `exact_ray_doppler: true` now gives the default record's
+energy (within 0.001 dB). Tests: `test_project_audit.py::test_exact_ray_doppler_keeps_the_per_path_aspect` (it checked
+the warning before), and in `test_per_path_targets.py` the plate on `image_source` and `refracted`, each pair's
+two-way path-length rate against the analytic rate of its unfolded legs, the plate with a still and with a moving
+pose-ticked point (the moving one equal to the plate plus the ticked point alone, which takes D-377's branch). Still
+open: a rigid target's per-pair aspect is evaluated at the scene's pose for the ping, not at the pose buffer's (a
+buffer moves scatterers, not an aspect model). The cross-ping ghosts now take the per-path aspect and shadows under
+the ping's keys too (they kept the straight line before), but without `exact_ray_doppler` or pose ticks, as before.
 
 ### A3. A directory of per-board `.wav` files was read in plain sorted order (fixed)
 
@@ -161,7 +172,7 @@ says where it runs, which sections are free-form or checked by their own readers
 scenario and sonar passes; a test fails a declared key that no code reads and a documented scenario key the table does
 not declare. The strict xfail is now a passing test.
 
-### B2. The refracted tier's per-path mesh aspect cannot be switched on (confirmed; reported by its author)
+### B2. The refracted tier's per-path mesh aspect cannot be switched on (fixed: wired as `synthesis.per_path_refracted` in wave 9, the default since `sonar-rwcl`)
 
 `perpath.applies(..., refracted=True)` is the only way in, and nothing in `python/gpusonar` calls it with
 `refracted=True` (`simulator.py` line 400 calls `perpath.applies(provider, scene)`). Its tests call the module
@@ -242,8 +253,9 @@ tolerances, then reading.
    `test_calibration_json_consistency.py`, which compares documents with committed JSON, not with data.
 6. **Engine-parity tests of the live chain cover options, not methods' validity**: this audit's 16 option sets were
    equal in both engines (section 5), including MVDR, which is wrong in the same way in both (A4).
-7. **`test_project_audit.py::test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`** (this audit) checks a
-   warning, not physics: it will pass as long as the fall-back warns.
+7. **`test_project_audit.py::test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`** (this audit) checked a
+   warning, not physics. Replaced in `sonar-rwcl` by `test_exact_ray_doppler_keeps_the_per_path_aspect`, which checks the
+   level.
 8. Wide tolerances that are derived and adequate, listed so nobody re-scans them: `test_basin.py` line 108
    (rel = 6 / sqrt(n) + 0.01), `test_noise_statistics.py` line 140 (a third moment), `test_elevation.py` line 747 (abs
    in radians times 1000), `test_scene_targets.py` line 62 (rel = 1 / kr). `test_metocean_feeds.py` line 46 compares a
@@ -266,8 +278,8 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | 3 | ~~K-aware FLS calibration~~ done (`sonar-s9mc`): median correction for the fitted shape (opt-in in `calibrate_fls`, applied by the box runner when the texture fit finds K); still open: separating a Rayleigh surface from a K bottom where both overlap | item K: -1.06 dB at shape 2.5 | done; the overlap 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
 | 5 | MVDR-aware sidelobe veto (or a loading tied to the noise floor) | A4: 8 times the detections at strong echoes | 2 to 3 days, both engines |
-| 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2 | 2 days |
-| 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2: written and tested, unreachable | 1 day |
+| 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2; done in `sonar-rwcl` | 2 days |
+| 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2; done in wave 9, the default since `sonar-rwcl` | 1 day |
 | 8 | Cell deviates that decorrelate with incidence angle in the rough-penetration model | section 2 item 2: buried targets too sharp in SAS | 3 to 5 days, both engines |
 | 9 | Bearings-only target motion analysis (passive ranging from own-ship manoeuvre) for the passive flank tracks | no passive range estimate exists in `python/gpusonar` or `libs/live` (no TMA code found) | 1 to 2 weeks |
 | 10 | Track-before-detect or multi-ping integration for the 12 km weak-target case | none in the code; the 12 km design point lives on single-ping SNR | 2 weeks |

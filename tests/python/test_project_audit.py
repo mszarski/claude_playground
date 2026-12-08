@@ -77,21 +77,28 @@ def _plate_cfg(**synthesis):
     return cfg
 
 
-def test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off():
-    """Audit item A2: `synthesis.exact_ray_doppler: true` on a static 2 m mesh plate in the image_source tier gave the
-    record of per_path_targets: false and per_path_shadows: false to the bit (echo energy -60.55 dB against -41.22 dB with
-    the default synthesis, measured at max_edge_m 0.1) without a word. The fall-back is unchanged (no result moves); it
-    now warns. The default synthesis does not warn."""
+def _energy_db(cfg):
     import warnings
     from gpusonar.sim import run_scenario
-    with pytest.warns(RuntimeWarning, match="per-path target aspect"):
-        run_scenario(_plate_cfg(exact_ray_doppler=True))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
-        try:
-            run_scenario(_plate_cfg())
-        except RuntimeWarning as w:
-            assert "per-path" not in str(w), w
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        a = np.asarray(run_scenario(cfg).records[0].samples.array).astype(np.complex128)
+    assert not [w for w in caught if "per-path" in str(w.message)], [str(w.message) for w in caught]
+    return 10.0 * np.log10(np.sum(np.abs(a) ** 2))
+
+
+def test_exact_ray_doppler_keeps_the_per_path_aspect():
+    """Audit item A2 (fixed in sonar-rwcl): `synthesis.exact_ray_doppler: true` on a static 2 m mesh plate in the
+    image_source tier gave the record of per_path_targets: false and per_path_shadows: false to the bit (echo energy
+    -60.55 dB against -41.22 dB with the default synthesis, measured at max_edge_m 0.1), from sonar-rwcl's audit to its
+    fix with a warning. Now the per-path treatment runs with it: the record's energy is the default synthesis's
+    (bound 0.001 dB, ours; nothing moves) and no per-path warning is given. Until sonar-rwcl this test checked the
+    warning; it now checks the level (tests/python/test_per_path_targets.py holds the motion cases)."""
+    exact = _energy_db(_plate_cfg(exact_ray_doppler=True))
+    default = _energy_db(_plate_cfg())
+    straight = _energy_db(_plate_cfg(per_path_targets=False, per_path_shadows=False))
+    assert abs(exact - default) < 1.0e-3, (exact, default)
+    assert default - straight > 6.0, (default, straight)
 
 
 def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
