@@ -207,6 +207,30 @@ def stage_noise(args, log):
     return {"noise_model_written": True}
 
 
+def texture_rows(ranges, bin_ranges, share, min_share: float = 0.8):
+    """The fine `ranges` of the longest contiguous run of profile bins (centres `bin_ranges`) whose `share` (the first
+    boundary's share of the fitted profile) is at least `min_share`; all False when no bin qualifies. Each fine range
+    belongs to its nearest bin centre. A run, not every qualifying bin: the texture fit's detrending and range-lag
+    correlation need contiguous rows (sonar-audit: before, the span from the first to the last qualifying bin was used,
+    taking in the bins between where another boundary dominates)."""
+    import numpy as np
+    ranges, bin_ranges, share = (np.asarray(v, dtype=float) for v in (ranges, bin_ranges, share))
+    ok = share >= float(min_share)
+    if not ok.any():
+        return np.zeros(len(ranges), dtype=bool)
+    best, start = (0, 0), None
+    for k, flag in enumerate(np.append(ok, False)):
+        if flag and start is None:
+            start = k
+        elif not flag and start is not None:
+            if k - start > best[1] - best[0]:
+                best = (start, k)
+            start = None
+    mids = 0.5 * (bin_ranges[1:] + bin_ranges[:-1])
+    nearest = np.searchsorted(mids, ranges)
+    return (nearest >= best[0]) & (nearest < best[1])
+
+
 def stage_boundaries(args, records, cfg, log):
     import numpy as np
     from gpusonar import _gpusonar as core
@@ -235,8 +259,8 @@ def stage_boundaries(args, records, cfg, log):
     share0 = 10 ** ((cal.parts_db["boundary:0"] - cal.fitted_db) / 10.0) if cal.parts_db and "boundary:0" in cal.parts_db else None
     kfit = None
     if share0 is not None and np.any(share0 >= 0.8):
-        r_ok = np.asarray(cal.ranges)[share0 >= 0.8]
-        rows = (ranges >= r_ok.min()) & (ranges <= r_ok.max())
+        rows = texture_rows(ranges, cal.ranges, share0, 0.8)
+        r_ok = ranges[rows]
         frames = []
         for rec in records:
             img = recon.fan_image([rec.copy()], ranges[rows], bearings, interp="linear", window="hann", backend=backend)

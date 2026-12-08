@@ -120,6 +120,36 @@ def test_export_holds_no_samples_paths_or_coordinates(tmp_path):
         rbc.export_safe(tmp_path / "bad", "../escape", LEAKY, over)
 
 
+def test_detrend_takes_frames_shorter_than_its_window():
+    """Project audit 2026-12: detrend with fewer rows than 2 * detrend_rows + 1 raised a broadcast ValueError
+    (np.convolve mode="same" returns the longer length); it now divides by the mean over the rows there are, and on
+    long frames the result is unchanged."""
+    rng = np.random.default_rng(3)
+    short = rng.exponential(1.0, (2, 10, 7))
+    u = k_clutter_fit.detrend(short, detrend_rows=25)
+    assert u.shape == short.shape
+    assert np.allclose(u, short / short.mean())
+    long_frames = rng.exponential(1.0, (2, 200, 7))
+    u = k_clutter_fit.detrend(long_frames, detrend_rows=3)
+    row = long_frames.sum(axis=(0, 2))
+    assert u[0, 100, 0] == pytest.approx(long_frames[0, 100, 0] / (row[97:104].sum() / (7 * 2 * 7)), rel=1e-12)
+
+
+def test_texture_rows_take_the_longest_run_where_the_first_boundary_dominates():
+    """Project audit 2026-12 (sonar-4g8b follow-up): the first boundary's model share of the hidden-K box run, measured
+    (bins 26.1 to 54.9 m; 0.95 in the first bin, then the surface carries 55 to 99.6 % from 28 to 40 m). Before, the
+    span from the first to the last bin at >= 0.8 was fitted (26 to 55 m), so the Rayleigh surface dominated most of
+    the rows the K shape came from (k_shape 11.5 for a truth of 2.5)."""
+    bins = np.array([26.1, 28.3, 30.5, 32.7, 35.0, 37.2, 39.4, 41.6, 43.8, 46.1, 48.3, 50.5, 52.7, 54.9, 57.2, 59.4])
+    share = np.array([0.948, 0.449, 0.014, 0.004, 0.055, 0.218, 0.456, 0.738, 0.877, 0.94, 0.994, 0.996, 0.98, 0.839,
+                      0.241, 0.03])
+    fine = np.arange(25.0, 60.0, 0.06)
+    rows = rbc.texture_rows(fine, bins, share, 0.8)
+    assert fine[rows].min() == pytest.approx(42.7, abs=0.07) and fine[rows].max() == pytest.approx(56.05, abs=0.07)
+    assert not rows[(fine > 27.2) & (fine < 42.6)].any()
+    assert not rbc.texture_rows(fine, bins, share, 0.9999).any()
+
+
 # --- end to end ----------------------------------------------------------------------------------------------------
 
 def start_cfg():
@@ -176,7 +206,10 @@ def test_hidden_strengths_and_noise_come_back(box_run):
 @pytest.mark.xfail(strict=True, reason="sonar-4g8b, measured 2026-12-08: with the hidden seabed K-distributed (k_shape 2.5, "
                    "correlation_length_m 10) the median-over-bearings fit of calibrate_fls moves the bottom to +6.1 dB "
                    "(truth +4.5) and the imaged frames show an effective K shape of about 8-16, not 2.5: the spec's "
-                   "acceptance (offset within 0.6 dB, k_shape in [1.8, 3.5]) is not met; follow-up filed in the report")
+                   "acceptance (offset within 0.6 dB, k_shape in [1.8, 3.5]) is not met; follow-up filed in the report. "
+                   "Project audit 2026-12 (docs/tasks/PROJECT_AUDIT_2026_12.md, item K): the texture band was the span "
+                   "26-55 m, mostly surface-dominated; with texture_rows it is 43-56 m and k_shape 11.5 -> 7.1; the "
+                   "+1.6 dB is this seed's texture (bottom-only K over Rayleigh, same seed: +2.2 to +3.5 dB at 35-55 m)")
 def test_hidden_k_texture_comes_back(tmp_path_factory):
     _tmp, s = _box_run(tmp_path_factory.mktemp("boxk"), k_texture=True, chain=False)
     assert s["boundaries"][0]["offset_db"] == pytest.approx(TRUE_BOTTOM_DB, abs=0.6)

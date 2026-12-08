@@ -116,8 +116,12 @@ def detrend(frames, *, detrend_rows: int = 25, mask=None) -> np.ndarray:
         x[np.broadcast_to(np.asarray(mask, dtype=bool), x.shape)] = np.nan
     row_sum = np.nansum(x, axis=(0, 2))
     row_n = np.sum(np.isfinite(x), axis=(0, 2)).astype(float)
-    k = np.ones(2 * int(detrend_rows) + 1)
-    mean = np.convolve(row_sum, k, mode="same") / np.maximum(np.convolve(row_n, k, mode="same"), 1.0)
+    h = int(detrend_rows)
+    k = np.ones(2 * h + 1)
+    # "full" then the centred slice: mode="same" returns max(rows, 2h + 1) values, which broke frames with fewer
+    # than 2h + 1 rows (project audit 2026-12)
+    mean = (np.convolve(row_sum, k, mode="full")[h:h + len(row_sum)]
+            / np.maximum(np.convolve(row_n, k, mode="full")[h:h + len(row_n)], 1.0))
     return x / np.where(mean > 0.0, mean, np.nan)[None, :, None]
 
 
