@@ -1089,3 +1089,34 @@ crust1_continental_basement:
     Laske, Masters, Ma and Pasyanos, "Update on CRUST1.0 - A 1-degree Global Model of Earth's Crust",
     Geophys. Res. Abstr. 15, EGU2013-2658 (2013) (CRUST1.0 global 1x1 deg crustal model, confirmed).
 
+
+
+# --- Ideal boundaries (sonar-zbnm): not sediments, the two limits of the flat-interface coefficient -----------------
+# A `boundary:` block gives the plane-wave pressure reflection coefficient itself, the same at every grazing angle and
+# frequency. These rows carry no density, speed or loss, so `bottom.sediment_reflection` refuses them (naming
+# `bottom.boundary_coefficient`); the image-source tier takes them as `bottom: {sediment: vacuum}` (its constant
+# `bottom_coefficient`), `bottom.named_reflection` gives the coefficient by name. Scattering, Bellhop and the
+# `sediment` tier do not take them.
+
+vacuum:
+  boundary:
+    reflection_coefficient: -1.0
+  note: >-
+    A pressure-release boundary (p = 0 on it): R = -1 exactly. It is the limit of the fluid Rayleigh coefficient
+    R = (m sin g - P) / (m sin g + P) (Jackson and Richardson 2007, (8.49)-(8.53), confirmed; bottom.reflection) as
+    the density ratio m -> 0 (ours, the limit). The tree's sea surface is the same boundary
+    (`surface_coefficient: -1`).
+  status: confirmed
+  source: >-
+    Physics, not a site: the pressure-release limit of J&R (2007) (8.49) (ours, the limit of a confirmed equation).
+
+rigid:
+  boundary:
+    reflection_coefficient: 1.0
+  note: >-
+    A rigid boundary (normal particle velocity 0 on it): R = +1 exactly. It is the limit of the fluid Rayleigh
+    coefficient (J&R 2007 (8.49), confirmed) as the density ratio m -> infinity (ours, the limit); an elastic solid
+    is not rigid (`rock` reflects with |R| < 1 above its critical angle).
+  status: confirmed
+  source: >-
+    Physics, not a site: the rigid limit of J&R (2007) (8.49) (ours, the limit of a confirmed equation).

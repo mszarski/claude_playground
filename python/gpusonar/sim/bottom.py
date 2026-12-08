@@ -334,6 +334,30 @@ def sediment(name: str, path=None, supplied=None) -> dict:
     return {k: float(entry[k]) for k in SEDIMENT_KEYS if k in entry}
 
 
+BOUNDARY_ROWS_KEY = "boundary"
+"""A row of configs/sediments.yaml with a `boundary: {reflection_coefficient}` block is an ideal boundary (`vacuum`
+-1, `rigid` +1; sonar-zbnm), not a sediment."""
+
+
+def boundary_coefficient(name: str, path=None):
+    """The constant plane-wave pressure reflection coefficient of an ideal-boundary row (`vacuum`: -1.0, `rigid`:
+    +1.0), or None for any other row (a sediment, whose coefficient depends on the angle: `sediment_reflection`)."""
+    entry = sediment_table(path).get(name)
+    if entry is None:
+        _entry(name, path)                      # the unknown-name error, with the table's names
+    block = entry.get(BOUNDARY_ROWS_KEY) if isinstance(entry, dict) else None
+    return None if block is None else float(block["reflection_coefficient"])
+
+
+def named_reflection(grazing, name: str, path=None, shear: bool = True):
+    """The flat-interface pressure reflection coefficient of a named row at `grazing` (rad): an ideal boundary's
+    constant (exactly -1 or +1, complex, at every angle) or `reflection(grazing, **sediment_reflection(name))`."""
+    coef = boundary_coefficient(name, path)
+    if coef is not None:
+        return np.full(np.shape(grazing), complex(coef, 0.0)) if np.ndim(grazing) else complex(coef, 0.0)
+    return reflection(grazing, **sediment_reflection(name, path, shear))
+
+
 def sediment_reflection(name: str, path=None, shear: bool = True) -> dict:
     """{rho, nu, delta} of a named sediment: all that the flat-interface reflection coefficient
     needs. Works for every entry, the reflection-only ones included. A row that is an elastic
@@ -341,6 +365,10 @@ def sediment_reflection(name: str, path=None, shear: bool = True) -> dict:
     the shear speed ratio and shear loss parameter of `reflection`, unless `shear` is False (the
     fluid half-space of the same row, as before A8)."""
     entry = _entry(name, path)
+    if BOUNDARY_ROWS_KEY in entry:
+        raise ValueError(f"{name!r} is an ideal boundary (reflection coefficient {float(entry[BOUNDARY_ROWS_KEY]['reflection_coefficient']):+g} "
+                         "at every angle), not a sediment: it has no density, speed or loss (bottom.boundary_coefficient, "
+                         "bottom.named_reflection; the image-source tier takes it as bottom: {sediment: " + name + "})")
     missing = [k for k in REFLECTION_KEYS if k not in entry]
     if missing:
         raise ValueError(f"sediment {name!r} lacks {missing}")

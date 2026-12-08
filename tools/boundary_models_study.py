@@ -57,7 +57,7 @@ MEASURED = (
 
 def family_order(table) -> list:
     """Rock, pebbles, then the sediments from coarse to fine by mean grain size."""
-    names = [n for n in table if n != "placeholder_sand"]
+    names = [n for n in table if n != "placeholder_sand" and bottom.BOUNDARY_ROWS_KEY not in table[n]]   # not the ideal boundaries
     return sorted(names, key=lambda n: (-99.0 if n == "rock" else -98.0 if n == "pebbles"
                                         else float(table[n].get("mean_grain_size_phi", 0.0))))
 
@@ -100,7 +100,7 @@ def main() -> None:
     c = args.sound_speed
     warnings.simplefilter("ignore")                       # the range warnings are the subject of the notes below
 
-    table = bottom.sediment_table()
+    table = {n: e for n, e in bottom.sediment_table().items() if bottom.BOUNDARY_ROWS_KEY not in e}   # not vacuum, rigid
     family_table(c)
     family_table(c, "combined")
     if args.family_only:

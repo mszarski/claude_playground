@@ -241,7 +241,16 @@ class ImageSourceProvider(EigenrayProvider):
         if bottom is not None and "sediment" in bottom:
             from . import bottom as bottom_model
             rest = {k: v for k, v in bottom.items() if k not in ("sediment", "sediment_file")}
-            bottom = dict(bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
+            ideal = bottom_model.boundary_coefficient(bottom["sediment"], bottom.get("sediment_file"))
+            if ideal is not None:
+                # An ideal boundary row (`vacuum` -1, `rigid` +1; sonar-zbnm): the constant coefficient, on both engines.
+                if rest or layers is not None or bottom_coefficient is not None:
+                    raise ValueError(f"image_source: bottom {{sediment: {bottom['sediment']}}} is an ideal boundary (a constant "
+                                     "coefficient); it takes no other bottom keys, layers or bottom_coefficient")
+                self.bottom_coefficient = complex(ideal)
+                bottom = None
+            else:
+                bottom = dict(bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
         if bottom is not None and not all(np.isfinite(float(bottom.get(k, 0.0))) and float(bottom.get(k, 0.0)) >= 0.0
                                           for k in ("shear_speed", "shear_attenuation")):
             raise ValueError("image_source: an elastic bottom needs shear_speed (m/s, 0 = a fluid) and shear_attenuation "

@@ -34,7 +34,8 @@ FULL_ROWS = ("medium_sand", "very_fine_silt")          # rows whose rho, nu, del
 JULIA_ROWS = sorted(set(JULIA_TABLE) - set(FULL_ROWS))  # rows whose rho, nu, delta come from UnderwaterAcoustics.jl
 CRUST1_ROWS = ("crust1_oceanic_basalt", "crust1_continental_basement")
 ELASTIC_ROWS = ("rock",) + CRUST1_ROWS
-REFLECTION_ONLY = ["pebbles", "rock", *CRUST1_ROWS]     # not fluid sediments: no w2, gamma2, sigma2
+REFLECTION_ONLY = ["pebbles", "rock", *CRUST1_ROWS]
+BOUNDARY_ROWS = {"vacuum": -1.0, "rigid": 1.0}           # sonar-zbnm: ideal boundaries, exact coefficients     # not fluid sediments: no w2, gamma2, sigma2
 # The one place the file departs from the Julia table: its line for SandyGravel prints 2073.50 m/s
 # (ratio 1.3570); three other prints of the row give 1.337 (the entry's note), which is carried.
 SANDY_GRAVEL_SPEED = 1.337 * 1528.0
@@ -59,8 +60,14 @@ def quiet(fn, *args, **kw):
 
 def test_every_row_loads_and_the_table_is_complete():
     table = bottom.sediment_table()
-    assert set(table) == set(JULIA_TABLE) | {"placeholder_sand"} | set(SITE_ROWS) | set(CRUST1_ROWS)
+    assert set(table) == set(JULIA_TABLE) | {"placeholder_sand"} | set(SITE_ROWS) | set(CRUST1_ROWS) | set(BOUNDARY_ROWS)
     for name, entry in table.items():
+        if name in BOUNDARY_ROWS:              # ideal boundaries (sonar-zbnm): a coefficient, no rho, nu, delta
+            assert bottom.boundary_coefficient(name) == BOUNDARY_ROWS[name] and "source" in entry and "status" in entry
+            with pytest.raises(ValueError, match="ideal boundary"):
+                bottom.sediment_reflection(name)
+            continue
+        assert bottom.boundary_coefficient(name) is None
         par = quiet(bottom.sediment_reflection, name)
         # rock and the CRUST1.0 basement rows are elastic solids: also their shear ratio and loss
         assert set(par) == {"rho", "nu", "delta"} | ({"nu_t", "delta_t"} if name in ELASTIC_ROWS else set())
