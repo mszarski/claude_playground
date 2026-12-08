@@ -5,6 +5,7 @@ and what each hydrophone receives (docs/tasks/VISUALIZATION.md, packages V1 and 
     PYTHONPATH=python tools/scenario_view.py sst_echo_level flank_target_1km --out DIR [--wav 0] [--html]
     tools/scenario_view.py --all --out DIR [--quick]      # every scenario and DIR/index.html
     tools/scenario_view.py --all --3d --traces DIR --out DIR3   # every 3-D page from the traces of a previous run
+    tools/scenario_view.py --record run.h5 --view run.html [--ping all] [SCENARIO]   # the view of a finished run
 
 Per scenario it writes DIR/<name>.png (the 2-D page), DIR/<name>.trace.json (the scene trace, its per-channel
 delays rounded), with `--wav C` DIR/<name>.ch<C>.wav (hydrophone C as sound, viz/audio.py) and with `--html`
@@ -15,8 +16,16 @@ One ping is simulated with the scenario's own settings: the first, or the middle
 (`viz/catalogue.py` `view_plan`; the page says which). The simulator's own stage taps (taps.sim_capture) are kept in
 a temporary directory for the page. `--quick` thins the densest scenes as tools/gallery.py --quick does (the page
 says so). `--all` also writes DIR/index.html and DIR/index.json (family, tier, size and time of each page); one
-scenario failing does not stop it: its page says what failed. The `eigenray` tiers need Bellhop (GPUSONAR_BELLHOP;
-Bellhop3D for `eigenray3d`), run as separate processes.
+scenario failing does not stop it: its page says what failed. The `eigenray` scenes run the own 2-D tracer
+(`paths: own`, D-361, D-379: no Bellhop needed); `paths: bellhop` needs Bellhop (GPUSONAR_BELLHOP) and `eigenray3d`
+Bellhop3D, run as separate processes. The page names the program that made its rays (viz/trace.py `ray_maker`).
+
+`--record FILE --view PATH` (sonar-0wl2): the 3-D view of a record container a run wrote (`run_scenario(...,
+output=FILE)`), with no simulation: gpusonar.viz.view.save_scene_view on the records and the config stored in the file
+(or SCENARIO when named), PATH and its sidecar PATH-without-.html.scene.json; `--ping N|all` (default 0), `--three
+inline|cdn|PATH` (default inline: the vendored three.js embedded, offline). The rays are made again by the tier's
+provider from the run's own resolved config (the same settings; a run in hand keeps its provider instead:
+`gpusonar.viz.run_scenario_with_view`).
 
 Sound (package V3/V5, viz/audio.py, viz/arrivals.py): with `--3d` the default `--audio side` writes DIR/<name>.audio/
 beside the page: the whole record of every hydrophone as a 16-bit WAV, made audible by the method its band needs (as
@@ -224,6 +233,8 @@ def _page3d(trace: dict, name: str, out: str, three: str | None, bellhop3d: bool
     if trace.get("chain") is None and not trace.get("chain_missing"):
         trace["chain_missing"] = chain_missing(name, (trace.get("sonar") or {}).get("mode"))
     scene3d.enrich(trace, name, bellhop3d=bellhop3d)
+    from gpusonar.viz import view as _view
+    trace.setdefault("explain", _view.explain_trace(trace))   # "what you are looking at" (sonar-0wl2)
     info = page3d.write_page(trace, os.path.join(out, f"{name}.html"), three=three, audio=manifest,
                              audio_mode="embed" if audio_mode == "embed" else "side",
                              audio_dir=os.path.join(out, f"{name}.audio"))
@@ -447,11 +458,36 @@ def failure_page(name: str, out: str, error: str) -> None:
     plt.close(fig)
 
 
+def record_view(args, ap) -> int:
+    """`--record FILE --view PATH`: the 3-D view of a finished run (viz/view.py)."""
+    from gpusonar.viz import view as v
+    if not args.view:
+        ap.error("--record needs --view PATH.html")
+    records, cfg_yaml = v.read_record_file(args.record)
+    if not records:
+        ap.error(f"{args.record}: no record in the file")
+    name = args.scenarios[0] if args.scenarios else None
+    if name is None and not cfg_yaml:
+        ap.error(f"{args.record} stores no scenario config: name the scenario")
+    result = v.result_from_records(name, records, None if name else cfg_yaml)
+    ping = "all" if args.ping == "all" else int(args.ping)
+    info = v.save_scene_view(result, args.view, ping=ping, three=args.three or "inline", engine=args.engine,
+                             bellhop3d=not args.no_bellhop3d)
+    for i in (info if isinstance(info, list) else [info]):
+        print(json.dumps({k: i.get(k) for k in ("path", "sidecar", "bytes", "sidecar_bytes", "rays", "pairs", "three",
+                                                "tier", "rays_by")}), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("scenarios", nargs="*")
     ap.add_argument("--all", action="store_true", help="every file under configs/scenarios, and DIR/index.html")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=None, help="the output directory (required unless --record)")
+    ap.add_argument("--record", default=None, help="a record container a run wrote: write its 3-D view to --view (no "
+                    "simulation; gpusonar.viz.view.save_scene_view)")
+    ap.add_argument("--view", default=None, help="with --record: the page to write (PATH.html; sidecar PATH.scene.json)")
+    ap.add_argument("--ping", default="0", help="with --record: the ping to show, an index or all (default 0)")
     ap.add_argument("--wav", type=int, default=None, help="write this hydrophone as a WAV file")
     ap.add_argument("--html", "--3d", dest="html", action="store_true",
                     help="write the 3-D page DIR/<name>.html (viz/page3d.py; Bellhop3D's own rays for eigenray3d)")
@@ -494,6 +530,10 @@ def main(argv=None) -> int:
     ap.add_argument("--chain-pings", type=int, default=None, help="simulate at most this many pings (said on the page)")
     ap.add_argument("--chain-tap-cost", action="store_true", help="also run the chain with its taps off: cost per ping and the bit-identity of the lines")
     args = ap.parse_args(argv)
+    if args.record:
+        return record_view(args, ap)
+    if not args.out:
+        ap.error("--out is required (or give --record FILE --view PATH)")
     audio_mode = args.audio or ("side" if args.html else "none")
     audio_opts = {"mode": audio_mode, "method": args.audio_method, "factor": args.stretch, "center": args.audio_center,
                   "parts": args.audio_parts, "arrivals": args.arrivals, "channels": args.audio_channels}

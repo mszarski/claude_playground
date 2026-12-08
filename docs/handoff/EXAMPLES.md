@@ -1,6 +1,6 @@
 # Worked examples
 
-Fourteen things a newcomer can run, in rising order of complexity (13, own depth by reach, was added with D-336; 14, environment, noise and figures, with D-342). Every command below was run for
+Fifteen things a newcomer can run, in rising order of complexity (13, own depth by reach, was added with D-336; 14, environment, noise and figures, with D-342; 15, the 3-D view saved from a running simulation, with `sonar-0wl2`). Every command below was run for
 this file on the tree of decision D-181, on a CPU; every output shown is what came back, trimmed
 where marked. They were not rerun for D-182 to D-201; what those decisions changed in them is said
 where it applies (the first two items below are fixed). Part of the handoff set: `README.md` (entry point), `SIMULATION.md` (what the
@@ -904,6 +904,48 @@ two comparison figures are written by the same command and not committed (size).
 The environment built here is the same mapping a YAML file gives (`tests/python/test_envbuild.py`), so
 `eb.scenario(shallow, "<scenario>")` runs any shipped scenario on it. Gaps and sources: `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
 
+## 15. Save the 3-D view of a running simulation (sonar-0wl2)
+
+```python
+from gpusonar.viz import run_scenario_with_view, save_scene_view, load_scene_view
+result = run_scenario_with_view("fls_120k_thermocline", "out/thermocline.html")   # simulate, then save the view
+save_scene_view(result, "out/ping0.html", ping=0, three="cdn")                     # a run already in hand
+doc = load_scene_view("out/thermocline.scene.json")                                # the sidecar, for other viewers
+print(doc["explain"]["text"])
+```
+
+```bash
+PYTHONPATH=python python3 examples/save_scene_view.py --out out --scenario fls_120k_thermocline  # one ping, a few s
+PYTHONPATH=python python3 tools/scenario_view.py --record run.h5 --view run.html --ping all     # a finished record file
+```
+
+Each call writes one HTML page (`gpusonar/viz/page3d.py`'s, the same page as `docs/figures/scenes/*.html`) and a
+sidecar `<page>.scene.json` (kind `gpusonar.scene_view`, version 1: the scene trace of `gpusonar/viz/trace.py` with
+every eigenray's polyline and bounces, every two-way pair's delay at each hydrophone, the models in force, and the
+explanation). The page shows the sea surface and the bed, the projector and the hydrophones, the targets, the
+eigenrays coloured by path family (direct, surface bounces only, bottom bounces only, both; solid out, dashed back)
+with their bounce points, the formed receive beams, the sound-speed profile, and a "what you are looking at" panel
+generated from the scene: the frame (x north, y east, z down, z = 0 at the sea surface, metres, seconds after the
+transmit), the tier and the program that made the rays (closed form, the refracted tier's solver, the own 2-D tracer
+of `paths: own`, Bellhop or Bellhop3D), the families present with their counts and the strongest arrival. Hovering a
+ray gives its delay, level and bounces; a click lists them. `three="inline"` (the default) embeds the vendored
+three.js (MIT, `third_party/three/`), so the page opens offline (about 0.8 MB); with the package installed away from
+this repository there is no vendored copy and the page loads three.js from its pinned CDN (the returned facts say so).
+
+The hooks are opt-in and the records are bit for bit those of the same run without them
+(`tests/python/test_scene_view_api.py`): `run_scenario_with_view` takes `run_scenario`'s arguments and keeps the
+provider the run built (the rays drawn are that provider's, called again for the ping's targets from its caches);
+a processing-chain file takes `source: {type: scenario, name: ..., scene_view: out/view.html}` (or
+`scene_view: {path: ..., ping: all, three: cdn}`; `gpusonar/pipeline.py`); `ping` is an index, a list or `all`
+(`<page>.ping<NNN>.html` each). From a record file the rays are made again by the tier's provider from the config the
+file stores (the same settings). Measured here (2026-12-08, 4-core CPU, `fls_120k_thermocline` one ping without
+reverberation or noise): 3.5 s for the run, the page and the check, the page 816 kB inline, the sidecar 156 kB.
+
+What failed first: the 13 `refracted` scenes' committed pages draw no ray at all (the trace had no path for that tier),
+and the 35 `eigenray` pages say "Bellhop ray file" although the scenes run the own tracer since D-361; both are fixed
+in the code (the refracted tier's own curved paths, the own tracer's rays labelled as such) and wait for the pages
+to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -925,6 +967,7 @@ The environment built here is the same mapping a YAML file gives (`tests/python/
 | 12 API | yes | no | no | no | no | 11 s |
 | 13 Own depth by reach | yes | no | no (the shelf); yes for the profile sites | no | no | not timed alone (a shared machine) |
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
+| 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

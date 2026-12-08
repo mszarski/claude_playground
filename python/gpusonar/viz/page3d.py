@@ -314,6 +314,8 @@ def write_page(trace: dict, path: str, three: str | None = None, max_rays: int =
     data, blob = fit_data(trace, DATA_BUDGET, max_rays, max_pairs)
     data["links"] = {"png": png if png is not None else f"{trace['scenario']}.png", "index": index}
     data["chain"] = trace.get("chain")          # its own budget (viz/chain.py CHAIN_BUDGET), not the rays'
+    data["rays_by"] = trace.get("rays_by")      # which program made the rays (viz/trace.py ray_maker; sonar-0wl2)
+    data["explain"] = trace.get("explain")      # "what you are looking at" (viz/view.py explain_trace), a few kB
     if data["chain"] is not None:
         data["links"]["chain_png"] = f"{trace['scenario']}.chain.png"
     blob = json.dumps(data, separators=(",", ":"))

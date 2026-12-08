@@ -99,7 +99,7 @@ on the shipped scenes is in `docs/RESULTS.md` ("Equivalence across families") an
 9. **Bellhop3D silently ignores altimetry.** propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field. Evidence: `python/gpusonar/sim/bellhop3d.py:478`, `python/gpusonar/sim/bellhop.py:406`. Proposed fix: refuse altimetry under eigenray3d. **Status:** done (sonar-kvjc): REFUSED (E18).
 10. **The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option.** FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping. Evidence: `python/gpusonar/live.py:161`, `python/gpusonar/recon/fls.py:150`, `python/gpusonar/recon/sas.py:333`. Proposed fix: port recon/profile.py tables to the live chain's backprojection (both engines), opt-in. **Status:** done (D-353, D-359, D-362, D-370): chain.imaging_profile: {mode: scene} enabled across all 23 shipped backprojection deploy files on Host, CUDA (+ cuda_graph) and Metal* (< 5 ms flat fast path, 59.9 ms cold / 81.0 ms L4 12 km); sweep_bank fusion tracked in LIVE-1.
 11. **22 scenes put z = 0 at the seabed, not the sea surface.** every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it. Evidence: `python/gpusonar/sim/propagation.py:1297`, `python/gpusonar/sim/scene.py:583`. Proposed fix: refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header. **Status:** done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z moved by the depth (tests/python/test_surface_frame.py).
-12. **Stale labels say the refracted tier is NumPy only.** both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted. Evidence: `python/gpusonar/viz/trace.py:752`, `python/gpusonar/sim/propagation.py:1278`, `python/gpusonar/sim/engine.py:32`. Proposed fix: change the three texts (the pages then need redrawing). **Status:** done (sonar-kvjc): texts changed (E30, E31, E50).
+12. **Stale labels say the refracted tier is NumPy only.** both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted. Evidence: `python/gpusonar/viz/trace.py:890`, `python/gpusonar/sim/propagation.py:1278`, `python/gpusonar/sim/engine.py:32`. Proposed fix: change the three texts (the pages then need redrawing). **Status:** done (sonar-kvjc): texts changed (E30, E31, E50).
 <!-- /system_summary:findings -->
 
 Scenario-level facts from the tree (computed per scenario):
@@ -242,7 +242,7 @@ Bellhop3D run on the CPU as processes.
 - [E27] `python/gpusonar/live.py:161`
 - [E28] `python/gpusonar/fls3d.py:916`
 - [E29] `python/gpusonar/sim/engine.py:7`
-- [E30] `python/gpusonar/viz/trace.py:752`
+- [E30] `python/gpusonar/viz/trace.py:890`
 - [E31] `python/gpusonar/sim/propagation.py:1278`
 - [E32] `python/gpusonar/sim/bellhop.py:1157`
 - [E33] `tests/python/test_sparc_oracle.py:485`
@@ -367,8 +367,8 @@ never linked (`docs/OPEN_SOURCE.md`); PyRAM is imported by tests only.
 | Part | Independent check | Own-code checks |
 | --- | --- | --- |
 | `image_source` tier | Bellhop on a Pekeris waveguide (coherent TL 0.06 dB median, 0.4 dB worst, `handoff/SIMULATION.md` section 3); SPARC (fluid and layered bottoms, `test_sparc_oracle.py`); BOUNCE for the layered coefficient (2.1e-6, `ARCHITECTURE.md`) | NumPy against C++ (`test_sim_cpp.py`) |
-| `refracted` tier | Bellhop at nodes (120 and 330 kHz, `test_refraction.py`); SPARC at 1 to 1.5 kHz (two strict expected failures, E33, E34) | closed forms, Fermat, engines equal to 3.3e-16 s (`test_refraction_cpp.py`) |
-| `eigenray`, `eigenray3d` tiers | Bellhop and Bellhop3D are the model; their own correctness is taken from the Acoustics Toolbox, not re-validated (`viz/trace.py` source table); 2-D against 3-D over a seamount (`test_seamount_3d.py`); bellhopcxx / bellhopcuda against Fortran (`test_bellhop_programs_equal.py`) | the grid lookup and its first-order correction (E32) |
+| `refracted` tier | Bellhop at nodes (120 and 330 kHz, `test_refraction.py`); SPARC at 1 to 1.5 kHz (E33, E34: both pass since D-366, the KMAH count and the duct regularisation; slow, `GPUSONAR_SLOW_ORACLES=1`) | closed forms, Fermat, engines equal to 3.3e-16 s (`test_refraction_cpp.py`) |
+| `eigenray`, `eigenray3d` tiers | the `eigenray` tier's paths are our own tracer's (`paths: own`, D-361, the default since D-379), held to a parity gate on all 35 scenes against converged Bellhop, the exact closed form or PyRAM (D-355, `test_own_rays_vs_bellhop.py`); Bellhop3D is the `eigenray3d` model, its own correctness taken from the Acoustics Toolbox, not re-validated (`viz/trace.py` source table); 2-D against 3-D over a seamount (`test_seamount_3d.py`); bellhopcxx / bellhopcuda against Fortran (`test_bellhop_programs_equal.py`) | the grid lookup and its first-order correction (E32) |
 | Range-dependent propagation | PyRAM PE (500 m windows within 1.42 dB, `ASSUMPTIONS_AND_REFERENCES.md` 6.2); KRAKEN normal modes (`test_kraken_crosscheck.py`) | |
 | `sediment` tier | none beyond the J&R formulas it implements (`PHYSICS_NOTES.md` Sec. 31) | both engines equal |
 | Reverberation | TR 0702's own figures (`ASSUMPTIONS_AND_REFERENCES.md` 4.1); measured channels for time spreading (UACR, Watermark, Smart Ocean; never committed) | NumPy against C++ (`reverb_reference.py`) |
@@ -383,7 +383,7 @@ elevation from stacked rows on real data; the classifier; the `sediment` tier's 
 any measured target strength; reverberation absolute levels at the owner's sites (Lambert strengths are
 placeholders, `configs/sonars` and the scenario headers); Bellhop's own output (taken as the reference); every
 hardware fact flagged `unconfirmed`; Metal (never compiled); Jetson and DGX Spark builds; Sensor Bridge on
-bare-metal hardware. The two `refracted` faults (E33, E34) are known wrong and open (`sonar-qxbw`, `sonar-ljvs`).
+bare-metal hardware. The two `refracted` faults SPARC found (E33, E34) were fixed in D-366 (`sonar-qxbw`, `sonar-ljvs`).
 
 ## 9. What is missing, or must be true, before sea trials (no other document states these together)
 
@@ -408,8 +408,9 @@ Ours, from this sweep; each is a statement of what the tree lacks, not a measure
    ping (finding 10) and the 12 km depth rests on a climatological profile (`docs/handoff/README.md` risk 2).
 7. **The projector's measured source level and directivity** (Neptune T170, levels unconfirmed above 6 kHz and over
    its duty rating, `docs/handoff/README.md`), and the direct-sound overload recovery of the front end.
-8. **A decision on Bellhop in the deployed path:** the deployed chain does not run Bellhop, but the depth planner
-   and every 12 km result do; the trial plan should say which numbers came from Bellhop paths.
+8. **Which numbers came from which path maker:** the deployed chain does not run Bellhop; the 12 km scenes run the
+   own tracer since D-361, but the depth planner over stratified profiles still runs Bellhop (D-379) and results made
+   before D-361 (the D-354 gallery among them) came from Bellhop paths; the trial plan should say which is which.
 9. **Metal compiled once, or Metal removed from the trial configuration:** `auto` picks Metal on Apple hardware and
    it has never been compiled.
 10. **Real-time margins measured on the trial computer** (Jetson or DGX Spark never run; Sensor Bridge only in

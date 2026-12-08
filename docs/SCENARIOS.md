@@ -1,7 +1,7 @@
 # Realistic scenarios, mode by mode
 
 Every mode of the suite has scenarios with extended scenes, run end to end: simulate,
-condition, (estimate motion,) image, (detect and track). Every one of the **128** scenario
+condition, (estimate motion,) image, (detect and track). Every one of the **132** scenario
 files in `configs/scenarios` is catalogued visually in [`SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md)
 with four per-scenario artefacts (plus the gallery's result figures and animations), all made
 from its YAML file:
@@ -1089,11 +1089,11 @@ Made by: `PYTHONPATH=python python3 tools/sst_validation.py --out docs/figures/s
 ## Every scenario file
 
 All 132 files in `configs/scenarios`, one line each (with side-by-side geometry, 3-D beam &
-scene, 2-D ray/signal and interactive 3-D WebGL links for all 128 in
+scene, 2-D ray/signal and interactive 3-D WebGL links for all 132 in
 [`SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md)). "Gallery" means `tools/gallery.py` runs
-it and the sections above show its figure and numbers. A scenario marked "needs Bellhop"
-runs at the `eigenray` tier and is skipped, with its tests, when `GPUSONAR_BELLHOP` is not
-set. **All 132 of 132** scenario files now have (2026-12-04; the 24 FLS scenes moved to a Mills cross were redrawn in the
+it and the sections above show its figure and numbers. The 35 `eigenray`
+scenarios run our own 2-D tracer (`paths: own`, D-361; the default since D-379) and need no Bellhop; only the six
+`eigenray3d` scenarios need Bellhop3D (`GPUSONAR_BELLHOP3D`), and `paths: bellhop` callers Bellhop (`GPUSONAR_BELLHOP`). **All 132 of 132** scenario files now have (2026-12-04; the 24 FLS scenes moved to a Mills cross were redrawn in the
 second documentation sweep, `sonar-l9cf`, their pages on the host with the NumPy engine): (1) a 2-D geometry diagram in
 `docs/scenarios/<name>.png` (`tools/scenario_diagrams.py`, resolving site environments and
 sea states, one-way sources, mirror walls, short-range dual windows, pulse trains,

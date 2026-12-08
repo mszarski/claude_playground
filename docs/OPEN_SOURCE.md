@@ -430,6 +430,8 @@ embedded 0.74 to 0.89 MB; loading from the CDN 44 to 200 kB. Limits held by the 
 The optional browser check (`tools/page3d_check.js`) uses the Playwright package and its Chromium where they are
 installed (not a dependency of the suite: the test skips without them).
 
+Added 2026-12-08 (`sonar-0wl2`): `gpusonar.viz.view.save_scene_view` and `run_scenario_with_view` write the same page from any run, with `three="inline"` as their default: the same vendored file, embedded by `viz/page3d.py` (still the only module that names it); no new dependency. Installed away from this repository the file is absent and the page loads three.js from the pinned CDN, which the returned facts state.
+
 ### 3.15 Wave 1/2 open-source, wave-oracle and public ocean-feed ledger (2026-12-02)
 
 Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-302:
@@ -607,7 +609,9 @@ the fuller rows).
 exactly the rules of `bellhopcxx` (section 3.16 table): a separate process, never linked, nothing of it copied or
 committed; named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently; found on PATH it is a fallback after
 Fortran and after `bellhopcxx` (nothing new preferred silently), warned once, recorded as `program`, refused under
-`GPUSONAR_BELLHOP_NO_FALLBACK=1`. Fortran Bellhop stays the default: with it configured nothing changes.
+`GPUSONAR_BELLHOP_NO_FALLBACK=1`. Fortran Bellhop stays the default: with it configured nothing changes. (Since D-361 and D-379 the
+`eigenray` tier's default path maker is our own tracer, `paths: own`; "the default" here is among the Bellhop programs that
+`paths: bellhop`, `eigenray3d` and the oracles run.)
 
 - **Pinned commit:** d28b2173c51281905963ccd6612c36015da4b623 (the HEAD of section 2c's row). It built as it is, CPU and
   CUDA, in `nvidia/cuda:12.6.3-devel-ubuntu24.04` on an A10G (`tools/build_oracles.sh --bhc`; jobs
