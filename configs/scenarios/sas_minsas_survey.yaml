@@ -40,7 +40,8 @@ scene:
 # Paths more than 40 dB down both beam patterns are not synthesised (most of the seabed
 # is outside the 3.5 degree transmit beam of any one ping).
 synthesis: {beam_floor_db: -40.0}
-# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# Receiver noise (sonar-2djs): ambient noise from the full Wenz four-term fit, its thermal term Mellen (1952),
+# -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7) (sim/noise.py, via secondary; thermal
 # above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
 # through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
 receiver:

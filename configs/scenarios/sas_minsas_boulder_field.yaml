@@ -25,7 +25,8 @@ scene:
   - {type: rocks, label: boulders, x_range: [3.0, 29.0], y_range: [40.0, 63.0], depth: 40.0, count: 45, radius_range: [0.15, 0.9],
      density: 90.0, mu_db: -14.0}
 synthesis: {beam_floor_db: -40.0}
-# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# Receiver noise (sonar-2djs): ambient noise from the full Wenz four-term fit, its thermal term Mellen (1952),
+# -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7) (sim/noise.py, via secondary; thermal
 # above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
 # through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
 receiver:
