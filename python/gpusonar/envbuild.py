@@ -69,7 +69,7 @@ from . import environment as _env
 
 # --- the water ------------------------------------------------------------------------------------------------
 
-SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin", "del_grosso", "chen_millero", "chen_millero_ipts68")
+SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin", "del_grosso", "chen_millero", "chen_millero_ipts68", "leroy_2008")
 DEL_GROSSO_PRESSURES = ("gauge", "absolute")
 DBAR_PER_KG_CM2 = 9.80665          # 1 kgf/cm^2 = 98.0665 kPa (definition of the kilogram-force)
 STANDARD_ATMOSPHERE_DBAR = 10.1325  # 101.325 kPa (definition)
@@ -192,11 +192,59 @@ def chen_millero_sound_speed(temperature_c, salinity_psu=35.0, pressure_bar=0.0,
     return float(out) if out.ndim == 0 else out
 
 
+# Del Grosso (1974) NRL II on ITS-90: Wong and Zhu (1995) eq. (2) with the coefficients of their Table II, p. 1733
+# (confirmed; sonar-z25q). Same 19 terms as `del_grosso_sound_speed` (Del Grosso 1974 p. 1084, IPTS-68); P in kg/cm^2
+# gauge as Del Grosso states it ("P is in kilograms per square centimeter gauge", p. 1084). Wong and Zhu's Table IV
+# check values are printed against P in bars: they convert with 1 bar = 1.019716 kg/cm^2 (p. 1732).
+DEL_GROSSO_ITS90 = (1402.392, 0.5012285e1, -0.551184e-1, 0.221649e-3, 0.1329530e1, 0.1288598e-3, 0.1560592, 0.2449993e-4,
+                    -0.8833959e-8, -0.1275936e-1, 0.6353509e-2, 0.2656174e-7, -0.1593895e-5, 0.5222483e-9, -0.4383615e-6,
+                    -0.1616745e-8, 0.9688441e-4, 0.4857614e-5, -0.3406824e-3)
+KG_CM2_PER_BAR = 1.019716          # Wong and Zhu (1995) p. 1732
+
+
+def del_grosso_its90_sound_speed(temperature_c, salinity_psu=35.0, pressure_kg_cm2=0.0):
+    """Del Grosso's NRL II on ITS-90 (Wong and Zhu 1995 Table II; confirmed), m/s; t90 deg C, S ppt, P kg/cm^2 gauge.
+    Terms in the order of Wong and Zhu's eq. (2): C000, Ct1-3, Cs1-2, Cp1-3, Cst, CtP, Ct2P2, CtP2, CtP3, Ct3P, Cs2P2,
+    Ct2S, Cs2tP, CtSP."""
+    t, s, p = (np.asarray(v, dtype=float) for v in (temperature_c, salinity_psu, pressure_kg_cm2))
+    k = DEL_GROSSO_ITS90
+    out = (k[0] + k[1] * t + k[2] * t**2 + k[3] * t**3 + k[4] * s + k[5] * s**2 + k[6] * p + k[7] * p**2 + k[8] * p**3
+           + k[9] * s * t + k[10] * t * p + k[11] * t**2 * p**2 + k[12] * t * p**2 + k[13] * t * p**3 + k[14] * t**3 * p
+           + k[15] * s**2 * p**2 + k[16] * t**2 * s + k[17] * s**2 * t * p + k[18] * t * s * p)
+    return float(out) if out.ndim == 0 else out
+
+
+# Leroy, Robinson and Goldsmith (2008), J. Acoust. Soc. Am. 124 (5), 2774-2782, eq. (2), p. 2779 (confirmed; sonar-z25q):
+# T deg C (ITS-90; their eq. (1): T90 = 0.99975 T68), S per mil, Z depth in m, Phi latitude in deg. Stated: within
+# +-0.2 m/s of NRL II (S > 30) or of the Belogol'skii-UNESCO merged equation (lower salinity) in all oceans and seas
+# below 42 per mil (pp. 2775, 2781); hot brine spots excluded.
+LEROY_2008_RANGE = {"temperature_c": (-2.0, 35.0), "salinity_psu": (0.0, 42.0), "depth_m": (0.0, 12000.0), "lat_deg": (-90.0, 90.0)}
+
+
+class Leroy2008RangeWarning(UserWarning):
+    """Leroy et al. (2008) evaluated outside the seawater it was fitted to (S above 42 per mil, depth beyond 12 km, T
+    outside -2 to 35 deg C: the ranges of their Fig. 1 and Tables II-V)."""
+
+
+def leroy_2008_sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, lat_deg=30.0):
+    """Leroy et al. (2008) eq. (2), m/s. Warns (Leroy2008RangeWarning) outside the fitted water; evaluates anyway."""
+    import warnings
+    t, s, z, lat = (np.asarray(v, dtype=float) for v in (temperature_c, salinity_psu, depth_m, lat_deg))
+    for name, v in (("temperature_c", t), ("salinity_psu", s), ("depth_m", z), ("lat_deg", lat)):
+        lo, hi = LEROY_2008_RANGE[name]
+        if np.any(v < lo) or np.any(v > hi):
+            warnings.warn(f"Leroy et al. (2008): {name} outside {lo:g} to {hi:g}", Leroy2008RangeWarning, stacklevel=2)
+    out = (1402.5 + 5.0 * t - 5.44e-2 * t**2 + 2.1e-4 * t**3 + 1.33 * s - 1.23e-2 * s * t + 8.7e-5 * s * t**2
+           + 1.56e-2 * z + 2.55e-7 * z**2 - 7.3e-12 * z**3 + 1.2e-6 * z * (lat - 45.0) - 9.5e-13 * t * z**3
+           + 3e-7 * t**2 * z + 1.43e-5 * s * z)
+    return float(out) if out.ndim == 0 else out
+
 def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "mackenzie", lat_deg: float = 30.0,
                 del_grosso_pressure: str = "gauge"):
     """Sound speed (m/s) by a named formula: `mackenzie` (acoustics.sound_speed), `teos10_poly`
     (environment_feeds.seawater_sound_speed), `medwin`, `chen_millero` (Wong and Zhu 1995, ITS-90; sea pressure in bars),
-    `chen_millero_ipts68` (Chen and Millero 1977 as printed, IPTS-68) or `del_grosso` (depth -> sea pressure by Saunders 1981 at
+    `chen_millero_ipts68` (Chen and Millero 1977 as printed, IPTS-68), `leroy_2008` (Leroy et al. 2008 eq. (2), depth and
+    `lat_deg` directly) or `del_grosso` (depth -> sea pressure by Saunders 1981 at
     `lat_deg`, in kg/cm^2; `del_grosso_pressure` "gauge" (ours, the default) or "absolute" (plus one atmosphere, as
     J&R print it)). Note on the reference (owner, 2026-12-08, sonar-umqd): the book (Jensen et al. 2011, App. B.5)
     prints "absolute"; gauge stays the default because it agrees with the tree's TEOS-10 75-term polynomial, which
@@ -211,6 +259,8 @@ def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "m
         if del_grosso_pressure == "absolute":
             p_dbar = p_dbar + STANDARD_ATMOSPHERE_DBAR
         return del_grosso_sound_speed(temperature_c, salinity_psu, p_dbar / DBAR_PER_KG_CM2)
+    if formula == "leroy_2008":                   # depth and latitude directly (no pressure conversion)
+        return leroy_2008_sound_speed(temperature_c, salinity_psu, depth_m, lat_deg)
     if formula in ("chen_millero", "chen_millero_ipts68"):
         from .environment_feeds import pressure_from_depth_dbar
         p_bar = np.asarray(pressure_from_depth_dbar(depth_m, lat_deg), dtype=float) * BAR_PER_DBAR
