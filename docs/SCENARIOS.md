@@ -1324,8 +1324,8 @@ need Bellhop and keep twelve arrivals.
 ### Water that changes with range (D-110; `tools/ssp_range_study.py`)
 
 The profiles are **illustrative**; nobody measured them. Range is horizontal distance from
-the sonar, the same on every bearing. All need Bellhop, keep twelve arrivals and reflect
-eigenrays from a flat surface.
+the sonar, the same on every bearing. All run the `eigenray` tier, keep twelve arrivals and take the
+site's wind at the surface (since sonar-h8wx; the surface grazing angle from the local profile, approximate where the water changes with range).
 
 | Scenario | What it is | Views |
 | --- | --- | --- |

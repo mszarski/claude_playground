@@ -11,7 +11,8 @@
 #     assumption: nothing measured it);
 #   - a calm night's noise with the tail of the quieter hydrophone there (level of a 1.9 m/s wind without shipping, K-distributed,
 #     shape 3.5). Near machinery the same site read 63 dB re 1 uPa^2/Hz, flat: `ambient_noise: {level_db: 63}`.
-# The surface is flat (measured: a mirror at 6 kHz that night). `own_ping_db` (the basin's answer to the ping itself) is NOT set:
+# The surface was a mirror at 6 kHz that night (measured); the eigenrays take the site's 1.9 m/s wind at the surface (sonar-h8wx:
+# the owner's "Add wind", 2026-12-08), which keeps that mirror within 1 dB of coherent loss on the target's surface paths. `own_ping_db` (the basin's answer to the ping itself) is NOT set:
 # nothing measured it at the source; tools/fjord_rehearsal.py runs it as a what-if.
 # Every depth, the target and the seabed are placeholders for a trial site that is not chosen.
 name: fjord_testauv_trial_1row
@@ -42,7 +43,6 @@ propagation:
   range_step: 5.0
   depth_step: 1.0
   max_arrivals: 12
-  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {position: [0, 0, 10.0], rpy: [0.0524, 0.0175, 0], velocity: [1.0, 0, 0], rates: [0.0349, 0, 0]}   # rolled 3 deg, rolling 2 deg/s
 pings: {count: 4, interval: 3.0}
 scene:
@@ -52,5 +52,3 @@ receiver:
   adc: false
   ambient_noise: {model: wenz, statistics: {model: k, shape: 3.5}}     # wind and shipping: the environment's
 seed: 21
-environment_overrides:
-  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (the noise uses it); as written, so that the record does not change"

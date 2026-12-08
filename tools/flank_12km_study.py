@@ -263,8 +263,21 @@ def main(argv=None):
     ap.add_argument("--classes", action="store_true", help="only the target-class cases (ship at depth, submerged mover, cylinder): written under class_cases, the rest of the file kept")
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
+    ap.add_argument("--flat-surface", action="store_true", help="the eigenray scenes with the flat surface of before sonar-h8wx (propagation.wind_speed: 0), for a before -> after comparison")
     ap.add_argument("--out", help="the JSON to write (and, with --merge or --classes, to start from; default docs/design/flank_12km.json)")
     args = ap.parse_args(argv)
+    if args.flat_surface:
+        # sonar-h8wx: the scenes take the site's wind on their eigenrays; this puts back the flat surface of before, for a
+        # before -> after comparison on one tree
+        global load_scenario_config
+        _load = load_scenario_config
+
+        def load_scenario_config(name, *a, **k):
+            cfg = _load(name, *a, **k)
+            if cfg.get("fidelity") == "eigenray":
+                cfg.setdefault("propagation", {})["wind_speed"] = 0.0
+                cfg.setdefault("environment_overrides", {})["propagation.wind_speed"] = "flank_12km_study.py --flat-surface: the flat eigenray surface of before sonar-h8wx"
+            return cfg
     global BACKEND, SIM_BACKEND
     BACKEND, SIM_BACKEND = args.backend, args.sim_backend
     have = find_bellhop() is not None

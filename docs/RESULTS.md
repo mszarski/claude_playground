@@ -299,7 +299,8 @@ target two detections at long range: a target 150 m deep seen from 225 m on the 
 6047.7 m, 13.2 dB beside 6008.0 m, 23.4 dB (ping 2 of 2); at 12 km 12029.4 m, 13.6 dB beside 12004.0 m, 31.5 dB (ping 1 of
 2); with `propagation.wind_speed: null` one detection on every ping (6007.9 to 6008.0 m, 23.3 to 23.9 dB; 12004.0 m, 31.7 to
 31.8 dB). It is the incoherent tail of the surface paths, spread tens of milliseconds after them. No shipped long-range
-scene shows it as shipped: the 12 km scenes run Bellhop with a stated flat surface; the controlled chain cases built on them
+scene showed it as shipped then: the 12 km scenes ran their eigenrays with a stated flat surface (dropped since sonar-h8wx: they
+take the site's wind; section "The site's wind on the long-range eigenray scenes"); the controlled chain cases built on them
 (`tests/python/test_detector.py`, `test_multipath_depth.py`, `test_refraction_rays.py`) now state that flat surface. (0b)
 The shipped `flank_face_2row_shallow` (image_source, 5 m/s) loses its target on the fourth of four pings in the
 wide-elevation chain of `tests/python/test_elevation.py` (below threshold; 15.3 dB with the flat surface); pings 2 and 3
@@ -356,6 +357,37 @@ The other fixes moved no shipped record: no shipped scene has an environment bub
 `time_spread.surface.bubble_loss_db`, and no shipped Bellhop scene has an inline bottom with shear or layers
 (`tests/python/test_site_equivalence.py` holds both). Warnings now said on loading, moving nothing: seven free_field scenes
 with a site bed (`docs/SYSTEM_SUMMARY.md` section 2).
+
+## The site's wind on the long-range eigenray scenes (sonar-h8wx, 2026-12-08)
+
+The owner's decision ("Add wind"): the 24 long-range `eigenray` scenes that reflected their eigenrays from a flat,
+lossless surface by a stated override (`propagation.wind_speed: 0.0` under `environment_overrides`) take the site's
+wind as every other scene does (D-351's default `time_spread.surface`: the coherent part exp(-Gamma^2) of the intensity
+stays on the ray, the rest arrives as taps spread after it). Source: `tools/eigenray_wind_paths.py` →
+`docs/benchmarks/eigenray_wind_h8wx.json` (ours, simulated; host, NumPy driver over the C++ `own_rays` tracer; one-way,
+platform to the scene's first point, incoherent sums of |amplitude|^2).
+
+**What got worse, first.** The coherent intensity of the arrivals that touch the surface falls, one way, by:
+`flank_12km_ocean_front` -9.98 dB (every one of its 20 arrivals touches the surface), `ssp_thermocline_static_trial_3row`
+-8.36, `flank_patrol_doppler_tone` -6.14, `flank_patrol` and its two other Doppler variants -5.98, `flank_env_gravel_30m`
+-5.03, `flank_far_mover` (and `_doppler`) -4.74, `ssp_front_testauv_trial_1row` -4.18, `flank_env_deep_silt_1000m`
+-3.24, `flank_12km_large_submerged_tone` -3.05, `flank_12km` (and `_2row`, `_3row`, `_doppler`, `_two_ships`) -2.92,
+`flank_12km_large_submerged` -2.90, `ssp_front_static_trial_2row` -2.31, `flank_env_winter_sand_200m` -2.30, the three
+`fjord_*` scenes (1.9 m/s) -0.97 / -0.53 / -0.39, `flank_env_summer_mud_60m` -0.15. Two-way, an echo's coherent
+surface-path loss is about twice that. The coherent sum of all arrivals falls by -0.02 (`flank_env_summer_mud_60m`)
+to -9.98 dB (`flank_12km_ocean_front`); -2.63 dB on `flank_12km`.
+
+**What did not move.** All intensity including the incoherent taps moves by -0.63 to +0.30 dB (`flank_12km` -0.07 dB):
+the wind's model redistributes the surface paths' energy into a tail behind each arrival rather than removing it
+(TR 0702's split, `confirmed`; no bubble loss at these sites). The arrivals without a surface bounce do not move (0.00 dB).
+So the "14 dB more each way than spherical spreading" of `docs/handoff/OUTPUTS.md` 1.8 (a flat-surface Bellhop
+incoherent loss, `docs/design/flank_range_study.json`) is not contradicted in energy; what changes is how much of it
+arrives coherently on the specular delays the matched filter and detector see.
+
+**Not measured here (too slow for one CPU core).** One ping of `flank_12km` through `tools/flank_12km_study.py`
+`measure` did not finish in 11.5 minutes on one core, so the 12 km detection margin through the chain (the median SNR
+of 27.5 / 26.5 / 25.7 dB with one, two and three rows in `docs/design/flank_12km.json`, made from Bellhop paths before
+D-361) is NOT re-measured; it is owed as a GPU run (sonar-h8wx report). No figure or gallery number is regenerated.
 
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 

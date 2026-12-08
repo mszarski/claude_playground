@@ -538,8 +538,8 @@ def test_a_submerged_target_with_a_resolved_surface_echo_is_one_detection_and_on
     cfg["propagation"] = {"surface_z": 0.0, "bottom_z": None, "max_order": 1,
                          # sonar-kvjc: the flat surface this case is built on, stated. Its purpose is the grouping of the
                          # resolved image arrivals (direct and surface paths) into one detection and the depth read
-                         # from their delays; the scenario it comes from (flank_12km) states a flat surface for its
-                         # eigenrays too. With the site's wind as the default time_spread.surface, the surface paths'
+                         # from their delays (the scenario it comes from, flank_12km, stated a flat surface for its
+                         # eigenrays too until sonar-h8wx; it takes the site's wind now). With the site's wind as the default time_spread.surface, the surface paths'
                          # incoherent tail forms a second detection 40 m (6 km) / 25 m (12 km) behind, 10 to 18 dB down
                          # (measured, docs/RESULTS.md "Equivalence across families").
                          "wind_speed": None}

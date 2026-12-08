@@ -589,7 +589,8 @@ FINDINGS = [
      "site wind_speed (or sea_state) sets surface reverberation and noise but the bounce paths keep R = -1 unless the scene adds time_spread.surface; the Bellhop tiers apply the coherent loss (E11, E12)",
      "apply acoustics.surface_coherent_reflection per surface bounce in ImageSourceProvider / RefractedProvider (opt-in key), or warn that the paths are flat",
      "done (sonar-kvjc): on by default on every tier with a surface as time_spread.surface (E70; the shipped image_source scenes of "
-     "section 2 moved, docs/RESULTS.md; no Bellhop scene moved: each windy one states a flat surface); coherent-only by "
+     "section 2 moved, docs/RESULTS.md; no Bellhop scene moved then: each windy one stated a flat surface, an override the 24 "
+     "long-range eigenray scenes dropped in sonar-h8wx, the owner's 2026-12-08 decision); coherent-only by "
      "`propagation.surface_loss: coherent`, flat by `propagation.wind_speed: null`; WARNED with tilted planes (E58)"),
     ("free_field drops a site bed without a word",
      ["E1"],

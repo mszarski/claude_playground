@@ -36,7 +36,6 @@ propagation:
   range_step: 20.0
   depth_step: 2.0
   max_arrivals: 32
-  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {position: [0, 0, 30.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
 pings: {count: 6, interval: 12.0}
 scene:
@@ -55,5 +54,3 @@ receiver:
   adc: false
   ambient_noise: {level_db: 45.0}
 seed: 17
-environment_overrides:
-  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as in flank_patrol"
