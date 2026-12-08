@@ -71,7 +71,7 @@ belongs to the bin; the paper prints ranges only).
 | the bands meet at 10 kHz (all cells but item 0.1) | Sec. V.E's purpose for Table V | worst 1.9 dB | 2.5 dB |
 | monotonic in R, 1-10 kHz; 10-20 kHz above 10 mm/h | Secs. IV, V.D | yes; yes except the 6-8 m/s row (item 0.1) | sign |
 | rain 0, absent or null: spectrum and record bit-identical | opt-in | equal | bits |
-| record noise spectrum level, flank_rain_25mmh without target, 1.6-8.4 kHz, both engines | the model | see the report | 0.4 dB |
+| record noise spectrum level, flank_rain_25mmh without target, 1.6-8.4 kHz, both engines | the model | worst 0.110 dB (both engines) | 0.4 dB |
 | SNR drop against noise rise in the pulse band, 25 and 100 mm/h | equal | 12.55 / 12.41 dB, 23.27 / 23.18 dB | 1 dB |
 
 ## 4. Not used
