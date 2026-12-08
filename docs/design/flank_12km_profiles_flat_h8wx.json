@@ -1,0 +1,3421 @@
+{
+ "bellhop": true,
+ "eigenray_cases_run": true,
+ "surface": "flat (shipped)",
+ "ship": "five points of +18 dB over 120 m at 4 m depth, crossing at 6 m/s (the flank_12km scenario's)",
+ "cases": {
+  "flank_12km_summer_profile: 100 m over sand, depth-varying profile, own paths": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 40.0,
+    "chain_seconds_per_ping": 0.11062371549996897,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 67.5,
+    "chain_seconds_per_ping": 0.20215820749945124,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 97.2,
+    "chain_seconds_per_ping": 0.2478470189998916,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 0
+    }
+   }
+  },
+  "flank_12km_winter_profile: 100 m over sand, depth-varying profile, own paths": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 39.2,
+    "chain_seconds_per_ping": 0.10875843049871037,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 38.84855963,
+      "detections": 1,
+      "range_error_m": -9.14511174490508,
+      "bearing_error_deg": -0.19569598840018143,
+      "first_range_error_m": -5.92151329090666,
+      "extent_m": 106
+     },
+     {
+      "detected": true,
+      "snr_db": 37.85134594,
+      "detections": 1,
+      "range_error_m": -7.757529436670666,
+      "bearing_error_deg": -0.23487662545841914,
+      "first_range_error_m": -5.6587638420242,
+      "extent_m": 106
+     },
+     {
+      "detected": true,
+      "snr_db": 38.66092924,
+      "detections": 1,
+      "range_error_m": -6.2011310184134345,
+      "bearing_error_deg": -0.16523040002029354,
+      "first_range_error_m": -3.24551280299238,
+      "extent_m": 118
+     },
+     {
+      "detected": true,
+      "snr_db": 36.82311076,
+      "detections": 1,
+      "range_error_m": -4.520561494067806,
+      "bearing_error_deg": -0.27776224033039076,
+      "first_range_error_m": -2.68472461919373,
+      "extent_m": 104
+     },
+     {
+      "detected": true,
+      "snr_db": 37.45294193,
+      "detections": 1,
+      "range_error_m": -3.408636036600001,
+      "bearing_error_deg": -0.11127222575237827,
+      "first_range_error_m": -1.9785113132675178,
+      "extent_m": 120
+     },
+     {
+      "detected": true,
+      "snr_db": 35.90565931,
+      "detections": 1,
+      "range_error_m": -2.235504320478867,
+      "bearing_error_deg": -0.5025785986870202,
+      "first_range_error_m": -1.1281276037589123,
+      "extent_m": 104
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 37.652143935,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.378795576,
+      "vx": -6.378655165,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.37879557607903,
+     "heading_error_deg": -0.38016293607727303,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 67.5,
+    "chain_seconds_per_ping": 0.2105168770031014,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 43.68450724,
+      "detections": 1,
+      "range_error_m": -9.398201744905236,
+      "bearing_error_deg": -0.21541951940018134,
+      "first_range_error_m": -5.92151329090666,
+      "extent_m": 192,
+      "elevation_deg": -0.3729020365,
+      "elevation_sigma_deg": 8.626149374,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.83589828,
+      "depth_sigma_m": 3037.521373,
+      "true_elevation_deg": 0.028584259758304458,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 41.42893621,
+      "detections": 1,
+      "range_error_m": -7.7564894366714725,
+      "bearing_error_deg": -0.2282159124584191,
+      "first_range_error_m": -5.6587638420242,
+      "extent_m": 236,
+      "elevation_deg": -0.3720079759,
+      "elevation_sigma_deg": 8.621443828,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.82633822,
+      "depth_sigma_m": 3033.896555,
+      "true_elevation_deg": 0.028605678430379824,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 40.95047618,
+      "detections": 1,
+      "range_error_m": -5.6967310184136295,
+      "bearing_error_deg": -0.1371906510202936,
+      "first_range_error_m": -3.24551280299238,
+      "extent_m": 238,
+      "elevation_deg": -0.3704291139,
+      "elevation_sigma_deg": 8.616877528,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.81277495,
+      "depth_sigma_m": 3031.152411,
+      "true_elevation_deg": 0.02862272443906715,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 40.22061213,
+      "detections": 1,
+      "range_error_m": -5.012641494067793,
+      "bearing_error_deg": -0.20009603333039072,
+      "first_range_error_m": -2.68472461919373,
+      "extent_m": 234,
+      "elevation_deg": -0.8239977178,
+      "elevation_sigma_deg": 8.61350223,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 18.84818498,
+      "depth_sigma_m": 3029.182958,
+      "true_elevation_deg": 0.028635374208763307,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 42.74986074,
+      "detections": 1,
+      "range_error_m": -3.6564060365999467,
+      "bearing_error_deg": -0.09705348855237828,
+      "first_range_error_m": -1.9785113132675178,
+      "extent_m": 280,
+      "elevation_deg": -0.373488502,
+      "elevation_sigma_deg": 8.61145087,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.83053929,
+      "depth_sigma_m": 3028.729036,
+      "true_elevation_deg": 0.028643610195633114,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 40.87759904,
+      "detections": 1,
+      "range_error_m": -2.2418943204793322,
+      "bearing_error_deg": -0.5432142970870202,
+      "first_range_error_m": -1.1281276037589123,
+      "extent_m": 222,
+      "elevation_deg": -0.3735853451,
+      "elevation_sigma_deg": 8.610947353,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.8306935,
+      "depth_sigma_m": 3028.42168,
+      "true_elevation_deg": 0.02864742095503637,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 41.189706195,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.388446747,
+      "vx": -6.38832595,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.3884467474272091,
+     "heading_error_deg": -0.35234613942431425,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 6,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 97.4,
+    "chain_seconds_per_ping": 0.24110848500276916,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 41.14536644,
+      "detections": 1,
+      "range_error_m": -9.395805188978557,
+      "bearing_error_deg": -0.1998716114001815,
+      "first_range_error_m": -5.921546745872547,
+      "extent_m": 106,
+      "elevation_deg": -0.03543546085,
+      "elevation_sigma_deg": 8.626189729,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 16.24739816,
+      "depth_sigma_m": 1958.770336,
+      "true_elevation_deg": 0.02890186260680748,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 38.05480813,
+      "detections": 2,
+      "range_error_m": -7.755332905804607,
+      "bearing_error_deg": -0.22061630745841931,
+      "first_range_error_m": -5.6587973199984845,
+      "extent_m": 108,
+      "elevation_deg": 0.05538180193,
+      "elevation_sigma_deg": 8.621739242,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 17.99267581,
+      "depth_sigma_m": 1906.227352,
+      "true_elevation_deg": 0.028923519264019485,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 37.36436344,
+      "detections": 2,
+      "range_error_m": -6.197394507489662,
+      "bearing_error_deg": -0.14120441102029346,
+      "first_range_error_m": -3.245546298845511,
+      "extent_m": 106,
+      "elevation_deg": 0.1932833091,
+      "elevation_sigma_deg": 8.617145048,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 21.28421725,
+      "depth_sigma_m": 1855.642861,
+      "true_elevation_deg": 0.028940754672716756,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 36.64479367,
+      "detections": 2,
+      "range_error_m": -5.012764997942213,
+      "bearing_error_deg": -0.20070786533039064,
+      "first_range_error_m": -2.68475812777433,
+      "extent_m": 104,
+      "elevation_deg": -0.7569905319,
+      "elevation_sigma_deg": 8.613781849,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 6.939435483,
+      "depth_sigma_m": 1816.260409,
+      "true_elevation_deg": 0.028953544995345217,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 38.09656133,
+      "detections": 2,
+      "range_error_m": -3.648599550111612,
+      "bearing_error_deg": -0.047185891752378306,
+      "first_range_error_m": -1.9785448294041998,
+      "extent_m": 120,
+      "elevation_deg": -0.1417678262,
+      "elevation_sigma_deg": 8.61164546,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 14.81825079,
+      "depth_sigma_m": 1962.28051,
+      "true_elevation_deg": 0.028961872493138318,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 36.04683056,
+      "detections": 1,
+      "range_error_m": -2.240687838449958,
+      "bearing_error_deg": -0.5353464906870202,
+      "first_range_error_m": -1.1281611222711945,
+      "extent_m": 120,
+      "elevation_deg": -0.1603284382,
+      "elevation_sigma_deg": 8.61096875,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 14.56199723,
+      "depth_sigma_m": 1952.162205,
+      "true_elevation_deg": 0.028965725594293317,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 37.709585785,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.360818098,
+      "vx": -6.36068497,
+      "depth_m": 14.87238772
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.36081809789635244,
+     "heading_error_deg": -0.37069474918469175,
+     "depth_m": 14.87238772,
+     "depth_sigma_m": 1071.254503,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1,
+     "multipath": 1
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 1
+    }
+   }
+  },
+  "flank_env_deep_silt_1000m at 12 km, Bellhop": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 5.2,
+    "chain_seconds_per_ping": 0.10646202600037213,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 50.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1,
+     "uncertain": 1
+    },
+    "later_arrivals": {
+     "tracks": 2,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 6.7,
+    "chain_seconds_per_ping": 0.21671659499770612,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 50.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1,
+     "multipath": 1
+    },
+    "later_arrivals": {
+     "tracks": 2,
+     "classified_multipath": 1
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 8.5,
+    "chain_seconds_per_ping": 0.24095889149975847,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 1,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 2,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 50.06666667,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1,
+     "multipath": 1
+    },
+    "later_arrivals": {
+     "tracks": 2,
+     "classified_multipath": 1
+    }
+   }
+  },
+  "flank_env_gravel_30m at 12 km, Bellhop": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 42.5,
+    "chain_seconds_per_ping": 0.10863153200261877,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 37.8588837,
+      "detections": 1,
+      "range_error_m": -9.149120262451106,
+      "bearing_error_deg": -0.22653257740018162,
+      "first_range_error_m": -7.920681537634664,
+      "extent_m": 46
+     },
+     {
+      "detected": true,
+      "snr_db": 37.06368851,
+      "detections": 1,
+      "range_error_m": -7.248517331194307,
+      "bearing_error_deg": -0.182736930458419,
+      "first_range_error_m": -3.6579315167309687,
+      "extent_m": 42
+     },
+     {
+      "detected": true,
+      "snr_db": 39.47450045,
+      "detections": 1,
+      "range_error_m": -4.197228417096994,
+      "bearing_error_deg": -0.14563750702029354,
+      "first_range_error_m": -1.244680033172699,
+      "extent_m": 40
+     },
+     {
+      "detected": true,
+      "snr_db": 37.55060982,
+      "detections": 1,
+      "range_error_m": -4.739528524794878,
+      "bearing_error_deg": -0.23563013233039065,
+      "first_range_error_m": -2.6838915329608426,
+      "extent_m": 42
+     },
+     {
+      "detected": true,
+      "snr_db": 38.62137089,
+      "detections": 1,
+      "range_error_m": -1.6634028277567268,
+      "bearing_error_deg": -0.14693161315237824,
+      "first_range_error_m": 0.022321960826957365,
+      "extent_m": 38
+     },
+     {
+      "detected": true,
+      "snr_db": 35.93795599,
+      "detections": 1,
+      "range_error_m": -2.238631000787791,
+      "bearing_error_deg": -0.5277497230870203,
+      "first_range_error_m": -5.127294270614584,
+      "extent_m": 44
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 37.70474676,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.442813418,
+      "vx": -6.44266219,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 8.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.44281341789371087,
+     "heading_error_deg": -0.3925695898175116,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 74.1,
+    "chain_seconds_per_ping": 0.1933185845009575,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 38.15680912,
+      "detections": 3,
+      "range_error_m": -10.878060262450163,
+      "bearing_error_deg": -0.09221772640018155,
+      "first_range_error_m": -7.920681537634664,
+      "extent_m": 46,
+      "elevation_deg": -0.3692565008,
+      "elevation_sigma_deg": 8.536429431,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 4.929470861,
+      "depth_sigma_m": 3005.609067,
+      "true_elevation_deg": 0.019056174050518616,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 37.77039317,
+      "detections": 1,
+      "range_error_m": -7.262987331194381,
+      "bearing_error_deg": -0.2749164284584191,
+      "first_range_error_m": -3.6579315167309687,
+      "extent_m": 42,
+      "elevation_deg": -0.3749882348,
+      "elevation_sigma_deg": 8.529819194,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 5.4830606,
+      "depth_sigma_m": 3001.115567,
+      "true_elevation_deg": 0.01907045316721138,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 39.23971845,
+      "detections": 2,
+      "range_error_m": -6.209598417095549,
+      "bearing_error_deg": -0.2244741010202933,
+      "first_range_error_m": -3.244680033172699,
+      "extent_m": 42,
+      "elevation_deg": -0.371378763,
+      "elevation_sigma_deg": 8.526561539,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 5.248239312,
+      "depth_sigma_m": 2998.57162,
+      "true_elevation_deg": 0.019081817174577548,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 37.62993387,
+      "detections": 1,
+      "range_error_m": -5.011808524794105,
+      "bearing_error_deg": -0.20011408533039066,
+      "first_range_error_m": -2.6838915329608426,
+      "extent_m": 42,
+      "elevation_deg": -0.3687887556,
+      "elevation_sigma_deg": 8.523262312,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 5.079480587,
+      "depth_sigma_m": 2996.57716,
+      "true_elevation_deg": 0.019090250355544708,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 38.88456151,
+      "detections": 1,
+      "range_error_m": -3.107982827757951,
+      "bearing_error_deg": -0.13978228835237827,
+      "first_range_error_m": -1.9776780391730426,
+      "extent_m": 42,
+      "elevation_deg": -0.3719373045,
+      "elevation_sigma_deg": 8.521606481,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 5.354984639,
+      "depth_sigma_m": 2995.441203,
+      "true_elevation_deg": 0.01909574101422004,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 36.59968075,
+      "detections": 2,
+      "range_error_m": -6.750841000788569,
+      "bearing_error_deg": -0.4582785129870202,
+      "first_range_error_m": -7.127294270614584,
+      "extent_m": 46,
+      "elevation_deg": -0.3716974523,
+      "elevation_sigma_deg": 8.521374316,
+      "ambiguous": true,
+      "candidates": 1,
+      "depth_m": 5.341836731,
+      "depth_sigma_m": 2995.17232,
+      "true_elevation_deg": 0.019098281520841663,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 37.963601145,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.415319737,
+      "vx": -6.41525714,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 8.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.4153197371572803,
+     "heading_error_deg": -0.2531081536298332,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 105.8,
+    "chain_seconds_per_ping": 0.29431131000092137,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 37.92577713,
+      "detections": 8,
+      "range_error_m": -13.608832620091562,
+      "bearing_error_deg": -0.18324671040018137,
+      "first_range_error_m": -9.920703902556852,
+      "extent_m": 50,
+      "elevation_deg": 0.3175943242,
+      "elevation_sigma_deg": 8.536429135,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 7.955915735,
+      "depth_sigma_m": 1791.138868,
+      "true_elevation_deg": 0.019373776928938057,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 37.50530542,
+      "detections": 10,
+      "range_error_m": -9.043409705585873,
+      "bearing_error_deg": -0.3045286814584194,
+      "first_range_error_m": -5.657953897034531,
+      "extent_m": 44,
+      "elevation_deg": -0.3156543254,
+      "elevation_sigma_deg": 8.531130406,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 16.88923776,
+      "depth_sigma_m": 1795.538104,
+      "true_elevation_deg": 0.019388294030856214,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 39.38262981,
+      "detections": 8,
+      "range_error_m": -6.095530804823284,
+      "bearing_error_deg": -0.2206125210202936,
+      "first_range_error_m": -3.244702425428841,
+      "extent_m": 44,
+      "elevation_deg": 0.1108612732,
+      "elevation_sigma_deg": 8.526558954,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 13.36308598,
+      "depth_sigma_m": 1796.107852,
+      "true_elevation_deg": 0.019399847438303048,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 37.75265046,
+      "detections": 10,
+      "range_error_m": -5.009020922414493,
+      "bearing_error_deg": -0.18223190033039072,
+      "first_range_error_m": -2.683913933724398,
+      "extent_m": 42,
+      "elevation_deg": 0.4291331693,
+      "elevation_sigma_deg": 8.533279467,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 5.949248032,
+      "depth_sigma_m": 1790.647451,
+      "true_elevation_deg": 0.01940842117225505,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 39.13777853,
+      "detections": 6,
+      "range_error_m": -1.6565352318175428,
+      "bearing_error_deg": -0.1030286679523783,
+      "first_range_error_m": 0.022299555010249605,
+      "extent_m": 40,
+      "elevation_deg": 0.05455203549,
+      "elevation_sigma_deg": 8.5215941,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 14.6659416,
+      "depth_sigma_m": 1796.498062,
+      "true_elevation_deg": 0.01941400334188793,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 36.35114403,
+      "detections": 7,
+      "range_error_m": -4.239773407831308,
+      "bearing_error_deg": -0.4843378382870202,
+      "first_range_error_m": -5.127316678017451,
+      "extent_m": 46,
+      "elevation_deg": 0.08868145283,
+      "elevation_sigma_deg": 8.521395519,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 13.84395572,
+      "depth_sigma_m": 1795.41508,
+      "true_elevation_deg": 0.019416586190277148,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 37.839213795,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.252096885,
+      "vx": -6.251717752,
+      "depth_m": 13.16238002
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 8.066666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.25209688488428217,
+     "heading_error_deg": -0.6309903284903924,
+     "depth_m": 13.16238002,
+     "depth_sigma_m": 750.8700249,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1,
+     "uncertain": 6
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 0
+    }
+   }
+  },
+  "flank_env_summer_mud_60m at 12 km, Bellhop": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 4.7,
+    "chain_seconds_per_ping": 0.10739584450129769,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {},
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 6.7,
+    "chain_seconds_per_ping": 0.18882518300233642,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {},
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 8.1,
+    "chain_seconds_per_ping": 0.22924213649821468,
+    "per_ping": [
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     },
+     {
+      "detected": false,
+      "snr_db": null,
+      "detections": 0,
+      "range_error_m": null,
+      "bearing_error_deg": null,
+      "first_range_error_m": null,
+      "extent_m": null
+     }
+    ],
+    "pings_detected": 0,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "track_on_ship": [],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {},
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   }
+  },
+  "flank_env_winter_sand_200m at 12 km, Bellhop": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 35.7,
+    "chain_seconds_per_ping": 0.1066611184978683,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 33.81280199,
+      "detections": 1,
+      "range_error_m": -8.397941744904529,
+      "bearing_error_deg": -0.24405629240018145,
+      "first_range_error_m": -5.92151329090666,
+      "extent_m": 120
+     },
+     {
+      "detected": true,
+      "snr_db": 34.4972135,
+      "detections": 1,
+      "range_error_m": -7.760379436671428,
+      "bearing_error_deg": -0.25301601045841915,
+      "first_range_error_m": -5.6587638420242,
+      "extent_m": 120
+     },
+     {
+      "detected": true,
+      "snr_db": 33.32269619,
+      "detections": 1,
+      "range_error_m": -6.411211018414178,
+      "bearing_error_deg": -0.2314548000202934,
+      "first_range_error_m": -5.24551280299238,
+      "extent_m": 86
+     },
+     {
+      "detected": true,
+      "snr_db": 33.67193753,
+      "detections": 1,
+      "range_error_m": -5.01707149406684,
+      "bearing_error_deg": -0.2283270623303908,
+      "first_range_error_m": -2.68472461919373,
+      "extent_m": 118
+     },
+     {
+      "detected": true,
+      "snr_db": 34.10692814,
+      "detections": 1,
+      "range_error_m": -4.6606160365990945,
+      "bearing_error_deg": -0.12385097735237827,
+      "first_range_error_m": -3.978511313267518,
+      "extent_m": 162
+     },
+     {
+      "detected": true,
+      "snr_db": 34.71604184,
+      "detections": 1,
+      "range_error_m": -2.9693443204796495,
+      "bearing_error_deg": -0.4183027334870202,
+      "first_range_error_m": -3.1281276037589123,
+      "extent_m": 162
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 33.959865065,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.139986571,
+      "vx": -6.139953956,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.13998657106260826,
+     "heading_error_deg": -0.1867511221618395,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 64.0,
+    "chain_seconds_per_ping": 0.2026146330026677,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 42.64598472,
+      "detections": 1,
+      "range_error_m": -9.148541744903923,
+      "bearing_error_deg": -0.21758596440018163,
+      "first_range_error_m": -5.92151329090666,
+      "extent_m": 396,
+      "elevation_deg": -0.3743462856,
+      "elevation_sigma_deg": 8.62733008,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.84581732,
+      "depth_sigma_m": 3037.6678,
+      "true_elevation_deg": 0.028584259758304458,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 43.03021396,
+      "detections": 1,
+      "range_error_m": -9.211579436670945,
+      "bearing_error_deg": -0.23789163245841927,
+      "first_range_error_m": -5.6587638420242,
+      "extent_m": 396,
+      "elevation_deg": -0.3725285854,
+      "elevation_sigma_deg": 8.618717153,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.83006068,
+      "depth_sigma_m": 3033.653154,
+      "true_elevation_deg": 0.028605678430379824,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 42.78336875,
+      "detections": 1,
+      "range_error_m": -8.114971018414508,
+      "bearing_error_deg": -0.23990821602029344,
+      "first_range_error_m": -5.24551280299238,
+      "extent_m": 394,
+      "elevation_deg": -0.3744237012,
+      "elevation_sigma_deg": 8.617027254,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.83928755,
+      "depth_sigma_m": 3031.55352,
+      "true_elevation_deg": 0.02862272443906715,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 43.41119771,
+      "detections": 1,
+      "range_error_m": -5.016631494067042,
+      "bearing_error_deg": -0.22551080633039078,
+      "first_range_error_m": -2.68472461919373,
+      "extent_m": 434,
+      "elevation_deg": -0.8728788492,
+      "elevation_sigma_deg": 8.612474669,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 18.36504756,
+      "depth_sigma_m": 3029.076836,
+      "true_elevation_deg": 0.028635374208763307,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 45.67547226,
+      "detections": 1,
+      "range_error_m": -5.679266036599074,
+      "bearing_error_deg": -0.2426329447523783,
+      "first_range_error_m": -3.978511313267518,
+      "extent_m": 466,
+      "elevation_deg": -0.3725343532,
+      "elevation_sigma_deg": 8.611278872,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.82477679,
+      "depth_sigma_m": 3028.627361,
+      "true_elevation_deg": 0.028643610195633114,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 44.26957665,
+      "detections": 1,
+      "range_error_m": -4.238844320479984,
+      "bearing_error_deg": -0.5238428832870202,
+      "first_range_error_m": -3.1281276037589123,
+      "extent_m": 496,
+      "elevation_deg": -0.373340023,
+      "elevation_sigma_deg": 8.611279975,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.82944532,
+      "depth_sigma_m": 3028.553495,
+      "true_elevation_deg": 0.02864742095503637,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 43.220705835000004,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.455108226,
+      "vx": -6.455061697,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.4551082259968977,
+     "heading_error_deg": -0.21754443195792,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 6,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 91.9,
+    "chain_seconds_per_ping": 0.24409337250108365,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 33.48363722,
+      "detections": 1,
+      "range_error_m": -9.39836518897755,
+      "bearing_error_deg": -0.21625310640018158,
+      "first_range_error_m": -5.921546745872547,
+      "extent_m": 118,
+      "elevation_deg": -0.2473198698,
+      "elevation_sigma_deg": 8.627788835,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 191.9685691,
+      "depth_sigma_m": 1824.434746,
+      "true_elevation_deg": 0.02890186260680748,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 34.69077882,
+      "detections": 2,
+      "range_error_m": -7.263662905805177,
+      "bearing_error_deg": -0.2737165944584192,
+      "first_range_error_m": -3.6587973199984845,
+      "extent_m": 120,
+      "elevation_deg": -0.02796538901,
+      "elevation_sigma_deg": 8.618636596,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 172.8860014,
+      "depth_sigma_m": 1853.131612,
+      "true_elevation_deg": 0.028923519264019485,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 32.92761119,
+      "detections": 2,
+      "range_error_m": -8.129784507489603,
+      "bearing_error_deg": -0.23756090002029362,
+      "first_range_error_m": -5.245546298845511,
+      "extent_m": 162,
+      "elevation_deg": 0.0522185319,
+      "elevation_sigma_deg": 8.61757139,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 157.8044599,
+      "depth_sigma_m": 1874.311239,
+      "true_elevation_deg": 0.028940754672716756,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 34.12801675,
+      "detections": 2,
+      "range_error_m": -4.891184997943128,
+      "bearing_error_deg": -0.2160137163303908,
+      "first_range_error_m": -2.68475812777433,
+      "extent_m": 118,
+      "elevation_deg": -0.07397530651,
+      "elevation_sigma_deg": 8.612186041,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 179.6109904,
+      "depth_sigma_m": 1842.751673,
+      "true_elevation_deg": 0.028953544995345217,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 35.25297589,
+      "detections": 4,
+      "range_error_m": -4.367559550111764,
+      "bearing_error_deg": -0.10091051045237831,
+      "first_range_error_m": -3.9785448294042,
+      "extent_m": 162,
+      "elevation_deg": 0.002871659859,
+      "elevation_sigma_deg": 8.611994724,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 166.1096938,
+      "depth_sigma_m": 1859.696395,
+      "true_elevation_deg": 0.028961872493138318,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 35.71729414,
+      "detections": 2,
+      "range_error_m": -3.9741678384507395,
+      "bearing_error_deg": -0.4301905613870202,
+      "first_range_error_m": -3.1281611222711945,
+      "extent_m": 160,
+      "elevation_deg": -0.1581553002,
+      "elevation_sigma_deg": 8.61130664,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 192.8164783,
+      "depth_sigma_m": 1829.463219,
+      "true_elevation_deg": 0.028965725594293317,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 34.409397784999996,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.154266047,
+      "vx": -6.154223424,
+      "depth_m": 178.9155758
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.15426604704758962,
+     "heading_error_deg": -0.2132416316871697,
+     "depth_m": 178.9155758,
+     "depth_sigma_m": 829.0669091,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   }
+  },
+  "flank_12km: 100 m isovelocity over sand, Bellhop": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 38.7,
+    "chain_seconds_per_ping": 0.11156916649997584,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 27.02516808,
+      "detections": 1,
+      "range_error_m": -1.6427917449054803,
+      "bearing_error_deg": -0.19455522140018155,
+      "first_range_error_m": -1.9215132909066597,
+      "extent_m": 114
+     },
+     {
+      "detected": true,
+      "snr_db": 26.03087917,
+      "detections": 1,
+      "range_error_m": -1.0648894366713648,
+      "bearing_error_deg": -0.22040785945841934,
+      "first_range_error_m": -1.6587638420242001,
+      "extent_m": 118
+     },
+     {
+      "detected": true,
+      "snr_db": 26.73373097,
+      "detections": 1,
+      "range_error_m": -3.458881018414104,
+      "bearing_error_deg": -0.23921603702029337,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 126
+     },
+     {
+      "detected": true,
+      "snr_db": 27.94124111,
+      "detections": 1,
+      "range_error_m": -1.2788514940675668,
+      "bearing_error_deg": -0.26159002633039075,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 152
+     },
+     {
+      "detected": true,
+      "snr_db": 27.57905855,
+      "detections": 1,
+      "range_error_m": -0.18705603659873304,
+      "bearing_error_deg": -0.2922378815523783,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 126
+     },
+     {
+      "detected": true,
+      "snr_db": 26.02645076,
+      "detections": 1,
+      "range_error_m": 0.7704956795205362,
+      "bearing_error_deg": -0.4643866719870202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 150
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 26.879449525,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.477114585,
+      "vx": -6.477114323,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.4771145847789722,
+     "heading_error_deg": 0.016289742535115746,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 70.8,
+    "chain_seconds_per_ping": 0.21617696649991558,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 27.54996392,
+      "detections": 1,
+      "range_error_m": -7.147351744904881,
+      "bearing_error_deg": -0.2870680684001816,
+      "first_range_error_m": -3.9215132909066597,
+      "extent_m": 260,
+      "elevation_deg": -0.3736407676,
+      "elevation_sigma_deg": 8.547680693,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.78650557,
+      "depth_sigma_m": 3006.075716,
+      "true_elevation_deg": 0.028584259758304458,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 26.81318737,
+      "detections": 2,
+      "range_error_m": -5.497799436670903,
+      "bearing_error_deg": -0.2918632664584191,
+      "first_range_error_m": -3.6587638420242,
+      "extent_m": 222,
+      "elevation_deg": -0.4779826368,
+      "elevation_sigma_deg": 8.558242444,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 8.891944449,
+      "depth_sigma_m": 3004.429139,
+      "true_elevation_deg": 0.028605678430379824,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 27.816304,
+      "detections": 1,
+      "range_error_m": -3.4699810184138187,
+      "bearing_error_deg": -0.3114792820202936,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 220,
+      "elevation_deg": 0.8708133543,
+      "elevation_sigma_deg": 8.554633244,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 3.125253246,
+      "depth_sigma_m": 3001.885252,
+      "true_elevation_deg": 0.02862272443906715,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 28.21767132,
+      "detections": 1,
+      "range_error_m": -2.26316149406739,
+      "bearing_error_deg": -0.2034121043303907,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 242,
+      "elevation_deg": 0.8722663586,
+      "elevation_sigma_deg": 8.536523908,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 2.889566729,
+      "depth_sigma_m": 2998.308376,
+      "true_elevation_deg": 0.028635374208763307,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 28.67740423,
+      "detections": 2,
+      "range_error_m": -0.4202560365993122,
+      "bearing_error_deg": -0.18525951715237832,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 242,
+      "elevation_deg": -0.3743559036,
+      "elevation_sigma_deg": 8.535365302,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 11.76064668,
+      "depth_sigma_m": 2997.487305,
+      "true_elevation_deg": 0.028643610195633114,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 26.02313393,
+      "detections": 1,
+      "range_error_m": 0.5146556795207289,
+      "bearing_error_deg": -0.5015176450870202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 224,
+      "elevation_deg": 0.8692803449,
+      "elevation_sigma_deg": 8.536858661,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 3.195827344,
+      "depth_sigma_m": 2997.359669,
+      "true_elevation_deg": 0.02864742095503637,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 27.68313396,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.190149866,
+      "vx": -6.190034176,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.19014986531659872,
+     "heading_error_deg": -0.3502953341556392,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 6,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 102.5,
+    "chain_seconds_per_ping": 0.24193279050086858,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 24.81797182,
+      "detections": 2,
+      "range_error_m": -7.154575188978924,
+      "bearing_error_deg": -0.28822412740018155,
+      "first_range_error_m": -3.921546745872547,
+      "extent_m": 140,
+      "elevation_deg": -0.3066295701,
+      "elevation_sigma_deg": 8.564690998,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 12.46069749,
+      "depth_sigma_m": 1889.474143,
+      "true_elevation_deg": 0.02890186260680748,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 24.27436688,
+      "detections": 2,
+      "range_error_m": -6.013322905804671,
+      "bearing_error_deg": -0.27154498745841904,
+      "first_range_error_m": -3.6587973199984845,
+      "extent_m": 138,
+      "elevation_deg": 0.5036829157,
+      "elevation_sigma_deg": 8.546256893,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 33.48903214,
+      "depth_sigma_m": 1802.442432,
+      "true_elevation_deg": 0.028923519264019485,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 25.63582033,
+      "detections": 1,
+      "range_error_m": -3.972264507488944,
+      "bearing_error_deg": -0.2996627500202935,
+      "first_range_error_m": -1.245546298845511,
+      "extent_m": 124,
+      "elevation_deg": 0.635175564,
+      "elevation_sigma_deg": 8.555551353,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 42.07603103,
+      "depth_sigma_m": 1795.321334,
+      "true_elevation_deg": 0.028940754672716756,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 25.74418066,
+      "detections": 1,
+      "range_error_m": -2.0150249979433283,
+      "bearing_error_deg": -0.21504062433039062,
+      "first_range_error_m": -0.6847581277743302,
+      "extent_m": 136,
+      "elevation_deg": 0.188964489,
+      "elevation_sigma_deg": 8.538058106,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 21.20072326,
+      "depth_sigma_m": 1840.127505,
+      "true_elevation_deg": 0.028953544995345217,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 25.83769135,
+      "detections": 2,
+      "range_error_m": -0.419799550110838,
+      "bearing_error_deg": -0.18215533095237824,
+      "first_range_error_m": 0.021455170595800155,
+      "extent_m": 150,
+      "elevation_deg": -0.557623432,
+      "elevation_sigma_deg": 8.536960773,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 9.512602798,
+      "depth_sigma_m": 1864.555593,
+      "true_elevation_deg": 0.028961872493138318,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 23.82741729,
+      "detections": 1,
+      "range_error_m": 0.5046221615502873,
+      "bearing_error_deg": -0.5651882328870201,
+      "first_range_error_m": 0.8718388777288055,
+      "extent_m": 134,
+      "elevation_deg": -0.2060338527,
+      "elevation_sigma_deg": 8.538627931,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 13.93144209,
+      "depth_sigma_m": 1917.044904,
+      "true_elevation_deg": 0.028965725594293317,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 25.226896075,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.306597933,
+      "vx": -6.306460487,
+      "depth_m": 17.89581756
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.30659793349829023,
+     "heading_error_deg": -0.378275040847864,
+     "depth_m": 17.89581756,
+     "depth_sigma_m": 958.0541937,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1,
+     "multipath": 1
+    },
+    "later_arrivals": {
+     "tracks": 1,
+     "classified_multipath": 1
+    }
+   }
+  },
+  "flank_12km: 100 m isovelocity over sand, image-source paths": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 7.2,
+    "chain_seconds_per_ping": 0.10605044849944534,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 20.75596771,
+      "detections": 1,
+      "range_error_m": -7.378711744904649,
+      "bearing_error_deg": -0.14395116640018157,
+      "first_range_error_m": -3.9215132909066597,
+      "extent_m": 10
+     },
+     {
+      "detected": true,
+      "snr_db": 20.31286236,
+      "detections": 1,
+      "range_error_m": -5.541849436671328,
+      "bearing_error_deg": -0.48097721045841935,
+      "first_range_error_m": -3.6587638420242,
+      "extent_m": 10
+     },
+     {
+      "detected": true,
+      "snr_db": 18.95155571,
+      "detections": 1,
+      "range_error_m": -4.200801018414495,
+      "bearing_error_deg": -0.16314483802029356,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 6
+     },
+     {
+      "detected": true,
+      "snr_db": 20.61945492,
+      "detections": 1,
+      "range_error_m": -1.9950414940685732,
+      "bearing_error_deg": -0.08804030233039062,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 6
+     },
+     {
+      "detected": true,
+      "snr_db": 20.93323372,
+      "detections": 1,
+      "range_error_m": -0.4093860365992441,
+      "bearing_error_deg": -0.11604387485237821,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 4
+     },
+     {
+      "detected": true,
+      "snr_db": 21.31851867,
+      "detections": 1,
+      "range_error_m": 0.5295056795202981,
+      "bearing_error_deg": -0.4070080884870202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 4
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 20.687711315,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.039901482,
+      "vx": -6.039718166,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.03990148224023482,
+     "heading_error_deg": -0.4464000884347751,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 11.3,
+    "chain_seconds_per_ping": 0.19427778650060645,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 20.13667901,
+      "detections": 1,
+      "range_error_m": -7.1448117449053825,
+      "bearing_error_deg": -0.22578337940018134,
+      "first_range_error_m": -3.9215132909066597,
+      "extent_m": 10,
+      "elevation_deg": -1.07328739,
+      "elevation_sigma_deg": 8.535588155,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 4.924690595,
+      "depth_sigma_m": 3004.353134,
+      "true_elevation_deg": 0.028584259758304458,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.16382976,
+      "detections": 1,
+      "range_error_m": -5.371909436671558,
+      "bearing_error_deg": -0.2435628864584194,
+      "first_range_error_m": -41.6587638420242,
+      "extent_m": 48,
+      "elevation_deg": -1.011188916,
+      "elevation_sigma_deg": 8.530379564,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 5.24021264,
+      "depth_sigma_m": 3000.797726,
+      "true_elevation_deg": 0.028605678430379824,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 18.19231409,
+      "detections": 1,
+      "range_error_m": -3.5018410184129607,
+      "bearing_error_deg": -0.2619438310202935,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 6,
+      "elevation_deg": -1.026728378,
+      "elevation_sigma_deg": 8.526306876,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 2.721948564,
+      "depth_sigma_m": 2998.158884,
+      "true_elevation_deg": 0.02862272443906715,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.72302351,
+      "detections": 1,
+      "range_error_m": -1.4316014940668538,
+      "bearing_error_deg": -0.24719712333039068,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 6,
+      "elevation_deg": -0.9893930296,
+      "elevation_sigma_deg": 8.523139755,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 8.109337401,
+      "depth_sigma_m": 2996.491985,
+      "true_elevation_deg": 0.028635374208763307,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 21.4190156,
+      "detections": 1,
+      "range_error_m": -0.6832160365993332,
+      "bearing_error_deg": -0.26777778075237824,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 4,
+      "elevation_deg": -0.7703894122,
+      "elevation_sigma_deg": 8.52642851,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 17.8375361,
+      "depth_sigma_m": 2996.053993,
+      "true_elevation_deg": 0.028643610195633114,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 20.41395066,
+      "detections": 1,
+      "range_error_m": 0.8034556795209937,
+      "bearing_error_deg": -0.2545259361740202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 4,
+      "elevation_deg": -0.8306569471,
+      "elevation_sigma_deg": 8.524183858,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 18.65878935,
+      "depth_sigma_m": 2995.745638,
+      "true_elevation_deg": 0.02864742095503637,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 19.92985126,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.05586331,
+      "vx": -6.055419166,
+      "depth_m": 12.50951257
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.05586330992084054,
+     "heading_error_deg": -0.6939275239508016,
+     "depth_m": 12.50951257,
+     "depth_sigma_m": 2514.126604,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 2,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 16.4,
+    "chain_seconds_per_ping": 0.23933051449785125,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 20.02365611,
+      "detections": 1,
+      "range_error_m": -7.905855188977512,
+      "bearing_error_deg": -0.26397199640018165,
+      "first_range_error_m": -3.921546745872547,
+      "extent_m": 10,
+      "elevation_deg": -1.390237963,
+      "elevation_sigma_deg": 8.534333725,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 77.01651098,
+      "depth_sigma_m": 1798.462619,
+      "true_elevation_deg": 0.02890186260680748,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.61998944,
+      "detections": 1,
+      "range_error_m": -5.50684290580466,
+      "bearing_error_deg": -0.3089041804584194,
+      "first_range_error_m": -3.6587973199984845,
+      "extent_m": 10,
+      "elevation_deg": -0.8388320163,
+      "elevation_sigma_deg": 8.530236151,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 5.766566523,
+      "depth_sigma_m": 1788.566552,
+      "true_elevation_deg": 0.028923519264019485,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 18.22086344,
+      "detections": 1,
+      "range_error_m": -4.219264507490152,
+      "bearing_error_deg": -0.2805513540202935,
+      "first_range_error_m": -1.245546298845511,
+      "extent_m": 6,
+      "elevation_deg": -1.23113529,
+      "elevation_sigma_deg": 8.526474918,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 55.9329107,
+      "depth_sigma_m": 1850.002225,
+      "true_elevation_deg": 0.028940754672716756,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.68663627,
+      "detections": 1,
+      "range_error_m": -2.514744997943126,
+      "bearing_error_deg": -0.2132818623303907,
+      "first_range_error_m": -0.6847581277743302,
+      "extent_m": 6,
+      "elevation_deg": -1.059190949,
+      "elevation_sigma_deg": 8.523021211,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 15.68763991,
+      "depth_sigma_m": 1785.598658,
+      "true_elevation_deg": 0.028953544995345217,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 21.84001624,
+      "detections": 1,
+      "range_error_m": -0.932999550110253,
+      "bearing_error_deg": -0.26615857085237826,
+      "first_range_error_m": 0.021455170595800155,
+      "extent_m": 4,
+      "elevation_deg": -1.007747285,
+      "elevation_sigma_deg": 8.525652143,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 6.058949371,
+      "depth_sigma_m": 1788.240792,
+      "true_elevation_deg": 0.028961872493138318,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.49652872,
+      "detections": 1,
+      "range_error_m": 0.5153321615507593,
+      "bearing_error_deg": -0.4970202172870202,
+      "first_range_error_m": 0.8718388777288055,
+      "extent_m": 4,
+      "elevation_deg": -0.8392003718,
+      "elevation_sigma_deg": 8.52410327,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 5.868652751,
+      "depth_sigma_m": 1785.781599,
+      "true_elevation_deg": 0.028965725594293317,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 19.653312855000003,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.287677356,
+      "vx": -6.287519058,
+      "depth_m": 16.09913001
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.28767735509182746,
+     "heading_error_deg": -0.40656490320908534,
+     "depth_m": 16.09913001,
+     "depth_sigma_m": 730.0532897,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   }
+  },
+  "the same without reverberation (noise only)": {
+   "1": {
+    "rows": 1,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 5.6,
+    "chain_seconds_per_ping": 0.10756771299929824,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 20.88021903,
+      "detections": 1,
+      "range_error_m": -7.168621744904158,
+      "bearing_error_deg": -0.27661086140018165,
+      "first_range_error_m": -3.9215132909066597,
+      "extent_m": 10
+     },
+     {
+      "detected": true,
+      "snr_db": 19.2514354,
+      "detections": 1,
+      "range_error_m": -5.527809436671305,
+      "bearing_error_deg": -0.46627821245841927,
+      "first_range_error_m": -35.6587638420242,
+      "extent_m": 40
+     },
+     {
+      "detected": true,
+      "snr_db": 18.54535556,
+      "detections": 1,
+      "range_error_m": -3.729431018413379,
+      "bearing_error_deg": -0.44191506902029354,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 6
+     },
+     {
+      "detected": true,
+      "snr_db": 20.74604991,
+      "detections": 1,
+      "range_error_m": -1.4957914940678165,
+      "bearing_error_deg": -0.2173258403303906,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 6
+     },
+     {
+      "detected": true,
+      "snr_db": 22.83567836,
+      "detections": 1,
+      "range_error_m": -0.45240603659840417,
+      "bearing_error_deg": -0.3899683619523783,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 4
+     },
+     {
+      "detected": true,
+      "snr_db": 21.51549338,
+      "detections": 1,
+      "range_error_m": 0.5236356795194297,
+      "bearing_error_deg": -0.4443745415870202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 4
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 20.81313447,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.112157112,
+      "vx": -6.112061119,
+      "depth_m": null
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.1121571118437723,
+     "heading_error_deg": -0.32111483735344315,
+     "depth_m": null,
+     "depth_sigma_m": null,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": null
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "2": {
+    "rows": 2,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 9.9,
+    "chain_seconds_per_ping": 0.19387080549859093,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 19.79892575,
+      "detections": 1,
+      "range_error_m": -7.1252517449047446,
+      "bearing_error_deg": -0.24453815540018153,
+      "first_range_error_m": -3.9215132909066597,
+      "extent_m": 10,
+      "elevation_deg": -0.9674706653,
+      "elevation_sigma_deg": 8.534429505,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 11.01216553,
+      "depth_sigma_m": 3004.253002,
+      "true_elevation_deg": 0.028584259758304458,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.18474114,
+      "detections": 1,
+      "range_error_m": -5.340789436671912,
+      "bearing_error_deg": -0.25592047845841925,
+      "first_range_error_m": -3.6587638420242,
+      "extent_m": 10,
+      "elevation_deg": -1.328235503,
+      "elevation_sigma_deg": 8.53232592,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 33.3606987,
+      "depth_sigma_m": 3000.933713,
+      "true_elevation_deg": 0.028605678430379824,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.37471156,
+      "detections": 1,
+      "range_error_m": -4.210331018413854,
+      "bearing_error_deg": -0.22381802702029363,
+      "first_range_error_m": -1.2455128029923799,
+      "extent_m": 6,
+      "elevation_deg": -0.977736421,
+      "elevation_sigma_deg": 8.525612054,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 9.623231879,
+      "depth_sigma_m": 2998.081719,
+      "true_elevation_deg": 0.02862272443906715,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.45994284,
+      "detections": 1,
+      "range_error_m": -1.4232714940681035,
+      "bearing_error_deg": -0.29030370433039066,
+      "first_range_error_m": -0.6847246191937302,
+      "extent_m": 6,
+      "elevation_deg": -1.352639825,
+      "elevation_sigma_deg": 8.523080941,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 34.5221892,
+      "depth_sigma_m": 2996.352636,
+      "true_elevation_deg": 0.028635374208763307,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 21.49472487,
+      "detections": 1,
+      "range_error_m": 0.24242396340014238,
+      "bearing_error_deg": -0.23889145885237828,
+      "first_range_error_m": 0.021488686732482165,
+      "extent_m": 4,
+      "elevation_deg": -1.014471882,
+      "elevation_sigma_deg": 8.522372134,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 4.541851176,
+      "depth_sigma_m": 2995.703345,
+      "true_elevation_deg": 0.028643610195633114,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 20.56699019,
+      "detections": 1,
+      "range_error_m": 0.5215156795202347,
+      "bearing_error_deg": -0.4578386823870202,
+      "first_range_error_m": 0.8718723962410877,
+      "extent_m": 4,
+      "elevation_deg": -0.852220845,
+      "elevation_sigma_deg": 8.523658048,
+      "ambiguous": true,
+      "candidates": 2,
+      "depth_m": 18.34531246,
+      "depth_sigma_m": 2995.65896,
+      "true_elevation_deg": 0.02864742095503637,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 19.629434295,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.320582164,
+      "vx": -6.320262796,
+      "depth_m": 6.810469745
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.0,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.32058216353697944,
+     "heading_error_deg": -0.5759785401944545,
+     "depth_m": 6.810469745,
+     "depth_sigma_m": 2513.959944,
+     "depth_profile_source": null,
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 2,
+    "depth_profile_sources": [],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   },
+   "3": {
+    "rows": 3,
+    "pings": 6,
+    "ping_interval_s": 19.9,
+    "simulate_seconds": 14.5,
+    "chain_seconds_per_ping": 0.24113245199987432,
+    "per_ping": [
+     {
+      "detected": true,
+      "snr_db": 20.02341917,
+      "detections": 1,
+      "range_error_m": -7.89919518897841,
+      "bearing_error_deg": -0.22153930840018132,
+      "first_range_error_m": -3.921546745872547,
+      "extent_m": 10,
+      "elevation_deg": -1.236861542,
+      "elevation_sigma_deg": 8.536535285,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 58.33233792,
+      "depth_sigma_m": 1862.364403,
+      "true_elevation_deg": 0.02890186260680748,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.65263887,
+      "detections": 1,
+      "range_error_m": -6.0108729058047174,
+      "bearing_error_deg": -0.2559439854584191,
+      "first_range_error_m": -3.6587973199984845,
+      "extent_m": 10,
+      "elevation_deg": -1.024077178,
+      "elevation_sigma_deg": 8.530412041,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 9.072756107,
+      "depth_sigma_m": 1789.850088,
+      "true_elevation_deg": 0.028923519264019485,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 17.84226048,
+      "detections": 1,
+      "range_error_m": -3.7017245074894163,
+      "bearing_error_deg": -0.2908352660202933,
+      "first_range_error_m": -3.245546298845511,
+      "extent_m": 8,
+      "elevation_deg": -1.145962282,
+      "elevation_sigma_deg": 8.528645796,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 34.7863915,
+      "depth_sigma_m": 1795.561231,
+      "true_elevation_deg": 0.028940754672716756,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 19.50316772,
+      "detections": 1,
+      "range_error_m": -1.5208949979423778,
+      "bearing_error_deg": -0.2867387243303907,
+      "first_range_error_m": -0.6847581277743302,
+      "extent_m": 6,
+      "elevation_deg": -1.141496718,
+      "elevation_sigma_deg": 8.523063089,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 33.65115529,
+      "depth_sigma_m": 1792.3372,
+      "true_elevation_deg": 0.028953544995345217,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 21.52202454,
+      "detections": 1,
+      "range_error_m": -0.9197795501113433,
+      "bearing_error_deg": -0.1820384717523783,
+      "first_range_error_m": 0.021455170595800155,
+      "extent_m": 4,
+      "elevation_deg": -1.13683497,
+      "elevation_sigma_deg": 8.526520918,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 32.50680469,
+      "depth_sigma_m": 1791.169258,
+      "true_elevation_deg": 0.028961872493138318,
+      "true_depth_m": 4.0
+     },
+     {
+      "detected": true,
+      "snr_db": 20.08319644,
+      "detections": 1,
+      "range_error_m": 0.5298121615505806,
+      "bearing_error_deg": -0.4048663332870202,
+      "first_range_error_m": 0.8718388777288055,
+      "extent_m": 4,
+      "elevation_deg": -1.06125651,
+      "elevation_sigma_deg": 8.523901608,
+      "ambiguous": false,
+      "candidates": 1,
+      "depth_m": 16.05481514,
+      "depth_sigma_m": 1785.38829,
+      "true_elevation_deg": 0.028965725594293317,
+      "true_depth_m": 4.0
+     }
+    ],
+    "pings_detected": 6,
+    "median_snr_db": 19.83802902,
+    "track_confirmed_at_ping": 3,
+    "track_on_ship": [
+     {
+      "kind": "mover",
+      "speed_m_s": 6.203695665,
+      "vx": -6.203462047,
+      "depth_m": 29.80460815
+     }
+    ],
+    "true_velocity_m_s": [
+     -6.0,
+     0.0,
+     0.0
+    ],
+    "own_depth_m": 10.06666667,
+    "true_depth_m": 4.0,
+    "track": {
+     "kind": "mover",
+     "speed_error_m_s": 0.20369566445118714,
+     "heading_error_deg": -0.4972403822143265,
+     "depth_m": 29.80460815,
+     "depth_sigma_m": 734.5661676,
+     "depth_profile_source": "supplied",
+     "true_depth_within_two_sigma": true
+    },
+    "pings_with_several_possible_elevations": 0,
+    "depth_profile_sources": [
+     "supplied"
+    ],
+    "track_kinds": {
+     "mover": 1
+    },
+    "later_arrivals": {
+     "tracks": 0,
+     "classified_multipath": 0
+    }
+   }
+  }
+ },
+ "not_run": [],
+ "worst_first": [
+  {
+   "case": "flank_12km_summer_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_12km_summer_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_12km_summer_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_deep_silt_1000m at 12 km, Bellhop",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_deep_silt_1000m at 12 km, Bellhop",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_deep_silt_1000m at 12 km, Bellhop",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_summer_mud_60m at 12 km, Bellhop",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_summer_mud_60m at 12 km, Bellhop",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_summer_mud_60m at 12 km, Bellhop",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 0,
+   "pings": 6,
+   "median_snr_db": null,
+   "track_confirmed_at_ping": null,
+   "error": null
+  },
+  {
+   "case": "flank_env_winter_sand_200m at 12 km, Bellhop",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 33.959865065,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_env_winter_sand_200m at 12 km, Bellhop",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 34.409397784999996,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km_winter_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 37.652143935,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_env_gravel_30m at 12 km, Bellhop",
+   "rows": 1,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 37.70474676,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km_winter_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 37.709585785,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_env_gravel_30m at 12 km, Bellhop",
+   "rows": 3,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 37.839213795,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_env_gravel_30m at 12 km, Bellhop",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 37.963601145,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km_winter_profile: 100 m over sand, depth-varying profile, own paths",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 41.189706195,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_env_winter_sand_200m at 12 km, Bellhop",
+   "rows": 2,
+   "role": "varying profile",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 43.220705835000004,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, Bellhop",
+   "rows": 3,
+   "role": "constant speed (control)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 25.226896075,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, Bellhop",
+   "rows": 1,
+   "role": "constant speed (control)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 26.879449525,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, Bellhop",
+   "rows": 2,
+   "role": "constant speed (control)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 27.68313396,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "the same without reverberation (noise only)",
+   "rows": 2,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 19.629434295,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, image-source paths",
+   "rows": 3,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 19.653312855000003,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "the same without reverberation (noise only)",
+   "rows": 3,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 19.83802902,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, image-source paths",
+   "rows": 2,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 19.92985126,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "flank_12km: 100 m isovelocity over sand, image-source paths",
+   "rows": 1,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 20.687711315,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  },
+  {
+   "case": "the same without reverberation (noise only)",
+   "rows": 1,
+   "role": "image-source paths (straight rays; reference)",
+   "pings_detected": 6,
+   "pings": 6,
+   "median_snr_db": 20.81313447,
+   "track_confirmed_at_ping": 3,
+   "error": null
+  }
+ ],
+ "source": "tools/flank_12km_study.py --sim-backend cuda --backend cuda (flat surface, shipped default); L4, branch pkg/w10-wind at c9f1770; sonar-h8wx"
+}

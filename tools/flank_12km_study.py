@@ -59,7 +59,27 @@ SCENARIO = {1: "flank_12km", 2: "flank_12km_2row", 3: "flank_12km_3row"}
 # sonar-h8wx (the owner, 2026-12-08: "make the 12km headline case a varying profile one too, i think site scenes are the
 # important ones"): flank_12km's geometry over depth-varying profiles; flank_12km (constant speed) is their control.
 PROFILE_SCENES = ("flank_12km_summer_profile", "flank_12km_winter_profile")
-CONTROL_LABEL = "flank_12km: 100 m isovelocity over sand, Bellhop"        # label kept: it keys the committed JSON
+CONTROL_LABEL = "flank_12km: 100 m isovelocity over sand, own paths (constant-speed control)"
+# sonar-h8wx: the eigenray cases were labelled "Bellhop" although they run `paths: own` since D-361; files written before
+# carry the old labels (docs/design/flank_12km.json), which --merge renames on reading
+LEGACY_LABELS = {"flank_12km: 100 m isovelocity over sand, Bellhop": CONTROL_LABEL}
+
+
+def current_label(label: str) -> str:
+    return LEGACY_LABELS.get(label, label.replace(" at 12 km, Bellhop", " at 12 km, own paths"))
+
+
+def moved(cfg: dict, range_m: float) -> dict:
+    """The case with the ship moved along its line of sight to `range_m` (y), the receive window and the eigenray grid with it
+    (--range: at what range a case is detected; sonar-h8wx)."""
+    cfg = copy.deepcopy(cfg)
+    for item in cfg["scene"]:
+        if "positions" in item:
+            item["positions"] = [[p[0], float(range_m), p[2]] for p in item["positions"]]
+    cfg.setdefault("sonar_overrides", {}).setdefault("receive", {})["window"] = {"range": [range_m - 700.0, range_m + 700.0]}
+    if cfg.get("fidelity") == "eigenray":
+        cfg["propagation"]["max_range"] = float(range_m + 1200.0)
+    return cfg
 
 
 def image_source(cfg: dict) -> dict:
@@ -99,7 +119,7 @@ def with_rows(name: str, rows: int) -> dict:
 def role(label: str) -> str:
     if label.split(":")[0] in PROFILE_SCENES or label.startswith("flank_env_"):
         return "varying profile"
-    if label == CONTROL_LABEL:
+    if label.startswith(CONTROL_LABEL.split(" (")[0]):
         return "constant speed (control)"
     return "image-source paths (straight rays; reference)"
 
@@ -109,7 +129,9 @@ def worst_first(cases: dict) -> list:
     SNR), then the constant-speed control, then the image-source references."""
     order = {"varying profile": 0, "constant speed (control)": 1}
     rows = [{"case": label, "rows": int(r), "role": role(label), "pings_detected": res.get("pings_detected"), "pings": res.get("pings"),
-             "median_snr_db": res.get("median_snr_db"), "track_confirmed_at_ping": res.get("track_confirmed_at_ping"), "error": res.get("error")}
+             "median_snr_db": res.get("median_snr_db"), "track_confirmed_at_ping": res.get("track_confirmed_at_ping"), "error": res.get("error"),
+             "pings_on_bearing": res.get("pings_on_bearing"), "median_on_bearing_snr_db": res.get("median_on_bearing_snr_db"),
+             "median_on_bearing_range_error_m": res.get("median_on_bearing_range_error_m")}
             for label, by in cases.items() for r, res in by.items()]
     return sorted(rows, key=lambda x: (order.get(x["role"], 2), x["pings_detected"] if x["pings_detected"] is not None else -1,
                                        x["median_snr_db"] if x["median_snr_db"] is not None else -1e9, x["case"], x["rows"]))
@@ -236,6 +258,12 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
         row = {"detected": best is not None, "snr_db": best["snr_db"] if best else None, "detections": len(rep["detections"]),
                "range_error_m": (best["range_m"] - float(rng.mean())) if best else None, "bearing_error_deg": (best["bearing_deg"] - float(brg.mean())) if best else None,
                "first_range_error_m": (_span(best)[0] - float(rng.min())) if best else None, "extent_m": best.get("extent_m") if best else None}
+        # sonar-h8wx: the strongest detection on the ship's bearing at ANY range in the window, so that an echo placed off the
+        # ship by the record's sound speed (the local speed at the array; a profile's mean along the path differs) is seen and
+        # measured instead of counted as a miss. Not used for `detected`, which keeps its 20 m rule.
+        beam = [d for d in rep["detections"] if d["snr_db"] is not None and brg.min() - 1.5 <= d["bearing_deg"] <= brg.max() + 1.5]
+        ob = max(beam, key=lambda d: d["snr_db"]) if beam else None
+        row.update(on_bearing_snr_db=ob["snr_db"] if ob else None, on_bearing_range_error_m=(ob["range_m"] - float(rng.mean())) if ob else None)
         if best and rows > 1:
             row.update(elevation_deg=best.get("elevation_deg"), elevation_sigma_deg=best.get("elevation_sigma_deg"), ambiguous=best.get("elevation_ambiguous"),
                        candidates=len(best.get("elevation_alternatives_deg") or []) + (best.get("elevation_deg") is not None), depth_m=best.get("depth_m"),
@@ -248,6 +276,10 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     far = max(float(rng.max()), reach)                                                 # the last ping's: the ship's own detection ends here
     on = [t for t in last["tracks"] if rng.min() - 30.0 <= t["range_m"] <= far + 30.0]
     out["pings_detected"] = sum(1 for r in out["per_ping"] if r["detected"])
+    ob = [r for r in out["per_ping"] if r.get("on_bearing_snr_db") is not None]
+    out["pings_on_bearing"] = len(ob)
+    out["median_on_bearing_snr_db"] = float(np.median([r["on_bearing_snr_db"] for r in ob])) if ob else None
+    out["median_on_bearing_range_error_m"] = float(np.median([r["on_bearing_range_error_m"] for r in ob])) if ob else None
     out["median_snr_db"] = float(np.median([r["snr_db"] for r in out["per_ping"] if r["detected"]])) if out["pings_detected"] else None
     out["track_confirmed_at_ping"] = confirmed_at
     out["track_on_ship"] = [{"kind": t["kind"], "speed_m_s": t["speed_m_s"], "vx": t["vx"], "depth_m": t.get("depth_m")} for t in on]
@@ -312,6 +344,7 @@ def main(argv=None):
     ap.add_argument("--classes", action="store_true", help="only the target-class cases (ship at depth, submerged mover, cylinder): written under class_cases, the rest of the file kept")
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
+    ap.add_argument("--range", type=float, help="opt-in (sonar-h8wx): every case with the ship moved to this range (m), window and grid with it; for where an undetected case is detected (use with --out)")
     ap.add_argument("--wind", action="store_true", help="opt-in (sonar-h8wx): the eigenray scenes with the site's wind on their surface bounces (as their _wind twins) "
                     "in place of the shipped flat surface; with --out, so the committed JSON stays the flat-surface one")
     ap.add_argument("--out", help="the JSON to write (and, with --merge or --classes, to start from; default docs/design/flank_12km.json)")
@@ -340,7 +373,7 @@ def main(argv=None):
     # on our own tracer (`paths: own`) or on Bellhop as each scene says; not whether Bellhop was found (sonar-h8wx)
     R = {"bellhop": not args.quick, "eigenray_cases_run": not args.quick, "surface": "site wind (--wind)" if args.wind else "flat (shipped)", "ship": "five points of +18 dB over 120 m at 4 m depth, crossing at 6 m/s (the flank_12km scenario's)", "cases": {}}
     if args.merge and out_path.exists():
-        R["cases"] = json.loads(out_path.read_text())["cases"]
+        R["cases"] = {current_label(k): v for k, v in json.loads(out_path.read_text())["cases"].items()}
     if out_path.exists() and "class_cases" in json.loads(out_path.read_text()):
         R["class_cases"] = json.loads(out_path.read_text())["class_cases"]          # the other half of the file (--classes): kept, as --classes keeps this half
     R["not_run"] = []
@@ -355,13 +388,15 @@ def main(argv=None):
         if not args.quick:
             # the varying-profile cases first (sonar-h8wx), then the flank_env_* sites, then the constant-speed control
             more = [(f"{n}: 100 m over sand, depth-varying profile, own paths", with_rows(n, rows)) for n in PROFILE_SCENES]
-            more += [(f"{n} at 12 km, Bellhop", at_12km(n, rows)) for n in envs] + [(CONTROL_LABEL, base)]
+            more += [(f"{n} at 12 km, own paths", at_12km(n, rows)) for n in envs] + [(CONTROL_LABEL, base)]
             for label, c in more:
                 if eigenray_runs(c):
                     cases.append((label, c))
                 else:
                     R["not_run"].append(f"rows {rows}: {label} (asks for paths: bellhop and Bellhop is not found)")
         cases += [("flank_12km: 100 m isovelocity over sand, image-source paths", image_source(base)), ("the same without reverberation (noise only)", quiet)]
+        if args.range:
+            cases = [(label.replace(" at 12 km", "") + f" (ship at {args.range / 1e3:g} km)", moved(c, args.range)) for label, c in cases]
         for label, cfg in cases:
             t0 = time.time()
             try:
@@ -370,19 +405,21 @@ def main(argv=None):
                 res = {"rows": rows, "error": f"{type(exc).__name__}: {exc}"}
             R["cases"].setdefault(label, {})[str(rows)] = res
             print(f"rows {rows}  {label:62s} " + (res.get("error") or f"detected on {res['pings_detected']}/{res['pings']} pings, SNR {res['median_snr_db']}, "
-                  f"track at ping {res['track_confirmed_at_ping']}, on ship {[t['kind'] for t in res['track_on_ship']]}, kinds {res['track_kinds']}") + f"  ({time.time() - t0:.0f} s)", flush=True)
+                  f"track at ping {res['track_confirmed_at_ping']}, on ship {[t['kind'] for t in res['track_on_ship']]}, kinds {res['track_kinds']}, "
+                  f"on its bearing {res.get('pings_on_bearing')}/{res['pings']} at SNR {res.get('median_on_bearing_snr_db')}, range error {res.get('median_on_bearing_range_error_m')} m") + f"  ({time.time() - t0:.0f} s)", flush=True)
             R["worst_first"] = worst_first(R["cases"])
             if not args.no_write:
                 out_path.write_text(json.dumps(R, indent=2, default=float) + "\n")
     print("\nworst first (varying profiles, then the constant-speed control, then image-source references):")
     for x in worst_first(R["cases"]):
-        print(f"  {x['role']:28s} rows {x['rows']}  {x['case']:62s} " + (x["error"] or f"detected {x['pings_detected']}/{x['pings']}, median SNR {x['median_snr_db']}"), flush=True)
+        print(f"  {x['role']:28s} rows {x['rows']}  {x['case']:62s} " + (x["error"] or f"detected {x['pings_detected']}/{x['pings']}, median SNR {x['median_snr_db']}; on its bearing {x['pings_on_bearing']}, "
+                                                         f"SNR {x['median_on_bearing_snr_db']}, range error {x['median_on_bearing_range_error_m']} m"), flush=True)
     # say which row counts an environment was not run with (a --merge run of some rows leaves the others out)
     missing = {}
     for label, by in R["cases"].items():
         for r in ("1", "2", "3"):
             if r not in by:
-                missing.setdefault(r, []).append(label.split(" at 12 km")[0])
+                missing.setdefault(r, []).append(label.split(" at ")[0])
     for r, labels in sorted(missing.items()):
         R["not_run"].append(f"{r} row{'s' if r != '1' else ''}: " + ", ".join(labels) + " (each Bellhop case takes 1 to 10 minutes here)")
     if not args.no_write:
