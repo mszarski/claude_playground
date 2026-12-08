@@ -97,6 +97,26 @@ def test_no_base_scenario_names_its_twin():
         assert twin not in (SCEN / f"{_base_of(twin)}.yaml").read_text()
 
 
+def test_the_geometry_diagram_draws_a_twins_relief(tmp_path, monkeypatch):
+    # tools/scenario_diagrams.py draws a scenario-wide `bathymetry` (plan contours, the bed along the boresight) on the
+    # refracted and eigenray tiers too, not only on eigenray3d (sonar-umqd; before, these twins showed a level bed).
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("scenario_diagrams_rt", ROOT / "tools" / "scenario_diagrams.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    kept = []
+    monkeypatch.setattr(tool.plt, "close", lambda fig=None: kept.append(fig))
+    out = tmp_path / "g.png"
+    tool.draw("fls_170k_traffic_realenv", out)
+    assert out.is_file() and out.stat().st_size > 5_000
+    texts = [t.get_text() for f in kept if f is not None for ax in f.axes for t in ax.texts]
+    assert any("relief along the boresight" in t for t in texts), texts
+    for f in kept:
+        if f is not None:
+            tool.plt.figure(f.number)
+    monkeypatch.undo()
+    tool.plt.close("all")
+
 # --- opt-in: base against twin, measured (GPUSONAR_REALENV_MEASURE=1; the GPU job, a few minutes on an L4) ----------
 
 @pytest.mark.skipif(__import__("os").environ.get("GPUSONAR_REALENV_MEASURE") != "1",

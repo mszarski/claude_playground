@@ -325,13 +325,20 @@ def draw(name, path):
                   (pos[0, 1] * k, pos[0, 0] * k), textcoords="offset points", xytext=(8, -12), fontsize=8)
     plan.set_aspect("equal", adjustable="datalim")
     plan.autoscale_view()
-    if p3 is not None and p3.bed.flat_depth is None:
+    # A scenario-wide `bathymetry` (sim/bathymetry.py): the eigenray3d provider's bed, or, on the other tiers, the bed under
+    # the reverberation, the scatterer seabed and the N x 2-D eigenray paths (the realistic-environment twins, sonar-umqd).
+    top_bed = None
+    if cfg.get("bathymetry") is not None:
+        from gpusonar.sim.bathymetry import make_bathymetry
+        top_bed = make_bathymetry(cfg["bathymetry"])
+    plan_bed = p3.bed if p3 is not None else top_bed
+    if plan_bed is not None and plan_bed.flat_depth is None:
         xlim, ylim = plan.get_xlim(), plan.get_ylim()
         plan.autoscale(False)
         yg = np.linspace(xlim[0] / k, xlim[1] / k, 81)
         xg = np.linspace(ylim[0] / k, ylim[1] / k, 81)
         Xg, Yg = np.meshgrid(xg, yg, indexing="ij")
-        Zg = np.asarray(p3.bed.depth(Xg, Yg), dtype=float)
+        Zg = np.asarray(plan_bed.depth(Xg, Yg), dtype=float)
         if np.ptp(Zg) > 1e-3:
             cs = plan.contour(Yg * k, Xg * k, Zg, levels=6, colors="#8a6a3b", linewidths=0.75, alpha=0.65, zorder=1)
             plan.clabel(cs, inline=True, fmt="%g m", fontsize=7)
@@ -367,6 +374,13 @@ def draw(name, path):
         if provider.env.bathymetry is not None:
             rr_b = np.linspace(provider.ranges[0], provider.ranges[-1], 241)
             _draw_seabed_section(side, rr_b, np.asarray(provider.env.depth_at(rr_b), dtype=float), float(provider.env.depth), k)
+        elif top_bed is not None and top_bed.flat_depth is None:
+            # N x 2-D relief (a scenario-wide `bathymetry`): drawn along the boresight over the level-bed section
+            rr_b = np.linspace(provider.ranges[0], provider.ranges[-1], 241)
+            zb = np.asarray(top_bed.depth(pos[0, 0] + rr_b * d[0], pos[0, 1] + rr_b * d[1]), dtype=float)
+            side.plot(rr_b * k, zb, color="#8a6a3b", lw=1.6, zorder=4)
+            side.annotate("relief along the boresight (N x 2-D in the run)", (rr_b[-1] * k, float(zb[-1])), textcoords="offset points",
+                          xytext=(-4, -12), ha="right", fontsize=8)
         if len(pts):
             target = pts.mean(axis=0)
             rt = float(np.hypot(*(target[:2] - pos[0, :2])))
@@ -451,7 +465,15 @@ def draw(name, path):
             side.axhline(surface, color="#4aa3b8", lw=1.4)
             side.annotate("sea surface", (r_far * k, surface), textcoords="offset points", xytext=(-4, 4), ha="right", fontsize=8)
             z_lo = min(z_lo, surface)
-        if bed is not None:
+        if bed is not None and top_bed is not None and top_bed.flat_depth is None:
+            # the scenario's relief along the boresight (on `refracted` the paths themselves bounce from a flat bed)
+            ra = np.linspace(0.0, 1.03 * r_far, 241)
+            zb = np.asarray(top_bed.depth(pos[0, 0] + ra * d[0], pos[0, 1] + ra * d[1]), dtype=float)
+            side.plot(ra * k, zb, color="#8a6a3b", lw=1.4)
+            side.annotate("seabed (relief along the boresight)", (r_far * k, float(zb[-1])), textcoords="offset points",
+                          xytext=(-4, 4), ha="right", fontsize=8)
+            z_hi = max(z_hi, float(zb.max()))
+        elif bed is not None:
             bed_lbl = "sediment interface" if tier == "sediment" else "seabed"
             side.axhline(bed, color="#8a6a3b", lw=1.4)
             side.annotate(bed_lbl, (r_far * k, bed), textcoords="offset points", xytext=(-4, 4), ha="right", fontsize=8)

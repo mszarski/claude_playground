@@ -838,7 +838,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -2096,7 +2096,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -2799,7 +2799,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -2873,7 +2873,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -3095,7 +3095,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -3927,7 +3927,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -4038,7 +4038,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -5246,7 +5246,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
@@ -5361,7 +5361,7 @@
     "2-D page": false,
     "3-D": false,
     "HTML": false,
-    "geometry": false
+    "geometry": true
    },
    "warnings": []
   },
