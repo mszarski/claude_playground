@@ -119,8 +119,13 @@ def test_the_12km_study_puts_the_sites_wind_on_its_eigenray_cases_only_with_wind
     assert len(eig) == 7
     for c in eig:
         assert "wind_speed" not in c["propagation"] and "propagation.wind_speed" not in (c.get("environment_overrides") or {}), c["name"]
-    twin = load_scenario_config("flank_12km_wind", expand=False)
-    assert dict(eig[-1], name="flank_12km_wind") == twin                            # the 12 km case is the shipped twin
+    from gpusonar import environment
+    for c in eig:                                                                    # as run_scenario reads it: the site's wind on
+        again = environment.expand_scenario(copy.deepcopy(c))
+        assert again["propagation"]["wind_speed"] > 0.0 and again["time_spread"]["surface"]["wind_speed"] > 0.0, c["name"]
+    twin = load_scenario_config("flank_12km_wind")                                   # the 12 km case reads as the shipped twin
+    again = environment.expand_scenario(copy.deepcopy(eig[-1]))
+    assert (again["propagation"], again["time_spread"]) == (twin["propagation"], twin["time_spread"])
 
 
 def test_the_12km_study_lists_varying_profiles_first_worst_first_and_the_control_after():

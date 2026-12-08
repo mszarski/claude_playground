@@ -1021,6 +1021,17 @@ The table is the gallery of D-279 (the 2 s hyperbolic baseline under `exp_plus_i
   volume absorption (about 0.3 dB/km at 5 kHz), which the simulation adds separately.
 - All four are range-independent: one profile and a flat bottom everywhere.
 
+### 12 km over a depth-varying profile (sonar-h8wx)
+
+The owner (2026-12-08): "make the 12km headline case a varying profile one too, i think site scenes are the important
+ones". `flank_12km_summer_profile` and `flank_12km_winter_profile` are `flank_12km`'s geometry (array, platform, ship at
+12 km, window, sand bed, reverberation, noise, seed) over a depth-varying profile, `paths: own`; `flank_12km` stays as
+the constant-speed control. Waters (ILLUSTRATIVE, ours; no measured cast): `configs/environments/shelf_100m_sand_summer_profile.yaml`
+(a warm layer of 1522 m/s over a thermocline to 1492 m/s at 30 m and 1490 m/s at the bed, the shape of
+`summer_60m_mud_profile`: downward-refracting) and `configs/environments/shelf_100m_sand_winter_profile.yaml` (1480.0 rising to
+1481.7 m/s, the gradient of `winter_200m_sand_profile`: a surface duct). `tools/flank_12km_study.py` runs them first,
+with the `flank_env_*` sites, and reports them worst first before the control. Pages are not drawn yet.
+
 ### Wind twins (sonar-h8wx)
 
 The long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override
