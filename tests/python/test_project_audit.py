@@ -96,3 +96,15 @@ def test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off():
             run_scenario(_plate_cfg())
         except RuntimeWarning as w:
             assert "per-path" not in str(w), w
+
+
+def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
+    """Audit item A3: `--daq <directory>` read the per-board .wav files in plain sorted order, so board10 to board12 came
+    between board1 and board2 and their channels moved without a word."""
+    from scipy.io import wavfile
+    from gpusonar import trial_ingest
+    for b in range(1, 13):
+        wavfile.write(tmp_path / f"board{b}.wav", 1000, np.full((50, 2), b * 1000, dtype=np.int16))
+    _rate, data, _bits = trial_ingest.read_daq(str(tmp_path))
+    boards = np.round(data[::2, 0] * 32768.0 / 1000.0).astype(int)
+    assert boards.tolist() == list(range(1, 13))

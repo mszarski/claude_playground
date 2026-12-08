@@ -141,6 +141,12 @@ def write_raw_pcm(path, audio, *, dtype: str, header_bytes: int = 0) -> None:
         f.write(data)
 
 
+def _natural_key(path: str):
+    """Sort key of a file name with its runs of digits compared as numbers ("b2" < "b10")."""
+    import re
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t.lower()) for t in re.split(r"(\d+)", os.path.basename(path))]
+
+
 def read_daq(path, *, raw: dict | None = None, sample_rate: float | None = None) -> tuple[float, np.ndarray, int]:
     """Any element-data file this module reads: (sample rate, [channels, samples] float32 in full scale, bits).
     `raw` describes a raw interleaved dump ({dtype, n_channels, header_bytes}); its sample rate comes from
@@ -154,7 +160,9 @@ def read_daq(path, *, raw: dict | None = None, sample_rate: float | None = None)
         bits = {"int16_le": 16, "int24_le": 24, "int32_le": 32, "float32_le": 0}[str(raw["dtype"])]
         return float(sample_rate), audio, bits
     if os.path.isdir(p):
-        files = sorted(os.path.join(p, f) for f in os.listdir(p) if f.lower().endswith(".wav"))
+        # Natural order (board2 before board10; project audit 2026-12: a plain sort put board10 to board12 between
+        # board1 and board2 and moved their channels without a word).
+        files = sorted((os.path.join(p, f) for f in os.listdir(p) if f.lower().endswith(".wav")), key=_natural_key)
         if not files:
             raise IngestError(f"{p}: no .wav files")
         return read_wav_files(files)
