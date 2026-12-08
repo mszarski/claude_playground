@@ -1179,6 +1179,21 @@ def _assemble(ctx, V, W, Rk, bi, zi, size):
     return out
 
 
+def apply_source_pattern(arr: Arrivals3D, angles_deg, levels_db) -> Arrivals3D:
+    """A source beam pattern in launch declination: each arrival's amplitude times 10^(L(alpha_s) / 20), L linear in
+    the angle between the given (angle deg, level dB) pairs and held beyond them (Bellhop's `.sbp` file of angle-level
+    pairs, The BELLHOP Manual (Porter, 2011), section 4.2, "confirmed" as an option there; the interpolation is
+    ours). In place; returns `arr`."""
+    a = np.asarray(angles_deg, float)
+    lv = np.asarray(levels_db, float)
+    if a.ndim != 1 or a.shape != lv.shape or len(a) < 2 or np.any(np.diff(a) <= 0):
+        raise ValueError("own3d source pattern: increasing angles (deg) and one level (dB) each, at least two")
+    for key in arr.keys():
+        if len(arr.amplitude[key]):
+            arr.amplitude[key] = arr.amplitude[key] * 10.0 ** (np.interp(np.degrees(arr.source_decl[key]), a, lv) / 20.0)
+    return arr
+
+
 # --- transmission loss on a bearing x depth x range grid -----------------------------------------------------------
 
 TL_KINDS = ("C", "I", "S")
@@ -1227,7 +1242,7 @@ PATHS3D = ("bellhop3d", "own3d")
 # keys of Bellhop3D's run that `own3d` does not take (refused, so nobody thinks they act)
 BELLHOP3D_ONLY_KEYS = ("n_alpha", "n_beta", "grid_step", "max_file_mb", "timeout", "tl_run_type")
 OWN3D_KEYS = ("own3d_alpha", "own3d_beta", "own3d_step", "own3d_tube", "own3d_caustic_clip", "own3d_crossings",
-              "own3d_ssp_gradient", "own3d_ssp_grid", "own3d_mode")
+              "own3d_ssp_gradient", "own3d_ssp_grid", "own3d_mode", "own3d_construction", "own3d_source_pattern")
 
 
 class OwnRays3DProvider(Bellhop3DProvider):
@@ -1245,11 +1260,13 @@ class OwnRays3DProvider(Bellhop3DProvider):
     across the bearing; default none), `own3d_ssp_grid` ({x, y, z, c}: a 3-D sound-speed field, trilinear, in place of
     the profile; Bellhop3D's 'H' option), `own3d_mode` ("3d", default, or "nx2d": every ray kept in the vertical plane
     of its bearing, N x 2-D through the same machinery; `transmission_loss(..., mode=...)` gives either from one
-    provider, and so their difference)."""
+    provider, and so their difference), `own3d_construction` ("triangle", default; "hat" or "gaussian": geometric
+    beams), `own3d_source_pattern` ({angles_deg, levels_db}: a beam pattern in launch declination, Bellhop's `.sbp`)."""
 
     def __init__(self, env, frequency: float, max_range: float, *, own3d_alpha: int = 241, own3d_beta: int = 241,
                  own3d_step: float | None = None, own3d_tube: str = "fd", own3d_caustic_clip: float = 10.0,
-                 own3d_crossings: int = 2, own3d_ssp_gradient=None, own3d_ssp_grid=None, own3d_mode: str = "3d", **kw):
+                 own3d_crossings: int = 2, own3d_ssp_gradient=None, own3d_ssp_grid=None, own3d_mode: str = "3d",
+                 own3d_construction: str = "triangle", own3d_source_pattern=None, **kw):
         for key in BELLHOP3D_ONLY_KEYS:
             if key in kw:
                 raise ValueError(f"propagation.{key} is a key of Bellhop3D's run (`paths: bellhop3d`); `paths: own3d` "
@@ -1277,6 +1294,17 @@ class OwnRays3DProvider(Bellhop3DProvider):
         if own3d_mode not in ("3d", "nx2d"):
             raise ValueError(f"propagation.own3d_mode {own3d_mode!r}: 3d or nx2d")
         self.own3d_mode = own3d_mode
+        if own3d_construction not in ("triangle", "hat", "gaussian"):
+            raise ValueError(f"propagation.own3d_construction {own3d_construction!r}: triangle, hat or gaussian")
+        if own3d_mode == "nx2d" and own3d_construction != "triangle":
+            raise ValueError("propagation.own3d_construction: N x 2-D (own3d_mode nx2d) takes the triangle (pair) construction")
+        self.own3d_construction = own3d_construction
+        if own3d_source_pattern is not None:
+            sp = own3d_source_pattern
+            if not isinstance(sp, dict) or "angles_deg" not in sp or "levels_db" not in sp:
+                raise ValueError("propagation.own3d_source_pattern: {angles_deg: [...], levels_db: [...]}")
+            apply_source_pattern(Arrivals3D(0.0, np.zeros(3), np.zeros(0), np.zeros(0), np.zeros(0)), sp["angles_deg"], sp["levels_db"])
+        self.own3d_source_pattern = own3d_source_pattern
         self.program = PROGRAM
         self.program_args = []
         self.bottom_table = BottomTable(env, frequency)
@@ -1300,7 +1328,9 @@ class OwnRays3DProvider(Bellhop3DProvider):
                      step=self.own3d_step, ssp_gradient=self.own3d_ssp_gradient, bottom=self.bottom_table,
                      max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode)
         arr = arrivals3d(tr, bearings, depths, tube=self.own3d_tube, caustic_clip=self.own3d_caustic_clip,
-                         reflection_phase=self.reflection_phase, centre_deg=centre)
+                         reflection_phase=self.reflection_phase, centre_deg=centre, construction=self.own3d_construction)
+        if self.own3d_source_pattern is not None:
+            apply_source_pattern(arr, self.own3d_source_pattern["angles_deg"], self.own3d_source_pattern["levels_db"])
         self.runs.append(dict(receivers=len(bearings) * len(depths) * len(ranges), seconds=time.perf_counter() - t0,
                               bytes=0, program=PROGRAM, program_args=[], rays=int(tr["n_rays"]), mode=mode,
                               trace_seconds=tr["seconds"]))

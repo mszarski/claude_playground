@@ -598,3 +598,28 @@ def test_perfect_wedge_mode_coefficients_against_buckingham():
             assert abs(abs(proj(p_tr)) / abs(ex) - 1.0) < 0.02, (m, abs(proj(p_tr)), abs(ex))
         else:                       # in its shadow: under a tenth of its own peak (eq. (30) at z = 1 km)
             assert abs(proj(p_tr)) < 0.1 * abs(_buckingham_I(mu, r, rp, 1000.0, k)), (m, abs(proj(p_tr)))
+
+
+def test_provider_construction_and_source_pattern_keys():
+    """`own3d_construction` reaches the arrivals (hat and Gaussian beams give the direct path's 1 / R within 0.05 dB on a
+    level bed), and `own3d_source_pattern` scales each arrival by its launch declination's level (a pattern of -6 dB
+    everywhere lowers every arrival by 6 dB exactly); bad values are refused."""
+    from gpusonar.sim.propagation import make_provider
+    src = np.array([0.0, 0.0, 30.0])
+    pt = np.array([[1001.0, 0.0, 50.0]])
+    R0 = float(np.linalg.norm(pt[0] - src))
+    base = make_provider("eigenray3d", 1500.0, _prop(own3d_alpha=121, own3d_beta=31, azimuth_span=20.0)).eigenrays(src, pt)
+    for con in ("hat", "gaussian"):
+        es = make_provider("eigenray3d", 1500.0, _prop(own3d_alpha=121, own3d_beta=31, azimuth_span=20.0,
+                                                       own3d_construction=con)).eigenrays(src, pt)
+        k = int(np.argmin(np.where(es.valid[0], np.abs(es.delay[0] - R0 / 1500.0), np.inf)))
+        assert abs(20 * math.log10(abs(es.amplitude[0][k]) * R0)) < 0.05, con
+    sp = make_provider("eigenray3d", 1500.0, _prop(own3d_alpha=121, own3d_beta=31, azimuth_span=20.0,
+                                                   own3d_source_pattern={"angles_deg": [-90.0, 90.0], "levels_db": [-6.0, -6.0]}))
+    es = sp.eigenrays(src, pt)
+    v = base.valid[0]
+    assert np.allclose(np.abs(es.amplitude[0][v]), np.abs(base.amplitude[0][v]) * 10 ** (-6 / 20), rtol=1e-12)
+    with pytest.raises(ValueError, match="own3d_construction"):
+        make_provider("eigenray3d", 1500.0, _prop(own3d_construction="cone"))
+    with pytest.raises(ValueError, match="own3d_source_pattern"):
+        make_provider("eigenray3d", 1500.0, _prop(own3d_source_pattern=[1, 2]))
