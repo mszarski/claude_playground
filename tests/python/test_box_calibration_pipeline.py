@@ -209,7 +209,10 @@ def test_hidden_strengths_and_noise_come_back(box_run):
                    "acceptance (offset within 0.6 dB, k_shape in [1.8, 3.5]) is not met; follow-up filed in the report. "
                    "Project audit 2026-12 (docs/tasks/PROJECT_AUDIT_2026_12.md, item K): the texture band was the span "
                    "26-55 m, mostly surface-dominated; with texture_rows it is 43-56 m and k_shape 11.5 -> 7.1; the "
-                   "+1.6 dB is this seed's texture (bottom-only K over Rayleigh, same seed: +2.2 to +3.5 dB at 35-55 m)")
+                   "+1.6 dB is this seed's texture (bottom-only K over Rayleigh, same seed: +2.2 to +3.5 dB at 35-55 m). "
+                   "The scene's Rayleigh surface item carries 55-99 % of the power everywhere but that band; without it "
+                   "(measured) k_shape 2.71, correlation 8.9 m, noise 42.3 dB, and the bottom +3.3 dB: -1.2 dB, the "
+                   "median-over-bearings bias of K intensity against the Rayleigh basis (-1.07 dB at nu 2.5, ours)")
 def test_hidden_k_texture_comes_back(tmp_path_factory):
     _tmp, s = _box_run(tmp_path_factory.mktemp("boxk"), k_texture=True, chain=False)
     assert s["boundaries"][0]["offset_db"] == pytest.approx(TRUE_BOTTOM_DB, abs=0.6)
