@@ -119,12 +119,13 @@ Look at the sphere and the box, each with a shadow on the seafloor behind it. Ge
 
 **Wrong or missing:** the seabed pinnacle is tracked only at 120 kHz; the 5 degree beams
 of the 170 and 330 kHz sonars are tilted up and never reach the seabed (as designed, but
-it means those two sonars see nothing on the bottom). The 170 and 330 kHz scenes each have
-one `uncertain` track on no named object (`fls_120k_transit` has 0 uncertain tracks and 1
-extra `static` track in D-273's gallery, where it had 1 uncertain and 2 extra static before).
-Objects in 170 and 330 kHz are reached by direct paths only (`fls_120k_transit` uses
-`image_source`). At 330 kHz the anchored boat's margin over the detection threshold was
-small in an older run and has not been measured again (`SCENARIOS.md`).
+it means those two sonars see nothing on the bottom). The tables below are the committed
+`gallery.json` of D-354 (`sonar-sd4e`, regenerated after D-351's default-on rough sea surface;
+they were D-297's before `sonar-9b1v` corrected them): **at 330 kHz the anchored boat is now
+classed `uncertain` (0.95 m/s), not `static`**; `fls_120k_transit` has 2 `uncertain` tracks on
+no named object (0 in D-297's); `fls_170k_transit` has none. All four transit/traffic scenes
+run `image_source` (the sentence that said 170 and 330 kHz had direct paths only was stale). At 330 kHz the anchored boat's margin over the detection threshold was small in an older run
+and has not been measured again (`SCENARIOS.md`).
 
 ![fls_120k_transit](../figures/fls_120k_transit.png)
 
@@ -143,24 +144,24 @@ Same objects at 330 kHz; the pinnacle is absent. Geometry: [`scenarios/fls_330k_
 
 | Scene | Object | Tracked | From outline, m | From centre, m | Velocity true -> track, m/s | Class, speed m/s |
 | --- | --- | --- | --- | --- | --- | --- |
-| `fls_120k_transit` | `boat_under_way` | yes | 0.0 | 0.4 | 0.00, -4.00 -> 0.02, -3.79 | mover, 3.80 ± 0.04 |
-| `fls_120k_transit` | `boat_at_anchor` | yes | 0.0 | 0.9 | 0.00, 0.00 -> -0.02, -0.02 | static, 0.03 ± 0.03 |
-| `fls_120k_transit` | `mooring_buoy` | yes | 0.8 | 0.8 | 0.00, 0.00 -> 0.01, -0.12 | static, 0.11 ± 0.03 |
-| `fls_120k_transit` | `pinnacle` | yes | 0.0 | 6.2 | 0.00, 0.00 -> 0.04, 0.01 | static, 0.04 ± 0.03 |
-| `fls_170k_transit` | `boat_under_way` | yes | 0.0 | 0.8 | 0.00, -4.00 -> 0.00, -4.21 | mover, 4.22 ± 0.03 |
-| `fls_170k_transit` | `boat_at_anchor` | yes | 0.0 | 2.3 | 0.00, 0.00 -> -0.10, -0.07 | static, 0.12 ± 0.07 |
-| `fls_170k_transit` | `mooring_buoy` | yes | 0.2 | 0.2 | 0.00, 0.00 -> -0.01, 0.05 | static, 0.06 ± 0.01 |
-| `fls_170k_transit` | `pinnacle` | **no** | nearest track 83.3 m away | | | |
-| `fls_330k_transit` | `boat_under_way` | yes | 0.0 | 0.6 | 0.00, -4.00 -> 0.03, -4.00 | mover, 4.01 ± 0.05 |
-| `fls_330k_transit` | `boat_at_anchor` | yes | 0.0 | 1.2 | 0.00, 0.00 -> 0.13, 0.15 | static, 0.23 ± 0.15 |
-| `fls_330k_transit` | `mooring_buoy` | yes | 0.6 | 0.6 | 0.00, 0.00 -> 0.01, -0.06 | static, 0.04 ± 0.04 |
-| `fls_330k_transit` | `pinnacle` | **no** | nearest track 23.9 m away | | | |
+| `fls_120k_transit` | `boat_under_way` | yes | 0.0 | 0.4 | 0.00, -4.00 -> -0.00, -3.68 | mover, 3.69 ± 0.07 |
+| `fls_120k_transit` | `boat_at_anchor` | yes | 0.0 | 0.8 | 0.00, 0.00 -> 0.02, 0.05 | static, 0.05 ± 0.07 |
+| `fls_120k_transit` | `mooring_buoy` | yes | 0.9 | 0.9 | 0.00, 0.00 -> 0.03, -0.06 | static, 0.06 ± 0.02 |
+| `fls_120k_transit` | `pinnacle` | yes | 0.1 | 6.2 | 0.00, 0.00 -> 0.05, 0.01 | static, 0.05 ± 0.03 |
+| `fls_170k_transit` | `boat_under_way` | yes | 0.0 | 1.0 | 0.00, -4.00 -> 0.01, -3.84 | mover, 3.83 ± 0.07 |
+| `fls_170k_transit` | `boat_at_anchor` | yes | 0.0 | 2.7 | 0.00, 0.00 -> 0.38, 0.36 | static, 0.56 ± 0.19 |
+| `fls_170k_transit` | `mooring_buoy` | yes | 0.4 | 0.4 | 0.00, 0.00 -> 0.00, -0.01 | static, 0.01 ± 0.01 |
+| `fls_170k_transit` | `pinnacle` | **no** | nearest track 83.2 m away | | | |
+| `fls_330k_transit` | `boat_under_way` | yes | 0.0 | 0.8 | 0.00, -4.00 -> 0.00, -3.99 | mover, 4.00 ± 0.10 |
+| `fls_330k_transit` | `boat_at_anchor` | yes | 0.0 | 1.1 | 0.00, 0.00 -> 0.87, 0.30 | **uncertain**, 0.95 ± 0.14 |
+| `fls_330k_transit` | `mooring_buoy` | yes | 0.8 | 0.8 | 0.00, 0.00 -> 0.01, -0.11 | static, 0.10 ± 0.04 |
+| `fls_330k_transit` | `pinnacle` | **no** | nearest track 24.4 m away | | | |
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
-| `fls_120k_transit` | 10 | 5 to 8 | 5 | 1 / 4 / 0 / 0 / 0 | 0 |
-| `fls_170k_transit` | 10 | 3 to 5 | 4 | 1 / 2 / 0 / 0 / 1 | 0 |
-| `fls_330k_transit` | 10 | 3 to 4 | 4 | 1 / 2 / 0 / 0 / 1 | 0 |
+| `fls_120k_transit` | 10 | 6 to 8 | 7 | 1 / 4 / 0 / 0 / 2 | 0 |
+| `fls_170k_transit` | 10 | 3 to 5 | 4 | 1 / 3 / 0 / 0 / 0 | 0 |
+| `fls_330k_transit` | 10 | 2 to 4 | 3 | 1 / 1 / 0 / 0 / 1 | 0 |
 
 ### 1.3 FLS with clutter: cluttered seabed, rough surface, traffic
 
@@ -181,9 +182,9 @@ Same objects at 330 kHz; the pinnacle is absent. Geometry: [`scenarios/fls_330k_
   and remains `1` false mover. `tools/gallery.py --evidence` (opt-in) writes each track's classifier evidence into `gallery.json`.
 - `fls_120k_cluttered_seabed` makes 66 tracks for two boats; 10 are `uncertain` and 2 are
   `line`. Everything on the bed makes a track.
-- `fls_170k_traffic`: the closing boat's track is 5.8 m from the boat's centre (4.5 m without
+- `fls_170k_traffic`: the closing boat's track is 5.9 m from the boat's centre (4.5 m without
   `RANGE_DOPPLER = "full"`) because its detections are on the propeller, 5.3 m astern of amidships
-  (D-169). 13 tracks for three boats.
+  (D-169). 11 tracks for three boats (13 before D-354).
 - Merging close FLS detections before tracking cures one scene and harms two; it is off
   (D-135, issue `sonar-mib`).
 
@@ -209,15 +210,15 @@ Look at the three boats: closing, crossing and at anchor. Geometry: [`scenarios/
 | `fls_120k_rough_surface` | `boat_under_way` | yes | 0.0 | 0.9 | 0.87, 4.92 -> 0.46, 5.55 | mover, 5.61 ± 0.33 |
 | `fls_120k_rough_surface` | `kayak` | **no** | nearest track 41.3 m away | | | |
 | `fls_120k_rough_surface` | `mooring_buoy` | **no** | nearest track 88.5 m away | | | |
-| `fls_170k_traffic` | `boat_closing` | yes | 0.0 | 5.8 | -5.98, 0.52 -> -5.97, 0.48 | mover, 6.01 ± 0.02 |
-| `fls_170k_traffic` | `boat_crossing` | yes | 0.0 | 0.4 | 0.35, 3.98 -> 0.37, 4.25 | mover, 4.31 ± 0.19 |
-| `fls_170k_traffic` | `boat_at_anchor` | yes | 0.0 | 1.3 | 0.00, 0.00 -> -0.10, 0.09 | static, 0.12 ± 0.05 |
+| `fls_170k_traffic` | `boat_closing` | yes | 0.0 | 5.9 | -5.98, 0.52 -> -5.97, 0.49 | mover, 6.00 ± 0.02 |
+| `fls_170k_traffic` | `boat_crossing` | yes | 0.0 | 0.4 | 0.35, 3.98 -> 0.39, 3.88 | mover, 3.90 ± 0.08 |
+| `fls_170k_traffic` | `boat_at_anchor` | yes | 0.0 | 1.6 | 0.00, 0.00 -> -0.12, 0.13 | static, 0.18 ± 0.08 |
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
 | `fls_120k_cluttered_seabed` | 8 | 54 to 65 | 66 | 1 / 53 / 2 / 0 / 10 | 0 |
 | `fls_120k_rough_surface` | 8 | 42 to 55 | 56 | 8 / 1 / 5 / 0 / 42 | 6 |
-| `fls_170k_traffic` | 8 | 6 to 15 | 13 | 4 / 5 / 1 / 0 / 3 | 1 |
+| `fls_170k_traffic` | 8 | 8 to 13 | 11 | 3 / 3 / 0 / 0 / 5 | 1 |
 
 ### 1.4 SAS with unknown motion: `wreck_sas`, `minefield_sas`
 
@@ -366,6 +367,9 @@ Left: the first ping's range-bearing map with truth circled and detections cross
 
 **Wrong or missing:**
 
+- **The pictures carry the old names.** The seven long-range gallery pictures (`flank_far_mover`, `flank_12km`, the four
+  `flank_env_*`, `flank_trial_1000m`) were renamed in D-364 but not redrawn: their titles still read `popoto_*` and
+  "Popoto-board array" (`sonar-9b1v`); the data they show predate `paths: own` (D-361): they are from Bellhop paths.
 - **Track association at 12 km is fragile.** About a dozen arrivals of the one ship lie
   inside one tracker gate (the gallery tracker's 1 degree bearing sigma is 210 m across at
   12 km), so which arrival a track takes is decided by small differences. Over ten seeds
