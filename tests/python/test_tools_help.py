@@ -17,7 +17,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = sorted(p.name for p in (ROOT / "tools").glob("*.py"))
 SCRIPTS = sorted(p.name for p in (ROOT / "tools").glob("*.sh"))
-OUT_DIR_SCRIPTS = ("build_hsb.sh", "build_nvus_reference.sh", "build_oracles.sh", "doppler_gpu_runs.sh")
+OUT_DIR_SCRIPTS = ("build_hsb.sh", "build_nvus_reference.sh", "build_oracles.sh", "doppler_gpu_runs.sh", "pack_calibration_bundle.sh")
 
 # tool -> (condition under which it cannot answer --help here, reason)
 SKIP = {}
@@ -63,6 +63,8 @@ def _tree_state():
 
 def test_every_tool_is_listed():
     assert len(TOOLS) >= 50 and "fetch_picmus.py" in TOOLS
+    # the remote-box calibration tools (CAL-1..3, sonar-4g8b)
+    assert {"validate_real_sidecar.py", "ingest_trial_log.py", "nav_adapter.py", "run_box_calibration.py"} <= set(TOOLS)
 
 
 @pytest.mark.parametrize("name", TOOLS)
@@ -99,4 +101,4 @@ def test_scripts_refuse_a_missing_or_option_like_output_directory(name, args, tm
 
 def test_every_script_is_covered():
     assert set(SCRIPTS) == {"build_hsb.sh", "build_nvus_reference.sh", "build_oracles.sh", "doppler_gpu_runs.sh", "gpu_job.sh",
-                            "sim_speed_runs.sh", "test.sh"}
+                            "pack_calibration_bundle.sh", "sim_speed_runs.sh", "test.sh"}

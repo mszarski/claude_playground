@@ -1,0 +1,237 @@
+"""The K-distribution shape and the correlation scales of a log's reverberation texture (CAL-3, sonar-4g8b).
+
+D-371 gave the simulator compound K-distributed reverberation (a reverberation item's `k_shape` nu,
+`correlation_length_m`, `decorrelation_time_s`); this estimates those from imaged frames of a real log, so the
+values come from data, not from a guess (sim/reverb.py refuses a K model without a shape for that reason).
+
+Model (Abraham and Lyons 2002, IEEE JOE 27(4), eqs. 7, 15, 19; confirmed as D-371 records it, via secondary here):
+intensity I = tau * E with E exponential of unit mean (speckle) and tau Gamma(nu, 1/nu) of unit mean (texture), so
+
+    <I^2> / <I>^2 = 2 (1 + 1 / nu)                        (fourth-order normalised moment)
+    Var(ln I) = psi'(1) + psi'(nu)                         (log-intensity variance; psi' the trigamma function)
+    P(I > x <I>) = 2 / Gamma(nu) (nu x)^(nu / 2) K_nu(2 sqrt(nu x))   (exact K CDF, for the KS goodness of fit)
+
+Steps (ours):
+1. De-trend: the mean reverberation power falls with range (spreading, absorption, grazing), and a range trend
+   would read as heavy tails. Each range row is divided by the mean over bearings and pings of the rows within
+   `detrend_rows` of it (an annulus), after `exclude_targets_mask` cells are taken out.
+2. Shape: nu from both statistics; the log statistic (robust to a few bright cells) is the estimate, the moment
+   one a cross-check. Bootstrap over pings and blocks of bearings gives a 95 % interval. nu above `rayleigh_nu`
+   (30) is reported as Rayleigh (`k_shape: null`, the scenario default).
+3. Correlation length: the texture covariance C_tau(l) = Cov(I(0), I(l)) at lags beyond the speckle cell, normalised
+   by the texture variance <I>^2 / nu; `texture_corr_m` is the e^-1 lag in metres, along range (dr) and across
+   (r dtheta) averaged. This is the separable (range, cross-range) form of the world-projected 2-D autocorrelation:
+   a simplification (ours), adequate when the texture is isotropic.
+4. Decorrelation time: the lag-1 cross-ping correlation of the texture at the same cells, for frames that are on
+   one world grid (a static sonar, or frames registered beforehand): tau_s = -dt / ln(rho). Not computed for a
+   moving sonar's unregistered frames (`texture_tau_s: None`, with the reason).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.optimize import brentq
+from scipy.special import gammaln, kve, polygamma
+
+TRIGAMMA_1 = float(np.pi ** 2 / 6.0)
+RAYLEIGH_NU = 30.0
+
+
+def nu_from_moment(m2: float) -> float | None:
+    """nu from <I^2>/<I>^2; None (Rayleigh or lighter) when m2 <= 2."""
+    if not np.isfinite(m2) or m2 <= 2.0:
+        return None
+    return float(1.0 / (0.5 * m2 - 1.0))
+
+
+def nu_from_log_variance(v: float) -> float | None:
+    """nu from Var(ln I) = psi'(1) + psi'(nu); None when Var(ln I) <= psi'(1) (Rayleigh)."""
+    target = float(v) - TRIGAMMA_1
+    if not np.isfinite(target) or target <= 1.0e-6:
+        return None
+    f = lambda nu: float(polygamma(1, nu)) - target                    # noqa: E731
+    lo, hi = 1.0e-3, 1.0e6
+    if f(hi) > 0.0:
+        return float(hi)
+    if f(lo) < 0.0:
+        return float(lo)
+    return float(brentq(f, lo, hi, xtol=1e-10, rtol=1e-10))
+
+
+def k_exceedance(x, nu: float) -> np.ndarray:
+    """P(I > x) for unit-mean K-distributed intensity of shape nu."""
+    x = np.maximum(np.asarray(x, dtype=float), 1e-300)
+    z = 2.0 * np.sqrt(nu * x)
+    # 2 / Gamma(nu) (nu x)^(nu/2) K_nu(z), with K_nu(z) = kve(nu, z) e^-z, in logs for large nu or x
+    log_p = np.log(2.0) - gammaln(nu) + 0.5 * nu * np.log(nu * x) + np.log(np.maximum(kve(nu, z), 1e-300)) - z
+    return np.clip(np.exp(log_p), 0.0, 1.0)
+
+
+def ks_distance(samples, nu: float | None) -> float:
+    """Kolmogorov-Smirnov distance of unit-mean samples from the K CDF (exponential for nu None)."""
+    s = np.sort(np.asarray(samples, dtype=float))
+    n = len(s)
+    cdf = 1.0 - (np.exp(-s) if nu is None else k_exceedance(s, nu))
+    i = np.arange(1, n + 1)
+    return float(max(np.max(i / n - cdf), np.max(cdf - (i - 1) / n)))
+
+
+@dataclass
+class KClutterFit:
+    k_shape: float | None                  # nu; None: Rayleigh (nu > rayleigh_nu or no excess)
+    k_shape_log: float | None
+    k_shape_moment: float | None
+    k_shape_ci95: tuple | None
+    normalised_moment: float
+    log_variance: float
+    ks_k: float
+    ks_rayleigh: float
+    texture_corr_m: float | None
+    texture_tau_s: float | None
+    cells: int
+    notes: list = field(default_factory=list)
+
+    def overrides(self, item: int = 0) -> dict:
+        """Scenario overrides for reverberation item `item` (the keys D-371 reads)."""
+        out: dict = {"k_shape": None if self.k_shape is None else round(float(self.k_shape), 3)}
+        if self.k_shape is not None and self.texture_corr_m is not None:
+            out["correlation_length_m"] = round(float(self.texture_corr_m), 2)
+        if self.k_shape is not None and self.texture_tau_s is not None:
+            out["decorrelation_time_s"] = round(float(self.texture_tau_s), 3)
+        return {"reverberation_item": int(item), **out}
+
+    def summary(self) -> dict:
+        return {"k_shape": self.k_shape, "k_shape_log": self.k_shape_log, "k_shape_moment": self.k_shape_moment,
+                "k_shape_ci95": None if self.k_shape_ci95 is None else [float(v) for v in self.k_shape_ci95],
+                "normalised_moment": self.normalised_moment, "ks_k": self.ks_k, "ks_rayleigh": self.ks_rayleigh,
+                "texture_corr_m": self.texture_corr_m, "texture_tau_s": self.texture_tau_s, "cells": self.cells}
+
+
+def detrend(frames, *, detrend_rows: int = 25, mask=None) -> np.ndarray:
+    """frames [P, R, B] of intensity divided by the annulus mean around each range row (NaN where masked)."""
+    x = np.asarray(frames, dtype=np.float64).copy()
+    if mask is not None:
+        x[np.broadcast_to(np.asarray(mask, dtype=bool), x.shape)] = np.nan
+    row_sum = np.nansum(x, axis=(0, 2))
+    row_n = np.sum(np.isfinite(x), axis=(0, 2)).astype(float)
+    k = np.ones(2 * int(detrend_rows) + 1)
+    mean = np.convolve(row_sum, k, mode="same") / np.maximum(np.convolve(row_n, k, mode="same"), 1.0)
+    return x / np.where(mean > 0.0, mean, np.nan)[None, :, None]
+
+
+def _shape(u):
+    u = u[np.isfinite(u) & (u > 0.0)]
+    m2 = float(np.mean(u ** 2) / np.mean(u) ** 2)
+    lv = float(np.var(np.log(u)))
+    return m2, lv, nu_from_moment(m2), nu_from_log_variance(lv)
+
+
+def _corr_length(u, nu, step_m, min_lag: int, axis: int, max_lag: int) -> float | None:
+    """e^-1 lag (m) of the texture autocovariance along `axis` of u [P, R, B]."""
+    var_tau = 1.0 / nu
+    for lag in range(max(1, min_lag), max_lag + 1):
+        a = np.take(u, np.arange(0, u.shape[axis] - lag), axis=axis)
+        b = np.take(u, np.arange(lag, u.shape[axis]), axis=axis)
+        ok = np.isfinite(a) & np.isfinite(b)
+        if ok.sum() < 100:
+            return None
+        cov = float(np.mean(a[ok] * b[ok]) - np.mean(a[ok]) * np.mean(b[ok]))
+        if cov / var_tau < np.exp(-1.0):
+            # linear between this lag and the one before
+            if lag > max(1, min_lag):
+                prev = lag - 1
+                a0 = np.take(u, np.arange(0, u.shape[axis] - prev), axis=axis)
+                b0 = np.take(u, np.arange(prev, u.shape[axis]), axis=axis)
+                ok0 = np.isfinite(a0) & np.isfinite(b0)
+                c0 = float(np.mean(a0[ok0] * b0[ok0]) - np.mean(a0[ok0]) * np.mean(b0[ok0])) / var_tau
+                c1 = cov / var_tau
+                frac = (c0 - np.exp(-1.0)) / max(c0 - c1, 1e-12)
+                return float((prev + frac) * step_m)
+            return float(lag * step_m)
+    return None
+
+
+def fit_k_clutter_texture(frames, ranges_m, bearings_rad, *, exclude_targets_mask=None, ping_times_s=None,
+                          registered: bool = False, detrend_rows: int = 25, speckle_range_m: float | None = None,
+                          speckle_bearing_rad: float | None = None, rayleigh_nu: float = RAYLEIGH_NU, bootstrap: int = 200,
+                          seed: int = 0) -> KClutterFit:
+    """K shape, texture correlation length and decorrelation time of reverberation intensity frames [P, R, B]
+    (power, not dB; ranges in m, bearings in rad). `speckle_range_m` / `speckle_bearing_rad`: the resolution cell,
+    lags inside which the speckle itself is correlated (default: the lag where the intensity autocorrelation first
+    falls below twice the texture's). `registered`: frames share one world grid (static sonar) so the cross-ping
+    correlation measures the texture's decorrelation time."""
+    x = np.asarray(frames, dtype=np.float64)
+    if x.ndim == 2:
+        x = x[None]
+    r = np.asarray(ranges_m, dtype=float)
+    b = np.asarray(bearings_rad, dtype=float)
+    u = detrend(x, detrend_rows=detrend_rows, mask=exclude_targets_mask)
+    notes = []
+    m2, lv, nu_m, nu_l = _shape(u.ravel())
+    nu = nu_l
+    rng = np.random.default_rng(seed)
+    ci = None
+    if bootstrap and nu is not None:
+        n_blk = max(2, u.shape[2] // 8)
+        blocks = np.array_split(np.arange(u.shape[2]), n_blk)
+        draws = []
+        for _ in range(int(bootstrap)):
+            pick_p = rng.integers(0, u.shape[0], u.shape[0])
+            pick_b = np.concatenate([blocks[i] for i in rng.integers(0, n_blk, n_blk)])
+            nb = _shape(u[pick_p][:, :, pick_b].ravel())[3]
+            draws.append(np.inf if nb is None else nb)
+        ci = (float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5)))
+    if nu is not None and nu > rayleigh_nu:
+        notes.append(f"nu {nu:.1f} above {rayleigh_nu:g}: Rayleigh")
+        nu = None
+    flat = u[np.isfinite(u)].ravel()
+    sub = flat[rng.choice(len(flat), size=min(len(flat), 20000), replace=False)]
+    sub = sub / np.mean(sub)
+    ks_k = ks_distance(sub, nu) if nu is not None else ks_distance(sub, None)
+    ks_r = ks_distance(sub, None)
+    corr, tau_s = None, None
+    if nu is not None:
+        dr = float(np.median(np.diff(r))) if len(r) > 1 else 1.0
+        db = float(np.median(np.diff(b))) if len(b) > 1 else 1.0
+        r_mid = float(np.median(r))
+
+        def speckle_lag(axis, given, step):
+            if given is not None:
+                return int(np.ceil(float(given) / step))
+            for lag in range(1, 200):
+                a = np.take(u, np.arange(0, u.shape[axis] - lag), axis=axis)
+                c = np.take(u, np.arange(lag, u.shape[axis]), axis=axis)
+                ok = np.isfinite(a) & np.isfinite(c)
+                if ok.sum() < 100:
+                    return lag
+                cov = float(np.mean(a[ok] * c[ok]) - np.mean(a[ok]) * np.mean(c[ok]))
+                if cov < 2.0 / nu:
+                    return lag
+            return 200
+
+        lr = speckle_lag(1, speckle_range_m, dr)
+        lb = speckle_lag(2, speckle_bearing_rad, db)
+        c_r = _corr_length(u, nu, dr, lr, 1, min(u.shape[1] - 1, 4000))
+        c_b = _corr_length(u, nu, db * r_mid, lb, 2, u.shape[2] - 1)
+        got = [c for c in (c_r, c_b) if c is not None]
+        corr = float(np.mean(got)) if got else None
+        if not got:
+            notes.append("texture correlation did not fall to e^-1 inside the frames")
+        if registered and x.shape[0] >= 2 and ping_times_s is not None:
+            dt = float(np.median(np.diff(np.asarray(ping_times_s, dtype=float))))
+            a, c = u[:-1], u[1:]
+            ok = np.isfinite(a) & np.isfinite(c)
+            rho = float((np.mean(a[ok] * c[ok]) - np.mean(a[ok]) * np.mean(c[ok])) * nu)
+            if 0.0 < rho < 1.0:
+                tau_s = float(-dt / np.log(rho))
+            elif rho >= 1.0:
+                notes.append("texture unchanged ping to ping: static (decorrelation_time_s null)")
+            else:
+                notes.append("no ping-to-ping texture correlation")
+        elif not registered:
+            notes.append("frames not registered to one world grid: texture_tau_s not estimated")
+    return KClutterFit(k_shape=nu, k_shape_log=nu_l, k_shape_moment=nu_m, k_shape_ci95=ci, normalised_moment=m2,
+                       log_variance=lv, ks_k=ks_k, ks_rayleigh=ks_r, texture_corr_m=corr, texture_tau_s=tau_s,
+                       cells=int(np.isfinite(u).sum()), notes=notes)
