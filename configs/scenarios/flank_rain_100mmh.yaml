@@ -1,0 +1,36 @@
+# Rain noise on the Flank array (sonar-z25q): the opt-in `receiver.ambient_noise.rain_rate_mm_hr` adds the rain noise
+# of Ma, Nystuen and Lien (2005), J. Acoust. Soc. Am. 117 (6), 3555-3565 (confirmed; sim/noise.py), to the Wenz wind
+# noise, summed in power (their eq. (11)). 100 mm/h (their 100-200 mm/h bin, "extremely heavy") at 5 m/s wind.
+# What it shows: the same geometry as flank_rain_25mmh, and with rain_rate_mm_hr 0 (or the key left out) the scene
+# without rain: at the 4-6 kHz band of the pulse the noise rises from the Wenz 51.5 dB (5 kHz) to about 74.8 dB re
+# 1 uPa^2/Hz, so a target's matched-filter SNR falls by about the same 23.2 dB (tests/python/test_new_physics_examples.py).
+# Limits: the rain model is a tropical-Pacific fit (ITCZ data), 1-50 kHz, 2-200 mm/h, wind 0-12 m/s (Table IV's rows);
+# outside 1-50 kHz nothing is added. Isotropic noise coherence, as every noise in the tree. Short 0.25 s pulse (the
+# shipped Flank pulse is 2 s) and a 400 m window to keep the run to seconds on one core. Image-source tier, one bounce.
+name: flank_rain_100mmh
+sonar: flank_face_1row
+fidelity: image_source
+sonar_overrides:
+  transmit:
+    waveform: {duration: 0.25}
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window: {range: [900.0, 1300.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 100.0
+  wind_speed_m_s: 5.0
+  shipping: 0.5
+  absorption: ainslie_mccolm
+propagation:
+  surface_z: 0.0
+  max_order: 1
+platform: {position: [0.0, 0.0, 30.0], rpy: [0.0, 0.0, 0.0], velocity: [0.0, 0.0, 0.0]}
+pings: {count: 1, interval: 2.0}
+scene:
+  - {type: points, label: target, positions: [[0.0, 1100.0, 50.0]], target_strength_db: 0.0}
+receiver:
+  adc: false
+  ambient_noise: {rain_rate_mm_hr: 100.0}
+seed: 2501

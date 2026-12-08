@@ -358,3 +358,153 @@ def k_texture(positions, shape: float, cell: float, rng: np.random.Generator) ->
     keys, inverse = np.unique(np.stack([ix, iy], axis=1), axis=0, return_inverse=True)
     power = rng.gamma(shape, 1.0 / shape, len(keys))
     return np.sqrt(power[np.ravel(inverse)])
+
+
+# --- Rain noise: Ma, Nystuen and Lien (2005) (opt-in, sonar-z25q) ---------------------------------------------------
+# B. B. Ma, J. A. Nystuen and R.-C. Lien, "Prediction of underwater sound levels from rain and wind", J. Acoust. Soc.
+# Am. 117 (6), 3555-3565 (2005), read in the owner's copy (2026-12-08; confirmed; not in the repository; reading note
+# docs/references/rain_noise_ma_nystuen_lien_2005.md). A semi-empirical model from Acoustic Rain Gauges in the tropical
+# Pacific (ITCZ data, tested on the Western Pacific Warm Pool), 1-50 kHz, rain 2-200 mm/h, wind 2-14 m/s (abstract,
+# p. 3555; Sec. VII, p. 3564). Levels in dB re 1 uPa^2/Hz, f in kHz, R in mm/h, logs base 10.
+#   1-10 kHz (Sec. V.B, p. 3561): SPL(f) = [log f - log 5] slope_rain + SPL_5kHz(R)            eq. (6)
+#                                 SPL_5kHz = 15.4 log R + 42.4                                   eq. (7)
+#                                 slope_rain = 8.33 log R - 14.3  (dB/decade)                    eq. (8)
+#                                 "valid for rainfall rates from 2 to 200 mm/h in the frequency band 1-10 kHz".
+#   10-50 kHz (Sec. V.D, p. 3563): SPL(f) = A / ([1 + lc (f/f0)^lslope] [1 + hc (f/f0)^hslope]), f0 = 15.5 kHz   eq. (10)
+#                                 with Table IV (p. 3562): (a) log A, (b) log lc, (c) hc, (d) lslope, (e) hslope for eight
+#                                 rain bins and six wind rows (0-2, ..., 10-12 m/s). The log is base 10 (ours: with base 10
+#                                 the formula gives the levels of Figs. 10-11, 45-75 dB; with base e it gives single digits).
+#   Rain with wind (Sec. V.E, p. 3563): SPL_w,r = 10 log10(10^(SPL_wind/10) + 10^(SPL_rain/10))   eq. (11): power sum.
+#   Equivalent rates (Sec. V.E, Table V, p. 3564): "In order to match the predicted sound levels at 10 kHz, discrete
+#   equivalent rainfall rates are used"; Table V gives one per bin. We read this as: in 1-10 kHz eqs. (6)-(8) are
+#   evaluated at the bin's equivalent rate (`equivalent_rate=True`, the default here; ours, the reading); with False, at
+#   the rate itself (the paper's "continuous function for frequencies 1-10 kHz", Sec. VII).
+# Not used: eq. (9) and Table III (light rain to 25 kHz; superseded by eq. (10), whose Table IV has the same two bins),
+# the paper's own wind-only law eqs. (2)-(4) (the tree's wind term is the Wenz fit above; `ma_wind_db` gives eq. (4) for
+# comparison only) and the 28 dB "background noise" the paper adds below 2 m/s wind (an instrument floor, p. 3563).
+MA2005_RAIN_BINS = (2.0, 5.0, 10.0, 20.0, 30.0, 50.0, 70.0, 100.0, 200.0)       # mm/h, Table IV / Table V columns
+MA2005_WIND_BINS = (0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0)                         # m/s, Table IV rows
+MA2005_EQUIVALENT_RATE = (3.096, 7.210, 13.480, 24.259, 38.801, 59.560, 79.344, 126.086)   # Table V, mm/h
+MA2005_F0_KHZ = 15.5
+_N = None   # Table IV prints "..." for 2-5 mm/h at 10-12 m/s
+MA2005_TABLE_IV = {   # [wind row][rain bin], as printed (p. 3562)
+    "log_a": ((14.1957, 13.8391, 15.0699, 12.3104, 2.0785, 1.9197, 2.5930, 1.9049),
+              (2.1813, 11.0307, 15.0699, 12.3104, 2.0785, 1.9197, 2.5930, 1.9049),
+              (2.2325, 2.4076, 2.1078, 2.2131, 2.7322, 1.8805, 1.8933, 1.9209),
+              (12.5647, 2.5482, 2.3779, 2.1635, 1.9345, 2.4050, 1.9077, 2.4000),
+              (14.6970, 2.2080, 2.2181, 2.2769, 2.3827, 1.9199, 1.9263, 2.0665),
+              (_N, 2.2563, 2.2181, 2.2769, 2.3827, 1.9199, 1.9263, 2.0665)),
+    "log_lc": ((12.4299, 12.0739, 13.1704, 10.4903, -0.1058, -0.6776, 0.4561, -0.9591),
+               (0.2169, 9.2616, 13.1704, 10.4903, -0.1058, -0.6776, 0.4561, -0.9591),
+               (0.3045, 0.5075, 0.0294, 0.1044, 0.6885, -0.9660, -0.9480, -0.8317),
+               (10.7961, 0.6296, 0.3132, -0.1925, -0.6335, -0.2254, -0.8116, -0.7305),
+               (12.8245, -0.2055, 0.0579, 0.0215, 0.0526, -0.7155, -0.6645, -0.5385),
+               (_N, -0.5628, 0.0579, 0.0215, 0.0526, -0.7155, -0.6645, -0.5385)),
+    "hc": ((0.0454, 0.0445, 0.3923, 0.0859, 0.0413, 0.0154, 0.4321, 0.0001),
+           (0.0605, 0.0736, 0.3923, 0.0859, 0.0413, 0.0154, 0.4321, 0.0001),
+           (0.0852, 0.1319, 0.0824, 0.1617, 0.4083, 0.0024, 0.0010, 0.0010),
+           (0.1385, 0.2774, 0.3745, 0.4374, 0.0701, 1.3341, 0.0041, 1.9518),
+           (0.4586, 0.9185, 0.3838, 0.5333, 0.7530, 0.0190, 0.0075, 0.2759),
+           (_N, 1.7343, 0.3838, 0.5333, 0.7530, 0.0190, 0.0075, 0.2759)),
+    "lslope": ((0.2711, 0.2379, 0.3681, 0.2192, 0.3897, 0.8067, 0.5762, 1.5061),
+               (0.3741, 0.2437, 0.3681, 0.2192, 0.3897, 0.8067, 0.5762, 1.5061),
+               (0.3535, 0.3324, 0.3881, 0.4669, 0.4840, 1.3101, 1.4103, 1.4390),
+               (0.2900, 0.3923, 0.5055, 0.8256, 1.1144, 1.1233, 1.3980, 1.5609),
+               (0.4673, 0.7730, 0.6331, 0.8359, 0.9257, 1.3169, 1.1899, 1.3694),
+               (_N, 0.9563, 0.6331, 0.8359, 0.9257, 1.3169, 1.1899, 1.3694)),
+    "hslope": ((-5.2642, -3.8849, -1.0219, -1.6682, -2.1001, -2.6527, -1.0359, -9.3603),
+               (-4.0761, -2.8379, -1.0219, -1.6682, -2.1001, -2.6527, -1.0359, -9.3603),
+               (-3.1740, -1.7214, -1.5357, -1.2627, -1.0480, -5.2171, -6.6678, -6.4785),
+               (-2.4861, -1.1529, -0.9296, -0.7487, -1.4518, -1.4518, -4.5984, -0.1006),
+               (-1.5047, -0.4345, -0.8350, -0.8713, -0.8194, -2.8035, -3.8332, -0.4957),
+               (_N, -0.1646, -0.8350, -0.8713, -0.8194, -2.8035, -3.8332, -0.4957)),
+}
+MA2005_BAND_KHZ = (1.0, 50.0)
+
+
+# One cell of Table IV is suspect (ours): 50-70 mm/h at 6-8 m/s. With it eq. (10) gives 52.9 dB at 10 kHz where every other
+# wind row of that bin gives 69.0-70.5 dB, eq. (6) at the bin's equivalent rate gives 69.9 dB and Fig. 11 (6-8 m/s panel)
+# shows about 69 dB; its hslope (-1.4518) repeats the 30-50 mm/h cell beside it. Used as printed, with a warning.
+MA2005_SUSPECT_CELLS = {(3, 5)}     # (wind row, rain bin)
+
+
+class RainNoiseSuspectWarning(UserWarning):
+    """A Table IV cell of Ma, Nystuen and Lien (2005) that disagrees with the paper's own figure is in use."""
+
+
+class RainNoiseBandWarning(UserWarning):
+    """The rain term was asked for outside 1-50 kHz, where Ma, Nystuen and Lien (2005) model nothing: no rain added there."""
+
+
+def _bin(value: float, edges, what: str) -> int:
+    if not (edges[0] <= value <= edges[-1]):
+        raise ValueError(f"{what} {value:g} is outside {edges[0]:g}-{edges[-1]:g}, the range of Ma, Nystuen and Lien (2005) "
+                         "Table IV (rain 2-200 mm/h; wind rows 0-2 ... 10-12 m/s); nothing is extrapolated")
+    return min(int(np.searchsorted(edges, value, side="right")) - 1, len(edges) - 2)
+
+
+def ma_rain_1_10khz_db(frequency_khz, rain_rate_mm_hr: float):
+    """Eqs. (6)-(8) of Ma, Nystuen and Lien (2005): the rain spectrum level (dB re 1 uPa^2/Hz) at f in kHz, R in mm/h."""
+    lr = np.log10(float(rain_rate_mm_hr))
+    return (np.log10(np.asarray(frequency_khz, dtype=float)) - np.log10(5.0)) * (8.33 * lr - 14.3) + (15.4 * lr + 42.4)
+
+
+def ma_rain_10_50khz_db(frequency_khz, rain_rate_mm_hr: float, wind_speed_m_s: float):
+    """Eq. (10) with Table IV of Ma, Nystuen and Lien (2005) for the rain bin of R and the wind row of U."""
+    ib = _bin(float(rain_rate_mm_hr), MA2005_RAIN_BINS, "rain rate (mm/h)")
+    iw = _bin(float(wind_speed_m_s), MA2005_WIND_BINS, "wind speed (m/s)")
+    co = {k: v[iw][ib] for k, v in MA2005_TABLE_IV.items()}
+    if (iw, ib) in MA2005_SUSPECT_CELLS:
+        import warnings
+        warnings.warn("Ma, Nystuen and Lien (2005) Table IV, 50-70 mm/h at 6-8 m/s: used as printed, but it gives about 17 dB "
+                      "less at 10 kHz than the paper's Fig. 11 and the neighbouring cells (suspected misprint; sim/noise.py)",
+                      RainNoiseSuspectWarning, stacklevel=3)
+    if co["log_a"] is None:
+        raise ValueError("Ma, Nystuen and Lien (2005) Table IV prints no coefficients for 2-5 mm/h at 10-12 m/s")
+    x = np.asarray(frequency_khz, dtype=float) / MA2005_F0_KHZ
+    return 10.0 ** co["log_a"] / ((1.0 + 10.0 ** co["log_lc"] * x ** co["lslope"]) * (1.0 + co["hc"] * x ** co["hslope"]))
+
+
+def ma_rain_spectrum_db(frequency, rain_rate_mm_hr: float, wind_speed_m_s: float, equivalent_rate: bool = True):
+    """Rain noise spectrum level (dB re 1 uPa^2/Hz) at `frequency` (Hz) for rain rate R (mm/h, 2-200) and wind U (m/s,
+    0-12, Table IV's rows): eqs. (6)-(8) below 10 kHz (at the bin's Table V equivalent rate when `equivalent_rate`),
+    eq. (10) with Table IV from 10 to 50 kHz. Outside 1-50 kHz -inf (no rain power) and a RainNoiseBandWarning.
+    Raises ValueError outside the printed rain and wind ranges."""
+    import warnings
+    r = float(rain_rate_mm_hr)
+    ib = _bin(r, MA2005_RAIN_BINS, "rain rate (mm/h)")
+    _bin(float(wind_speed_m_s), MA2005_WIND_BINS, "wind speed (m/s)")
+    f = np.asarray(frequency, dtype=float) / 1e3
+    out = np.full(f.shape, -np.inf)
+    low = (f >= MA2005_BAND_KHZ[0]) & (f < 10.0)
+    high = (f >= 10.0) & (f <= MA2005_BAND_KHZ[1])
+    if np.any(~(low | high)):
+        warnings.warn("rain noise (Ma, Nystuen and Lien 2005) is modelled from 1 to 50 kHz only: no rain is added at "
+                      f"{np.count_nonzero(~(low | high))} frequencies outside that band", RainNoiseBandWarning, stacklevel=2)
+    out[low] = ma_rain_1_10khz_db(f[low], MA2005_EQUIVALENT_RATE[ib] if equivalent_rate else r)
+    out[high] = ma_rain_10_50khz_db(f[high], r, wind_speed_m_s)
+    return out
+
+
+def ma_wind_db(frequency_khz, wind_speed_m_s: float):
+    """Eqs. (3)-(4) of Ma, Nystuen and Lien (2005), their wind-only law (for comparison; not used by the simulator):
+    -15.7 dB/decade through SPL_8kHz = 20 log10(53.91 U - 104.5), 1-50 kHz, U 2-14 m/s."""
+    return -15.7 * (np.log10(np.asarray(frequency_khz, dtype=float)) - np.log10(8.0)) + 20.0 * np.log10(53.91 * float(wind_speed_m_s) - 104.5)
+
+
+def with_rain(spectrum, rain_rate_mm_hr: float, wind_speed_m_s: float, equivalent_rate: bool = True):
+    """A spectrum callable (f Hz -> dB) with the rain term summed in power (eq. (11)). Rain 0 or None returns `spectrum`
+    itself (the same object: nothing changes)."""
+    if not rain_rate_mm_hr:
+        return spectrum
+    r, u = float(rain_rate_mm_hr), float(wind_speed_m_s)
+    ma_rain_spectrum_db(np.array([10e3]), r, u)          # refuse an out-of-range rate or wind now, not at synthesis
+
+    def total(f):
+        import warnings
+        base = np.asarray(spectrum(f), dtype=float)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RainNoiseBandWarning)
+            rain = ma_rain_spectrum_db(f, r, u, equivalent_rate)
+        return 10.0 * np.log10(10.0 ** (base / 10.0) + 10.0 ** (rain / 10.0))
+    return total

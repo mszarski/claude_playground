@@ -1120,3 +1120,169 @@ rigid:
   status: confirmed
   source: >-
     Physics, not a site: the rigid limit of J&R (2007) (8.49) (ours, the limit of a confirmed equation).
+
+
+# --- Jensen, Kuperman, Porter and Schmidt (2011), Table 1.3 (sonar-z25q): shelf and slope bottom types --------------
+# Jensen, Kuperman, Porter and Schmidt, *Computational Ocean Acoustics*, 2nd ed., Springer (2011), Table 1.3
+# "Geoacoustic properties of continental shelf and slope environments", read on a photograph of the table supplied by
+# the owner (2026-12-08; confirmed; the page number is not on the photograph). Columns: porosity p (%), rho_b/rho_w,
+# c_p/c_w, c_p (m/s), c_s (m/s), alpha_p (dB/lambda_p), alpha_s (dB/lambda_s); the table states c_w = 1500 m/s,
+# rho_w = 1000 kg/m3, which are the reference water below. Conversion (the tree's, bottom.DB_PER_WAVELENGTH):
+# delta = alpha / (40 pi / ln 10), alpha in dB per wavelength -> loss parameter (ours: the conversion as the other rows do
+# it). Shear: moraine, chalk, limestone, basalt print a shear speed and are elastic rows (shear_speed, shear_delta);
+# clay prints "< 100" m/s and silt, sand, gravel print footnotes c_s = 80, 110, 180 z~^0.3 (depth dependent): the table
+# machinery holds one shear speed per row, so those four rows are FLUID here and the shear is recorded in the note only.
+# The rows are named jensen_2011_* and do not replace any row of the tree: `clay`, `medium_silt`, `medium_sand`,
+# `sandy_gravel` and `crust1_oceanic_basalt` keep their own values (they disagree with this table: see each note).
+
+jensen_2011_clay:
+  reflection:
+    density: 1500.0
+    sound_speed: 1500.0
+    delta: 0.0036647
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Clay: rho_b/rho_w 1.5, c_p/c_w 1.00, c_p 1500 m/s, alpha_p 0.2 dB/lambda_p, alpha_s 1.0 dB/lambda_s (not used: fluid row))"
+    conversion: "ours (delta = 0.2 / (40 pi / ln 10) = 0.0036647; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, clay. Reflection-only: the table gives no roughness or volume scattering. FLUID here: cs printed as '<100' m/s (an upper bound, not a value); the table machinery holds one constant shear speed per row, so no shear is carried.
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_silt:
+  reflection:
+    density: 1700.0
+    sound_speed: 1575.0
+    delta: 0.0183234
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Silt: rho_b/rho_w 1.7, c_p/c_w 1.05, c_p 1575 m/s, alpha_p 1.0 dB/lambda_p, alpha_s 1.5 dB/lambda_s (not used: fluid row))"
+    conversion: "ours (delta = 1.0 / (40 pi / ln 10) = 0.0183234; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, silt. Reflection-only: the table gives no roughness or volume scattering. FLUID here: cs printed as footnote (1): 80 z~^0.3 m/s, depth dependent; the table machinery holds one constant shear speed per row, so no shear is carried.
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_sand:
+  reflection:
+    density: 1900.0
+    sound_speed: 1650.0
+    delta: 0.0146587
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Sand: rho_b/rho_w 1.9, c_p/c_w 1.10, c_p 1650 m/s, alpha_p 0.8 dB/lambda_p, alpha_s 2.5 dB/lambda_s (not used: fluid row))"
+    conversion: "ours (delta = 0.8 / (40 pi / ln 10) = 0.0146587; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, sand. Reflection-only: the table gives no roughness or volume scattering. FLUID here: cs printed as footnote (2): 110 z~^0.3 m/s, depth dependent; the table machinery holds one constant shear speed per row, so no shear is carried.
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_gravel:
+  reflection:
+    density: 2000.0
+    sound_speed: 1800.0
+    delta: 0.0109940
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Gravel: rho_b/rho_w 2.0, c_p/c_w 1.20, c_p 1800 m/s, alpha_p 0.6 dB/lambda_p, alpha_s 1.5 dB/lambda_s (not used: fluid row))"
+    conversion: "ours (delta = 0.6 / (40 pi / ln 10) = 0.0109940; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, gravel. Reflection-only: the table gives no roughness or volume scattering. FLUID here: cs printed as footnote (3): 180 z~^0.3 m/s, depth dependent; the table machinery holds one constant shear speed per row, so no shear is carried.
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_moraine:
+  reflection:
+    density: 2100.0
+    sound_speed: 1950.0
+    delta: 0.0073294
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 600.0
+    shear_delta: 0.0183234
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Moraine: rho_b/rho_w 2.1, c_p/c_w 1.30, c_p 1950 m/s, alpha_p 0.4 dB/lambda_p, c_s 600 m/s, alpha_s 1.0 dB/lambda_s)"
+    conversion: "ours (delta = 0.4 / (40 pi / ln 10) = 0.0073294; shear_delta = 1.0 / (40 pi / ln 10) = 0.0183234; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, moraine. Reflection-only: the table gives no roughness or volume scattering. Elastic: shear 600 m/s is below the water's 1500 m/s, so the image-source tier, Bellhop and the live chain take it as an elastic solid (J&R (9.34)-(9.40)). Compressional critical grazing angle acos(1500 / 1950) = 39.72 deg (ours).
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_chalk:
+  reflection:
+    density: 2200.0
+    sound_speed: 2400.0
+    delta: 0.0036647
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 1000.0
+    shear_delta: 0.0091617
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Chalk: rho_b/rho_w 2.2, c_p/c_w 1.60, c_p 2400 m/s, alpha_p 0.2 dB/lambda_p, c_s 1000 m/s, alpha_s 0.5 dB/lambda_s)"
+    conversion: "ours (delta = 0.2 / (40 pi / ln 10) = 0.0036647; shear_delta = 0.5 / (40 pi / ln 10) = 0.0091617; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, chalk. Reflection-only: the table gives no roughness or volume scattering. Elastic: shear 1000 m/s is below the water's 1500 m/s, so the image-source tier, Bellhop and the live chain take it as an elastic solid (J&R (9.34)-(9.40)). Compressional critical grazing angle acos(1500 / 2400) = 51.32 deg (ours).
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_limestone:
+  reflection:
+    density: 2400.0
+    sound_speed: 3000.0
+    delta: 0.0018323
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 1500.0
+    shear_delta: 0.0036647
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Limestone: rho_b/rho_w 2.4, c_p/c_w 2.00, c_p 3000 m/s, alpha_p 0.1 dB/lambda_p, c_s 1500 m/s, alpha_s 0.2 dB/lambda_s)"
+    conversion: "ours (delta = 0.1 / (40 pi / ln 10) = 0.0018323; shear_delta = 0.2 / (40 pi / ln 10) = 0.0036647; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, limestone. Reflection-only: the table gives no roughness or volume scattering. Elastic: shear 1500 m/s is at or above the water's 1500 m/s, so the image-source tier, Bellhop and the live chain take it as an elastic solid (J&R (9.34)-(9.40)). Compressional critical grazing angle acos(1500 / 3000) = 60.00 deg (ours).
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).
+
+jensen_2011_basalt:
+  reflection:
+    density: 2700.0
+    sound_speed: 5250.0
+    delta: 0.0018323
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 2500.0
+    shear_delta: 0.0036647
+  reflection_only: true
+  provenance:
+    table: "confirmed (Jensen et al. 2011, Table 1.3, row Basalt: rho_b/rho_w 2.7, c_p/c_w 3.50, c_p 5250 m/s, alpha_p 0.1 dB/lambda_p, c_s 2500 m/s, alpha_s 0.2 dB/lambda_s)"
+    conversion: "ours (delta = 0.1 / (40 pi / ln 10) = 0.0018323; shear_delta = 0.2 / (40 pi / ln 10) = 0.0036647; density = ratio x 1000 kg/m3)"
+  note: >-
+    Jensen et al. (2011) Table 1.3, basalt. Reflection-only: the table gives no roughness or volume scattering. Elastic: shear 2500 m/s is at or above the water's 1500 m/s, so the image-source tier, Bellhop and the live chain take it as an elastic solid (J&R (9.34)-(9.40)). Compressional critical grazing angle acos(1500 / 5250) = 73.40 deg (ours).
+  status: confirmed
+  source: >-
+    Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, 2nd ed., Springer (2011), Table 1.3
+    "Geoacoustic properties of continental shelf and slope environments" (owner's copy; confirmed).

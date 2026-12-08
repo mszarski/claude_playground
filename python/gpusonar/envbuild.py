@@ -14,7 +14,7 @@ field for field, to what the equivalent YAML resolves to (tests/python/test_envb
 
 Profile factories return a FRAGMENT of the mapping (the fields that describe the water), handed to `build(water=...)`:
 `isovelocity`, `pairs`, `munk`, `linear`, `from_temperature_salinity` (Mackenzie 1981, TEOS-10 75-term polynomial,
-Medwin 1975 or Del Grosso 1974), `by_range` (a matrix over depth and range) and `stacked_casts` (casts at different ranges, put on one
+Medwin 1975, Del Grosso 1974 or Chen-Millero/UNESCO in Wong and Zhu's 1995 ITS-90 form), `by_range` (a matrix over depth and range) and `stacked_casts` (casts at different ranges, put on one
 depth grid). `sample_profile` evaluates a profile with a choice of interpolation (linear, n2-linear, PCHIP, spline:
 the four Bellhop offers, `sim.bellhop.OceanEnvironment.ssp_interpolation`).
 
@@ -35,10 +35,19 @@ Sources (status words of docs/REFERENCES.md):
   equations in shallow water), where the printed absolute pressure gives 0.13-0.16 m/s (computed,
   tests/python/test_envbuild.py); `del_grosso_pressure="absolute"` adds one standard atmosphere (10.1325 dbar) as
   printed. No published check value of Del Grosso's was read.
-- UNESCO / Chen-Millero (1977): NOT here. Its 41 coefficients are not printed in Jackson and Richardson (p. 459 names
-  them), no open copy was readable from this machine (2026-12-08); not transcribed from memory. Listed as missing in
-  docs/tasks/ENVIRONMENT_NOISE_VIZ.md.
-- Seabed catalogue: every value is the tree's own row of configs/sediments.yaml with that row's source and status;
+- Chen and Millero (1977) / UNESCO, `formula="chen_millero"` (sonar-z25q): the form of Wong and Zhu (1995), J. Acoust.
+  Soc. Am. 97 (3), 1732-1736, eq. (1) with the ITS-90 coefficients of their Table I (p. 1733), confirmed (read in the
+  owner's copy, 2026-12-08; docs/references/sound_speed_chen_millero_wong_zhu.md). Units as Wong and Zhu state them:
+  c in m/s, S in PSU, t in deg C (ITS-90), P in bars; their Figs. 1-4 label "Pressure = 101.325 kPa (0 bars)", so
+  P = 0 is one atmosphere: P is sea (gauge) pressure, here Saunders (1981) depth -> dbar / 10. Valid, as Wong and Zhu
+  print it (p. 1733), for 0-40 PSU, 0-40 deg C, 0-1000 bars: outside that a warning is raised (`ChenMilleroRangeWarning`).
+  Held to every value of their Table III (p. 1735; 220 values, 3 decimals) in tests/python/test_envbuild.py.
+  `formula="chen_millero_ipts68"`: the original coefficients of Chen and Millero (1977), J. Acoust. Soc. Am. 62 (5),
+  1129-1135, eqs. (3), (4a)-(4c) and (5) combined as they state (p. 1132), on the IPTS-68 scale (t is read as t68; no
+  conversion is made), confirmed (read in the owner's copy); P "applied pressure" with "zero (1 atm)" (p. 1132), bars.
+  Held to their Tables II and IV (p. 1132-1133, 2 decimals).
+- Seabed catalogue: every value is the tree's own row of configs/sediments.yaml with that row's source and status
+  (moraine, chalk, limestone: Jensen, Kuperman, Porter and Schmidt 2011, Table 1.3, confirmed; sonar-z25q);
   the mapping of a common name to a row is ours (`SEABED_CATALOGUE`).
 - Rough surface from wind: `sim.scene.wave_components` (a Pierson-Moskowitz spectrum sampled in wave trains; the
   `sea_surface` scene item), frozen and cut along one line.
@@ -54,7 +63,7 @@ from . import environment as _env
 
 # --- the water ------------------------------------------------------------------------------------------------
 
-SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin", "del_grosso")
+SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin", "del_grosso", "chen_millero", "chen_millero_ipts68")
 DEL_GROSSO_PRESSURES = ("gauge", "absolute")
 DBAR_PER_KG_CM2 = 9.80665          # 1 kgf/cm^2 = 98.0665 kPa (definition of the kilogram-force)
 STANDARD_ATMOSPHERE_DBAR = 10.1325  # 101.325 kPa (definition)
@@ -111,10 +120,77 @@ def del_grosso_sound_speed(temperature_c, salinity_psu=35.0, pressure_kg_cm2=0.0
     return float(out) if out.ndim == 0 else out
 
 
+# Chen and Millero (1977) / UNESCO in the form of Wong and Zhu (1995) eq. (1):
+#   c = Cw(t,P) + A(t,P) S + B(t,P) S^(3/2) + D(t,P) S^2, Cw = sum_ij C_ij t^j P^i, A = sum_ij A_ij t^j P^i,
+#   B = B00 + B01 t + (B10 + B11 t) P, D = D00 + D10 P;  c m/s, S PSU, t deg C, P bars (gauge: 0 bars = 101.325 kPa).
+# Each coefficient row is [P^i][t^j]. ITS-90: Wong and Zhu (1995) Table I, p. 1733 (confirmed).
+CHEN_MILLERO_ITS90 = {
+    "C": ((1402.388, 5.03830, -5.81090e-2, 3.3432e-4, -1.47797e-6, 3.1419e-9),
+          (0.153563, 6.8999e-4, -8.1829e-6, 1.3632e-7, -6.1260e-10),
+          (3.1260e-5, -1.7111e-6, 2.5986e-8, -2.5353e-10, 1.0415e-12),
+          (-9.7729e-9, 3.8513e-10, -2.3654e-12)),
+    "A": ((1.389, -1.262e-2, 7.166e-5, 2.008e-6, -3.21e-8),
+          (9.4742e-5, -1.2583e-5, -6.4928e-8, 1.0515e-8, -2.0142e-10),
+          (-3.9064e-7, 9.1061e-9, -1.6009e-10, 7.994e-12),
+          (1.100e-10, 6.651e-12, -3.391e-13)),
+    "B": ((-1.922e-2, -4.42e-5), (7.3637e-5, 1.7950e-7)),
+    "D": ((1.727e-3,), (-7.9836e-6,)),
+}
+# IPTS-68: Chen and Millero (1977), the pure-water eq. (3) (p. 1130) for C, eq. (5) (p. 1132) for the P = 0 rows of
+# A, B, D and eqs. (4a)-(4c) (p. 1132) for their pressure rows (confirmed; the combination is theirs, p. 1132).
+CHEN_MILLERO_IPTS68 = {
+    "C": ((1402.388, 5.03711, -5.80852e-2, 3.3420e-4, -1.47800e-6, 3.1464e-9),
+          (0.153563, 6.8982e-4, -8.1788e-6, 1.3621e-7, -6.1185e-10),
+          (3.1260e-5, -1.7107e-6, 2.5974e-8, -2.5335e-10, 1.0405e-12),
+          (-9.7729e-9, 3.8504e-10, -2.3643e-12)),
+    "A": ((1.389, -1.262e-2, 7.164e-5, 2.006e-6, -3.21e-8),
+          (9.4742e-5, -1.2580e-5, -6.4885e-8, 1.0507e-8, -2.0122e-10),
+          (-3.9064e-7, 9.1041e-9, -1.6002e-10, 7.988e-12),
+          (1.100e-10, 6.649e-12, -3.389e-13)),
+    "B": ((-1.922e-2, -4.42e-5), (7.3637e-5, 1.7945e-7)),
+    "D": ((1.727e-3,), (-7.9836e-6,)),
+}
+CHEN_MILLERO_RANGE = {"salinity_psu": (0.0, 40.0), "temperature_c": (0.0, 40.0), "pressure_bar": (0.0, 1000.0)}
+BAR_PER_DBAR = 0.1
+
+
+class ChenMilleroRangeWarning(UserWarning):
+    """Chen-Millero / UNESCO evaluated outside 0-40 PSU, 0-40 deg C, 0-1000 bars (Wong and Zhu 1995, p. 1733)."""
+
+
+def _poly2(rows, t, p):
+    out = 0.0
+    for i, row in enumerate(rows):
+        out = out + p**i * sum(c * t**j for j, c in enumerate(row))
+    return out
+
+
+def chen_millero_sound_speed(temperature_c, salinity_psu=35.0, pressure_bar=0.0, scale: str = "its90"):
+    """Chen-Millero / UNESCO sound speed (m/s): Wong and Zhu (1995) eq. (1) with their Table I ITS-90 coefficients
+    (`scale="its90"`, t is t90) or Chen and Millero's (1977) own IPTS-68 coefficients (`scale="ipts68"`, t is t68). S in
+    PSU, P in bars of sea (gauge) pressure, 0 at one atmosphere. Warns (ChenMilleroRangeWarning) outside the printed
+    range 0-40 PSU, 0-40 deg C, 0-1000 bars; evaluates the polynomial there all the same."""
+    import warnings
+    co = {"its90": CHEN_MILLERO_ITS90, "ipts68": CHEN_MILLERO_IPTS68}.get(scale)
+    if co is None:
+        raise ValueError(f"scale {scale!r}: its90 (Wong and Zhu 1995) or ipts68 (Chen and Millero 1977)")
+    t, s, p = (np.asarray(v, dtype=float) for v in (temperature_c, salinity_psu, pressure_bar))
+    for name, v in (("salinity_psu", s), ("temperature_c", t), ("pressure_bar", p)):
+        lo, hi = CHEN_MILLERO_RANGE[name]
+        if np.any(v < lo) or np.any(v > hi):
+            warnings.warn(f"Chen-Millero: {name} outside its printed range {lo:g}-{hi:g} (Wong and Zhu 1995, p. 1733)",
+                          ChenMilleroRangeWarning, stacklevel=2)
+    out = (_poly2(co["C"], t, p) + _poly2(co["A"], t, p) * s + _poly2(co["B"], t, p) * np.abs(s) ** 1.5
+           + _poly2(co["D"], t, p) * s**2)
+    out = np.asarray(out, dtype=float)
+    return float(out) if out.ndim == 0 else out
+
+
 def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "mackenzie", lat_deg: float = 30.0,
                 del_grosso_pressure: str = "gauge"):
     """Sound speed (m/s) by a named formula: `mackenzie` (acoustics.sound_speed), `teos10_poly`
-    (environment_feeds.seawater_sound_speed), `medwin` or `del_grosso` (depth -> sea pressure by Saunders 1981 at
+    (environment_feeds.seawater_sound_speed), `medwin`, `chen_millero` (Wong and Zhu 1995, ITS-90; sea pressure in bars),
+    `chen_millero_ipts68` (Chen and Millero 1977 as printed, IPTS-68) or `del_grosso` (depth -> sea pressure by Saunders 1981 at
     `lat_deg`, in kg/cm^2; `del_grosso_pressure` "gauge" (ours, the default) or "absolute" (plus one atmosphere, as
     J&R print it))."""
     if formula == "medwin":
@@ -127,9 +203,12 @@ def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "m
         if del_grosso_pressure == "absolute":
             p_dbar = p_dbar + STANDARD_ATMOSPHERE_DBAR
         return del_grosso_sound_speed(temperature_c, salinity_psu, p_dbar / DBAR_PER_KG_CM2)
+    if formula in ("chen_millero", "chen_millero_ipts68"):
+        from .environment_feeds import pressure_from_depth_dbar
+        p_bar = np.asarray(pressure_from_depth_dbar(depth_m, lat_deg), dtype=float) * BAR_PER_DBAR
+        return chen_millero_sound_speed(temperature_c, salinity_psu, p_bar, "its90" if formula == "chen_millero" else "ipts68")
     if formula not in SOUND_SPEED_FORMULAS:
-        raise ValueError(f"formula {formula!r}: one of {', '.join(SOUND_SPEED_FORMULAS)} (UNESCO/Chen-Millero is not in the tree: "
-                         "its coefficients were not read)")
+        raise ValueError(f"formula {formula!r}: one of {', '.join(SOUND_SPEED_FORMULAS)}")
     from .environment_feeds import seawater_sound_speed
     return seawater_sound_speed(temperature_c, salinity_psu, depth_m, lat_deg=lat_deg, equation=formula)
 
@@ -189,7 +268,8 @@ def sample_profile(depth_m, speed_m_s, at_m, interpolation: str = "linear"):
 # --- the seabed ------------------------------------------------------------------------------------------------
 
 # Common seabed names -> rows of configs/sediments.yaml. The mapping is ours; each row carries its own source and
-# status (read them with `seabed_parameters`). Names with no sourced row in the tree map to None and are refused.
+# status (read them with `seabed_parameters`). A name with no sourced row would map to None and be refused (none now:
+# moraine, chalk and limestone were refused until sonar-z25q added Jensen et al. (2011) Table 1.3).
 SEABED_CATALOGUE = {
     "clay": "clay",
     "silt": "medium_silt",
@@ -201,9 +281,9 @@ SEABED_CATALOGUE = {
     "granite": "crust1_continental_basement",     # CRUST1.0 layer 6, continental upper crystalline crust: "granite" is ours
     "vacuum": "vacuum",                           # ideal boundaries (sonar-zbnm): R = -1, +1 exactly
     "rigid": "rigid",
-    "moraine": None,
-    "chalk": None,
-    "limestone": None,
+    "moraine": "jensen_2011_moraine",             # Jensen et al. (2011) Table 1.3 (sonar-z25q): elastic rows
+    "chalk": "jensen_2011_chalk",
+    "limestone": "jensen_2011_limestone",
 }
 _NO_ROW = ("no row of configs/sediments.yaml gives sourced geoacoustic values for {name!r} (the open sources read so far print "
            "none for it); give the bottom as numbers ({{speed, density, attenuation}}) with their source, or add a row with its source")
