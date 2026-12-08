@@ -878,7 +878,8 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             else:
                 _spread_surface(cfg, wind, site)
                 spread_surface = True
-        if sonar is not None and prop.get("wind_speed") is not None and float(prop["wind_speed"]) > 0.0:
+        if sonar is not None and ((prop.get("wind_speed") is not None and float(prop["wind_speed"]) > 0.0)
+                                  or prop.get("include_head_wave")):          # sonar-zbnm: the head wave's 1 / f
             site.take(prop, "frequency", float(sonar.center_frequency), "propagation.frequency", "the sonar's band centre")
         cfg["propagation"] = prop
     elif tier == "refracted":

@@ -277,6 +277,64 @@ EigenraySet image_source_eigenrays(const ImageSourceConfig& config, const Vec3d&
   return out;
 }
 
+EigenraySet head_wave_eigenrays(double sound_speed, double bottom_z, const FluidBottom& bottom, double frequency,
+                                double validity, const Vec3d& source, const double* points,
+                                std::int64_t n_points) {
+  check_points(points, n_points);
+  check_speed(sound_speed, "head wave: the water sound speed");
+  check_speed(bottom.speed, "head wave: the bottom sound speed");
+  if (!(bottom.speed > sound_speed)) throw std::invalid_argument("head wave: the bottom must be faster than the water");
+  if (bottom.shear_speed != 0.0) throw std::invalid_argument("head wave: a fluid bottom only (shear_speed 0)");
+  if (!(bottom.density > 0.0) || !(bottom.water_density > 0.0) || !std::isfinite(bottom.density)) {
+    throw std::invalid_argument("head wave: the bottom density must be stated (positive)");
+  }
+  if (!(frequency > 0.0) || !std::isfinite(frequency)) throw std::invalid_argument("head wave: frequency > 0 Hz");
+  if (!(validity >= 0.0) || !std::isfinite(validity) || !std::isfinite(bottom_z)) {
+    throw std::invalid_argument("head wave: validity >= 0 and a finite bottom_z");
+  }
+  const double c = sound_speed;
+  const double n = c / bottom.speed;
+  const double cos_c = std::sqrt(1.0 - n * n);
+  const double tan_c = n / cos_c;
+  const double m = bottom.density / bottom.water_density;
+  const double k_w = 2.0 * kPi * frequency / c;
+  const double k_b = 2.0 * kPi * frequency / bottom.speed;
+  const double delta = bottom.attenuation / (40.0 * kPi * std::log10(std::exp(1.0)));
+  EigenraySet out;
+  out.sound_speed = c;
+  out.resize(n_points, 1);
+  for_each_point(n_points, [&](std::int64_t i) {
+    const double dx = points[3 * i] - source.x;
+    const double dy = points[3 * i + 1] - source.y;
+    const double r = std::sqrt(dx * dx + dy * dy);
+    const double z_sum = (bottom_z - source.z) + (bottom_z - points[3 * i + 2]);
+    const double length = r - z_sum * tan_c;
+    const double l_quad = std::sqrt(std::max(z_sum, 0.0) / (2.0 * k_w * (1.0 - n * n) * cos_c));
+    const double l_coef = 2.0 * n / (m * m * k_w * (1.0 - n * n));
+    const bool ok = source.z < bottom_z && points[3 * i + 2] < bottom_z && r > 0.0 &&
+                    length >= validity * std::max(l_quad, l_coef) && length > 0.0;
+    out.valid[i] = ok ? 1 : 0;
+    out.n_surface[i] = 0;
+    out.n_bottom[i] = 1;
+    if (!ok) {
+      out.delay[i] = 0.0;
+      out.amplitude[i] = cd{0.0, 0.0};
+      for (int a = 0; a < 3; ++a) out.launch[3 * i + a] = out.arrival[3 * i + a] = 0.0;
+      return;
+    }
+    const double mag = 2.0 * n / (m * k_w * (1.0 - n * n) * std::sqrt(r) * length * std::sqrt(length)) *
+                       std::exp(-k_b * delta * length);
+    out.amplitude[i] = cd{0.0, bottom.legacy_phase ? mag : -mag};
+    out.delay[i] = r / bottom.speed + z_sum * cos_c / c;
+    const double hx = dx / r, hy = dy / r;
+    out.launch[3 * i] = out.arrival[3 * i] = hx * n;
+    out.launch[3 * i + 1] = out.arrival[3 * i + 1] = hy * n;
+    out.launch[3 * i + 2] = cos_c;
+    out.arrival[3 * i + 2] = -cos_c;
+  });
+  return out;
+}
+
 namespace {
 
 /// A point of the general construction is hundreds of operations a ray (every plane, every leg), so threads
