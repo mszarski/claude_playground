@@ -1303,9 +1303,11 @@ def run_sas_survey(name, cfg, backend, quick):
         m_leg = {"sonar_side": "y below" if side < 0 else "y above", "covered_fraction": float(covered.mean()),
                  "object_over_median_db": object_levels(result.scene, power, to_pixel, median),
                  "seabed_mean_over_median_db": float(db(ref, median))}
+        bare = None
         if "speckle" in p:
             x0, x1, y0, y1 = p["speckle"]
-            bare = power[(X > x0) & (X < x1) & (Y > y0) & (Y < y1)]
+            bare = power[(X > x0) & (X < x1) & (Y > y0) & (Y < y1) & covered]
+        if bare is not None and bare.size > 100:           # a thinned run's leg may not reach the box
             # Developed speckle: intensity is exponential, so its standard deviation equals its mean.
             m_leg["speckle_contrast"] = float(bare.std() / bare.mean())
             m_leg["bare_seabed_mean_over_median_db"] = float(db(bare.mean(), median))
@@ -1315,6 +1317,8 @@ def run_sas_survey(name, cfg, backend, quick):
                 # Where the copy of this object falls: the same pixels moved along the track.
                 pts_g = result.scene.positions[masks_[label]] + np.array([offset, 0.0, 0.0])
                 pix = [q for q in to_pixel(pts_g) if q is not None]
+                if not pix:
+                    continue
                 here = np.mean([power[q] for q in pix])
                 obj = np.mean([power[q] for q in to_pixel(result.scene.positions[masks_[label]]) if q is not None])
                 m_leg.setdefault("ghost", {})[label] = {
