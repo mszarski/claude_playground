@@ -135,6 +135,14 @@ class FreeFieldProvider(EigenrayProvider):
 
 REFLECTION_PHASE_CONVENTIONS = ("exp_plus_iwt", "legacy_d36")
 
+HEAD_WAVE_VALIDITY = 4.0
+"""The head wave is emitted where its path along the bed L = r - Z tan(theta_c) is at least this factor times
+L_min = max(sqrt(Z / (2 k_w (1 - n^2)^(3/2))), 2 n / (m^2 k_w (1 - n^2))): the two lengths the branch-line asymptote
+(`head_wave_eigenrays`) neglects against L (the second-order term of the water's vertical wavenumber along the cut,
+and the first-order expansion of the reflection coefficient at the branch point). Both lengths and the factor are
+ours (derived with the asymptote, not read in a source); the expression grows without bound as L -> 0 at the critical
+range, where it is not valid."""
+
 
 def _check_reflection_phase(value: str, where: str = "propagation.reflection_phase") -> str:
     if value not in REFLECTION_PHASE_CONVENTIONS:
@@ -176,6 +184,11 @@ class ImageSourceProvider(EigenrayProvider):
     engines have the construction (C++: libs/sim paths.cpp `plane_image_eigenrays`, since sonar-k9v7; it agrees with
     the NumPy one to rounding, not to the bit: NumPy's dot products go through BLAS). The energy rule's order is
     worked out in NumPy for both engines, as for the flat series.
+
+    Opt-in `include_head_wave` (sonar-zbnm; default False: the eigenrays are unchanged): over a flat, fast fluid
+    half-space (`bottom` faster than the water, no layers, shear, walls or slope; `frequency` stated) one more ray per
+    field point after the series, the lateral wave along the bed (`head_wave_eigenrays`: its expression and validity
+    lengths are ours, held to SPARC), on both engines (C++: libs/sim paths.cpp `head_wave_eigenrays`).
     """
 
     tier = "image_source"
@@ -189,7 +202,8 @@ class ImageSourceProvider(EigenrayProvider):
                  engine: str | None = None, arrival_floor_db: float | None = None, max_order_cap: int | None = None,
                  bottom_slope=None, wall_order: int | None = None,
                  reflection_phase: str = "exp_plus_iwt", frequency: float | None = None,
-                 wind_speed: float | None = None):
+                 wind_speed: float | None = None, include_head_wave: bool = False,
+                 head_wave_validity: float = HEAD_WAVE_VALIDITY):
         self.sound_speed = float(sound_speed)
         self.engine = engine
         # Opt-in coherent loss at each surface bounce (sonar-kvjc, finding 2; `propagation.wind_speed`, the key and the
@@ -241,7 +255,16 @@ class ImageSourceProvider(EigenrayProvider):
         if bottom is not None and "sediment" in bottom:
             from . import bottom as bottom_model
             rest = {k: v for k, v in bottom.items() if k not in ("sediment", "sediment_file")}
-            bottom = dict(bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
+            ideal = bottom_model.boundary_coefficient(bottom["sediment"], bottom.get("sediment_file"))
+            if ideal is not None:
+                # An ideal boundary row (`vacuum` -1, `rigid` +1; sonar-zbnm): the constant coefficient, on both engines.
+                if rest or layers is not None or bottom_coefficient is not None:
+                    raise ValueError(f"image_source: bottom {{sediment: {bottom['sediment']}}} is an ideal boundary (a constant "
+                                     "coefficient); it takes no other bottom keys, layers or bottom_coefficient")
+                self.bottom_coefficient = complex(ideal)
+                bottom = None
+            else:
+                bottom = dict(bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
         if bottom is not None and not all(np.isfinite(float(bottom.get(k, 0.0))) and float(bottom.get(k, 0.0)) >= 0.0
                                           for k in ("shear_speed", "shear_attenuation")):
             raise ValueError("image_source: an elastic bottom needs shear_speed (m/s, 0 = a fluid) and shear_attenuation "
@@ -292,6 +315,26 @@ class ImageSourceProvider(EigenrayProvider):
                                  "{point, normal} wall: a tilted bounce changes the grazing angle of the next surface bounce")
             if self.frequency is None or not (np.isfinite(self.frequency) and self.frequency > 0.0):
                 raise ValueError("image_source: wind_speed (the coherent surface loss) needs `frequency` (Hz) > 0")
+        # Opt-in lateral (head) wave of a fast fluid bottom (sonar-zbnm; `head_wave_eigenrays`): one more ray per field
+        # point, after the image series, on both engines. Off (the default): the eigenrays are what they were.
+        self.include_head_wave = bool(include_head_wave)
+        self.head_wave_validity = float(head_wave_validity)
+        if self.include_head_wave:
+            why = None
+            if self.bottom_z is None or self.bottom is None:
+                why = "a fluid bottom half-space (`bottom`: {speed, density, attenuation} or {sediment: name}) at bottom_z"
+            elif self.layers is not None or float(self.bottom.get("shear_speed", 0.0)) > 0.0:
+                why = "a FLUID half-space without layers (the head wave of a layered or elastic bottom is not built)"
+            elif self.general or self.walls:
+                why = "no walls and no bottom_slope (the head wave is built for a flat, unbounded bed only)"
+            elif not float(self.bottom["speed"]) > self.sound_speed:
+                why = f"a bottom faster than the water (bottom speed {float(self.bottom['speed']):g} <= {self.sound_speed:g} m/s: no critical angle)"
+            elif self.frequency is None or not (np.isfinite(self.frequency) and self.frequency > 0.0):
+                why = "`frequency` (Hz) > 0: its amplitude goes as 1 / frequency"
+            elif not (np.isfinite(self.head_wave_validity) and self.head_wave_validity >= 0.0):
+                why = "head_wave_validity >= 0"
+            if why is not None:
+                raise ValueError(f"image_source: include_head_wave needs {why}")
 
     def _surface_loss(self, es: EigenraySet) -> EigenraySet:
         """The opt-in coherent loss of every surface bounce (`wind_speed`), on paths of either engine; unchanged
@@ -360,7 +403,18 @@ class ImageSourceProvider(EigenrayProvider):
                 yield img, ns, nb
 
     def eigenrays(self, source, points) -> EigenraySet:
-        return self._surface_loss(self._eigenrays(source, points))
+        es = self._surface_loss(self._eigenrays(source, points))
+        if not self.include_head_wave:
+            return es
+        source = np.asarray(source, dtype=float)
+        points = np.atleast_2d(np.asarray(points, dtype=float))
+        args = (self.sound_speed, float(self.bottom_z), _fluid_bottom(**self.bottom), self.frequency,
+                self.head_wave_validity, self.reflection_phase == "legacy_d36")
+        if _cpp_points(self.engine, points):
+            hw = EigenraySet(**_engine.call("sim_head_wave_eigenrays", _source3(source), points, *args))
+        else:
+            hw = head_wave_eigenrays(source, points, *args)
+        return _append_rays(es, hw)
 
     def _eigenrays(self, source, points) -> EigenraySet:
         source = np.asarray(source, dtype=float)
@@ -458,6 +512,78 @@ class ImageSourceProvider(EigenrayProvider):
             out.n_surface[:, j] = ns
             out.n_bottom[:, j] = nb
         return out
+
+
+def head_wave_eigenrays(source, points, c_water: float, bottom_z: float, bottom: tuple, frequency: float,
+                        validity: float = HEAD_WAVE_VALIDITY, legacy_phase: bool = False) -> EigenraySet:
+    """The lateral (head) wave of a fast fluid half-space below z = bottom_z: one ray per field point [S, 1]
+    (sonar-zbnm). Twin of libs/sim paths.cpp `head_wave_eigenrays`, operation for operation.
+
+    Water c_w over a fluid bottom c_b > c_w, density ratio m = density / water_density, loss `attenuation` dB per
+    wavelength (bottom tuple as `_fluid_bottom`). n = c_w / c_b = sin(theta_c) (theta_c from the vertical), source and
+    point heights above the bed summed Z = 2 bottom_z - z_s - z_r, horizontal range r, path along the bed
+    L = r - Z tan(theta_c). Then
+
+        delay      = r / c_b + Z cos(theta_c) / c_w
+        amplitude  = 2 i n / (m k_w (1 - n^2) r^(1/2) L^(3/2)) exp(-k_b delta L)   (exp(-i omega t); conjugated
+                     into the suite's exp(+i omega t) unless legacy_phase), k_w = 2 pi f / c_w
+
+    for unit pressure at 1 m (the direct path 1 / R). Derivation (ours): the reflected field's Sommerfeld integral
+    around the branch point K = k_b of the Rayleigh coefficient V(K) ~ 1 - 2 gamma_b / (m gamma_w), steepest descent
+    along the cut, Gamma(3/2) = sqrt(pi) / 2; it reproduces the form attributed to Brekhovskikh (Waves in Layered
+    Media; Brekhovskikh and Lysanov 2003 Ch. 4), neither of which was opened here: the expression is `ours`, held to
+    SPARC (a separate-process wave solution) in tests/python/test_sparc_oracle.py. The loss along the bed
+    exp(-k_b delta L) (delta the loss parameter, k_b = 2 pi f / c_b) is the imaginary part of the phase to first order
+    in delta (ours). Not modelled: the 1 / omega pulse shape (the ray carries the amplitude at `frequency`: a band
+    narrow against it is assumed), head waves of surface-reflected families, layers, shear, slopes and walls.
+
+    valid only where the point and source are above the bed, r > 0 and L >= `validity` x L_min (HEAD_WAVE_VALIDITY).
+    n_bottom = 1, n_surface = 0; launch leaves at theta_c down, arrival comes up at theta_c."""
+    source = np.asarray(source, dtype=float)
+    points = np.atleast_2d(np.asarray(points, dtype=float))
+    speed, density, attenuation, water_density = (float(v) for v in bottom[:4])
+    s = points.shape[0]
+    n = c_water / speed
+    cos_c = np.sqrt(1.0 - n * n)
+    tan_c = n / cos_c
+    m = density / water_density
+    k_w = 2.0 * np.pi * frequency / c_water
+    k_b = 2.0 * np.pi * frequency / speed
+    delta = attenuation / (40.0 * np.pi * np.log10(np.e))
+    dx = points[:, 0] - source[0]
+    dy = points[:, 1] - source[1]
+    r = np.sqrt(dx * dx + dy * dy)
+    z_sum = (bottom_z - source[2]) + (bottom_z - points[:, 2])
+    length = r - z_sum * tan_c
+    l_quad = np.sqrt(np.maximum(z_sum, 0.0) / (2.0 * k_w * (1.0 - n * n) * cos_c))
+    l_coef = 2.0 * n / (m * m * k_w * (1.0 - n * n))
+    ok = (source[2] < bottom_z) & (points[:, 2] < bottom_z) & (r > 0.0) & (length >= validity * np.maximum(l_quad, l_coef)) & (length > 0.0)
+    r_safe = np.where(ok, r, 1.0)
+    l_safe = np.where(ok, length, 1.0)
+    mag = 2.0 * n / (m * k_w * (1.0 - n * n) * np.sqrt(r_safe) * l_safe * np.sqrt(l_safe)) * np.exp(-k_b * delta * l_safe)
+    amp = np.where(ok, (1j if legacy_phase else -1j) * mag, 0.0 + 0.0j)
+    hx = np.where(ok, dx / r_safe, 0.0)
+    hy = np.where(ok, dy / r_safe, 0.0)
+    launch = np.stack([hx * n, hy * n, np.where(ok, cos_c, 0.0)], axis=-1)
+    arrival = np.stack([hx * n, hy * n, np.where(ok, -cos_c, 0.0)], axis=-1)
+    return EigenraySet(
+        delay=np.where(ok, r / speed + z_sum * cos_c / c_water, 0.0)[:, None],
+        amplitude=amp.astype(complex)[:, None], launch=launch[:, None, :], arrival=arrival[:, None, :],
+        n_surface=np.zeros((s, 1), dtype=int), n_bottom=np.ones((s, 1), dtype=int), valid=ok[:, None],
+        sound_speed=float(c_water))
+
+
+def _append_rays(a: EigenraySet, b: EigenraySet) -> EigenraySet:
+    """The rays of `b` after those of `a`, point by point (same field points)."""
+    rr = None
+    if a.range_rate is not None or b.range_rate is not None:
+        rr = np.concatenate([a.range_rate if a.range_rate is not None else np.zeros(a.delay.shape),
+                             b.range_rate if b.range_rate is not None else np.zeros(b.delay.shape)], axis=1)
+    return EigenraySet(
+        delay=np.concatenate([a.delay, b.delay], axis=1), amplitude=np.concatenate([a.amplitude, b.amplitude], axis=1),
+        launch=np.concatenate([a.launch, b.launch], axis=1), arrival=np.concatenate([a.arrival, b.arrival], axis=1),
+        n_surface=np.concatenate([a.n_surface, b.n_surface], axis=1), n_bottom=np.concatenate([a.n_bottom, b.n_bottom], axis=1),
+        valid=np.concatenate([a.valid, b.valid], axis=1), sound_speed=a.sound_speed, range_rate=rr)
 
 
 def _fluid_bottom(speed: float, density: float, attenuation: float = 0.0, water_density: float = 1.0,

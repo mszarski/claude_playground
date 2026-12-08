@@ -257,8 +257,8 @@ def test_fls_corrected_peak_is_back_on_the_twin(target):
     them 0.30 m and 0.12 m long of the isovelocity twin's peak (phase 1); the corrected image, on the target's depth,
     puts the peak within one range cell (2 cm grid; fls_120k resolves 3.75 cm) and one bearing step (0.05 degree) of the
     twin's. Measured (docs/tasks/fls_refraction_measurement.json, `fls` `corrected`): 0.02 m and 0.00 m, 0.00 degree.
-    The -3 dB area of the target below is the twin's (measured ratio 1.00, held 0.9-1.1); the target above keeps a
-    ratio of 1.85 (today's 1.96) and a level 6.9 dB under the twin's: not held, stated in docs/tasks/FLS_REFRACTION.md."""
+    The -3 dB area of the target below is the twin's (measured ratio 1.00, held 0.9-1.1). The target above: see
+    test_fls_above_the_thermocline_is_focused_on_a_fine_grid (its 1.85 on this grid is the grid's, sonar-zbnm)."""
     rec_p = _points_records("fls_120k_thermocline", [target])
     rec_i = _points_records("fls_120k_thermocline_iso", [target])
     sonar = np.asarray(rec_i[0].rx_positions()).mean(axis=0)
@@ -275,6 +275,53 @@ def test_fls_corrected_peak_is_back_on_the_twin(target):
     assert abs(rc - ri) <= 0.0201 and abs(bc - bi) <= 0.0501, (rc - ri, bc - bi)
     if target[2] > 24.0:
         assert 0.9 < ac / ai < 1.1, ac / ai
+
+
+def test_fls_above_the_thermocline_is_focused_on_a_fine_grid():
+    """sonar-zbnm (SIM-3): the target above the thermocline ([150, 20, 8], the sonar at 24 m below it) was reported
+    defocused, its corrected -3 dB area 1.85 times the twin's (D-332's measurement and FLS_REFRACTION.md). That ratio
+    is the 2 cm x 0.05 degree grid's: fls_120k resolves 3.75 cm, so the -3 dB region is one or two range pixels deep
+    depending on where the peak falls between samples (the twin's second-highest range sample -3.2 dB, the corrected
+    image's -0.8 dB). On a 2 mm x 0.01 degree grid (measured 2026-12-08): area ratio 1.016, peak on the twin's within
+    6 mm and 0.00 degree. Held: area within 0.9-1.1 of the twin's (the playbook asked <= 1.10).
+
+    Its level, 6.4 dB under the twin's on that grid, is the record's, not the image's: the kernel's peak equals the
+    exact backprojection's (reference_bp with the profile solved for each element, no tables, no element
+    differential) within 0.5 dB (measured -0.00004 dB), and the kernel's delays to points about it are within 5.0e-9 s of
+    the exact solve per element (0.22 degree at 120 kHz; measured, median 1.4e-9 s). The record is weaker: each leg
+    of the direct path is 1.7 dB under spherical spreading through the thermocline (the refracted tier's amplitude) and
+    leaves the array 11.5 degrees up where the straight line is 6.1 (the vertical beam). Per-element horizontal range
+    lookup in BpProfileTable (the playbook's proposed cure) is therefore not built: there is no focus to recover."""
+    target = [150.0, 20.0, 8.0]
+    rec_p = _points_records("fls_120k_thermocline", [target])
+    rec_i = _points_records("fls_120k_thermocline_iso", [target])
+    sonar = np.asarray(rec_i[0].rx_positions()).mean(axis=0)
+    d = np.asarray(target) - sonar
+    r0 = float(np.linalg.norm(d))
+    b0 = float(np.degrees(np.arcsin(d[1] / r0)))
+    ranges, bearings = np.arange(r0 - 0.15, r0 + 0.15, 0.002), np.arange(b0 - 1.2, b0 + 1.2, 0.01)
+    kw = dict(interp="sinc", window="hann", backend=H)
+    iso = np.abs(recon.fan_image(rec_i, ranges, np.radians(bearings), **kw).image) ** 2
+    cor = np.abs(recon.fan_image(rec_p, ranges, np.radians(bearings), sound_speed_profile=FLS_PROFILE,
+                                 image_depth=target[2], **kw).image) ** 2
+    ri, bi, wi, ai = _peak(iso, ranges, bearings)
+    rc, bc, wc, ac = _peak(cor, ranges, bearings)
+    assert abs(rc - ri) <= 0.01 and abs(bc - bi) <= 0.0101, (rc - ri, bc - bi)
+    assert 0.9 < ac / ai < 1.1, ac / ai
+    # the image's value against the exact backprojection's at the corrected peak
+    recon.prepare(rec_p, backend=H)
+    u = np.array([np.cos(np.radians(bc)), np.sin(np.radians(bc))])
+    pts = []
+    for dr in (0.0,):                                # the exact solve is slow: the peak pixel only
+        rg = rc + dr
+        horiz = np.sqrt(max(rg * rg - (target[2] - sonar[2]) ** 2, 0.0))
+        pts.append([sonar[0] + horiz * u[0], sonar[1] + horiz * u[1], target[2]])
+    pts = np.asarray(pts)
+    tab = recon.profile.table_for(rec_p, pts, FLS_PROFILE)
+    got = np.abs(gs.core.backproject(rec_p, pts, interp="linear", refraction=tab))
+    want = np.abs(reference_bp.backproject(rec_p, pts, interp="linear", profile=FLS_PROFILE))
+    assert abs(20.0 * np.log10(got.max() / want.max())) < 0.5, (got.max(), want.max())
+    assert 10.0 * np.log10(wc / wi) < -5.0          # the record's level, stated above (measured -6.44 dB)
 
 
 @pytest.mark.parametrize("label", ["point_3m", "point_1m"])

@@ -995,3 +995,31 @@ TEST(Refraction, CumulativeKmahCausticCountAndDuctCuspRegularization) {
   EXPECT_EQ(flag_wv_300, 0);   // well before the cusp (R = 300 m << R0 = 490.3 m): not flagged caustic
   EXPECT_LT(std::abs(20.0 * std::log10(amp_wv_300 / amp_go_300)), 0.3);
 }
+
+// sonar-zbnm: the opt-in lateral head wave (propagation.head_wave_eigenrays' twin). Water 1500 m/s over 1700 m/s,
+// density ratio 1.8, lossless, bed at 30 m, source 10 m, point 20 m at 200 m: delay r / c_b + Z cos / c_w, the level
+// 2 n / (m k_w (1 - n^2) sqrt(r) L^1.5) (-41.23 dB re the direct path's 1 / R; SPARC reads -40.71 dB,
+// tests/python/test_sparc_oracle.py), the -i of exp(+i omega t), invalid near the critical range and below the bed.
+TEST(Paths, HeadWaveOfAFastFluidBottom) {
+  sim::FluidBottom bottom{1700.0, 1.8, 0.0, 1.0};
+  const Vec3d source{0.0, 0.0, 10.0};
+  const std::vector<double> points{200.0, 0.0, 20.0, 60.0, 0.0, 20.0, 300.0, 0.0, 35.0};
+  const auto e = sim::head_wave_eigenrays(kC, 30.0, bottom, 1000.0, 4.0, source, points.data(), 3);
+  ASSERT_EQ(e.n_rays, 1);
+  const double n = kC / 1700.0, cos_c = std::sqrt(1.0 - n * n), z = 30.0;
+  const double length = 200.0 - z * n / cos_c;
+  EXPECT_EQ(e.valid[0], 1);
+  EXPECT_NEAR(e.delay[0], 200.0 / 1700.0 + z * cos_c / kC, 1e-15);
+  const double k_w = 2.0 * kPi * 1000.0 / kC;
+  const double mag = 2.0 * n / (1.8 * k_w * (1.0 - n * n) * std::sqrt(200.0) * std::pow(length, 1.5));
+  EXPECT_NEAR(std::abs(e.amplitude[0]) / mag, 1.0, 1e-13);
+  EXPECT_LT(e.amplitude[0].imag(), 0.0);
+  EXPECT_EQ(e.amplitude[0].real(), 0.0);
+  EXPECT_NEAR(20.0 * std::log10(std::abs(e.amplitude[0]) * std::hypot(200.0, 10.0)), -41.23, 0.01);
+  EXPECT_NEAR(e.launch[2], cos_c, 1e-15);
+  EXPECT_NEAR(e.arrival[2], -cos_c, 1e-15);
+  EXPECT_EQ(e.valid[1], 0);  // 60 m: L = 3.75 m, under 4 x the 5.9 m the asymptote neglects
+  EXPECT_EQ(e.valid[2], 0);  // below the bed
+  bottom.speed = 1450.0;
+  EXPECT_THROW(sim::head_wave_eigenrays(kC, 30.0, bottom, 1000.0, 4.0, source, points.data(), 3), std::invalid_argument);
+}

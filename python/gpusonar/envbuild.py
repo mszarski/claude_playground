@@ -13,8 +13,8 @@ field for field, to what the equivalent YAML resolves to (tests/python/test_envb
     cfg = eb.scenario(env, "fls_basic")         # a shipped scenario on this site, loaded as the YAML path loads it
 
 Profile factories return a FRAGMENT of the mapping (the fields that describe the water), handed to `build(water=...)`:
-`isovelocity`, `pairs`, `munk`, `linear`, `from_temperature_salinity` (Mackenzie 1981, TEOS-10 75-term polynomial or
-Medwin 1975), `by_range` (a matrix over depth and range) and `stacked_casts` (casts at different ranges, put on one
+`isovelocity`, `pairs`, `munk`, `linear`, `from_temperature_salinity` (Mackenzie 1981, TEOS-10 75-term polynomial,
+Medwin 1975 or Del Grosso 1974), `by_range` (a matrix over depth and range) and `stacked_casts` (casts at different ranges, put on one
 depth grid). `sample_profile` evaluates a profile with a choice of interpolation (linear, n2-linear, PCHIP, spline:
 the four Bellhop offers, `sim.bellhop.OceanEnvironment.ssp_interpolation`).
 
@@ -25,9 +25,19 @@ Sources (status words of docs/REFERENCES.md):
 - Medwin (1975): V = 1449.2 + 4.6 T - 0.055 T^2 + 0.00029 T^3 + (1.34 - 0.01 T)(S - 35) + 0.016 z, as printed in
   Jackson and Richardson (2007) eq. (4.26), p. 121 (confirmed there; Medwin's paper not opened: via secondary), with
   its stated agreement: within 1 m/s of Chen-Millero for 0-40 deg C, 0-40 PSU, 0-500 m.
-- Del Grosso (1974) and UNESCO / Chen-Millero (1977): NOT here. Jackson and Richardson print Del Grosso's 19 terms
-  (B.5) but our notes did not transcribe them all; no open copy of Chen-Millero's coefficients was read. Listed as
-  missing in docs/tasks/ENVIRONMENT_NOISE_VIZ.md.
+- Del Grosso (1974), `formula="del_grosso"` (sonar-zbnm): the 19 terms as printed in Jackson and Richardson (2007)
+  eq. (B.5), pp. 459-460 (confirmed there, read 2026-12-08 in the owner's copy; Del Grosso's paper not opened: via
+  secondary). The print says P is "absolute pressure (i.e., includes atmospheric pressure) (kg m^-2)"; the unit must
+  be kg/cm^2 (the same page and section speak of "500 kg cm^-2 (> 5000 m)"). Which pressure is meant is NOT settled
+  here: the default `del_grosso_pressure="gauge"` (sea pressure, Saunders 1981 depth -> dbar, / 9.80665 dbar per
+  kg/cm^2) is ours, chosen because it agrees with the tree's TEOS-10 polynomial within 0.04 m/s at 10 deg C, 35 PSU,
+  0-1000 m and keeps the book's own statement on the same page ("less than 0.1 m s^-1" from the thermodynamic
+  equations in shallow water), where the printed absolute pressure gives 0.13-0.16 m/s (computed,
+  tests/python/test_envbuild.py); `del_grosso_pressure="absolute"` adds one standard atmosphere (10.1325 dbar) as
+  printed. No published check value of Del Grosso's was read.
+- UNESCO / Chen-Millero (1977): NOT here. Its 41 coefficients are not printed in Jackson and Richardson (p. 459 names
+  them), no open copy was readable from this machine (2026-12-08); not transcribed from memory. Listed as missing in
+  docs/tasks/ENVIRONMENT_NOISE_VIZ.md.
 - Seabed catalogue: every value is the tree's own row of configs/sediments.yaml with that row's source and status;
   the mapping of a common name to a row is ours (`SEABED_CATALOGUE`).
 - Rough surface from wind: `sim.scene.wave_components` (a Pierson-Moskowitz spectrum sampled in wave trains; the
@@ -44,7 +54,10 @@ from . import environment as _env
 
 # --- the water ------------------------------------------------------------------------------------------------
 
-SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin")
+SOUND_SPEED_FORMULAS = ("mackenzie", "teos10_poly", "medwin", "del_grosso")
+DEL_GROSSO_PRESSURES = ("gauge", "absolute")
+DBAR_PER_KG_CM2 = 9.80665          # 1 kgf/cm^2 = 98.0665 kPa (definition of the kilogram-force)
+STANDARD_ATMOSPHERE_DBAR = 10.1325  # 101.325 kPa (definition)
 INTERPOLATIONS = ("linear", "n2linear", "pchip", "spline")
 BELLHOP_SSP_OPTION = {"linear": "C", "n2linear": "N", "pchip": "P", "spline": "S"}
 
@@ -81,13 +94,42 @@ def medwin_sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0):
     return float(out) if out.ndim == 0 else out
 
 
-def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "mackenzie", lat_deg: float = 30.0):
+def del_grosso_sound_speed(temperature_c, salinity_psu=35.0, pressure_kg_cm2=0.0):
+    """Del Grosso (1974), the 19 terms of Jackson and Richardson (2007) eq. (B.5), pp. 459-460 (confirmed there; Del
+    Grosso's paper not opened: via secondary), m/s, T in deg C, S in ppt, P in kg/cm^2 (which pressure: see
+    `sound_speed`'s `del_grosso_pressure` and the module docstring). Valid, as the book says (p. 459), for 33-38 ppt;
+    it deteriorates outside that and for pure water under pressure."""
+    t, s, p = (np.asarray(v, dtype=float) for v in (temperature_c, salinity_psu, pressure_kg_cm2))
+    out = (1402.392 + 5.01109398873 * t - 5.50946843172e-2 * t**2 + 2.2153596924e-4 * t**3
+           + 1.32952290781 * s + 1.28955756844e-4 * s**2
+           + 0.156059257041 * p + 2.44998688441e-5 * p**2 - 8.83392332513e-9 * p**3
+           - 1.27562783426e-2 * t * s + 6.35191613389e-3 * t * p
+           + 2.65484716608e-8 * t**2 * p**2 - 1.59349479045e-6 * t * p**2
+           + 5.22116437235e-10 * t * p**3 - 4.38031096213e-7 * t**3 * p
+           - 1.61674495909e-9 * s**2 * p**2 + 9.6840315641e-5 * t**2 * s
+           + 4.85639620015e-6 * t * s**2 * p - 3.40597039004e-4 * t * s * p)
+    return float(out) if out.ndim == 0 else out
+
+
+def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "mackenzie", lat_deg: float = 30.0,
+                del_grosso_pressure: str = "gauge"):
     """Sound speed (m/s) by a named formula: `mackenzie` (acoustics.sound_speed), `teos10_poly`
-    (environment_feeds.seawater_sound_speed) or `medwin`."""
+    (environment_feeds.seawater_sound_speed), `medwin` or `del_grosso` (depth -> sea pressure by Saunders 1981 at
+    `lat_deg`, in kg/cm^2; `del_grosso_pressure` "gauge" (ours, the default) or "absolute" (plus one atmosphere, as
+    J&R print it))."""
     if formula == "medwin":
         return medwin_sound_speed(temperature_c, salinity_psu, depth_m)
+    if formula == "del_grosso":
+        if del_grosso_pressure not in DEL_GROSSO_PRESSURES:
+            raise ValueError(f"del_grosso_pressure {del_grosso_pressure!r}: one of {', '.join(DEL_GROSSO_PRESSURES)}")
+        from .environment_feeds import pressure_from_depth_dbar
+        p_dbar = np.asarray(pressure_from_depth_dbar(depth_m, lat_deg), dtype=float)
+        if del_grosso_pressure == "absolute":
+            p_dbar = p_dbar + STANDARD_ATMOSPHERE_DBAR
+        return del_grosso_sound_speed(temperature_c, salinity_psu, p_dbar / DBAR_PER_KG_CM2)
     if formula not in SOUND_SPEED_FORMULAS:
-        raise ValueError(f"formula {formula!r}: one of {', '.join(SOUND_SPEED_FORMULAS)} (Del Grosso and UNESCO/Chen-Millero are not in the tree)")
+        raise ValueError(f"formula {formula!r}: one of {', '.join(SOUND_SPEED_FORMULAS)} (UNESCO/Chen-Millero is not in the tree: "
+                         "its coefficients were not read)")
     from .environment_feeds import seawater_sound_speed
     return seawater_sound_speed(temperature_c, salinity_psu, depth_m, lat_deg=lat_deg, equation=formula)
 
@@ -157,6 +199,8 @@ SEABED_CATALOGUE = {
     "rock": "rock",
     "basalt": "crust1_oceanic_basalt",            # CRUST1.0 layer 6, oceanic (basaltic) upper crust
     "granite": "crust1_continental_basement",     # CRUST1.0 layer 6, continental upper crystalline crust: "granite" is ours
+    "vacuum": "vacuum",                           # ideal boundaries (sonar-zbnm): R = -1, +1 exactly
+    "rigid": "rigid",
     "moraine": None,
     "chalk": None,
     "limestone": None,
@@ -183,10 +227,14 @@ def seabed_parameters(name: str, water_sound_speed_m_s: float = 1500.0) -> dict:
 
     from .sim import bottom as bottom_model
     row = seabed(name)
+    entry = bottom_model._entry(row)
+    ideal = bottom_model.boundary_coefficient(row)
+    if ideal is not None:                       # `vacuum`, `rigid` (sonar-zbnm): a constant coefficient, no half-space
+        return {"row": row, "reflection_coefficient": ideal, "status": entry.get("status"),
+                "source": " ".join(str(entry.get("source", "")).split()), "unconfirmed_fields": []}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         half = bottom_model.halfspace(row, float(water_sound_speed_m_s))
-    entry = bottom_model._entry(row)
     return {"row": row, **{k: float(v) for k, v in half.items()}, "status": entry.get("status"),
             "source": " ".join(str(entry.get("source", "")).split()), "unconfirmed_fields": list(entry.get("unconfirmed_fields") or [])}
 

@@ -11,7 +11,9 @@ extra term IS that function's value, bit for bit (tests/python/test_ambient.py).
   `receiver.ambient_noise: {components: [...], extra: [{frequency_hz: [...], level_db: [...]}]}` is the scenario's
   opt-in form (`spectrum_from_config`, read by `sim.simulator._noise_spectrum` only when one of the two keys is given).
   NOT here: a rain-noise law (no open source with its coefficients was read: do not invent one; give a measured
-  spectrum as `extra`), a Knudsen sea-state form (the tree's wind term is Coates' form of Wenz).
+  spectrum as `extra`), a Knudsen sea-state form (the tree's wind term is Coates' form of Wenz). Ma, Nystuen and Lien
+  (2005) was looked for again on 2026-12-08 (sonar-zbnm): neither the paper nor a copy that prints its coefficients
+  could be opened from this machine (the hosts were outside its network), so `rain_rate_mm_hr` is not added.
 - `decidecade_bands`, `band_level_db`, `band_spectrum_level_db`: band levels of any spectrum (dB re 1 uPa^2 in the
   band) and the mean spectrum level of a band, the number `sonar_equation.SonarEquation(noise_spectrum_db=...)` takes.
   The bands are base-10 decidecades: centres 10^(n/10) Hz, edges at 10^(+-1/20) of the centre (ours: this is the

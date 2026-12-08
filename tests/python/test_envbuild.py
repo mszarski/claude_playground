@@ -76,8 +76,62 @@ def test_profiles_from_temperature_and_salinity_by_formula():
     assert eb.medwin_sound_speed(10.0, 35.0, 0.0) == pytest.approx(1489.99, abs=1e-9)
     # its stated agreement with Chen-Millero is 1 m/s; with Mackenzie at the same point (computed) it is closer still
     assert abs(eb.medwin_sound_speed(10.0, 35.0, 0.0) - acoustics.sound_speed(10.0, 35.0, 0.0)) < 1.0
-    with pytest.raises(ValueError, match="Del Grosso"):
-        eb.sound_speed(10.0, formula="del_grosso")
+    # Chen-Millero (UNESCO) is still refused: its coefficients were not read (sonar-zbnm). Before sonar-zbnm this line
+    # asserted that Del Grosso was refused as well; Del Grosso is in now (test below).
+    with pytest.raises(ValueError, match="Chen-Millero"):
+        eb.sound_speed(10.0, formula="chen_millero")
+
+
+def test_del_grosso_as_printed_and_against_teos10():
+    """Del Grosso (1974), J&R (B.5) (sonar-zbnm). (a) At 0 deg C, 0 PSU, P = 0 the polynomial is its constant 1402.392
+    (arithmetic of the print). (b) With P as sea (gauge) pressure, the default: within 0.06 m/s of the tree's TEOS-10
+    75-term polynomial at 10 deg C, 35 PSU, 0-1000 m (measured: 0.010-0.038 m/s) and within 0.4 m/s of Mackenzie (J&R
+    notes: 0.39). (c) With the printed "absolute" pressure every value is one atmosphere's worth higher: 0.15-0.17 m/s
+    over 0-1000 m (measured 0.127-0.157 m/s from TEOS-10), which is outside J&R's own "< 0.1 m/s" from the
+    thermodynamic equations in shallow water: why gauge is the default (ours; the module docstring)."""
+    from gpusonar.environment_feeds import seawater_sound_speed
+    assert eb.del_grosso_sound_speed(0.0, 0.0, 0.0) == 1402.392
+    z = np.array([0.0, 100.0, 250.0, 500.0, 750.0, 1000.0])
+    dg = eb.sound_speed(np.full_like(z, 10.0), 35.0, z, formula="del_grosso")
+    te = np.asarray(seawater_sound_speed(np.full_like(z, 10.0), np.full_like(z, 35.0), z, equation="teos10_poly"))
+    assert np.max(np.abs(dg - te)) < 0.06, dg - te
+    assert np.max(np.abs(dg - np.array([acoustics.sound_speed(10.0, 35.0, d) for d in z]))) < 0.4
+    absolute = eb.sound_speed(np.full_like(z, 10.0), 35.0, z, formula="del_grosso", del_grosso_pressure="absolute")
+    assert np.all((absolute - dg > 0.15) & (absolute - dg < 0.17)), absolute - dg
+    assert np.min(np.abs(absolute - te)) > 0.1
+    prof = eb.from_temperature_salinity([0.0, 500.0], [10.0, 10.0], [35.0, 35.0], "del_grosso")["profile"]["speed_m_s"]
+    assert prof == pytest.approx([dg[0], dg[3]], abs=1e-12)
+    with pytest.raises(ValueError, match="del_grosso_pressure"):
+        eb.sound_speed(10.0, formula="del_grosso", del_grosso_pressure="bar")
+
+
+def test_vacuum_and_rigid_reflect_exactly_minus_and_plus_one():
+    """sonar-zbnm: the ideal-boundary rows. R = -1.0 / +1.0 exactly at every angle (bottom.named_reflection), the
+    catalogue names them, and the image-source tier takes {sediment: vacuum} as its constant bottom coefficient on both
+    engines (the same eigenrays as bottom_coefficient = -1, to the bit on each engine)."""
+    from gpusonar.sim.propagation import ImageSourceProvider
+    g = np.radians(np.linspace(0.0, 90.0, 19))
+    assert np.all(bottom_model.named_reflection(g, "vacuum") == -1.0)
+    assert np.all(bottom_model.named_reflection(g, "rigid") == 1.0)
+    assert bottom_model.named_reflection(0.3, "vacuum") == complex(-1.0)
+    assert eb.seabed_parameters("vacuum")["reflection_coefficient"] == -1.0
+    assert eb.seabed_parameters("rigid")["reflection_coefficient"] == 1.0
+    # a sediment row is the Rayleigh coefficient, as before
+    sand = bottom_model.sediment_reflection("medium_sand")
+    assert np.array_equal(bottom_model.named_reflection(g, "medium_sand"), bottom_model.reflection(g, **sand))
+    pts = np.array([[50.0, 0.0, 20.0], [120.0, 5.0, 12.0]])
+    for engine in ("numpy", "cpp"):
+        for row, coef in (("vacuum", -1.0), ("rigid", 1.0)):
+            try:
+                a = ImageSourceProvider(1500.0, 0.0, 30.0, bottom={"sediment": row}, max_order=4, engine=engine).eigenrays([0.0, 0.0, 10.0], pts)
+            except Exception as exc:                     # the C++ engine not built: the NumPy one is the check
+                if engine == "cpp" and type(exc).__name__ == "EngineUnavailable":
+                    continue
+                raise
+            b = ImageSourceProvider(1500.0, 0.0, 30.0, bottom_coefficient=coef, max_order=4, engine=engine).eigenrays([0.0, 0.0, 10.0], pts)
+            assert np.array_equal(a.amplitude, b.amplitude) and np.array_equal(a.delay, b.delay), (engine, row)
+    with pytest.raises(ValueError, match="ideal boundary"):
+        ImageSourceProvider(1500.0, 0.0, 30.0, bottom={"sediment": "vacuum", "attenuation": 0.5}, max_order=2)
 
 
 def test_sample_profile_interpolations():
@@ -115,6 +169,9 @@ def test_seabed_catalogue_maps_onto_the_table_and_refuses_unsourced_names():
             continue
         assert eb.seabed(name) == row
         par = eb.seabed_parameters(name, 1500.0)
+        if bottom_model.boundary_coefficient(row) is not None:     # vacuum, rigid (sonar-zbnm): no half-space
+            assert par["reflection_coefficient"] == bottom_model.boundary_coefficient(row) and par["source"]
+            continue
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             half = bottom_model.halfspace(row, 1500.0)

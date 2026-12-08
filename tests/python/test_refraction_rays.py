@@ -545,3 +545,116 @@ def test_refracted_gradient_duct_cusp_regularization_and_cpp_numpy_parity():
     amp_new_300, _, flag_new_300 = ns1_coherent(es_new, 0)
     assert n_300 == 1 and flag_old_300 == 0 and flag_new_300 == 0
     assert abs(20.0 * np.log10(amp_new_300 / amp_old_300)) < 0.3
+
+
+# --- sonar-zbnm (SIM-3): the refracted tier's per-path mesh aspect and curved shadows (sim/perpath.py, opt-in) ----------
+
+FLS_PROF = {"depth": [0.0, 18.0, 25.0, 60.0], "speed": [1512.0, 1512.3, 1497.3, 1497.0]}   # fls_120k_thermocline's
+SONAR = np.array([0.0, 0.0, 24.0])
+F_PP = 120.0e+3
+
+
+def _refracted(engine="numpy"):
+    from gpusonar.sim.refraction import RefractedProvider
+    return RefractedProvider(1497.3, FLS_PROF, bottom_z=60.0, bottom={"sediment": "medium_sand"}, max_order=1,
+                             frequency=F_PP, engine=engine)
+
+
+def _plate_scene(centre, normal):
+    from gpusonar.sim.scene import build_scene
+    item = {"type": "mesh", "label": "plate", "primitive": "plate", "lx": 0.6, "ly": 0.6, "normal": list(normal),
+            "origin": list(centre), "reflection": 1.0, "max_edge_m": 0.05, "cast_shadow": False}
+    return build_scene([item], np.random.default_rng(0))
+
+
+def _echo(points, amps, sensor, c):
+    """Coherent monostatic echo of a set of scatterers seen from `sensor` (free field)."""
+    k = 2.0 * np.pi * F_PP / c
+    return complex(np.sum(amps * np.exp(-2j * k * np.linalg.norm(points - sensor, axis=1))))
+
+
+@pytest.mark.parametrize("family", ["direct", "surface"])
+def test_refracted_mesh_glint_at_the_snell_arrival_is_the_rotated_free_field_one(family):
+    """A 0.6 m square plate (PO mesh, 120 kHz) above the thermocline at 100 m, turned to face back along the Snell-
+    refracted arrival of one leg family of the refracted tier (the direct leg, or the surface-reflected one), the sonar
+    below the thermocline. With the per-path aspect (perpath.pair_amplitudes on the refracted tier, opt-in) the glint of
+    that family's pair is the free-field PO glint of the same plate facing a sensor straight down its normal at the
+    leg's travel-time distance (the geometry rotated rigidly): within 0.1 dB (the playbook's bound). The straight-line
+    aspect (the plate seen from the sonar itself) is far below it: the leg arrives several degrees off the straight
+    line and the plate's lobe is about 1 degree wide. Measured: direct leg 0.57 deg off the straight line, glint
+    -0.0001 dB from the rotated free field, the straight-line aspect -19.9 dB; surface leg 26.6 deg off, -0.0000 dB,
+    -53.5 dB."""
+    from gpusonar.sim import perpath
+    from gpusonar.sim.targets import PingContext
+    prov = _refracted()
+    target = np.array([100.0, 0.0, 10.0])
+    es = prov.eigenrays(SONAR, target[None, :])
+    want = (0, 0) if family == "direct" else (1, 0)
+    js = [j for j in range(es.n_rays) if es.valid[0, j] and (es.n_surface[0, j], es.n_bottom[0, j]) == want]
+    assert js, "the leg family exists"
+    j = js[0]
+    arr = es.arrival[0, j]
+    dist = es.sound_speed * es.delay[0, j]
+    straight = (SONAR - target) / np.linalg.norm(SONAR - target)
+    off = np.degrees(np.arccos(np.clip(np.dot(-arr, straight), -1.0, 1.0)))
+    assert off > (0.5 if family == "direct" else 2.0), off   # the leg arrives off the straight line (0.57, 9.6 deg)
+    scene = _plate_scene(target, -arr)
+    pts, amps, vel = scene.evaluate(0.0, SONAR, SONAR, frequency=F_PP, sound_speed=prov.sound_speed)
+    out = back = prov.eigenrays(SONAR, pts)
+    amp3 = perpath.pair_amplitudes(scene, 0.0, SONAR, SONAR, pts, amps, out, back, frequency=F_PP,
+                                   sound_speed=prov.sound_speed, straight=amps)
+    rep = int(np.argmin(np.linalg.norm(pts - pts.mean(axis=0), axis=1)))
+    co = perpath.leg_class(out)[rep]
+    cls = (0 if arr[2] > 0 else 1) if family == "direct" else 2
+    jj = int(np.flatnonzero(co == cls)[0])
+    virt = pts[rep] - out.sound_speed * out.delay[rep, jj] * out.arrival[rep, jj]
+    got = abs(_echo(pts, amp3[:, jj, jj], virt, prov.sound_speed))
+    # the rotated free field: the same plate facing a sensor straight along its normal at the leg's distance
+    ff_scene = _plate_scene(target, straight)
+    ff_sensor = target + dist * straight
+    fp, fa, _ = ff_scene.evaluate(0.0, ff_sensor, ff_sensor, frequency=F_PP, sound_speed=prov.sound_speed)
+    ref = abs(_echo(fp, fa, ff_sensor, prov.sound_speed))
+    assert abs(20.0 * np.log10(got / ref)) < 0.1, (got, ref)
+    seen_straight = abs(_echo(pts, amps, SONAR, prov.sound_speed))
+    assert 20.0 * np.log10(seen_straight / ref) < -10.0, (seen_straight, ref)
+    _ = PingContext
+
+
+@pytest.mark.parametrize("engine", ["numpy", "cpp"])
+def test_refracted_curved_shadows_per_leg_and_opt_in(engine):
+    """Shadows along each leg's own curved polyline (perpath.refracted_ray_paths, every ray, not only the earliest): a
+    sphere on the curved direct leg (half-way along it, where the arc is about a metre off the straight chord) hides the
+    direct legs and keeps the surface-reflected ones; the same sphere on the straight chord instead hides nothing of the
+    direct leg. And the module takes the refracted tier only when asked (`applies(..., refracted=True)`)."""
+    from gpusonar.sim import perpath
+    from gpusonar.sim import engine as sim_engine
+    from gpusonar.sim.scene import Scene
+    if engine == "cpp":
+        try:
+            sim_engine.resolve("cpp")
+        except sim_engine.EngineUnavailable as exc:
+            pytest.skip(str(exc))
+    prov = _refracted(engine)
+    target = np.array([[150.0, 0.0, 8.0]])
+    poly, have = perpath.refracted_ray_paths(prov, SONAR, target)
+    es = prov.eigenrays(SONAR, target)
+    j_dir = int(np.flatnonzero(es.valid[0] & (es.n_surface[0] == 0) & (es.n_bottom[0] == 0))[0])
+    j_srf = int(np.flatnonzero(es.valid[0] & (es.n_surface[0] == 1) & (es.n_bottom[0] == 0))[0])
+    assert have[0, j_dir] and have[0, j_srf]
+    assert np.allclose(poly[0, j_dir, 0], SONAR) and np.allclose(poly[0, j_dir, -1], target[0])
+    mid = poly[0, j_dir, poly.shape[2] // 2]
+    chord = SONAR + (target[0] - SONAR) * (mid[0] / target[0, 0])
+    sep = float(np.linalg.norm(mid - chord))
+    assert sep > 0.6, sep                                     # the arc leaves the chord: the test can tell them apart
+    r = 0.4 * sep
+    for centre, direct_hidden in ((mid, True), (chord, False)):
+        scene = Scene()
+        scene.add_points(target, 1.0, label="t")
+        scene.occluders.append(("sphere", tuple(centre), r))
+        vis = perpath.leg_visible(scene, es, SONAR, target, None, prov)
+        assert vis[0, j_dir] == (not direct_hidden), (centre, vis)
+        assert vis[0, j_srf]
+    scene = Scene()
+    scene.add_points(target, 1.0, label="t")
+    scene.occluders.append(("sphere", tuple(mid), r))
+    assert not perpath.applies(prov, scene) and perpath.applies(prov, scene, refracted=True)

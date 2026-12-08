@@ -249,6 +249,13 @@ def case_waveguide(h: float = 0.1, tmult: float = 0.9, ranges=(100.0, 200.0), t_
     prov = ImageSourceProvider(C_W, surface_z=0.0, bottom_z=depth, bottom=dict(bot), max_order=24,
                                frequency=FC if bot.get("layers") else None)
     es = prov.eigenrays([0.0, 0.0, zs], np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, zr)]))
+    # The opt-in head wave of the tier (sonar-zbnm), for a fluid half-space without layers: its one extra ray.
+    es_head = None
+    if not bot.get("layers"):
+        prov_h = ImageSourceProvider(C_W, surface_z=0.0, bottom_z=depth, bottom=dict(bot), max_order=24, frequency=FC,
+                                     include_head_wave=True)
+        es_head = prov_h.eigenrays([0.0, 0.0, zs], np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, zr)]))
+        assert np.array_equal(es_head.delay[:, :-1], es.delay) and np.array_equal(es_head.amplitude[:, :-1], es.amplitude)
     c_head = float(bot["layers"][0]["speed"] if bot.get("layers") else bot["speed"])
     c_head = max(c_head, float(bot["speed"]))
     out = []
@@ -282,8 +289,15 @@ def case_waveguide(h: float = 0.1, tmult: float = 0.9, ranges=(100.0, 200.0), t_
         head_db = 20 * math.log10(env[sel].max() / (0.5 / math.hypot(r, zr - zs))) if sel.any() else None
         head_lag = float(run.t[sel][np.argmax(env[sel])] - (t_head + pulse.t0)) if sel.any() else None
         tier_early = int(np.sum(es.valid[i] & (es.delay[i] < t_dir - 1e-9)))
+        head_tier = None
+        if es_head is not None and sel.any() and bool(es_head.valid[i, -1]) and t_head < t_dir:
+            # the tier's head-wave ray alone against SPARC in the head-wave window (no other tier arrival is there)
+            hw = so.ray_series(run.t, pulse, [es_head.delay[i, -1]], [0.5 * es_head.amplitude[i, -1]])
+            head_tier = so.compare(run.t, hw, run.pressure[i], wh, fc=FC)
+            head_tier["tier_db"] = 20 * math.log10(abs(es_head.amplitude[i, -1]) * math.hypot(r, zr - zs))
+            head_tier["tier_delay"] = float(es_head.delay[i, -1])
         out.append({"range": r, "window": m, "first_bottom": first_b, "head_db": head_db, "head_lag": head_lag,
-                    "tier_before_direct": tier_early, "t_head": t_head,
+                    "tier_before_direct": tier_early, "t_head": t_head, "head_tier": head_tier,
                     "t_direct": t_dir, "n_paths": int(ok.sum())})
     return out, run
 
@@ -315,9 +329,7 @@ def test_isovelocity_waveguide_over_a_fluid_bottom_against_the_image_source_tier
     from the head-wave time; the tier has none (no arrival before the direct one). Bounds: window correlation 0.99
     (100 m), 0.96 (200 m); first bounce correlation 0.995, level 1 dB, phase 25 deg; head wave -46 to -36 dB, peak
     within 1.5 ms of r / c_b + (2D - zs - zr) sqrt(1/c_w^2 - 1/c_b^2)."""
-    _sparc_or_skip()
-    res, run = case_waveguide()
-    _report("waveguide", res)
+    res = _case("waveguide")
     by = {rec["range"]: rec for rec in res}
     assert by[100.0]["window"]["corr"] > 0.99 and by[200.0]["window"]["corr"] > 0.96, res
     for rec in res:
@@ -326,6 +338,22 @@ def test_isovelocity_waveguide_over_a_fluid_bottom_against_the_image_source_tier
         assert rec["tier_before_direct"] == 0
     head = by[200.0]
     assert -46.0 < head["head_db"] < -36.0 and abs(head["head_lag"]) < 1.5e-3, head
+
+
+def test_head_wave_of_the_image_source_tier_against_sparc():
+    """sonar-zbnm: the opt-in `include_head_wave` ray of the image-source tier (propagation.head_wave_eigenrays; its
+    amplitude is ours, the branch-line asymptote, not read in Brekhovskikh) against SPARC's precursor at 200 m in the
+    fluid-bottom waveguide above (1700 m/s, 1.8, lossless; source 10 m, receiver 20 m, 1 kHz Gaussian pulse of one
+    cycle sigma). The tier's ray alone against SPARC in the head-wave window, measured 2026-12-08 (h = 0.1): correlation
+    0.990, lag -0.012 ms, level +0.05 dB (the ray -41.23 dB re the direct path, SPARC's peak -40.71 dB), phase -4.8 deg
+    (the -i of the suite's exp(+i omega t): a sign error would read 180 deg). Bounds: lag 0.2 ms and level 2.5 dB (the
+    playbook's), correlation 0.97, phase 20 deg. The tier with the option off has no arrival before the direct one
+    (the test above); with it, this one ray."""
+    rec = {r["range"]: r for r in _case("waveguide")}[200.0]
+    ht = rec["head_tier"]
+    assert ht is not None, rec
+    assert abs(ht["delay"]) < 2.0e-4 and abs(ht["amp_db"]) < 2.5, ht
+    assert ht["corr"] > 0.97 and abs(ht["phase_deg"]) < 20.0, ht
 
 
 def case_layered(h: float = 0.1, tmult: float = 0.9, alpha: float = ALPHA, beta: float = BETA):

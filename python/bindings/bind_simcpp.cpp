@@ -1699,4 +1699,23 @@ void bind_simcpp(py::module_& m) {
       py::arg("n_sectors") = 0, py::arg("return_dict") = false,
       "Standalone multi-threaded C++20 ReverbPower table builder: returns [n_sectors, n_bins] power (or dict).");
   m.attr("SIM_ACOUSTIC_LAWS") = true;
+
+  // --- sonar-zbnm (SIM-7): the opt-in lateral head wave of the image-source tier; a separate block. ---
+  m.def(
+      "sim_head_wave_eigenrays",
+      [](const Vec3d& source, const ArrD& points, double sound_speed, double bottom_z, const py::object& bottom,
+         double frequency, double validity, bool legacy_phase) {
+        require_points(points, "points");
+        const sim::FluidBottom b = fluid_bottom(bottom, legacy_phase);
+        sim::EigenraySet e;
+        {
+          py::gil_scoped_release release;
+          e = sim::head_wave_eigenrays(sound_speed, bottom_z, b, frequency, validity, source,
+                                       points.data(), points.shape(0));
+        }
+        return set_dict(std::move(e));
+      },
+      py::arg("source"), py::arg("points"), py::arg("sound_speed"), py::arg("bottom_z"), py::arg("bottom"),
+      py::arg("frequency"), py::arg("validity"), py::arg("legacy_phase") = false,
+      "The lateral head wave of a fast fluid bottom (propagation.head_wave_eigenrays): one ray per point.");
 }

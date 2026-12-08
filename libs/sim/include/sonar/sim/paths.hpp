@@ -124,6 +124,18 @@ std::vector<ImageRay> image_series(const ImageSourceConfig& config);
 EigenraySet image_source_eigenrays(const ImageSourceConfig& config, const Vec3d& source,
                                    const double* points, std::int64_t n_points);
 
+/// The lateral (head) wave of a fast fluid half-space below z = bottom_z (sonar-zbnm; opt-in `include_head_wave` of the
+/// image-source tier): one ray per field point, [S, 1]. Twin of propagation.head_wave_eigenrays, operation for
+/// operation: n = c_w / c_b, Z = 2 bottom_z - z_s - z_r, L = r - Z n / sqrt(1 - n^2),
+/// delay = r / c_b + Z sqrt(1 - n^2) / c_w, amplitude = 2 i n / (m k_w (1 - n^2) sqrt(r) L^1.5) exp(-k_b delta L) in
+/// exp(-i omega t), conjugated unless bottom.legacy_phase (ours: branch-line asymptote, held to SPARC). Valid where
+/// both ends are above the bed, r > 0 and L >= validity x max(sqrt(Z / (2 k_w (1 - n^2)^1.5)), 2 n / (m^2 k_w
+/// (1 - n^2))) (ours, the lengths the asymptote neglects). A fluid bottom only (shear refused); c_b > c_w and
+/// frequency > 0 required.
+EigenraySet head_wave_eigenrays(double sound_speed, double bottom_z, const FluidBottom& bottom, double frequency,
+                                double validity, const Vec3d& source, const double* points,
+                                std::int64_t n_points);
+
 /// Throws std::invalid_argument naming the first field of `config` that the image series
 /// would use and that is not stated (sound speed, max_order, a bottom or wall coefficient,
 /// the sediment of a fluid bottom).
