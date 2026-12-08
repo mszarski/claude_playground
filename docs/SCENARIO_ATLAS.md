@@ -8,8 +8,55 @@ Complete visual catalogue of all **132** scenarios in `configs/scenarios/*.yaml`
 | --- | --- | --- | --- |
 | **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`132 / 132`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
 | **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`132 / 132`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
-| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`132 / 132`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
-| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`132 / 132`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`132 / 132`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with the run's own provider (closed form, the `refracted` solver, the own 2-D tracer of `paths: own` since D-361, Bellhop3D for `eigenray3d`): traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). The committed pages predate D-361 and `sonar-0wl2`: see "The 3-D pages" below. |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`132 / 132`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). The same page can be saved from any run (`gpusonar.viz.run_scenario_with_view`, `docs/handoff/EXAMPLES.md` section 15). |
+
+## The 3-D pages: what they show, what is missing, what is owed (`sonar-0wl2`, 2026-12-08)
+
+Checked by opening the committed `_3d.png` renders and the data inside all 132 committed `.html` pages (worst first):
+
+1. **The 13 `refracted` scenes' pages draw no ray at all** (`fls_120k_thermocline*`, `fls_120k_cross_narrow_thermocline*`,
+   `fls_330k_3d_thermocline*`, `sas_auv_thermocline*`): the trace had no path for that tier, and the bed and the
+   profile were shown as "no bottom in the propagation" and isovelocity although the tier reflects from the bed and
+   bends rays in the profile. Fixed in the code (`viz/trace.py` `refracted_polylines`: the tier's own curved paths,
+   bounce points exact; the bed and the profile from the provider). Redrawn on the host: `fls_120k_thermocline` and
+   `sas_auv_thermocline` (2-D and 3-D pages); the other 11 are owed.
+2. **The 35 `eigenray` pages say "Bellhop ray file" and their 2-D pages list Bellhop as the propagation**, although
+   every shipped `eigenray` scene runs the own 2-D tracer (`paths: own`) since D-361; with Bellhop installed the
+   trace also mixed Bellhop's rays with the own tracer's. Fixed in the code (own-tracer rays only, labelled so; the
+   page and its model table name the program that made the rays, read from the provider). Redrawn on the host:
+   `flank_target_1km`; the other 34 are owed. 47 committed PNGs still carry the names before D-364 (`popoto_*`) in
+   their titles and cite a deployment file that no longer exists (the visual review, `sonar-9b1v`): the seven
+   long-range gallery pictures (`docs/figures/flank_*.png`, `tools/gallery.py` on the GPU job,
+   `GPUSONAR_JOB=gallery`), 37 long-range 2-D scene pages (the second command below; `flank_passive_moving_ships`
+   redrawn here), `docs/design/flank_range_study.png` and `docs/design/flank_depth_planner.png`
+   (`tools/flank_range_study.py`, `tools/flank_depth_planner.py`), and
+   `docs/handoff/examples/live_flank_12km_beam.png` (`docs/handoff/EXAMPLES.md` section 5b). The code names them
+   `flank_*` already: a redraw is right.
+3. **No page said what the viewer is looking at**: no frame or units, no family counts, no program. Every page made
+   from now on carries a "what you are looking at" panel (`viz/view.py` `explain_trace`), the frame (x north, y east,
+   z down, z = 0 at the sea surface, metres, seconds), the program that made the rays, a family legend with counts
+   and a hover readout of delay, level and bounces per ray.
+4. The static `_3d.png` figures (`tools/scenario_beams_3d.py`) draw geometric direct, surface and bottom paths to
+   the primary target (not the simulator's eigenrays), without a legend; labels of close targets overlap (e.g.
+   `fls_120k_thermocline_3d.png`); the formed beam lobe dominates the scene. Not changed here.
+5. Three scenes have no echo legs by design (`asiaex_dahl_2004`, `flank_passive_moving_ships`, `sst_asiaex`: one-way
+   sources only; their one-way rays are drawn), and `sst_sediment_reverb` (free field) has no target ray.
+6. Every committed page loads three.js from the CDN (none embedded): they need the network to open.
+
+Owed (not regenerated here: GPU-made pages, and about an hour of CPU for the eigenray scenes), the exact command,
+then remove the `.trace.json` and `.facts.json` files it leaves (`tests/python/test_scenario_diagrams_all.py`):
+
+```bash
+PYTHONPATH=python python3 tools/scenario_view.py --3d --three cdn --audio none --quick --backend cuda --out docs/figures/scenes \
+  fls_120k_thermocline_iso fls_120k_thermocline_line fls_120k_thermocline_mesh fls_120k_thermocline_mesh_iso \
+  fls_120k_thermocline_obj fls_120k_thermocline_obj_iso fls_120k_cross_narrow_thermocline fls_120k_cross_narrow_thermocline_iso \
+  fls_330k_3d_thermocline fls_330k_3d_thermocline_iso sas_auv_thermocline_iso
+PYTHONPATH=python python3 tools/scenario_view.py --all --3d --three cdn --audio none --quick --backend cuda --out docs/figures/scenes --index
+```
+
+(the second line: all 132 pages and the index, the GPU job's form; `--audio none` keeps the committed
+`flank_trial_100m.audio/` as it is). Saving the same page from a run of your own: `docs/handoff/EXAMPLES.md` section 15.
 
 ## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (D-303)
 
