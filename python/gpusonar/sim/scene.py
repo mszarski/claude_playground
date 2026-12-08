@@ -72,6 +72,10 @@ class Scene:
             amplitude = 10.0 ** (np.asarray(target_strength_db, dtype=float) / 20.0)
         amp = np.broadcast_to(np.asarray(amplitude, dtype=complex), (n,)).copy()
         vel = np.broadcast_to(np.asarray(velocity, dtype=float), (n, 3)).copy()
+        if not (np.isfinite(pos).all() and np.isfinite(vel).all() and np.isfinite(amp).all()):
+            # Project audit 2026-12: a NaN or infinite scatterer reached the synthesis kernel, whose sample window
+            # (ceil/floor of a NaN delay) then wrote a NaN into sample 0 of every channel without a word.
+            raise ValueError(f"scene {label!r}: positions, velocities and amplitudes must be finite")
         self.positions = np.vstack([self.positions, pos])
         self.amplitudes = np.concatenate([self.amplitudes, amp])
         self.velocities = np.vstack([self.velocities, vel])

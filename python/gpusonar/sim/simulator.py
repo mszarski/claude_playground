@@ -324,6 +324,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         acceleration = p_own.acceleration
     elif pose is None:
         pose = make_pose()
+    if not (np.isfinite(pose.position).all() and np.isfinite(pose.velocity).all() and np.isfinite(pose.rpy).all()):
+        # Project audit 2026-12: a NaN pose gave a record with a NaN in sample 0 of every channel (the kernel's window).
+        raise ValueError("simulate_ping: the platform pose (position, velocity, rpy) must be finite")
     env = resolve_environment(environment, depth=pose.position[2])
     record = sonar.make_record(pose, sequence=sequence, sub_sequence=sub_sequence,
                                time_ns=time_ns, environment=env, tx_pose=tx_pose)
