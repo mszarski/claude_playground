@@ -69,8 +69,16 @@ def test_each_tier_names_the_engine_that_ran(clean_env, tier, eng):
 @pytest.mark.skipif(find_bellhop() is None, reason="needs Bellhop (GPUSONAR_BELLHOP)")
 @pytest.mark.parametrize("eng", [pytest.param("cpp", marks=needs_cpp), "numpy"])
 def test_the_eigenray_tier_names_bellhop(clean_env, eng):
-    rec = run_scenario(_scenario("eigenray", LFM, **TIERS["eigenray"]), engine=eng).records[0]
+    # Project audit 2026-12: since D-379 an eigenray scenario without `paths` runs the own tracer, so this test (which
+    # ran only where Bellhop is found) failed with {'eigenrays': 'own_numpy'}; Bellhop is now asked for by name, and
+    # the default is checked to name the own tracer and its engine.
+    import copy
+    tier = copy.deepcopy(TIERS["eigenray"])
+    tier["propagation"]["paths"] = "bellhop"
+    rec = run_scenario(_scenario("eigenray", LFM, **tier), engine=eng).records[0]
     assert note(rec) == expected(eng, "eigenray")
+    rec = run_scenario(_scenario("eigenray", LFM, **TIERS["eigenray"]), engine=eng).records[0]
+    assert note(rec) == dict(expected(eng, "eigenray"), eigenrays="own_" + eng)
 
 
 # --- the default, the environment variable, and the fallback -------------------------------------------------------
