@@ -74,10 +74,11 @@ computation (the test that makes it is named).
 | [WZ95] Table III, 220 values, S 25-40, t 0-40, P 0-1000 bars | printed to 0.001 m/s | worst 0.00050 m/s | 0.0005 m/s |
 | [CM77] Table II, 81 values, one atmosphere | printed to 0.01 m/s | worst 0.0050 m/s | 0.005 m/s |
 | [CM77] Table IV, 99 values, 35 per mil | printed to 0.01 m/s | 98 within 0.005; one 0.0051 (item 0.1) | 0.0055 m/s, at most one above 0.005 |
-| ITS-90 re-fit size | < 0.024 m/s ([WZ95] p. 1735) | under 0.027 (with t68 = 1.00024 t90, the tree's conversion) | 0.027 m/s (0.003 ours for the conversion) |
-| against TEOS-10 75-term, 0-30 deg C, 33-37 PSU, 0-1000 m | sanity (ours) | within 0.25 m/s | 0.25 m/s |
-| against Del Grosso (tree), same range | [WZ95] Table V, -0.007 to 0.88 in DG's range | within 0.6 m/s | 0.6 m/s |
-| against Mackenzie, and Medwin on 0-500 m | J&R p. 121: Medwin within 1 m/s of Chen-Millero | within 1 m/s | 1 m/s |
+| ITS-90 re-fit size | < 0.024 m/s ([WZ95] p. 1735) | 0.0095 m/s (with t68 = 1.00024 t90, the tree's conversion) | 0.024 m/s |
+| against TEOS-10 75-term, 0-30 deg C, 33-37 PSU, 0-1000 m | sanity (ours) | -0.019 to +0.506 m/s (largest at 30 deg C, 1000 m) | 0.55 m/s |
+| against Del Grosso (tree), same range | [WZ95] Table V: UN above DG at pressure, 1.120 m/s at 30 deg C, 100 bars | +0.004 to +1.144 m/s | -0.01 to 1.2 m/s |
+| against Mackenzie, and Medwin on 0-500 m | J&R p. 121: Medwin within 1 m/s of Chen-Millero | Mackenzie -0.055 to +0.820; Medwin within 0.50 | 1 m/s |
+| at 10 deg C, 35 PSU, 0-1000 m against TEOS-10 | the work plan's "< 0.06 m/s" (not a published value) | +0.014 to +0.210 m/s: NOT met | reported, not asserted |
 
 ## 4. Not read, not used
 

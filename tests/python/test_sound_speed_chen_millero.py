@@ -122,7 +122,7 @@ def test_the_its90_refit_moves_the_speed_by_less_than_wong_and_zhus_bound():
     same temperature read on the two scales, t68 = 1.00024 t90 (the tree's conversion, environment_feeds), compared."""
     s, t, p = np.meshgrid(np.linspace(0, 40, 9), np.linspace(0, 40, 9), np.linspace(0, 1000, 11), indexing="ij")
     d = eb.chen_millero_sound_speed(t * 1.00024, s, p, scale="ipts68") - eb.chen_millero_sound_speed(t, s, p)
-    assert np.max(np.abs(d)) < 0.024 + 0.003, np.max(np.abs(d))   # 0.003: the refit's own residual, ours
+    assert np.max(np.abs(d)) < 0.024, np.max(np.abs(d))   # measured 0.0095 m/s
 
 
 def test_formula_choice_pressure_convention_and_range_warning():
