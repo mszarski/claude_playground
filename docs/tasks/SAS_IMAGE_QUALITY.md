@@ -261,3 +261,48 @@ The hulls' total echo is set by their few large specular walls and barely moves 
 +2.2 dB); what changes is the body: from 3 to 8 % of the hull's ground cells above the seabed to 49 to 90 %. The
 images themselves are owed to a GPU re-render (`GPUSONAR_JOB=gallery` with `--only` on these eight scenes, and
 `tools/mesh_scenarios_showcase.py --backend cuda`); the committed figures still show the specular-only meshes.
+
+## 8. Against Urick's target strengths, and the diffuse placeholders revisited (sonar-r6hk)
+
+Sources (owner's copies, reading notes): Urick, *Principles of Underwater Sound*, chapter 9, Tables 9.1 and 9.3
+(`docs/references/target_strength_urick.md`; edition not shown on the pages); Bell and Linnett (1997)
+(`docs/references/sidescan_simulation_bell_linnett_1997.md`). Every comparison number below is `ours`.
+
+What disagrees, worst first:
+
+1. **Our hulls at exact horizontal beam aspect are 35 to 51 dB above Urick's nominal ship value.** Physical optics
+   on a smooth hull side gives 59 to 75 dB re 1 m coherently at horizontal beam aspect (120 to 750 kHz), 49 to 65 dB
+   averaged over +-5 degrees of aspect, against +25 dB re 1 yd (+24.2 re 1 m, "highly uncertain") for surface ships
+   at beam (Table 9.3). The side of a smooth mesh acts as a large plate; a real hull is plated, dented, fouled and
+   framed. The shipped scenes never look at a hull horizontally (the sonars are 4 to 16 m above the bed), so their
+   in-scene levels are lower (FLS 15.5 to 18.1 dB, harbour 3.4 dB, SAS 2.8 to 3.0 dB, section 7) and within or below
+   the nominal range; but any scene with horizontal incidence on a hull would be implausible. The opt-in facet
+   roughness reduces exactly this (1 mm rms takes 33 dB from a normal-incidence glint at 330 kHz); no roughness value
+   has a source.
+2. **The diffuse layer is 3 to 5 dB below Urick's lowest mine value, and 16 to 19 dB below the ships' off-beam
+   value.** Its expected target strength (mu x sum of lit area x cos^2, shadowing ignored): mines -28.8 to -30.4 dB
+   re 1 m (horizontal and 20 degrees grazing) against Urick's mines off-beam +10 to -25 dB re 1 yd (+9.2 to -25.8 re
+   1 m); hulls -1.3 to -4.7 dB against ships off-beam +15 re 1 yd (+14.2 re 1 m).
+3. **Our Manta mines at horizontal incidence are below Urick's whole mine range** (-36 to -51 dB re 1 m from physical
+   optics): a truncated cone's sloping casing has no specular normal in the horizontal plane, while Table 9.3's mines
+   are "quasi-cylindrical" (p. 315) with a beam-aspect glint of +10 dB re 1 yd. Different shapes; not a fault of the
+   model, but the Manta is not Urick's mine. In-scene (seen from above) the mines' levels are -20 to -4 dB re 1 m
+   (section 7), inside Urick's off-beam range.
+
+The physical-optics model itself agrees with Table 9.1 (`tests/python/test_mesh_urick_forms.py`, both engines, 100
+kHz, far field; measured error, then the test's bound): rectangular plate normal and at 0.5 to 9.8 degrees 0.00 dB
+(0.05); circular plate normal and at 0.5 to 4 degrees 0.0001 dB (0.05); large sphere a^2/4 at three directions,
+81,920 facets, -0.09 to +0.05 dB (0.25; 20,480 facets were 0.5 dB low on axis); ellipsoid (bc/2a)^2 along two axes
++0.09 and -0.12 dB (0.3); finite cylinder aL^2/2lambda at broadside and three roll angles, sagitta lambda/512, -0.17
+to +0.15 dB (0.3; coarser tessellation errs by up to 0.5 dB) and off broadside with (sin beta / beta)^2 cos^2 theta
+within 0.5 dB; triangular corner reflector L^4 / 3 lambda^2 on axis (three-bounce SBR) -0.18 dB (0.3). Forms outside
+physical optics (ka << 1), infinite forms, aspect averages and the conical tip are not tested (the test's docstring).
+
+**The diffuse placeholders: kept, not moved.** Neither source gives a diffuse strength for a man-made surface:
+Urick's Table 9.3 gives whole-target values (specular and structure included; mines off-beam a 35 dB range; ships
+"highly uncertain"), and Bell and Linnett give objects the seabed's Jackson law through their facet normals, with no
+object values. A target-strength budget does not fix one either: matching the diffuse layer alone to the bottom of
+Urick's mine off-beam range would need mu about -21 dB for a casing (+4 dB on the placeholder), and matching the ships'
+off-beam +14 dB re 1 m would need mu about -4 dB for corroded steel, above a perfectly diffuse (Lambert) surface's
+1/pi (-5 dB), so the ship value cannot be a diffuse-only value. The table keeps -20 / -20 / -25 dB as
+`ours, unconfirmed`, now with this check stated in `configs/materials/mesh_materials.yaml`. No default moved.
