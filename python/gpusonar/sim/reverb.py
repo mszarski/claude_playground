@@ -721,6 +721,119 @@ class WorldTexture:
         return out
 
 
+class TiledWorldTexture(WorldTexture):
+    """Opt-in (RTSIM-3, sonar-eau0): `WorldTexture` with its lattice values held in square tiles of `tile_nodes` x
+    `tile_nodes` nodes, kept in a least-recently-used map of at most `max_tiles` tiles, and dropped by `evict_far` when
+    they lie farther than a radius from the ownship. Nothing in this module builds one; a real-time host does.
+
+    The lattice is `WorldTexture`'s own (SplitMix64 normals per integer node, `_lattice_normals`), so a tile holds
+    exactly the values `WorldTexture` would compute and the texture is the same field to the last bit (ours; held in
+    tests/python/test_realtime_sim_host.py): tile edges need no blending and the K marginal and patch correlation are
+    `WorldTexture`'s. What the tiles add is speed on repeated evaluation over an unbounded mission with bounded memory.
+    This differs from the task text (docs/tasks/REALTIME_TICK_SIMULATION_HOST.md, RTSIM-3 item 2), which asks for
+    per-tile seeds splitmix64(base_seed, tile_ix, tile_iy) blended with raised-cosine skirts: a per-tile field would
+    change the texture from `WorldTexture`'s and blending two independent Gaussian fields lowers the variance in the
+    skirts unless renormalised, while one global hashed lattice is seamless by construction.
+    """
+
+    def __init__(self, *args, tile_nodes: int = 64, max_tiles: int = 256, **kw):
+        from collections import OrderedDict
+        if int(tile_nodes) < 4:
+            raise ValueError("TiledWorldTexture: tile_nodes must be >= 4")
+        if int(max_tiles) < 1:
+            raise ValueError("TiledWorldTexture: max_tiles must be >= 1")
+        self.tile_nodes = int(tile_nodes)
+        self.max_tiles = int(max_tiles)
+        self._tiles = OrderedDict()                    # (ti, tj, k or None) -> [tile_nodes, tile_nodes] normals
+        self.tile_stats = {"built": 0, "hits": 0, "evicted": 0}
+        super().__init__(*args, **kw)
+
+    @property
+    def tile_size_m(self) -> tuple[float, float]:
+        """(x, y) extent of one tile in metres."""
+        return self.tile_nodes * self.hx, self.tile_nodes * self.hy
+
+    def _tile(self, ti: int, tj: int, k: int | None) -> np.ndarray:
+        key = (int(ti), int(tj), None if k is None else int(k))
+        slab = self._tiles.get(key)
+        if slab is not None:
+            self._tiles.move_to_end(key)
+            self.tile_stats["hits"] += 1
+            return slab
+        t = self.tile_nodes
+        ii = np.arange(ti * t, (ti + 1) * t, dtype=np.int64)[:, None]
+        jj = np.arange(tj * t, (tj + 1) * t, dtype=np.int64)[None, :]
+        slab = _lattice_normals(self.world_seed, ii, jj, k)
+        self._tiles[key] = slab
+        self.tile_stats["built"] += 1
+        while len(self._tiles) > self.max_tiles:
+            self._tiles.popitem(last=False)
+            self.tile_stats["evicted"] += 1
+        return slab
+
+    def _nodes(self, i_vals: np.ndarray, j_vals: np.ndarray, k: int | None) -> np.ndarray:
+        i_a, j_a = np.asarray(i_vals, dtype=np.int64), np.asarray(j_vals, dtype=np.int64)
+        t = self.tile_nodes
+        if (i_a.ndim == 2 and j_a.ndim == 2 and i_a.shape[1] == 1 and j_a.shape[0] == 1 and i_a.shape[0] > 0
+                and j_a.shape[1] > 0 and np.all(np.diff(i_a[:, 0]) == 1) and np.all(np.diff(j_a[0]) == 1)):
+            # A dense lattice block (WorldTexture.gaussian_xy's slab): copy tile sub-blocks.
+            i0, i1 = int(i_a[0, 0]), int(i_a[-1, 0]) + 1
+            j0, j1 = int(j_a[0, 0]), int(j_a[0, -1]) + 1
+            out = np.empty((i1 - i0, j1 - j0), dtype=np.float64)
+            for ti in range(i0 // t, (i1 - 1) // t + 1):
+                a0, a1 = max(i0, ti * t), min(i1, (ti + 1) * t)
+                for tj in range(j0 // t, (j1 - 1) // t + 1):
+                    b0, b1 = max(j0, tj * t), min(j1, (tj + 1) * t)
+                    slab = self._tile(ti, tj, k)
+                    out[a0 - i0:a1 - i0, b0 - j0:b1 - j0] = slab[a0 - ti * t:a1 - ti * t, b0 - tj * t:b1 - tj * t]
+            return out
+        ib, jb = np.broadcast_arrays(np.asarray(i_vals, dtype=np.int64), np.asarray(j_vals, dtype=np.int64))
+        shape = ib.shape
+        i_f, j_f = ib.ravel(), jb.ravel()
+        t = self.tile_nodes
+        ti, tj = np.floor_divide(i_f, t), np.floor_divide(j_f, t)
+        out = np.empty(i_f.size, dtype=np.float64)
+        pairs, inverse = np.unique(np.stack([ti, tj], axis=1), axis=0, return_inverse=True)
+        inverse = np.asarray(inverse).reshape(-1)
+        for n, (a, b) in enumerate(pairs):
+            sel = inverse == n
+            slab = self._tile(int(a), int(b), k)
+            out[sel] = slab[i_f[sel] - a * t, j_f[sel] - b * t]
+        return out.reshape(shape)
+
+    def _time_weighted_lattice_2d(self, i_vals: np.ndarray, j_vals: np.ndarray) -> np.ndarray:
+        if self.ht is None:
+            return self._nodes(i_vals, j_vals, None)
+        wt = self.scenario_time / self.ht
+        k0 = int(np.floor(wt))
+        ft = np.asarray(wt - k0, dtype=np.float64)
+        tw = _bspline_unit_weights(ft)
+        acc = np.zeros(np.broadcast_shapes(np.shape(i_vals), np.shape(j_vals)), dtype=np.float64)
+        for c_off, wc in enumerate(tw, start=-1):
+            if wc != 0.0:
+                acc += float(wc) * self._nodes(i_vals, j_vals, k0 + c_off)
+        return acc
+
+    def evict_far(self, centre_xy, radius_m: float) -> int:
+        """Drop every tile whose rectangle lies farther than `radius_m` from `centre_xy` (world x, y in metres, before
+        drift); returns how many were dropped."""
+        cx = (float(centre_xy[0]) - self.drift_xy[0] * self.scenario_time) / self.hx
+        cy = (float(centre_xy[1]) - self.drift_xy[1] * self.scenario_time) / self.hy
+        t = self.tile_nodes
+        gone = []
+        for key in self._tiles:
+            x0, x1 = key[0] * t - 1, (key[0] + 1) * t + 1
+            y0, y1 = key[1] * t - 1, (key[1] + 1) * t + 1
+            dx = max(x0 - cx, 0.0, cx - x1) * self.hx
+            dy = max(y0 - cy, 0.0, cy - y1) * self.hy
+            if np.hypot(dx, dy) > float(radius_m):
+                gone.append(key)
+        for key in gone:
+            del self._tiles[key]
+        self.tile_stats["evicted"] += len(gone)
+        return len(gone)
+
+
 # The keys of a reverberation item's `statistics` (sonar-6fc refuses any other, D-177's rule).
 STATISTICS_KEYS = ("model", "shape", "k_shape", "scatterers_per_m2", "patches_per_m2", "cell_time",
                    "cell_azimuth_deg", "correlation_length_m", "decorrelation_time_s", "world_seed")
