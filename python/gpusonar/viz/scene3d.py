@@ -344,13 +344,17 @@ def resolved(name: str, quick: bool = True):
     return {**cfg, "environment": env}, provider, scene
 
 
-def enrich(trace: dict, name: str | None = None, bellhop3d: bool = True, executable: str | None = None) -> dict:
+def enrich(trace: dict, name: str | None = None, bellhop3d: bool = True, executable: str | None = None,
+           parts=None) -> dict:
     """Add `scene3d` to a trace (fresh or read back from a file): {box, bed_grid (eigenray3d), motion, bellhop3d
     (summary), notes}. Bellhop3D's rays are added only for `eigenray3d` and when `bellhop3d` and the program is found;
-    otherwise the reason is in `notes` and the page keeps the 2-D projection, labelled as such."""
+    otherwise the reason is in `notes` and the page keeps the 2-D projection, labelled as such. `parts`: (resolved
+    config, provider, scene) of a run in hand (viz/view.py: the run's own), in place of resolving `name` again."""
     from .trace import _inner
-    name = name or trace["scenario"]
-    cfg, provider, scene = resolved(name)
+    if parts is not None:
+        cfg, provider, scene = parts
+    else:
+        cfg, provider, scene = resolved(name or trace["scenario"])
     p = _inner(provider)
     s3 = trace.setdefault("scene3d", {})
     s3["box"] = extents(trace)

@@ -337,6 +337,115 @@ def section_env(p, origin, target):
     return dataclasses.replace(p.env, bathymetry=bed.tolist(), depth=float(max(bed[:, 1].max(), p.env.depth)))
 
 
+# --- which program made the rays ---------------------------------------------------------------------------------
+
+def ray_maker(provider) -> dict:
+    """{"tier", "program", "text"}: what made the eigenrays of `provider` (the run's own, under any time-spreading
+    wrapper), in words a page can show (sonar-0wl2)."""
+    p = _inner(provider)
+    tier = getattr(p, "tier", "") or ""
+    engine = None
+    try:
+        engine = p._engine_name() if hasattr(p, "_engine_name") else getattr(p, "engine", None)
+    except Exception:                                         # noqa: BLE001  (a module without the C++ part)
+        engine = getattr(p, "engine", None)
+    if tier == "free_field":
+        program, text = "closed form", "straight lines (free field: no boundary in the propagation), closed form"
+    elif tier == "image_source":
+        program, text = "closed form", ("image sources between the sea surface and the bed (and walls or planes where "
+                                        "given), folded at their specular points; closed form")
+    elif tier == "sediment":
+        program, text = "closed form", "one ray refracted into a fluid sediment (Snell, least time); closed form"
+    elif tier == "refracted":
+        program, text = "closed form", ("curved rays through the depth-only sound-speed profile, closed form per layer "
+                                        f"(sim/refraction.py, {engine or 'default'} engine)")
+    elif tier == "eigenray":
+        from ..sim import own_rays as _own
+        if isinstance(p, _own.OwnRaysProvider):
+            program = "own tracer"
+            text = ("our own 2-D eigenray tracer (propagation.paths: own, the default since D-361 and D-379; "
+                    f"sim/own_rays.py / libs/sim/src/own_rays.cpp, {engine or 'default'} engine), each 2-D ray placed "
+                    "on its target's bearing")
+        else:
+            exe = getattr(p, "program", None)
+            program = "Bellhop"
+            text = ("Bellhop 2-D (propagation.paths: bellhop; GPL-3, run as a separate process"
+                    + (f": {os.path.basename(str(exe))}" if exe else "") + "), each 2-D ray placed on its target's bearing")
+    elif tier == "eigenray3d":
+        exe = getattr(p, "program", None)
+        program = "Bellhop3D"
+        text = ("Bellhop3D (GPL-3, run as a separate process" + (f": {os.path.basename(str(exe))}" if exe else "")
+                + "); the page draws Bellhop3D's own 3-D rays where it could trace them, else the 2-D projection")
+    else:
+        program, text = tier or "unknown", f"the {tier or 'unknown'} tier's provider"
+    if p is not provider:
+        text += "; time spreading (time_spread) splits each bounce ray into taps, drawn as the ray under them"
+    return {"tier": tier, "program": program, "text": text}
+
+
+# --- the refracted tier's curved paths ------------------------------------------------------------------------------
+
+def refracted_polylines(p, origin, points, s: int, n: int = 64) -> dict:
+    """{column k: {polyline [[x, y, z]], bounces, t}} of field point `s` for a `refracted` provider `p`: each eigenray
+    of the provider's own solution (its launch angle, family and contacts; `p.eigenrays` answers from its cache, so
+    nothing is solved with other settings) drawn at n + 1 ranges by `refraction.ray_points_on` (closed form per layer,
+    the provider's engine), with its boundary reflections placed exactly at their contact ranges (sonar-0wl2)."""
+    from ..sim import refraction as rf
+    origin = np.asarray(origin, float)
+    points = np.atleast_2d(np.asarray(points, float))
+    p.eigenrays(origin, points)
+    sol = p.last
+    if sol is None or len(sol["point"]) == 0:
+        return {}
+    pt, t = np.asarray(sol["point"]), np.asarray(sol["t"])
+    by = np.lexsort((t, pt))                                   # the provider's column order: earliest first a point
+    pt_sorted = pt[by]
+    slot = np.zeros(len(pt), dtype=int)
+    slot[by] = np.arange(len(pt)) - np.searchsorted(pt_sorted, pt_sorted, side="left")
+    rows = np.flatnonzero(pt == s)
+    if len(rows) == 0:
+        return {}
+    prof = p.profile
+    zs = float(np.clip(origin[2], 0.0, prof.bottom))
+    zt = float(np.clip(points[s, 2], 0.0, prof.bottom))
+    horiz = points[s, :2] - origin[:2]
+    rng = float(np.linalg.norm(horiz))
+    unit = horiz / rng if rng > 0 else np.array([1.0, 0.0])
+    a = np.abs(np.asarray(sol["a"], float)[rows])
+    d0 = np.asarray(sol["family_d0"])[rows]
+    m = np.asarray(sol["family_m"]).astype(int)[rows]
+    rz = rf.ray_points_on(p._engine_name(), prof, zs, a, d0, m, np.full(len(rows), zt), np.full(len(rows), rng), n)
+    ray = rf.make_ray(a, float(prof.c(zs)))
+    top, bot, top_turn, bot_turn = rf.channel(prof, ray, zs, a)
+    zsv = np.full(a.shape, zs)
+    xs_top = rf.leg_terms(prof, ray, top, zsv, turn1=top_turn)[0]
+    xs_bot = rf.leg_terms(prof, ray, zsv, bot, turn2=bot_turn)[0]
+    whole, up = xs_top + xs_bot, d0 < 0
+    first = np.where(up, xs_top, xs_bot)
+    slow = np.asarray(sol["p"], float)[rows]
+    g_top = np.degrees(np.arccos(np.clip(slow * float(prof.c(0.0)), 0.0, 1.0)))
+    g_bot = np.degrees(np.arccos(np.clip(slow * float(prof.c(prof.bottom)), 0.0, 1.0)))
+    out = {}
+    for i, row in enumerate(rows):
+        pts = [(float(r), float(z)) for r, z in rz[i]]
+        bounces = []
+        for kk in range(1, int(m[i]) + 1):
+            is_top = bool(up[i]) ^ (kk % 2 == 0)
+            if (is_top and top_turn[i]) or (not is_top and bot_turn[i]):
+                continue                                       # a refractive turning point, not a reflection
+            r_k = float(first[i] + (kk - 1) * whole[i])
+            z_k = float(top[i] if is_top else bot[i])
+            pts.append((r_k, z_k))
+            bounces.append({"r": r_k, "boundary": "surface" if is_top else "bottom",
+                            "grazing_deg": float(g_top[i] if is_top else g_bot[i]),
+                            "xyz": [float(origin[0] + r_k * unit[0]), float(origin[1] + r_k * unit[1]), z_k]})
+        pts.sort(key=lambda q: q[0])
+        line = [[float(origin[0] + r * unit[0]), float(origin[1] + r * unit[1]), z] for r, z in pts]
+        out[int(slot[row])] = {"polyline": line, "t": float(t[row]),
+                               "bounces": [{k: v for k, v in b.items() if k != "r"} for b in bounces]}
+    return out
+
+
 # --- one leg's rays -------------------------------------------------------------------------------------------------
 
 def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_paths: bool, points=None):
@@ -351,12 +460,12 @@ def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_path
     rng = float(np.linalg.norm(horiz))
     unit = horiz / rng if rng > 0 else np.array([1.0, 0.0])
     env2 = None
+    is_own = False
     if with_paths and tier == "eigenray":
         env2 = p.env
     elif with_paths and tier == "eigenray3d":
         env2 = section_env(p, origin, target)
     if env2 is not None:
-        is_own = False
         if tier == "eigenray":
             from ..sim import own_rays as _own
             is_own = isinstance(p, _own.OwnRaysProvider)
@@ -368,14 +477,20 @@ def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_path
                 n_beams = int(getattr(p, "n_beams", 0) or 0)
         else:
             n_beams = 0
-        br = bellhop_rays(env2, p.frequency, float(origin[2]), float(target[2]), rng, p.angles, n_beams)
         if is_own:
+            # `paths: own`: the rays drawn are the own tracer's, shot at the provider's own launch angles (sonar-0wl2:
+            # Bellhop is not run for the picture of a scene Bellhop does not simulate).
+            br = []
             valid_k = np.flatnonzero(eig.valid[s])
             if len(valid_k):
                 ldegs = [float(np.degrees(np.arcsin(np.clip(eig.launch[s, k, 2], -1, 1)))) for k in valid_k]
-                own_br = _own.trace_polylines(env2, p.frequency, float(origin[2]), rng, ldegs,
-                                              step=p.own_step, bed=p.own_bed)
-                br = (list(br) + own_br) if br is not None else own_br
+                br = [dict(r, maker="own") for r in _own.trace_polylines(env2, p.frequency, float(origin[2]), rng, ldegs,
+                                                                          step=p.own_step, bed=p.own_bed)]
+        else:
+            br = bellhop_rays(env2, p.frequency, float(origin[2]), float(target[2]), rng, p.angles, n_beams)
+    refracted = None
+    if with_paths and tier == "refracted" and hasattr(p, "earliest_paths"):
+        refracted = refracted_polylines(p, origin, points if points is not None else np.asarray(target, float)[None], s)
     general = isinstance(p, prop.ImageSourceProvider) and p.general
     if with_paths and general:
         nodes = plane_nodes(p, points if points is not None else np.asarray(target, float)[None], eig.delay.shape[1])
@@ -399,6 +514,16 @@ def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_path
             pass
         elif tier == "free_field":
             ray.update(polyline=[list(map(float, origin)), list(map(float, target))], path="straight (exact)")
+        elif refracted is not None:
+            got = refracted.get(int(k))
+            if got is None:
+                ray["path"] = "not drawn: the refracted tier's solution for this column was not found"
+            else:
+                ray.update(polyline=got["polyline"], bounces=[dict(b, loss_db=bounce_loss_db(p, b["boundary"], np.radians(b["grazing_deg"]), frequency))
+                                                              for b in got["bounces"]],
+                           polyline_delay_s=got["t"],
+                           path="refracted tier: curved path through the depth-only profile, closed form per layer "
+                                "(sim/refraction.py ray_points, the solver's own family and launch angle)")
         elif isinstance(p, prop.ImageSourceProvider) and not general and not p.walls:
             pts, bounces = folded_path(origin, eig.launch[s, k], c * eig.delay[s, k], p.surface_z, p.bottom_z)
             g = float(np.arcsin(min(abs(eig.launch[s, k, 2]), 1.0)))
@@ -459,14 +584,16 @@ def _leg_rays(provider, eig, s: int, origin, target, frequency: float, with_path
                                     "loss_db": bounce_loss_db(p, name, g, frequency)})
                 ray.update(polyline=xyz.tolist(), bounces=bounces, polyline_delay_s=_travel_time(rz, env2),
                            bellhop_alpha_deg=br[bi]["alpha_deg"], end_depth_miss_m=float(abs(rz[-1, 1] - target[2])),
-                           path=("Bellhop ray file (E), matched by bounces" if tier == "eigenray" else
+                           path=("own tracer's ray (paths: own; sim/own_rays.py trace_polylines at the provider's "
+                                 "launch angle), matched by bounces" if br[bi].get("maker") == "own" else
+                                 "Bellhop ray file (E), matched by bounces" if tier == "eigenray" else
                                  "PROJECTION: 2-D Bellhop ray on this bearing's section of the 3-D bed, matched by "
                                  "bounces; not Bellhop3D's own ray (V4)"))
             elif tier == "eigenray3d":
                 ray["path"] = ("not drawn: no 2-D ray on this bearing's section has these bounce counts (the 3-D ray may "
                                "leave the vertical plane; V4 draws Bellhop3D's own rays)")
             else:
-                ray["path"] = "not drawn: no Bellhop ray matched these bounce counts"
+                ray["path"] = f"not drawn: no {'own-tracer' if is_own else 'Bellhop'} ray matched these bounce counts"
         elif tier in ("eigenray", "eigenray3d"):
             ray["path"] = "not drawn: Bellhop is not installed (GPUSONAR_BELLHOP)"
         out.append(ray)
@@ -509,6 +636,7 @@ def build_trace(result, ping: int = 0, engine: str | None = None, max_targets: i
         "targets": [], "legs": [], "pairs": [], "oneway": [], "direct": None, "chain": None, "missing": [],
     }
     trace["environment"] = _environment_part(cfg, provider, sonar, tx, [t[1] for t in targets])
+    trace["rays_by"] = ray_maker(provider)
     try:
         trace["beams"] = beams_mod.beam_part(cfg.get("name"), sonar, rec, c_rec)
     except Exception as exc:                                  # noqa: BLE001  (a picture never stops a run)
@@ -705,6 +833,16 @@ def _environment_part(cfg, provider, sonar=None, tx=None, target_points=()) -> d
                             "transmission": None if p.penetration != "constant" else abs(p.transmission),
                             "critical_deg": crit, "rough": p.roughness}
         out["bottom"] = dict(b) if b else {"speed": float(p.sediment_speed)}
+    elif getattr(p, "tier", "") == "refracted":
+        # The refracted tier: the image tier's boundaries (its `_image` provider) and the profile it bends rays in
+        # (sonar-0wl2: the page showed the site depth only and an isovelocity profile).
+        img = p._image
+        bottom = None if p.bottom_z is None else (dict(img.bottom) if img.bottom is not None
+                                                  else {"coefficient": abs(img.bottom_coefficient)})
+        prof = p.profile
+        keep = slice(None) if prof.has_bottom else slice(0, -1)      # not the knot added 20 km down (no bottom)
+        out.update(surface_z=p.surface_z, bottom_z=p.bottom_z, bottom=bottom,
+                   ssp={"z": prof.depth[keep].tolist(), "c": prof.speed[keep].tolist()})
     else:
         out["bottom"] = None                                      # free field: no boundary at all
     if out["bottom_z"] is None and env.get("site_water_depth"):
@@ -817,9 +955,20 @@ def models_in_force(cfg: dict, provider=None, sonar=None) -> list[dict]:
     does not use is never listed."""
     out = []
     tier = cfg.get("fidelity", "free_field")
-    out.append(_entry("propagation", tier, "fidelity", tier, "scenario" if "fidelity" in cfg else "default"))
     prop_cfg = cfg.get("propagation") or {}
     p = _inner(provider) if provider is not None else None
+    first = _entry("propagation", tier, "fidelity", tier, "scenario" if "fidelity" in cfg else "default")
+    if tier == "eigenray":
+        # The program that makes the paths, read from the provider (sonar-0wl2): the own tracer (`paths: own`, the
+        # default since D-361 / D-379) or Bellhop (`paths: bellhop`); without a provider, from the config's key.
+        from ..sim import own_rays as _own
+        own = isinstance(p, _own.OwnRaysProvider) if p is not None else prop_cfg.get("paths", "own") == "own"
+        if own:
+            first.update(what="our own 2-D eigenray tracer (paths: own), looked up on a range-depth grid",
+                         key="fidelity, propagation.paths", value={"fidelity": tier, "paths": "own"},
+                         source="ours (sim/own_rays.py, libs/sim own_rays.cpp; parity gate against Bellhop, D-355)",
+                         status="ours")
+    out.append(first)
     if tier in ("image_source", "eigenray", "eigenray3d") and (tier != "image_source" or prop_cfg.get("surface_z", 0.0) is not None):
         out.append(_entry("surface", "surface_pressure_release", "propagation.surface_coefficient", -1.0, "default"))
     if tier == "image_source" and (prop_cfg.get("bottom_slope") is not None or any("normal" in w for w in prop_cfg.get("walls") or [])):

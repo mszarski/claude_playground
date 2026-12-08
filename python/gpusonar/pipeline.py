@@ -22,7 +22,9 @@ so a run can be repeated exactly.
     steps: [...the steps after whiten...]
 
 and `source: {type: scenario, name: ..., sim_taps: dir/}` also saves the samples after
-each stage inside the simulator.
+each stage inside the simulator; `scene_view: out/view.html` (or {path, ping, three, ...}) saves the 3-D view of
+the simulated ping with the run's own rays and its sidecar out/view.scene.json (gpusonar/viz/view.py; opt-in, the
+records are unchanged).
 
 A step passes on only the keys it is given: the default of every other parameter is the
 default of the function it calls (recon.sas_image, recon.fan_image, ...), stated there once
@@ -84,12 +86,25 @@ def _load_records(cfg: dict, log: _Log) -> list:
     if kind == "scenario":
         from .sim import run_scenario
         from . import taps
+        run = run_scenario
+        if cfg.get("scene_view"):
+            # The 3-D view of the simulated ping(s), saved with the run's own provider (viz/view.py; opt-in, the
+            # records are unchanged): `scene_view: PATH.html` or {path, ping, three, rays, beams, explain}.
+            from .viz import view as _view
+            sv = cfg["scene_view"] if isinstance(cfg["scene_view"], dict) else {"path": cfg["scene_view"]}
+
+            def run(name, overrides):
+                result = _view.run_scenario_with_view(name, sv["path"], overrides=overrides,
+                                                      **{k: v for k, v in sv.items() if k != "path"})
+                log.write(event="scene_view", files=[v.get("path") for v in (result.scene_view if isinstance(
+                    result.scene_view, list) else [result.scene_view])])
+                return result
         if cfg.get("sim_taps"):
             # Samples after every simulator stage (echoes, reverberation, noise, gain, ADC).
             with taps.sim_capture(cfg["sim_taps"]):
-                records = run_scenario(cfg["name"], cfg.get("overrides")).records
+                records = run(cfg["name"], cfg.get("overrides")).records
         else:
-            records = run_scenario(cfg["name"], cfg.get("overrides")).records
+            records = run(cfg["name"], cfg.get("overrides")).records
     elif kind == "tap":
         # Records captured after a stage of an earlier run: start the chain from there.
         from . import taps
