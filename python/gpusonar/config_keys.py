@@ -83,7 +83,7 @@ POSE_TICK = ("t", "position", "rpy", "velocity", "rates")
 PINGS = ("count", "interval", "start_ns", "transmit")
 RECEIVER = ("noise_rms", "adc")
 AMBIENT_NOISE = ("model", "level_db", "wind_speed", "shipping", "spectrum", "coherence", "components", "extra",
-                 # model: fitted (sim/noise_fit.py)
+                 # model: fitted (sim/noise_fit.py, "rain_rate_mm_hr")
                  "file", "gain_db", "channels", "include_tones", "allow_uncovered")
 AMBIENT_STATISTICS = ("model", "shape", "alpha", "common", "correlation_time")
 SYNTHESIS = ("beam_floor_db", "per_path_targets", "per_path_shadows", "exact_ray_doppler", "per_path_refracted",
@@ -128,8 +128,9 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "obj", "file", "obj_text", "vertices", "faces", "primitive", "shape", "geometry", "mesh_kind", "lx", "ly", "lz", "width",
     "normal", "size", "leg_m", "leg", "height_m", "height", "angle_deg", "edge_m", "edge", "boresight", "apex", "radius_m",
     "n_azimuth", "axis", "radius_bottom_m", "radius_top_m", "length_m", "beam_m", "depth_m", "deckhouse", "cargo_hold",
-    "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow")
-SCENE_DIFFUSE = ("density", "lift_m", "mu_db")
+    "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow",
+    "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position")   # sonar-r6hk
+SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")
 SCENE_RIPPLES = ("amplitude", "wavelength", "direction_deg")
 SCENE_WAVE = ("amplitude", "wavelength", "direction_deg", "phase")
