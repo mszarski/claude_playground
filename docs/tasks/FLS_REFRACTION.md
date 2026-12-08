@@ -486,6 +486,18 @@ give a line-array FLS a coarse measured elevation, and with it the depth per pix
   (the difference record 14.8 and 15.9 dB under the record); the OBJ scenes, the point/occluder scenes and the 3-D
   scenes within 0.004 dB (the difference 33 to 54 dB under); the two SAS scenes (no rigid target, no occluder)
   bit-identical. No default moved; switching it on by default is the owner's call.
+- **Since `sonar-rwcl` (2026-12-08, the owner's decision of that day) `synthesis.per_path_refracted` is the refracted
+  tier's default** (code default and `run_scenario`); `per_path_refracted: false` gives the earliest-path records of
+  before, bit for bit (checked on `fls_120k_thermocline_mesh`, `_iso` and `fls_120k_thermocline_obj`: same SHA-256 as
+  the old default). Measured, each scene's full ping count, C++ engine, total record energy before -> after, worst
+  first (ours): `fls_120k_thermocline_mesh` -4.0711 -> -4.2638 dB (-0.193 dB, 2 pings), `fls_120k_thermocline_mesh_iso`
+  -4.3060 -> -4.4534 dB (-0.147 dB), `fls_330k_3d_thermocline` +0.0029 dB, `fls_330k_3d_thermocline_iso` +0.0007 dB,
+  `fls_120k_thermocline`, `_iso`, `_line`, `_obj`, `_obj_iso`, `fls_120k_cross_narrow_thermocline` and `_iso` within
+  0.0002 dB; `sas_auv_thermocline` and `_iso` (90 pings, no rigid target, no occluder) bit-identical. D-382's one-ping
+  figures (-0.184, -0.138 dB) were for the first ping only. In the same package the per-path treatment was made to
+  work with `synthesis.exact_ray_doppler` and target pose ticks (before, both switched it off; on this tier
+  `exact_ray_doppler` raised a `TypeError` in `_target_sound_speed` whatever the per-path keys, now fixed), and the
+  cross-ping ghosts take it too under the ping's own keys (`tests/python/test_per_path_targets.py`).
 
 ### What was found and built
 

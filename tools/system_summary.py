@@ -616,8 +616,8 @@ FINDINGS = [
      "evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order",
      "done (sonar-kvjc): per pair of first-order legs (E68), default on, opt-out synthesis.per_path_targets: false; refracted: "
      "per pair along each leg's Snell-refracted arrival, default since sonar-rwcl (E71; synthesis.per_path_refracted: false "
-     "for the earliest curved path); with exact_ray_doppler and target pose ticks too since sonar-rwcl; the cross-ping "
-     "ghosts keep the straight (refracted: earliest curved) aspect"),
+     "for the earliest curved path); with exact_ray_doppler, target pose ticks and the cross-ping ghosts too since "
+     "sonar-rwcl"),
     ("Shadows are tested on the straight line only (all tiers but refracted)",
      ["E21", "E22"],
      "a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none",

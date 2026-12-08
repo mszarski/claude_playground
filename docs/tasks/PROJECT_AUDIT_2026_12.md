@@ -81,7 +81,8 @@ the warning before), and in `test_per_path_targets.py` the plate on `image_sourc
 two-way path-length rate against the analytic rate of its unfolded legs, the plate with a still and with a moving
 pose-ticked point (the moving one equal to the plate plus the ticked point alone, which takes D-377's branch). Still
 open: a rigid target's per-pair aspect is evaluated at the scene's pose for the ping, not at the pose buffer's (a
-buffer moves scatterers, not an aspect model); the cross-ping ghosts keep the straight-line aspect.
+buffer moves scatterers, not an aspect model). The cross-ping ghosts now take the per-path aspect and shadows under
+the ping's keys too (they kept the straight line before), but without `exact_ray_doppler` or pose ticks, as before.
 
 ### A3. A directory of per-board `.wav` files was read in plain sorted order (fixed)
 
