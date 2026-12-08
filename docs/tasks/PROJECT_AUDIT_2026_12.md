@@ -14,6 +14,23 @@ passes after), **xfail** (a strict expected failure with the measured numbers, n
 
 ### K. The calibration suite's K-texture result was wrong for a reason in the tool, and stays wrong for two reasons in the scene and the estimator (the one open "cause not found" of the day)
 
+**Fixed by `sonar-s9mc` (2026-12-08; all three causes; the strict xfail is now a passing test with its bounds
+unchanged).** Item 3: `simcal.calibrate_fls(..., k_shapes={i: nu})` (opt-in; unset it is bit-for-bit the old result,
+`test_calibrate_fls_without_k_shapes_is_unchanged_bit_for_bit`) scales boundary `i`'s Rayleigh basis by
+`k_clutter_fit.k_median_ratio(nu)`, the exact median of unit-mean K intensity over ln 2 (ours, from the K exceedance;
+nu 2.5: 0.7834, -1.06 dB; the audit's -1.07 dB was 2 M draws), so only that boundary's offset moves, by +1.06 dB at
+nu 2.5. `tools/run_box_calibration.py` refits with the shape its texture fit finds (no new simulation;
+`--no-k-median-correction` keeps the old offset; a Rayleigh log, `k_shape: null`, is unchanged). Item 2: the hidden-K
+acceptance scene now has the seabed as its only boundary item, and 10 pings 6 s apart (12 m of track each) instead of
+6 pings 0.5 s apart: with 6 pings 1 m apart one world-fixed realisation of 10 m texture leaves +-2 to 4 dB ripple in
+the median profile at 30 to 110 m (fit RMS 1.15 dB, measured), with 10 pings 12 m apart 0.32 dB. Measured on that
+scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 2.62-3.47; truth 2.5), correlation
+9.7 m (truth 10), correction +0.91 dB, bottom +3.68 dB before the correction and +4.59 dB after (truth +4.5), noise
+42.08 dB (truth 42.0), fit RMS 0.32 dB (`test_hidden_k_texture_comes_back`). The Rayleigh run of the same file is
+unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
+surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
+Rayleigh surface from a K bottom where they overlap.
+
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
 The cause is three things, in this order of size; none is in the simulator's K texture.
@@ -48,8 +65,9 @@ The cause is three things, in this order of size; none is in the simulator's K t
    rows (`np.convolve(mode="same")` returns the longer length). Test:
    `test_detrend_takes_frames_shorter_than_its_window`.
 
-The strict xfail `test_hidden_k_texture_comes_back` stays, its reason updated with these numbers. To make it pass:
-a scene where the bottom dominates over many correlation lengths, and item 3.
+(As written on the day of the audit:) The strict xfail `test_hidden_k_texture_comes_back` stays, its reason updated
+with these numbers. To make it pass: a scene where the bottom dominates over many correlation lengths, and item 3.
+Both were done by `sonar-s9mc` (top of this item).
 
 ### A1. A non-finite scatterer or platform pose wrote NaN into every channel without a word (fixed in Python; kernel guard reported)
 
@@ -132,7 +150,8 @@ directly. Not a wrong result; a feature that exists only in tests.
 
 - `tools/validate_real_sidecar.py --sidecar <file with a YAML syntax error>` ends in a `yaml.parser.ParserError`
   traceback (exit 1) instead of its named `sidecar_unreadable` error; a list, a missing file and a sidecar without a
-  recording are named properly.
+  recording are named properly. **Fixed (`sonar-s9mc`):** now `sidecar_unreadable` with "YAML syntax
+  error at line L, column C: <what the parser found>", no path (`test_a_yaml_syntax_error_is_named_not_a_traceback`).
 - `tools/hfm_reseed_study.py --scene flank_target_1km` reports re-seed differences of 0 for every interval without
   saying that the scene's pulse is LFM (`flank_32`), where the interval does not apply. On an HFM pulse the interval
   does act (relative differences 8.6e-8 between intervals 1 and 4 to 16 on `flank_long_range`).
@@ -143,7 +162,20 @@ directly. Not a wrong result; a feature that exists only in tests.
 
 1. **The open-data FLS calibrations (D-313) read heavy-tailed beds low** by the K median bias of item K.3 (about 1 dB
    at shape 2.5, more for spikier beds). Confirm: fit the K shape of each calibrated data set's frames
-   (`k_clutter_fit`) and recompute the offsets with the median corrected.
+   (`k_clutter_fit`) and recompute the offsets with the median corrected. **Checked as far as the committed files allow (`sonar-s9mc`); not
+   confirmed.** No K shape, scintillation index or frame statistic of the Oculus or ARIS beds is recorded in
+   `docs/calibration/open_fls_multifreq_oculus_aris.json`, and the frames are not here, so the shape of those beds is
+   unknown. What the files do fix is the direction: all eight Oculus logs are relative-level fits; six hold the
+   Lambert bed (offset 0.0) and move the noise, so a K bed of shape nu would leave the bed offset at 0 and lower
+   `noise_level_db_rel` (and `recommended_overrides` `ambient_noise.level_db`) by 10 log10(1 / k_median_ratio(nu)):
+   2.44 dB at nu 1, 1.06 at 2.5, 0.55 at 5, 0.28 at 10, 0.09 at 30 (ours). The two logs where the Lambert bed was
+   dropped (`125519`, `141252`: the Chapman-Harris surface held) and `133506` (noise held, surface unconstrained at
+   5.3 %) would move only if the surface were K. The InSAS flat-sediment scintillation index 1.132
+   (`open_sas_insas_picmus.json`) read as K gives nu 15.1 and 0.19 dB, but that is a different sonar and seabed and
+   its calibration (`calibrate_sas_image`) is not a median fit. To confirm: run `k_clutter_fit.fit_k_clutter_texture`
+   on each Oculus log's frames and `calibrate_fls(..., k_shapes={0: nu})` (needs the data sets). The hydrophone and
+   EK80 fits (`calibrate_hydrophones`) also use a median and would carry the same kind of bias on a K bed: not
+   examined.
 2. **The buried-point SAS image is "too coherent" because the coarse quadtree cells are fixed-phase points**, not
    because of a sign or conjugation error. Read: the band-centre phase of a delay bin,
    `exp(-i w0 (t - t_b))` (`python/gpusonar/sim/penetration.py` `point_rays`), has the sign of the kernel's carrier phase
@@ -175,7 +207,8 @@ tolerances, then reading.
    kernel is held by physical tests instead (echo level, `test_source_level.py`).
 2. **`test_calibration_json_consistency.py::test_document_ks_percent_equals_json` is a non-strict xfail**: if the
    document is corrected it passes silently (XPASS), and its reason ("being reworded by another package") is stale;
-   it still xfails today.
+   it still xfails today. **Fixed (`sonar-s9mc`):** the document now prints `-56 %` (the JSON's -55.53 % to the precision
+   printed) and the test is a normal one.
 3. **`test_head_wave.py::test_geometry_level_and_validity` restates the implementation's amplitude formula** (rel
    1e-13); the only outside check of the head wave's level is the SPARC comparison, which runs only with
    `GPUSONAR_SLOW_ORACLES=1`.
@@ -209,7 +242,7 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | --- | --- | --- | --- |
 | 1 | Refuse unknown scenario keys (per section, nearest-key message, as the live chain does) | B1: a misspelt or documented-but-unread key runs with the default | 1 to 2 days; a strict mode first, then default |
 | 2 | Run the record validator at every chain input and in trial ingest; refuse non-finite metadata by name in `derive` (both engines); NaN guard in the three synthesis kernels | A1, A5: corrupt metadata gives NaN records or unrelated errors | 1 day plus a GPU job |
-| 3 | K-aware FLS calibration: median correction for the fitted shape, texture band chosen where one boundary dominates over several correlation lengths | item K: -1.1 dB at shape 2.5, and a wrong shape when the band is short | 1 to 2 days |
+| 3 | ~~K-aware FLS calibration~~ done (`sonar-s9mc`): median correction for the fitted shape (opt-in in `calibrate_fls`, applied by the box runner when the texture fit finds K); still open: separating a Rayleigh surface from a K bottom where both overlap | item K: -1.06 dB at shape 2.5 | done; the overlap 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
 | 5 | MVDR-aware sidelobe veto (or a loading tied to the noise floor) | A4: 8 times the detections at strong echoes | 2 to 3 days, both engines |
 | 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2 | 2 days |
