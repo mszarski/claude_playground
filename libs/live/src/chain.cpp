@@ -728,6 +728,7 @@ DeviceTensorView LiveChain::fine_power_dlpack() const {
 
 Report LiveChain::process(PingRecord& record) {
   const auto t_start = std::chrono::steady_clock::now();
+  check_record(record);      // a non-finite sample rate, start time or pulse is refused by name (derive.hpp; live.py the same)
   // Explicit range_doppler on a sampled pulse (type Arbitrary: a train, a code, a custom sampled pulse) has no coupling
   // stated in the record: correcting it as 0 would be silently wrong, so an explicit ownship/full request is refused
   // (D-256). When range_doppler is unset, non-sweep records resolve to Off automatically. live.py the same, word for word.

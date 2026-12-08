@@ -149,7 +149,8 @@ def load_sonar_config(name_or_path, overrides: dict | None = None) -> dict:
     if overrides:
         from .sonar import normalise_source_level
         cfg = deep_merge(cfg, normalise_source_level(overrides))
-    return cfg
+    from .config_keys import check_sonar
+    return check_sonar(cfg)         # an unknown key is refused by name (sonar-6u7a)
 
 
 def load_scenario_config(name_or_path, overrides: dict | None = None, expand: bool = True) -> dict:
@@ -160,6 +161,8 @@ def load_scenario_config(name_or_path, overrides: dict | None = None, expand: bo
     environment. `expand=False`: the file as written."""
     cfg = _load_with_base("scenarios", name_or_path)
     cfg = deep_merge(cfg, overrides) if overrides else cfg
+    from .config_keys import check_scenario
+    check_scenario(cfg)             # an unknown key at any level is refused by name (sonar-6u7a)
     if expand:
         from . import environment
         cfg = environment.expand_scenario(cfg)

@@ -1928,6 +1928,9 @@ class LiveChain:
 
     def process(self, record) -> dict:
         t_wall = time.perf_counter()
+        # A non-finite sample rate, start time or pulse is refused by name (libs/live derive.hpp check_record, which
+        # LiveChain::process calls the same way): it broke both engines with unrelated errors (sonar-6u7a).
+        core.live_check_record(record)
         self._last_fine = None
         self._gpu_map_state = None
         if self._gpu_map_runner is not None:
