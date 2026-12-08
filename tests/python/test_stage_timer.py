@@ -111,6 +111,7 @@ def test_the_tool_prints_a_table_and_the_records_match_with_the_timers_off(tmp_p
 def test_the_bellhop_run_and_the_arrivals_reader_are_split_out_in_the_first_ping(monkeypatch):
     monkeypatch.setenv(stage_timer.ENV, "1")
     cfg = _cfg("eigenray")
+    cfg["propagation"]["paths"] = "bellhop"   # the default path maker is own_rays since D-361/D-379
     cfg["reverberation"] = [{"boundary_z": 100.0, "mu_db": -27.0}]
     res = run_scenario(cfg)
     first, later = res.timings["pings"]

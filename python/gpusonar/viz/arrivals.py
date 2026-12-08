@@ -97,7 +97,7 @@ def capture_ping():
                 box["active"] = False
 
     def two_way_paths(provider, tx_position, rx_reference, points, amplitudes, velocities=None, lambert=None,
-                      normals=None, engine=None):
+                      normals=None, engine=None, **more):
         if box.get("active") and "out" not in box:
             out = provider.eigenrays(tx_position, points)
             back = provider.eigenrays(rx_reference, points)
@@ -107,7 +107,8 @@ def capture_ping():
                                                        velocities=None if velocities is None else np.array(velocities),
                                                        lambert=lambert, normals=normals))
             provider = _Fixed([out, back])
-        return twp(provider, tx_position, rx_reference, points, amplitudes, velocities, lambert, normals, engine=engine)
+        return twp(provider, tx_position, rx_reference, points, amplitudes, velocities, lambert, normals, engine=engine,
+                   **more)   # exact_ray_doppler, target_sound_speed (D-377)
 
     simulator.simulate_ping, simulator.two_way_paths = simulate_ping, two_way_paths
     core.synthesize_into, sampled.synthesize = synthesize_into, synthesize
