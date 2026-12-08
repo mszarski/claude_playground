@@ -506,5 +506,8 @@ def with_rain(spectrum, rain_rate_mm_hr: float, wind_speed_m_s: float, equivalen
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RainNoiseBandWarning)
             rain = ma_rain_spectrum_db(f, r, u, equivalent_rate)
-        return 10.0 * np.log10(10.0 ** (base / 10.0) + 10.0 ** (rain / 10.0))
+        out = np.array(base, dtype=float, copy=True)
+        m = np.isfinite(rain)                            # outside 1-50 kHz the spectrum is returned bit for bit
+        out[m] = 10.0 * np.log10(10.0 ** (base[m] / 10.0) + 10.0 ** (rain[m] / 10.0))
+        return out
     return total

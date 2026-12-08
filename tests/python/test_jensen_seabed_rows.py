@@ -93,13 +93,17 @@ def closed_form(grazing, rho, cp, ap, cs=None, as_=0.0, cw=1500.0):
 @pytest.mark.parametrize("name", list(ROWS))
 def test_simulators_coefficient_is_the_closed_form(name):
     """bottom.reflection (all tiers' coefficient), propagation.rayleigh_reflection (image-source NumPy) and the C++
-    core.sim_rayleigh_reflection, at 0.05-90 deg, against the closed form above: < 1e-10."""
+    core.sim_rayleigh_reflection, at 0.05-90 deg, against the closed form above from the table's alpha: within 5e-6 (the
+    stored loss parameters are rounded to 7 decimals: measured worst 1.6e-6); with the stored delta: within 1e-10."""
     from gpusonar import _gpusonar as core
     rho, cp, ap, cs, as_ = ROWS[name]
     g = np.radians(np.linspace(0.05, 90.0, 721))
     want = closed_form(g, rho, cp, ap, cs, as_)
     got = bottom.reflection(g, **bottom.sediment_reflection(name))
     half = bottom.halfspace(name, 1500.0)
+    assert np.max(np.abs(got - want)) < 5e-6
+    par = bottom.sediment_reflection(name)
+    want = closed_form(g, rho, cp, par["delta"] * DB_PER_LAMBDA, cs, par.get("delta_t", 0.0) * DB_PER_LAMBDA)
     assert np.max(np.abs(got - want)) < 1e-10
     assert np.max(np.abs(np.abs(propagation.rayleigh_reflection(g, 1500.0, **half)) - np.abs(want))) < 1e-10
     assert np.max(np.abs(np.abs(core.sim_rayleigh_reflection(g, 1500.0, **half)) - np.abs(want))) < 1e-10
@@ -121,6 +125,10 @@ def test_critical_angles_where_the_physics_puts_them(name):
     smallest critical angle; with shear slower than or equal to the water (moraine, chalk, limestone) the shear wave
     carries energy away at every angle, so |R| < 1 below the compressional critical angle too. Above it |R| falls."""
     rho, cp, _, cs, _ = ROWS[name]
+    if cp <= 1500.0:                      # clay: c_p = c_w, no critical angle; |R| < 1 at every angle
+        g = np.radians(np.linspace(0.5, 90.0, 90))
+        assert np.all(np.abs(bottom.reflection(g, **bottom.sediment_reflection(name))) < 1.0)
+        return
     tc = math.acos(1500.0 / cp)
     lossless = dict(rho=rho, nu=cp / 1500.0, delta=0.0, **({} if cs is None else {"nu_t": cs / 1500.0, "delta_t": 0.0}))
     below = np.radians(np.linspace(0.5, math.degrees(tc) - 0.5, 50))
@@ -134,9 +142,11 @@ def test_critical_angles_where_the_physics_puts_them(name):
     just_above = np.abs(bottom.reflection(np.array([tc + math.radians(2.0)]), **lossless))[0]
     at = np.abs(bottom.reflection(np.array([tc - math.radians(1e-6)]), **lossless))[0]
     assert just_above < at - 0.02, (name, at, just_above)
-    # the lossy row loses more than the lossless one below critical (attenuation), and never gains
-    lossy = np.abs(bottom.reflection(below, **bottom.sediment_reflection(name)))
-    assert np.all(lossy <= r_below + 1e-12) and np.any(lossy < r_below - 1e-4)
+    # a fluid row with attenuation reflects less than total below critical (an elastic row's attenuation can raise |R|
+    # where the lossless shear takes energy, so it is held to the closed form instead, above)
+    if cs is None:
+        lossy = np.abs(bottom.reflection(below, **bottom.sediment_reflection(name)))
+        assert np.all(lossy < 1.0) and np.all(lossy <= r_below + 1e-12)
 
 
 @pytest.mark.parametrize("name", list(ROWS) + ["medium_sand", "rock"])
@@ -146,7 +156,8 @@ def test_against_bounce(name):
     2 k h sin g) agrees within 1e-4 complex when BOUNCE is given the same complex speeds (AT's c (1 - i a) with
     c = c0 / (1 + delta^2), a = delta, equals our c0 / (1 + i delta) exactly). Given the row's speeds as they are, the two
     attenuation conventions differ by O(delta^2): measured max ||R| difference| 1.7e-3 (sand rows), 2.8e-2 (rock, shear
-    delta 0.085), < 5e-4 for the elastic Table 1.3 rows: asserted below as < 2e-3 and, for rock, < 3e-2."""
+    delta 0.085), 3.2e-3 (jensen_2011_silt, 1.0 dB/lambda), < 5e-4 for the elastic Table 1.3 rows: asserted below as
+    < 4e-3 and, for rock, < 3e-2."""
     from test_wave_oracles import _require_bounce, _run_bounce
     _require_bounce()                      # skips "BOUNCE not installed (set GPUSONAR_KRAKEN_DIR)": the oracle gate
     f, h = 1000.0, 0.01
@@ -164,7 +175,7 @@ def test_against_bounce(name):
     deg2, rb2 = _run_bounce(f, 1500.0, [water], half, npts=50)
     m2 = (deg2 >= 1.0) & (deg2 <= 89.0)
     diff = np.max(np.abs(np.abs(quiet(bottom.reflection, np.radians(deg2[m2]), **quiet(bottom.sediment_reflection, name))) - np.abs(rb2[m2])))
-    assert diff < (3e-2 if name == "rock" else 2e-3), diff
+    assert diff < (3e-2 if name == "rock" else 4e-3), diff
 
 
 # --- which tiers carry the shear --------------------------------------------------------------------------------------
@@ -194,7 +205,7 @@ def test_tiers_carry_the_shear_or_say_they_do_not():
                    bottom=bottom.halfspace("jensen_2011_chalk", 1500.0), max_order=1, engine=engine)
         assert _bottom_path_amplitude(rp.eigenrays(src, pt), 60.0) * math.hypot(60.0, 50.0) == pytest.approx(abs(r), rel=1e-3), engine
     with pytest.warns(UserWarning, match="shear"):
-        propagation.make_provider("sediment", sound_speed=1500.0, bottom={"sediment": "jensen_2011_chalk"}, bottom_z=60.0, frequency=5000.0)
+        propagation.make_provider("sediment", 1500.0, {"bottom": {"sediment": "jensen_2011_chalk"}, "interface_z": 60.0, "frequency": 5000.0, "penetration": "fluid"})
     with pytest.raises((ValueError, KeyError)):
         bottom.sediment("jensen_2011_chalk")
 

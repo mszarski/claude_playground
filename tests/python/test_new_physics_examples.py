@@ -58,13 +58,35 @@ def test_rain_raises_the_noise_and_the_snr_falls_by_as_much(engine):
     assert np.all(lv[1] > lv[0]) and np.all(lv[2][:4] > lv[1][:4])
 
 
+def _fermat_direct(depth, c_ref, c_other, zs=30.0, zr=300.0, x=2000.0):
+    """First-order travel-time change of the direct path (ours, written here): trace the ray from zs to (x, zr) through
+    the piecewise-linear c_ref (Snell's invariant p, bisection on x(p) = int p c / sqrt(1 - p^2 c^2) dz) and integrate
+    (1 / c_other - 1 / c_ref) ds along it (Fermat: the path's own change is second order). Returns (dt, t)."""
+    z = np.linspace(zs, zr, 20001)
+    c, co = np.interp(z, depth, c_ref), np.interp(z, depth, c_other)
+    lo, hi = 0.0, (1.0 - 1e-12) / float(np.max(c))
+    for _ in range(200):
+        m = 0.5 * (lo + hi)
+        lo, hi = (m, hi) if np.trapezoid(m * c / np.sqrt(1.0 - (m * c) ** 2), z) < x else (lo, m)
+    ds = 1.0 / np.sqrt(1.0 - (0.5 * (lo + hi) * c) ** 2)
+    return float(np.trapezoid((1.0 / co - 1.0 / c) * ds, z)), float(np.trapezoid(ds / c, z))
+
+
 def test_the_chen_millero_profile_is_the_casts_and_moves_the_echo_as_predicted():
     """The scene's profile is envbuild.from_temperature_salinity of the cast in its header (to the 3 printed decimals).
     With the same cast through Del Grosso or Mackenzie the speeds are 0.01-0.31 m/s lower (Chen and Millero 1977, p.
-    1133: Del Grosso's are "systematically lower"), so the echo arrives later. Predicted (ours): the two-way straight-line
-    travel-time difference 2 x integral (1/c_other - 1/c_CM) ds from the array (30 m) to the target (300 m, 2 km off);
-    measured in the record (matched-filter peak, 8x interpolation plus a parabola): equal within 15 us (an eighth of a
-    sample at 8 kHz) and of the same sign; both under the bound 4000 m x 0.6 m/s / c^2 = 1.1 ms of Wong and Zhu's Table V."""
+    1133: Del Grosso's are "systematically lower"), so every path is slower. Three checks, both signs positive:
+    (a) the eigenray tier's (own_rays) direct-path delay changes by the Fermat integral along a ray traced here
+        independently (measured: Del Grosso 50.3 us against own_rays' 50 us at its 1 us print); within 2 us;
+        the direct travel time itself within 10 us of the traced ray's (1.342520 s; own_rays 1.342513 s);
+    (b) the record's echo (matched-filter peak, 8x interpolation plus a parabola) moves by between twice the
+        surface-path change and twice the direct-path change of own_rays (the direct and surface-reflected arrivals
+        overlap within the pulse), within 8 us (a sixteenth of a sample at 8 kHz): measured 88.5 us (Del Grosso),
+        79.1 us (Mackenzie);
+    (c) all under Wong and Zhu's Table V bound 4000 m x 0.6 m/s / c^2 = 1.1 ms.
+    A straight-line integral gives 126 us two-way for Del Grosso: the downward-refracted ray is the right path."""
+    from gpusonar.sim.bellhop import OceanEnvironment
+    from gpusonar.sim.own_rays import make_eigenray_provider
     cfg = load_scenario_config(str(SCENES / "flank_deep_chen_millero.yaml"), expand=False)
     prof = cfg["environment"]["profile"]
     want = eb.from_temperature_salinity(npc.CAST["depth_m"], npc.CAST["temperature_c"], npc.CAST["salinity_psu"], "chen_millero", lat_deg=30.0)["profile"]
@@ -77,18 +99,31 @@ def test_the_chen_millero_profile_is_the_casts_and_moves_the_echo_as_predicted()
         i = int(np.argmax(y))
         return t0 + (i + 0.5 * (y[i - 1] - y[i + 1]) / (y[i - 1] - 2.0 * y[i] + y[i + 1])) / fs
 
+    def first_two(speeds):
+        env = OceanEnvironment(depth=1000.0, ssp_depth=np.array(prof["depth_m"]), ssp_speed=np.array(speeds),
+                               bottom_speed=1650.0, bottom_density=1.9, bottom_attenuation=0.8)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            e = make_eigenray_provider(env, {"paths": "own", "frequency": 5000.0, "max_range": 2500.0, "max_arrivals": 24}).eigenrays(
+                np.array([0.0, 0.0, 30.0]), np.array([[0.0, 2000.0, 300.0]]))
+        v, d = np.asarray(e.valid[0]), np.asarray(e.delay[0])
+        nb, ns = np.asarray(e.n_bottom[0]), np.asarray(e.n_surface[0])
+        return float(d[v & (nb == 0) & (ns == 0)][0]), float(d[v & (nb == 0) & (ns == 1)][0])
+
     t_cm = echo_time(prof["speed_m_s"])
-    s = np.linspace(0.0, 1.0, 4001)
-    z = 30.0 + 270.0 * s
-    length = math.hypot(2000.0, 270.0)
+    d_cm, s_cm = first_two(prof["speed_m_s"])
+    dt_ray, t_ray = _fermat_direct(prof["depth_m"], prof["speed_m_s"], prof["speed_m_s"])
+    assert abs(t_ray - d_cm) < 10e-6, (t_ray, d_cm)
     for eq in ("del_grosso", "mackenzie"):
         other = [round(v, 3) for v in eb.from_temperature_salinity(npc.CAST["depth_m"], npc.CAST["temperature_c"], npc.CAST["salinity_psu"], eq, lat_deg=30.0)["profile"]["speed_m_s"]]
         assert np.all(np.asarray(other) <= np.asarray(prof["speed_m_s"]) + 1e-9)
-        predicted = 2.0 * length * float(np.mean(1.0 / np.interp(z, prof["depth_m"], other) - 1.0 / np.interp(z, prof["depth_m"], prof["speed_m_s"])))
+        fermat, _ = _fermat_direct(prof["depth_m"], prof["speed_m_s"], other)
+        d_o, s_o = first_two(other)
+        assert fermat > 0.0 and d_o - d_cm == pytest.approx(fermat, abs=2e-6), (eq, d_o - d_cm, fermat)
         measured = echo_time(other) - t_cm
-        assert predicted > 0.0 and measured > 0.0
-        assert measured == pytest.approx(predicted, abs=15e-6), (eq, measured, predicted)
-        assert measured < 4000.0 * 0.6 / 1480.0**2
+        lo, hi = sorted((2.0 * (s_o - s_cm), 2.0 * (d_o - d_cm)))
+        assert lo - 8e-6 <= measured <= hi + 8e-6, (eq, measured, lo, hi)
+        assert 0.0 < measured < 4000.0 * 0.6 / 1480.0**2
 
 
 @pytest.mark.parametrize("engine", ["numpy", "cpp"])
