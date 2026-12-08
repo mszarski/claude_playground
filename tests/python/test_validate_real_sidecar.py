@@ -232,3 +232,17 @@ def test_bundle_packs_a_clean_commit_and_the_pinned_toolbox(tmp_path):
     inside = subprocess.run(["bash", str(tool), "--repo", str(repo), "--out", str(repo / "b.tar.gz")], capture_output=True, text=True,
                             timeout=60)
     assert inside.returncode == 2 and "inside the repository" in inside.stderr and not (repo / "b.tar.gz").exists()
+
+
+def test_a_yaml_syntax_error_is_named_not_a_traceback(tmp_path):
+    """Project audit 2026-12 follow-up (sonar-s9mc): a sidecar with a YAML syntax error ended in a yaml.ScannerError
+    traceback (yaml.YAMLError is not a ValueError). It is now the error `sidecar_unreadable`, naming the line and
+    column and what the parser found, with no path in the report."""
+    (tmp_path / "capture.wav").write_bytes(b"")
+    (tmp_path / "capture.yaml").write_text("sample_rate: 96000.0\nelements: [[0, 0, 0]\nfile: capture.wav\n", encoding="utf-8")
+    p, rep = run_tool("--wav", tmp_path / "capture.wav", "--sidecar", tmp_path / "capture.yaml", tmp=tmp_path)
+    assert p.returncode == 1 and "Traceback" not in p.stderr, p.stderr[-2000:]
+    assert rep["errors"] == ["sidecar_unreadable"]
+    msg = rep["diagnostics"][0]["message"]
+    assert "YAML syntax error" in msg and "line 3" in msg and "column" in msg, msg
+    assert str(tmp_path) not in json.dumps(rep) and "capture.yaml" not in json.dumps(rep)
