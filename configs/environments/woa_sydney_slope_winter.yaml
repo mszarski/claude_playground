@@ -1,0 +1,75 @@
+# Tasman slope off Sydney: WOA23 climatological water, winter (WOA field 15, Jul-Sep).
+# Written by tools/woa_site_profile.py (sonar-pavk); do not edit by hand: rerun the tool.
+# SOURCE (status: confirmed, read from the service): World Ocean Atlas 2023 (WOA23), NOAA NCEI; fields t_an (in situ temperature, deg C), s_an (practical salinity): objectively analysed means.
+#   grid 0.25 degree, averaging period decav, WOA time index 15 (Jul-Sep).
+#   titles: WOA23 1/4 degree SUMMER temperature Climatological mean | WOA23 1/4 degree SUMMER salinity Climatological mean
+#   cell centre -33.8750, 152.1250 (30.1 km from the asked point -33.85, 151.8).
+#   FALLBACK: the nearest cell (-33.8750, 151.8750) was not used: values only to 700 m (needs 1000 m).
+#   access csv on 2026-12-08; URL pattern https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/woa23_{period}_{v}{tt:02d}an{gg}.csv.gz
+#   (this field: https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/csv/decav/0.25/woa23_decav_t15an04.csv.gz).
+#   Citation: Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533.
+#   Terms: public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): "These data are openly available to the public. Please acknowledge the use of these data with the text given in the acknowledgment attribute." (no such attribute was found in the file header read; the WOA page's citation is used).
+#   Acknowledgment: Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information (NCEI Accession 0270533); cited as NCEI asks on the WOA page.
+# Sound speed: TEOS-10 75-term polynomial (Roquet et al. 2015, via secondary through GSW; envbuild.sound_speed -> environment_feeds.seawater_sound_speed) (ours: the conversion). The deepest knot is a WOA standard level.
+# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu
+# below are WOA's at 10 m and give absorption only; geometry uses the profile. WOA has no bottom type.
+# depth_m, temperature_c, salinity_psu, speed_m_s (WOA T and S, confirmed; speed ours):
+#       0.0   18.668   35.605   1518.35
+#       5.0   18.662   35.602   1518.41
+#      10.0   18.646   35.615   1518.46
+#      15.0   18.614   35.616   1518.46
+#      20.0   18.573   35.615   1518.42
+#      25.0   18.525   35.615   1518.37
+#      30.0   18.478   35.614   1518.31
+#      35.0   18.422   35.614   1518.23
+#      40.0   18.371   35.616   1518.17
+#      45.0   18.311   35.615   1518.08
+#      50.0   18.249   35.613   1517.98
+#      55.0   18.193   35.611   1517.90
+#      60.0   18.136   35.609   1517.82
+#      65.0   18.062   35.605   1517.68
+#      70.0   17.986   35.602   1517.54
+#      75.0   17.913   35.599   1517.41
+#      80.0   17.822   35.595   1517.22
+#      85.0   17.719   35.589   1517.00
+#      90.0   17.615   35.586   1516.77
+#      95.0   17.544   35.581   1516.64
+#     100.0   17.434   35.574   1516.39
+#     125.0   17.013   35.551   1515.53
+#     150.0   16.553   35.512   1514.52
+#     175.0   16.258   35.484   1514.00
+#     200.0   15.803   35.429   1512.96
+#     225.0   15.280   35.385   1511.70
+#     250.0   14.710   35.361   1510.28
+#     275.0   14.175   35.280   1508.89
+#     300.0   13.731   35.236   1507.81
+#     325.0   12.922   35.141   1505.44
+#     350.0   12.609   35.118   1504.78
+#     375.0   12.148   35.052   1503.55
+#     400.0   11.833   35.034   1502.86
+#     425.0   11.210   34.930   1500.99
+#     450.0   10.802   34.876   1499.91
+#     475.0   10.475   34.822   1499.10
+#     500.0   10.306   34.824   1498.91
+#     550.0    9.444   34.729   1496.50
+#     600.0    8.788   34.684   1494.85
+#     650.0    8.112   34.581   1493.02
+#     700.0    7.732   34.549   1492.36
+#     750.0    7.369   34.520   1491.76
+#     800.0    6.952   34.497   1490.94
+#     850.0    6.450   34.475   1489.77
+#     900.0    6.115   34.473   1489.27
+#     950.0    5.676   34.469   1488.33
+#    1000.0    5.434   34.468   1488.19
+name: woa_sydney_slope_winter
+title: "Tasman slope off Sydney, WOA23 winter (Jul-Sep)"
+water_depth_m: 1000.0
+bottom: {speed: 1575.0, density: 1.7, attenuation: 1.0}      # silt (illustrative, ours)
+bottom_scattering: {model: lambert, mu_db: -30.0}      # illustrative, ours
+profile: {depth_m: [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0, 125.0, 150.0, 175.0, 200.0, 225.0, 250.0, 275.0, 300.0, 325.0, 350.0, 375.0, 400.0, 425.0, 450.0, 475.0, 500.0, 550.0, 600.0, 650.0, 700.0, 750.0, 800.0, 850.0, 900.0, 950.0, 1000.0], speed_m_s: [1518.35, 1518.41, 1518.46, 1518.46, 1518.42, 1518.37, 1518.31, 1518.23, 1518.17, 1518.08, 1517.98, 1517.90, 1517.82, 1517.68, 1517.54, 1517.41, 1517.22, 1517.00, 1516.77, 1516.64, 1516.39, 1515.53, 1514.52, 1514.00, 1512.96, 1511.70, 1510.28, 1508.89, 1507.81, 1505.44, 1504.78, 1503.55, 1502.86, 1500.99, 1499.91, 1499.10, 1498.91, 1496.50, 1494.85, 1493.02, 1492.36, 1491.76, 1490.94, 1489.77, 1489.27, 1488.33, 1488.19]}
+temperature_c: 18.65
+salinity_psu: 35.62
+wind_speed_m_s: 5.0
+shipping: 0.5
+illustrative: true
+note: "water column: WOA23 0.25 deg decav field 15, cell -33.8750 152.1250, read 2026-12-08 (confirmed); depth and bottom ours"
