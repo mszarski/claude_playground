@@ -47,6 +47,9 @@ SONAR_HD inline bool prepare_synth_pair(const SynthParams& params, const SynthEl
   const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
   const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
   const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
+  // A non-finite arrival is skipped, never cast to an integer below: the host kernel's guard (synth_kernel.hpp pair(),
+  // sonar-6u7a), here for CUDA.
+  if (!(std::isfinite(t0) && std::isfinite(tm) && std::isfinite(t1))) return false;
 
   const double fs = params.sample_rate * (1.0 + e.clock_drift);
   const double start = params.start_time + e.clock_offset;

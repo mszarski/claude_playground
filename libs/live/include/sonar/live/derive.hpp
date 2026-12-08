@@ -88,6 +88,13 @@ struct SonarFacts {
   double window_m = 0.0;           ///< m of range the receive window covers
 };
 
+/// Refuse a record whose metadata the chain reads as numbers is not finite (or, for a rate or a length, not above 0),
+/// naming the field: a NaN sample rate otherwise broke the chain with an unrelated error ("FFT size is too large", or a
+/// JSON parse error in the Python engine; D-387 A5). Cheap (no sample is read): both engines call it on every ping at
+/// their input (LiveChain::process; live.py LiveChain.process through `core.live_check_record`), and `sonar_facts`
+/// on the ping it derives from. The sound speed is checked by `sonar_facts` instead: a chain may set it (sonar-6u7a).
+void check_record(const PingRecord& record);
+
 /// The record's waveform, array and sound speed. `row_tolerance` and `min_row_elements` find the rows
 /// (NaN: the derived tolerance).
 SonarFacts sonar_facts(const PingRecord& record, double row_tolerance = kDerive, std::int64_t min_row_elements = 3);

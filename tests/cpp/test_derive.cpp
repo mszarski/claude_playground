@@ -13,6 +13,7 @@
 #include <complex>
 #include <cstring>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,51 @@ TEST(Derive, StandingValuesToTheLastBitForTheArraysShippedToday) {
     EXPECT_EQ(d.facts.row_elements, k.n);
     EXPECT_NEAR(d.facts.aperture, static_cast<double>(k.n) * k.pitch, 1e-9);
   }
+}
+
+// D-387 A5 (sonar-6u7a): a NaN sample rate broke both engines with unrelated errors (a bare `nan` in the JSON, "FFT
+// size is too large"). check_record refuses it, and the other non-finite metadata, by name; both engines call it.
+TEST(Derive, NonFiniteRecordMetadataIsRefusedByName) {
+  const PingRecord good = array_record(32, 0.15, {0.0}, 4e3, 6e3, 0.1, 64000.0, 16);
+  EXPECT_NO_THROW(check_record(good));
+  const double nan = std::nan(""), inf = HUGE_VAL;
+  struct Bad {
+    void (*set)(PingRecord&, double);
+    double value;
+    const char* field;
+  };
+  const Bad cases[] = {
+      {[](PingRecord& r, double v) { r.samples.sample_rate = v; }, nan, "samples.sample_rate"},
+      {[](PingRecord& r, double v) { r.samples.sample_rate = v; }, inf, "samples.sample_rate"},
+      {[](PingRecord& r, double v) { r.samples.sample_rate = v; }, 0.0, "samples.sample_rate"},
+      {[](PingRecord& r, double v) { r.samples.start_time = v; }, nan, "samples.start_time"},
+      {[](PingRecord& r, double v) { r.samples.center_frequency = v; }, nan, "samples.center_frequency"},
+      {[](PingRecord& r, double v) { r.transmit.waveform.f_start = v; }, nan, "transmit.waveform.f_start"},
+      {[](PingRecord& r, double v) { r.transmit.waveform.f_stop = v; }, inf, "transmit.waveform.f_stop"},
+      {[](PingRecord& r, double v) { r.transmit.waveform.duration = v; }, nan, "transmit.waveform.duration"},
+  };
+  for (const Bad& b : cases) {
+    PingRecord r = good;
+    b.set(r, b.value);
+    for (int via = 0; via < 2; ++via) {
+      try {
+        if (via == 0) check_record(r);
+        else (void)sonar_facts(r);
+        ADD_FAILURE() << b.field << " = " << b.value << " was not refused";
+      } catch (const std::invalid_argument& e) {
+        EXPECT_NE(std::string(e.what()).find(b.field), std::string::npos) << e.what();
+      }
+    }
+  }
+  PingRecord r = good;
+  r.environment.sound_speed = inf;
+  EXPECT_THROW((void)sonar_facts(r), std::invalid_argument);
+  // The JSON never holds a bare `nan`: a non-finite number is written null.
+  ChainOptions o;
+  ChainDefaults d = resolve(o, good);
+  d.facts.window_m = nan;
+  EXPECT_EQ(d.json().find("nan"), std::string::npos);
+  EXPECT_NE(d.json().find("\"window_m\": null"), std::string::npos);
 }
 
 TEST(Derive, ANarrowBandAndAWideBeamScaleTheSettings) {

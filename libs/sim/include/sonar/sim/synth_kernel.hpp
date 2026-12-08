@@ -130,6 +130,9 @@ struct SynthKernel {
     const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
     const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
     const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
+    // A non-finite arrival is skipped, never cast to an integer below (sonar-6u7a; synthesize refuses non-finite
+    // input, so only a degenerate geometry gets here). Same in synth_tiled.hpp (CUDA) and synth_metal.metal.
+    if (!(std::isfinite(t0) && std::isfinite(tm) && std::isfinite(t1))) return;
 
     // Channel sample clock.
     const double fs = params.sample_rate * (1.0 + e.clock_drift);
@@ -283,6 +286,7 @@ struct SynthKernel {
     const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
     const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
     const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
+    if (!(std::isfinite(t0) && std::isfinite(tm) && std::isfinite(t1))) return;   // as in pair() (sonar-6u7a)
 
     const double fs = params.sample_rate * (1.0 + e.clock_drift);
     const double start = params.start_time + e.clock_offset;

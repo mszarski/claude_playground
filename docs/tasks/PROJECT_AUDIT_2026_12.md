@@ -69,7 +69,7 @@ The cause is three things, in this order of size; none is in the simulator's K t
 with these numbers. To make it pass: a scene where the bottom dominates over many correlation lengths, and item 3.
 Both were done by `sonar-s9mc` (top of this item).
 
-### A1. A non-finite scatterer or platform pose wrote NaN into every channel without a word (fixed in Python; kernel guard reported)
+### A1. A non-finite scatterer or platform pose wrote NaN into every channel without a word (fixed in Python; C++ guard fixed, sonar-6u7a)
 
 `Scene().add_points([[nan, 250, 0]])` or a NaN pose gave a `flank_32` record with a NaN in sample 0 of each of the 32
 channels; an infinite position the same. Cause: the synthesis kernel's window
@@ -78,8 +78,15 @@ and line 233 casts NaN to `std::int64_t` (undefined behaviour). Fixed: `Scene.ad
 positions, velocities and amplitudes, and `simulate_ping` a non-finite pose
 (`python/gpusonar/sim/scene.py`, `python/gpusonar/sim/simulator.py`). All 132 shipped scenarios build finite scenes
 (checked), so no result moves. Tests: `test_a_non_finite_scatterer_is_refused`, `test_a_non_finite_pose_is_refused`.
-Still open: the C++ guard `if (!(n_last >= n_first)) return;` in the host, CUDA and Metal kernels (C++ change, GPU
-job).
+C++ guard (fixed, sonar-6u7a): `sim::synthesize` refuses a non-finite path position, velocity, acceleration or
+amplitude, receiver position, velocity, lever arm or clock, and transmitter or time by name before any backend runs
+(`libs/sim/src/synth.cpp`; O(paths + channels), nothing in the kernels' loops), and every copy of the kernel skips a
+pair whose arrival times are not finite before the window is cast to an integer: the host kernel (both pulse kinds,
+`synth_kernel.hpp`), its AVX2 form (`libs/sim/src/synth.cpp`), the CUDA stage A (`synth_tiled.hpp`) and Metal
+(`libs/sim/src/synth_metal.metal`). Finite input is unchanged to the bit (the guard only adds a branch that finite
+times never take). GoogleTest: `Synth.NonFiniteInputIsRefusedBeforeTheKernels`,
+`Synth.KernelsSkipAPairWhoseArrivalIsNotFinite`. CUDA and Metal were not compiled here (no GPU, no Apple host): the
+Metal source is checked by `tests/python/test_metal_backend.py`, the CUDA build by the GPU suite.
 
 ### A2. `synthesis.exact_ray_doppler: true` turned the per-path target aspect and shadows off without a word (warns now)
 
@@ -108,7 +115,7 @@ engines agree exactly, so it is the method: the detector's sidelobe margin (`cfa
 conventional pattern, not MVDR's data-dependent one. Opt-in beamformer; no shipped deployment uses it (not checked
 for every file).
 
-### A5. A record whose sample rate is NaN breaks the chain's derive step with an unrelated error (xfail)
+### A5. A record whose sample rate is NaN broke the chain's derive step with an unrelated error (fixed, sonar-6u7a)
 
 The Python engine fails with `json.JSONDecodeError` (libs/live `derive.cpp` writes `"sample_rate": nan`, which is not
 JSON); the C++ engine with "FFT size is too large". A sound speed of 0 or NaN is refused by name in both. The record
@@ -117,6 +124,14 @@ arms, but neither chain runs it on its input. Strict xfail:
 `test_both_live_engines_refuse_a_record_without_a_sample_rate_by_name`. Fix: check `sample_rate`, `start_time`,
 `center_frequency` in `derive` (both engines), and write non-finite numbers as `null` in derive's JSON as
 `chain.cpp` already does.
+
+Fixed (sonar-6u7a): libs/live `check_record` (`libs/live/include/sonar/live/derive.hpp`) refuses by name a sample rate
+that is not finite or not above 0, a non-finite start time, centre frequency (or a negative one), pulse start or stop
+frequency or duration; `sonar_facts` calls it and also refuses an infinite sound speed. Both engines call it on every
+ping at their input (`LiveChain::process`; `live.py` `LiveChain.process` through `core.live_check_record`), so the
+message is the same (`derive: the record's sample rate (samples.sample_rate) is nan: a finite number of Hz above 0`).
+Derive's JSON writes a non-finite number `null`. The full validator (`gpusonar.validate`) is not run: it reads every
+sample and refuses records the chain takes today (no `metadata.boards`). The strict xfail is now a passing test.
 
 ### A6. Two tests have failed since D-379 wherever Bellhop is built (fixed)
 
@@ -128,7 +143,7 @@ asks for `paths: bellhop` by name (what it is named for) and checks that the def
 tests that might expect Bellhop by default were searched for by name (none found); the Bellhop-dependent files were
 not all run here.
 
-### B1. A scenario's keys are not checked; the K-texture keys were documented under names the code does not read (doc fixed; xfail)
+### B1. A scenario's keys were not checked; the K-texture keys were documented under names the code does not read (fixed, sonar-6u7a)
 
 `docs/CONFIGURATION.md` named the reverberation item's texture keys `texture_corr_m` and `texture_tau_s` with
 defaults 15 / 20 / 25 m and null / 4 / 12 s. The code reads `correlation_length_m` and `decorrelation_time_s`
@@ -139,6 +154,12 @@ not refused (the live chain refuses unknown keys since `sonar-6hf`). Fixed: the 
 `test_a_scenario_refuses_keys_it_does_not_read`. Also: D-371's text says `fls_120k_cluttered_seabed` was given
 `texture_corr_m: 12.0`; its file carries only `k_shape: 3.0` (`configs/scenarios/fls_120k_cluttered_seabed.yaml`
 line 33), so it runs at the default length. D-371 is append-only: a new entry should say so.
+
+Fixed (sonar-6u7a): one table of the known keys, `python/gpusonar/config_keys.py`, refuses an unknown key at any level
+of a scenario or sonar file with its path and the nearest known key; `docs/CONFIGURATION.md` "How keys are checked"
+says where it runs, which sections are free-form or checked by their own readers, and how to add a key. Every shipped
+scenario and sonar passes; a test fails a declared key that no code reads and a documented scenario key the table does
+not declare. The strict xfail is now a passing test.
 
 ### B2. The refracted tier's per-path mesh aspect cannot be switched on (confirmed; reported by its author)
 

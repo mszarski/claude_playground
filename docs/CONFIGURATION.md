@@ -11,6 +11,33 @@ owner's designs set them to and what follows.
 - A scenario changes its sonar with `sonar_overrides:`, using the same keys.
 - Frame: x ahead (north), y to starboard (east), z down. Body frame the same on the vehicle.
 
+## How keys are checked
+
+A key that nothing reads is refused, at any level, with its path and the nearest known key (sonar-6u7a):
+`scenario reverberation[0].texture_corr_m: unknown key; did you mean 'correlation_length_m'?`. Before, a misspelt key
+ran at its default without a word. The known keys are one table, `python/gpusonar/config_keys.py`, checked by
+`config.load_scenario_config` and `config.load_sonar_config` (every named or file config, after `base:` and the
+overrides) and by `environment.apply_to_scenario`, which every reader of a scenario dict passes through (`run_scenario`,
+the link budget, the scene views, the calibration). Every file under `configs/scenarios` and `configs/sonars` passes it
+(`tests/python/test_config_keys.py`, which also fails a key that is declared but read nowhere, and a scenario key that
+this page's tables name but the table does not declare).
+
+- To add a key: put its name in its section's tuple in `python/gpusonar/config_keys.py` (`REVERBERATION_ITEM`,
+  `SCENE_ITEM`, `SYNTHESIS`, `PLATFORM`, `RECEIVE`, `WAVEFORM`, ...; one line), and describe it here.
+- Free-form (any key): `truth` (what a test or document expects to find) and the sonar's `hardware` (descriptive facts of
+  a build, written by `python/gpusonar/buildspec.py` and read by the parts list and diagrams, not by the simulator).
+  A key that starts with `_` is the package's own marker. `sea_state` is accepted wherever `wind_speed` is.
+- Checked by their own readers, which refuse an unknown key by name already (so not twice): `environment` and its fields
+  (`python/gpusonar/environment.py`), `environment_overrides`, `basin_reverberation`, a reverberation item's `statistics`
+  and `scatterer_motion`, `time_spread.coherent_phase`, `pings.cross_ping`, a source's `stream`, the sonar's
+  `receive.overload`, `receive.analog_filter`, `receive.impairments`, `transmit.beams`, `transmit.schedule` and
+  `transmit.direct_path`.
+- Not enumerated yet (any key passes): a source's `signal` (except `ship_signature`, whose
+  keys `python/gpusonar/sim/sources.py` refuses). A scene item's keys are one union over the item types, not per type.
+- The live chain's keys (`chain:` of a deployment file, `LiveChain(cfg)`) are refused by `live.check_keys` and by
+  libs/live in the same way in both engines (sonar-6hf). Build specs (`configs/builds`) and navigation adapters
+  (`configs/nav`) are not checked by this table.
+
 ## Changing a design without editing files
 
 ```python

@@ -25,6 +25,9 @@ chain step. The schema did not change (still 1.1.0).
 - Times inside a ping are seconds relative to that ping's transmit instant. Fields ending
   `_ns` are integer nanoseconds since the Unix epoch, UTC.
 - "Unknown" for an optional float is NaN. An absent dataset means an empty table.
+- A NaN is never "unknown" for `samples/sample_rate`, `start_time`, `center_frequency` or the waveform's `f_start`,
+  `f_stop` and `duration`: the live chain (both engines) refuses such a record by name at its input (libs/live
+  `check_record`, sonar-6u7a). The schema is unchanged (1.1.0); the record validator flags the same fields.
 
 ## Conventions whose wording changed in 1.0.0, and the 1.1.0 addition
 
