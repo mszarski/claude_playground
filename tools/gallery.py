@@ -1244,7 +1244,10 @@ def run_fls_transit(name, cfg, backend, quick):
 SAS_SURVEY = {
     # `zoom`: (label, side in metres) of the full-resolution crops under the leg images.
     "sas_minsas_survey": dict(x=(0.0, 40.0), y=(38.5, 62.0), what="two survey legs over a wreck, cable, rocks and calibration cube", wreck=True,
-                              zoom=[("calibration_cube", 3.0), ("rocks", 8.0), ("wreck_deckhouse", 8.0)]),
+                              zoom=[("calibration_cube", 3.0), ("rocks", 8.0), ("wreck_deckhouse", 8.0)],
+                              # sonar-2djs: bare seabed off the cable and rocks, and the deckhouse's along-track copy
+                              # (10.3 m up the track: x 28.3-31.8 m, bare seabed) to measure the ghost on the full scene.
+                              speckle=(34.0, 39.0, 38.6, 44.0), ghost=(["wreck_deckhouse"], 10.3)),
     "sas_minsas_boulder_field": dict(x=(1.0, 31.0), y=(39.0, 64.0), what="a boulder field on sand", wreck=False,
                                      zoom=[("boulders", 10.0), ("boulders", 4.0), ("boulders", 1.5)]),
     "sas_minsas_rocky_ripples": dict(x=(1.0, 31.0), y=(39.0, 64.0), what="rippled sand, a rock outcrop, stones and a cable", wreck=False,
