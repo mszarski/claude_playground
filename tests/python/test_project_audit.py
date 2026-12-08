@@ -38,3 +38,32 @@ def test_a_finite_scene_still_runs_and_is_finite(flank):
     rec = _ping(flank, Scene().add_points([[0.0, 250.0, 0.0]], target_strength_db=10.0))
     a = np.asarray(rec.samples.array)
     assert np.isfinite(a).all() and np.abs(a).max() > 0.0
+
+
+def _tiny_fls(**extra):
+    from gpusonar.config import load_scenario_config
+    cfg = load_scenario_config("fls_120k_transit", expand=False)
+    cfg.update(fidelity="free_field", scene=[], pings={"count": 1, "interval": 0.5})
+    cfg.pop("propagation")
+    cfg["platform"] = dict(cfg["platform"], velocity=[0.0, 0.0, 0.0])
+    cfg["sonar_overrides"] = {"receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [20.0, 60.0]}}}
+    cfg.update(extra)
+    return cfg
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "Audit item B1 (reported, not fixed: refusing unknown keys could break user files): a scenario's reverberation items "
+    "and top-level keys are not checked, so `texture_corr_m` (the key docs/CONFIGURATION.md named until this audit; the "
+    "code reads correlation_length_m) and a misspelt `recevier` run with the default, without a word. The live chain "
+    "refuses unknown keys since sonar-6hf; the simulator does not."))
+def test_a_scenario_refuses_keys_it_does_not_read():
+    from gpusonar.sim import run_scenario
+    cfg = _tiny_fls()
+    cfg["reverberation"] = [dict(cfg["reverberation"][0], k_shape=2.0, texture_corr_m=50.0)]
+    refused = 0
+    for bad in (cfg, _tiny_fls(recevier={"noise_rms": 1.0})):
+        try:
+            run_scenario(bad)
+        except ValueError:
+            refused += 1
+    assert refused == 2
