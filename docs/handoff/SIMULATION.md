@@ -271,6 +271,8 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 
 ### Forward-looking sonar (37)
 
+Receiver noise (`sonar-lhd7`, 2026-12-08): every FLS scene but `point_grid_p4_2v` has noise. A calibrated sonar (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`, `fls_330k_3d`) at sea takes `receiver.ambient_noise: {model: wenz}` with the environment's wind and shipping (else 5 m/s and 0.5, the stated defaults); the uncalibrated `fls_300k` and `fls_750k` take a white `noise_rms` at the same in-band Wenz level against the FLS design source level 210 dB (ours; the derivation is in each scene's header and `tests/python/test_fls_receiver_noise.py`); the pool probes take their pool scene's white level. Before, 26 of the 40 had none and their shadows imaged black (`docs/tasks/VISUAL_REVIEW.md` item 6, with the before -> after numbers).
+
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
 | `pool_fls_l12_5d` | `l12_5d` | free | pool walls, block, pipe, rope, wires; shadows, 12-bit ADC | gallery; `realistic_scenes` | CPU 15 s; L4 3.0 s |

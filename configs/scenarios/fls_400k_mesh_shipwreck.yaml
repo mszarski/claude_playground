@@ -37,5 +37,7 @@ scene:
   - {type: mesh, label: calibration_trihedral, shape: trihedral, origin: [44.5, -9.8, 29.86],
      edge_m: 0.22, boresight: [-0.94, 0.28, -0.19], reflection: 0.55, max_edge_m: 0.08,
      sbr_bounces: 3, cast_shadow: true}
-receiver: {noise_rms: 0.0, adc: false}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 seed: 4400

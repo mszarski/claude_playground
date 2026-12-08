@@ -83,8 +83,9 @@ POSE_TICK = ("t", "position", "rpy", "velocity", "rates")
 PINGS = ("count", "interval", "start_ns", "transmit")
 RECEIVER = ("noise_rms", "adc")
 AMBIENT_NOISE = ("model", "level_db", "wind_speed", "shipping", "spectrum", "coherence", "components", "extra",
-                 # model: fitted (sim/noise_fit.py, "rain_rate_mm_hr")
-                 "file", "gain_db", "channels", "include_tones", "allow_uncovered")
+                 # model: fitted (sim/noise_fit.py)
+                 "file", "gain_db", "channels", "include_tones", "allow_uncovered",
+                 "rain_rate_mm_hr")   # sonar-z25q: rain noise, Ma, Nystuen and Lien (2005)
 AMBIENT_STATISTICS = ("model", "shape", "alpha", "common", "correlation_time")
 SYNTHESIS = ("beam_floor_db", "per_path_targets", "per_path_shadows", "exact_ray_doppler", "per_path_refracted",
              "hfm_reseed_interval")

@@ -40,4 +40,5 @@ scene:
   - {type: sphere, label: in_thermocline, centre: [110.0, 0.0, 21.0], radius: 0.5, density: 60.0, mu_db: -8.0}
 receiver:
   adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 seed: 4418
