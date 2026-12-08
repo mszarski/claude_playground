@@ -490,3 +490,40 @@ def test_transmission_loss_against_the_images_and_one_provider_gives_both_modes(
     tl3 = p.transmission_loss((0.0, 0.0, 30.0), [10.0, 12.0], [20.0, 50.0], [500.0, 1500.0], kind="I")
     tl2 = p.transmission_loss((0.0, 0.0, 30.0), [10.0, 12.0], [20.0, 50.0], [500.0, 1500.0], kind="I", mode="nx2d")
     assert np.all(np.isfinite(tl3)) and np.max(np.abs(tl3 - tl2)) < 0.01, np.max(np.abs(tl3 - tl2))
+
+
+@pytest.mark.parametrize("construction, bound_i, bound_c", [("triangle", 0.02, 0.01), ("hat", 0.03, 0.01),
+                                                           ("gaussian", 1.0, 0.35)])
+def test_beam_constructions_against_the_images(construction, bound_i, bound_c):
+    """The three constructions of the field from one fan (Porter (2019), J. Acoust. Soc. Am. 146, 2016-2029, section
+    III.C: geometric hat beams, eqs. (56)-(58), and geometric Gaussian beams, eqs. (61)-(62), "confirmed"; triangles:
+    ours) in isovelocity water 100 m deep with pressure-release surface and bed, 2 bearings x 4 depths x 4 ranges,
+    paths within 60 degrees at the source, against the exact image sum. Measured (ours, 481 x 161 rays): triangle and
+    hat within 0.011 dB incoherent and 0.003 coherent (|p - p_exact| / p_inc); Gaussian within 0.06 dB and 0.03 from
+    700 m out, 0.75 dB and 0.27 at 300 m (three water depths: its beams reach across the boundaries further than the
+    boundary images it is given). In free space (deep water, 1 km) the Gaussian sum is within 0.002 dB of 1 / R."""
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    f, zs = 1000.0, 30.0
+    rr, rd, brg = np.array([300.0, 700.0, 1200.0, 2500.0]), np.array([10.0, 37.0, 61.0, 88.0]), [0.0, 33.0]
+    tr = o3.trace3d(env, f, (0.0, 0.0, zs), rr, angles=(-80.0, 80.0), n_alpha=481, beta_deg=(-20.0, 60.0), n_beta=161,
+                    bottom=lambda g: -np.ones(np.shape(g), complex))
+    arr = o3.arrivals3d(tr, brg, rd, construction=construction)
+    for key in arr.keys():
+        keep = np.abs(arr.source_decl[key]) <= math.radians(60.0)
+        arr.amplitude[key], arr.delay[key] = arr.amplitude[key][keep], arr.delay[key][keep]
+    pc, pi = o3.field(arr, "C"), o3.field(arr, "I")
+    wi, wc = 0.0, 0.0
+    for ib in range(len(brg)):
+        for iz, zr in enumerate(rd):
+            for ir, r in enumerate(rr):
+                ex, inc = 0j, 0.0
+                for m in range(-30, 31):
+                    for zi, sg in ((2 * m * 100.0 + zs, 1.0), (2 * m * 100.0 - zs, -1.0)):
+                        R = math.hypot(r, zr - zi)
+                        if math.degrees(math.atan2(abs(zr - zi), r)) > 60.0:
+                            continue
+                        ex += sg * np.exp(-2j * math.pi * f * R / 1500.0) / R
+                        inc += 1.0 / R ** 2
+                wi = max(wi, abs(20 * math.log10(pi[ib, iz, ir] / math.sqrt(inc))))
+                wc = max(wc, abs(pc[ib, iz, ir] - abs(ex)) / math.sqrt(inc))
+    assert wi < bound_i and wc < bound_c, (construction, wi, wc)

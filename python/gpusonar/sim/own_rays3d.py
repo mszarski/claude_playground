@@ -793,9 +793,11 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     phases folded in), delay, launch declination and azimuth, arrival declination and azimuth (rad; declination + down,
     azimuth from north towards east), bounce counts. Module docstring for the construction; `tube` "fd" (default:
     the triangle's own area on the screen) or "drt" (|J| of the paraxial rays, interpolated). `construction`:
-    "triangle" (default) or "gaussian" (geometric Gaussian beams, `_assemble_gaussian`; `tube` does not apply)."""
-    if construction not in ("triangle", "gaussian"):
-        raise ValueError(f"own3d: construction {construction!r}: triangle or gaussian")
+    "triangle" (default), "hat" (geometric hat beams with a pyramidal shape over the fan's quads, Porter (2019) eqs.
+    (56)-(58)) or "gaussian" (geometric Gaussian beams, eqs. (61)-(62)); for the beams `tube` does not apply
+    (`_assemble_gaussian`)."""
+    if construction not in ("triangle", "gaussian", "hat"):
+        raise ValueError(f"own3d: construction {construction!r}: triangle, hat or gaussian")
     if tube not in ("fd", "drt"):
         raise ValueError(f"own3d: tube {tube!r}: fd or drt")
     from .propagation import _check_reflection_phase
@@ -830,8 +832,9 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     ia, ib = cr["ray"] // nbeta, cr["ray"] % nbeta
     ctx = dict(cr=cr, out=out, src=src, ranges=ranges, depths=depths, bearings=bearings, alpha=alpha, beta=beta,
                nbeta=nbeta, c_s=c_s, tube=tube, caustic_clip=caustic_clip, reflection_phase=reflection_phase)
-    if construction == "gaussian":
-        return _assemble_gaussian(ctx, tr, hist, ia, ib, centre, beam_reach)
+    if construction in ("gaussian", "hat"):
+        return _assemble_gaussian(ctx, tr, hist, ia, ib, centre, beam_reach if construction == "gaussian" else 1.0,
+                                  kernel=construction)
     if tr.get("mode") == "nx2d":
         return _assemble_pairs_nx2d(ctx, tr, hist, Ks, order, nl, ia, ib)
     # the two triangles of each quad: T1 = (i, j), (i+1, j), (i, j+1) anchored at (i, j); T2 = (i+1, j+1), (i+1, j),
@@ -958,7 +961,7 @@ def _spacing(v):
     return 0.5 * (np.r_[d[:1], d] + np.r_[d, d[-1:]])
 
 
-def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
+def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach, kernel: str = "gaussian"):
     """Geometric Gaussian beams (Bellhop3D's user guide, section II.C, "confirmed" as a beam type there: a beam about
     each ray whose width follows the ray tube, weight exp(-((n / L1)^2 + (m / L2)^2) / 2), its minimum width held at
     one wavelength; the construction below is ours, no source read). Every ray crossing (with its images) is a beam:
@@ -968,11 +971,23 @@ def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
     family sum to one over the fan: Poisson summation, ours); its amplitude the paraxial tube's (c_r / c_s) cos(a_s) /
     max(|J|, lambda^2 / (sa sb)) (the tube's cross-section held at a wavelength squared: finite at a caustic), its delay the corner's second-order delay, its phase the caustic count and boundary coefficients.
     The beams of one bounce history at a receiver whose delays lie within a tenth of a period of the next are joined
-    into one arrival (their coherent sum about the |a|-weighted mean delay), as the 2-D tracer joins its hat beams."""
+    into one arrival (their coherent sum about the |a|-weighted mean delay), as the 2-D tracer joins its hat beams.
+
+    `kernel="hat"`: geometric hat beams in 3-D, the pyramid (1 - |a|)(1 - |b|) for |a|, |b| < 1 over the launch-angle
+    offsets a, b in units of the spacing to the neighbouring ray on that side (Porter (2019), J. Acoust. Soc. Am. 146,
+    eqs. (56)-(58), "confirmed"; the side-dependent spacing is ours, so that the weights sum to one on a refined fan),
+    no widening: ray theory interpolated bilinearly over the fan's quads."""
     cr, out, src, ranges, depths, bearings = ctx["cr"], ctx["out"], ctx["src"], ctx["ranges"], ctx["depths"], ctx["bearings"]
     alpha, beta, nbeta, c_s = ctx["alpha"], ctx["beta"], ctx["nbeta"], ctx["c_s"]
     f = float(tr["frequency"])
     sa, sb = _spacing(alpha)[ia], _spacing(beta)[ib]
+    hat = kernel == "hat"
+    if hat:
+        dA = np.diff(alpha) if len(alpha) > 1 else np.ones(1)
+        dB = np.diff(beta) if len(beta) > 1 else np.ones(1)
+        a_lo, a_hi = np.r_[dA[:1], dA][ia], np.r_[dA, dA[-1:]][ia]
+        hb_lo, hb_hi = np.r_[dB[:1], dB][ib], np.r_[dB, dB[-1:]][ib]
+        sa, sb = np.maximum(a_lo, a_hi), np.maximum(hb_lo, hb_hi)
     R = ranges[cr["ir"]]
     th = np.arctan2(cr["y"], cr["x"])
     e_th = np.stack([-np.sin(th), np.cos(th), np.zeros(len(th))], axis=1)
@@ -988,8 +1003,8 @@ def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
     lam = cr["c"] / f
     Wa = np.linalg.norm(A[:, :, 0], axis=1) * sa
     Wb = np.linalg.norm(A[:, :, 1], axis=1) * sb
-    ka = np.maximum(1.0, lam / np.maximum(Wa, 1e-300))
-    kb = np.maximum(1.0, lam / np.maximum(Wb, 1e-300))
+    ka = np.ones(len(Wa)) if hat else np.maximum(1.0, lam / np.maximum(Wa, 1e-300))
+    kb = np.ones(len(Wb)) if hat else np.maximum(1.0, lam / np.maximum(Wb, 1e-300))
     ea, eb = reach * sa * ka, reach * sb * kb
     half_u = np.abs(A[:, 0, 0]) * ea + np.abs(A[:, 0, 1]) * eb
     half_z = np.abs(A[:, 1, 0]) * ea + np.abs(A[:, 1, 1]) * eb
@@ -1025,12 +1040,21 @@ def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
     det = np.where(okd, det, 1.0)
     da = (A[v, 1, 1] * dsc[:, 0] - A[v, 0, 1] * dsc[:, 1]) / det
     db = (-A[v, 1, 0] * dsc[:, 0] + A[v, 0, 0] * dsc[:, 1]) / det
-    g = (da / (sa[v] * ka[v])) ** 2 + (db / (sb[v] * kb[v])) ** 2
-    keep = wet & okd & (g <= reach * reach)
+    if hat:
+        ua = np.abs(da) / np.where(da >= 0.0, a_hi[v], a_lo[v])
+        ub = np.abs(db) / np.where(db >= 0.0, hb_hi[v], hb_lo[v])
+        keep = wet & okd & (ua < 1.0) & (ub < 1.0)
+        g = (1.0 - ua) * (1.0 - ub)
+    else:
+        g = (da / (sa[v] * ka[v])) ** 2 + (db / (sb[v] * kb[v])) ** 2
+        keep = wet & okd & (g <= reach * reach)
     v, bi, zi, xr, d, g = v[keep], bi[keep], zi[keep], xr[keep], d[keep], g[keep]
     if len(v) == 0:
         return out
-    w = np.exp(-0.5 * g) / (2.0 * np.pi * ka[v] * kb[v] * (1.0 - np.exp(-0.5 * reach * reach)))   # the cut-off tail
+    if hat:
+        w = g
+    else:
+        w = np.exp(-0.5 * g) / (2.0 * np.pi * ka[v] * kb[v] * (1.0 - np.exp(-0.5 * reach * reach)))   # the cut-off tail
     p = t[v] / cr["c"][v][:, None]
     X = np.stack([cr["dxa"][v], cr["dxb"][v], t[v]], axis=2)
     okJ = np.abs(cr["J"][v]) > 1e-3
@@ -1040,7 +1064,7 @@ def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
     dp = coef[:, 0:1] * cr["dpa"][v] + coef[:, 1:2] * cr["dpb"][v] + coef[:, 2:3] * cr["gu"][v]
     tau = cr["tau"][v] + _dot(p, d) + 0.5 * _dot(d, dp)
     a_l = alpha[cr["ray"][v] // nbeta]
-    j_min = lam[v] ** 2 / (sa[v] * sb[v])               # a beam's cross-section held at a wavelength squared
+    j_min = 0.0 if hat else lam[v] ** 2 / (sa[v] * sb[v])   # a Gaussian beam's cross-section held at a wavelength squared
     amp2 = cr["c"][v] * np.cos(a_l) / (c_s * np.maximum(np.maximum(np.abs(cr["J"][v]), j_min), 1e-300))
     slant = np.linalg.norm(xr - src, axis=1)
     amp = np.sqrt(np.minimum(amp2, (ctx["caustic_clip"] / slant) ** 2))
