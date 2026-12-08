@@ -230,10 +230,10 @@ validation) [read]. Looked at: `docs/figures/scenes/flank_passive_moving_ships.p
 
 | mesh | scenes | faces | edge median / max (m) | closed | notes |
 | --- | --- | --- | --- | --- | --- |
-| `ship_hull` 18 m (deckhouse, hold, mast) | fls 120k/330k/400k mesh shipwreck, sas_minsas and sas_uhf mesh shipwreck | 3979 | 0.49 / 0.75 | no: 213 boundary edges (open hold and deck edges) | the same hull in five scenes |
+| `ship_hull` 18 m (deckhouse, hold, mast) | fls 120k/330k/400k mesh shipwreck, sas_minsas and sas_uhf mesh shipwreck | 3979 | 0.49 / 0.75 | no: 213 boundary edges (open hold and deck edges) | the same hull in five scenes (since sonar-r6hk three: the SAS pair has a 22 m midship-bridge hull) |
 | `ship_hull` 14 m | `fls_750k_mesh_harbour_hull` | 4041 | 0.36 / 0.58 | no: 213 boundary edges | |
 | `ship_hull` 10 m | `flank_trial_sea_state_bubble` | 784 | 0.67 / 1.50 | no: 104 boundary edges | |
-| `manta_mine` | 9 scenes | 728 to 952 | 0.10 to 0.13 / 0.14 to 0.17 | yes, except `sas_uhf_mesh_shipwreck`: 3 boundary edges (a crack) | 24 to 28 azimuth facets |
+| `manta_mine` | 9 scenes | 728 to 952 | 0.10 to 0.13 / 0.14 to 0.17 | yes, except `sas_uhf_mesh_shipwreck`: 3 boundary edges (a crack; closed since sonar-r6hk, `tests/python/test_mesh_quality.py`) | 24 to 28 azimuth facets |
 | `box` 1.2 m | thermocline mesh pair | 384 | 0.21 / 0.30 | yes | |
 | `configs/meshes/finned_cylinder.obj` | thermocline obj pair | 1464 | 0.25 / 0.30 | yes | 16 azimuth facets, hand-authored |
 | `dihedral`, `trihedral` | 5 scenes | 48 to 768 | 0.04 to 0.40 | open plates by design | calibration reflectors, quay corner |

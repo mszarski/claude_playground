@@ -5,6 +5,8 @@
 # `propagation.wind_speed: null`). tests/python/test_equivalence_scenes.py shows both acting, both engines.
 # Frame: z down from the sea SURFACE; the sonar 10 m deep in 25 m of water over medium sand, along +x at 1.6 m/s.
 # Small on purpose: 12 pings. Placeholders: strengths, the mine's shape.
+# Mesh quality (sonar-r6hk): the mine tessellated to a chord sagitta of lambda/8 (`max_sagitta_m`) and given a
+# diffuse Lambert layer by its `material` (configs/materials/mesh_materials.yaml; ours, unconfirmed).
 name: sas_auv_mesh_multipath
 sonar: sas_auv
 fidelity: image_source
@@ -18,7 +20,8 @@ platform:
 pings: {count: 12, interval: 0.2}
 scene:
   - {type: mesh, label: manta_mine, shape: manta_mine, origin: [2.0, 42.0, 24.5], radius_bottom_m: 0.50, radius_top_m: 0.38,
-     height_m: 0.50, n_azimuth: 24, reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 1, cast_shadow: true}
+     height_m: 0.50, n_azimuth: 24, reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 1, cast_shadow: true,
+     material: smooth_casing, max_sagitta_m: 0.9e-3}
   - {type: points, label: point_3m, positions: [[1.0, 45.0, 22.0]], target_strength_db: 0.0}
 receiver: {noise_rms: 0.0, adc: false}
 seed: 3302

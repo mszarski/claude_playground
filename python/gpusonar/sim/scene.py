@@ -567,18 +567,21 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
             cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
             target = MeshTarget.from_config(item, rng)
             scene.add_target(target, item.get("label", "mesh"), cast_sh)
-            diffuse = item.get("diffuse")
+            from .mesh_targets import mesh_diffuse_settings
+            diffuse = mesh_diffuse_settings(item)
             if diffuse:
-                # Opt-in rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets
-                # beside its specular Kirchhoff facets. They are hidden by the mesh itself when it
-                # casts shadows (cast_shadow), and a facet turned away from a path returns nothing.
+                # Rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets beside its
+                # specular Kirchhoff facets, from the item's `material` (sonar-r6hk) or its own `diffuse:`.
+                # They are hidden by the mesh itself when it casts shadows (cast_shadow), and a facet
+                # turned away from a path returns nothing.
                 from .mesh_targets import mesh_surface_points
                 if not target.is_static():
                     raise ValueError("mesh diffuse: for meshes that do not move")
                 origin, rot, _, _ = target.pose(0.0)
                 world = target.mesh_shape.mesh.transformed(origin=origin, rotation=rot)
                 d_density = float(diffuse.get("density", 5000.0))
-                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)))
+                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)),
+                                               max_down_cos=diffuse.get("max_down_cos"))
                 scene.add_surface(pts, nrm, float(diffuse.get("mu_db", -20.0)), d_density,
                                   item.get("label", "mesh"), rng=rng)
         elif kind == "seafloor":

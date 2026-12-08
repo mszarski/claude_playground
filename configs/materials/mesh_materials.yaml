@@ -1,0 +1,39 @@
+# Mesh materials (sonar-r6hk): what a `type: mesh` scene item gets through `material: <name>`.
+#
+# diffuse_mu_db: Lambert strength mu (dB) of the diffuse layer: points on the mesh's facets, each returning
+#   mu + 10 log10(cos_in cos_out) per unit area (python/gpusonar/sim/mesh_targets.py `mesh_diffuse_settings`,
+#   the same point model as the seabed). It adds to the specular Kirchhoff facets; it is not energy-balanced
+#   against them.
+# roughness_rms_m (optional): facet rms height roughness; the coherent facet return is multiplied by
+#   exp(-(k sigma n.(s + r))^2 / 2) (Jafari et al. 2005, arXiv:physics/0504149, Eqs. 2 and 11, `confirmed`).
+#   No row below sets it: no source for the roughness of these surfaces was found, and at 330 kHz 1 mm of
+#   roughness already takes 33 dB from a normal-incidence glint (0.3 mm: 3 dB; ours, from that formula).
+#   Opt-in, per item or per inline material.
+#
+# STATUS OF THE NUMBERS: `ours, unconfirmed`. A search of the open literature (arXiv and open-access papers,
+# 2026-12-08) found no measured diffuse or Lambert backscatter strength for corroded steel hulls, concrete or
+# mine casings at SAS/FLS frequencies (100 to 750 kHz). The values are the owner's placeholders of 2026-12-08:
+# about -20 dB for corroded steel and concrete, -25 dB for smooth casings, i.e. 7 and 2 dB above the -27 dB
+# Lambert seabed of the mesh scenes. Replace them with a measurement when one is available.
+materials:
+  corroded_steel:
+    diffuse_mu_db: -20.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "a steel wreck after years on the bed: rust scale, fouling, plate seams"
+  concrete:
+    diffuse_mu_db: -20.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "quay walls, blocks, ballast"
+  smooth_casing:
+    diffuse_mu_db: -25.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "a moulded or painted mine casing, recently laid"
+# Points per square metre of mesh surface when neither the material nor the item's `diffuse: {density}` gives one.
+# The mean level does not depend on it (each point's variance is mu / density); the speckle does (about 2 to 5 per
+# resolution cell for developed speckle). Synthesis cost is proportional to it (`ours`).
+diffuse_density: 1000.0
+# Each point is lifted this far along its facet's normal so the shadow test does not stop on its own facet.
+diffuse_lift_m: 2.0e-3
+# Facets facing down (NED +z) with a normal cosine above this get no points: the base of a mine or the keel strip
+# of a wreck resting on the bed, which no water touches (`ours`).
+diffuse_max_down_cos: 0.9

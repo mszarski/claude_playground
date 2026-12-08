@@ -1,8 +1,11 @@
 # Ultra-high-frequency stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz LFM, 1.0 x 0.75 cm resolution)
-# over the identical 18 m x 4.5 m x 3.0 m shipwreck, two proud Manta mines, and 3-bounce trihedral
+# over the identical 22 m x 5.6 m x 3.2 m midship-bridge shipwreck (sonar-r6hk; illustrative), two proud Manta
+# mines, and 3-bounce trihedral
 # calibration corner as `sas_minsas_mesh_shipwreck`, enabling a 1-to-1 comparison between 330 kHz
 # MINSAS-class (`2.1 x 1.9 cm`) and 600 kHz UHF (`1.0 x 0.75 cm`) synthetic aperture imaging of hull
 # strakes, 90-degree SBR corner seams, and acoustic shadow silhouettes (`ours`).
+# Mesh quality (sonar-r6hk): lambda/8 chord sagitta (`max_sagitta_m`), diffuse layer from each `material`
+# (ours, unconfirmed; configs/materials/mesh_materials.yaml) at 2500 points per square metre.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 16 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: sas_uhf_mesh_shipwreck
@@ -22,15 +25,18 @@ pings: {interval: 0.25}
 scene:
   - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 420.0, lambert_mu_db: -26.0}
   - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 40.0], heading_deg: 2.5,
-     length_m: 18.0, beam_m: 4.5, depth_m: 3.0, deckhouse: true, cargo_hold: true, mast: true,
+     length_m: 22.0, beam_m: 5.6, depth_m: 3.2, deckhouse: true, deckhouse_position: midship, cargo_hold: false, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
-     max_edge_m: 0.75, sbr_bounces: 2, sbr_max_edge_m: 0.20, cast_shadow: true}
+     max_edge_m: 0.75, sbr_bounces: 2, sbr_max_edge_m: 0.20, cast_shadow: true,
+     material: corroded_steel, diffuse: {density: 2500.0}, max_sagitta_m: 0.3e-3}
   - {type: mesh, label: manta_mine_fore, shape: manta_mine, origin: [29.0, 39.2, 40.0],
      radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 32,
-     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true}
+     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true,
+     material: smooth_casing, diffuse: {density: 2500.0}, max_sagitta_m: 0.3e-3}
   - {type: mesh, label: manta_mine_aft, shape: manta_mine, origin: [10.0, 40.5, 40.0],
      radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 32,
-     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true}
+     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true,
+     material: smooth_casing, diffuse: {density: 2500.0}, max_sagitta_m: 0.3e-3}
   - {type: mesh, label: calibration_trihedral, shape: trihedral, origin: [32.2, 41.5, 39.91],
      edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
      sbr_bounces: 3, cast_shadow: true}
