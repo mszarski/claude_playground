@@ -501,6 +501,18 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
        NDBC fetcher read a realtime2 file end to end; every Open-Meteo request was refused with HTTP 429 (the free
        tier's daily limit, exhausted for the shared outgoing address), so no Open-Meteo response has been parsed live.
    - **NOAA World Ocean Atlas 2023 (`WOA23`, Reagan et al. 2024, NOAA NCEI):** US Government work (public domain / `CC0`).
+     **Checked 2026-12-08 (sonar-pavk; `tools/woa_site_profile.py`, `docs/tasks/WOA_SITE_PROFILES.md`): the line above is
+     `unconfirmed`.** What NCEI states, read that day on `www.ncei.noaa.gov`: the files' `license` attribute, "These data
+     are openly available to the public. Please acknowledge the use of these data with the text given in the
+     acknowledgment attribute." (confirmed, in the header of `woa23_decav_t13_01.nc`); the WOA23 metadata record
+     (`access/metadata/landing-page/bin/iso?id=gov.noaa.nodc:0270533`): `accessLevel: public`, a citation as the use
+     constraint, distribution and use liability disclaimers, "electronic downloads of the data are free" (confirmed). No
+     NCEI page read says "public domain", `CC0`, or that values derived from the atlas may be redistributed in a
+     commercial product; NOAA's general disclaimer (`www.noaa.gov/disclaimer`) was not reachable. **Until the owner
+     rules, no WOA-derived value is committed**: the fetcher writes into an overlay outside the repository and a test holds
+     `configs/` free of its files. Acknowledgment text to use if they are committed: the citation on the WOA page
+     (`docs/REFERENCES.md`). Requests carry a generic client name only; the CSV fallback streams a global file and keeps
+     only the needed cells' rows, in a cache outside the repository.
    - **Argo Global Data Assembly Centre (`Argo` GDAC, Wong et al. 2020):** `CC BY 4.0` ("These data were collected and made
      freely available by the International Argo Program and the national programs that contribute to it").
    - **GEBCO Bathymetric Grid (`GEBCO` Compilation Group) & `EMODnet` Bathymetry:** `CC0` / public domain (`GEBCO`) and

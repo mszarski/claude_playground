@@ -135,3 +135,10 @@ Item by item:
 | Copernicus Marine, ERA5 | — | yes | — | not usable (an account is needed) |
 
 Licensed or downloaded data are never committed; only derived tables and figures.
+
+**World Ocean Atlas site profiles (2026-12-08, sonar-pavk):** `www.ncei.noaa.gov` is now allowed. The site table
+`configs/sites.yaml` and its fetcher `tools/woa_site_profile.py` read WOA23 temperature and salinity for named places
+(Boston, Sydney, both sides of the GIUK gap, the western and eastern Mediterranean, and analogues of the shipped site
+scenes) and write environments and flank_12km-style scenes into an overlay outside the repository: WOA's terms do not
+say derived values may be redistributed commercially, so none is committed until the owner rules
+(`docs/tasks/WOA_SITE_PROFILES.md`).
