@@ -12,6 +12,8 @@ eqs. (2.7)-(2.9) (wind, attributed there to Wenz 1962; thermal and shipping, att
 Urick 1983) and its appendix listing (turbulence 17 - 30 log10 f): the same constants, f in
 kHz, wind speed in m/s, shipping density 0 to 1 (tests/python/test_literature_models.py).
 Its eq. (2.7) prints "7.5 w" where its own listing has 7.5 w^0.5; the square root is right.
+The thermal term, -15 + 20 log10 f_kHz, is confirmed against its origin: Mellen (1952), J. Acoust. Soc. Am. 24,
+478, Eq. (3), -115 + 20 log f_kc dB re 1 dyne/cm^2 (+100 dB to re 1 uPa; docs/references/thermal_noise_mellen_1952.md).
 """
 
 from __future__ import annotations

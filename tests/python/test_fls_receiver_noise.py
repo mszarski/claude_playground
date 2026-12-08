@@ -135,3 +135,18 @@ def test_seafloor_objects_has_noise_at_the_link_budget_level_under_its_seabed():
     level = 10.0 * np.log10(max(noise, 1e-300) / float(np.median(np.abs(silent) ** 2)))
     print(f"seafloor_objects_fls noise re seabed median: {level:.1f} dB")
     assert -45.0 < level < -30.0
+
+
+def test_the_thermal_term_is_mellen_1952_eq_3():
+    """Mellen (1952), J. Acoust. Soc. Am. 24, 478, Eq. (3) (confirmed, docs/references/thermal_noise_mellen_1952.md):
+    L_n = -115 + 20 log f dB re 1 dyne/cm^2 in a one-cycle band, f in kc; +100 dB to re 1 uPa (ours). The tree's
+    thermal term equals it; and Eq. (2) with the paper's T, k, rho c and c = 1500 m/s (ours: c is not printed) gives
+    Eq. (3) within 0.3 dB."""
+    from gpusonar.sim.noise import wenz_spectrum_db
+    f_hz = np.array([1.0e+3, 1.2e+5, 3.0e+5, 7.5e+5, 2.72e+6])
+    _, parts = wenz_spectrum_db(f_hz, 5.0, 0.5, components=True)
+    mellen_re_uPa = -115.0 + 20.0 * np.log10(f_hz / 1.0e+3) + 100.0
+    np.testing.assert_allclose(parts["thermal"], mellen_re_uPa, atol=1e-12)
+    T, k, rho_c, c = 283.0, 1.37e-16, 1.54e+5, 1.5e+5                    # cgs, as printed; c ours
+    eq2 = 10.0 * np.log10(4.0 * np.pi * 1.0e+6 * k * T * rho_c / c ** 2)   # f = 1 kc, dB re 1 (dyne/cm^2)^2 / Hz
+    assert abs(eq2 - (-115.0)) < 0.3
