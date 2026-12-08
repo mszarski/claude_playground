@@ -398,6 +398,15 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         from . import perpath
         per_path = (curved is None and not exact_ray_doppler and not tbufs
                     and (per_path_targets or per_path_shadows) and perpath.applies(provider, scene))
+        if (curved is None and (exact_ray_doppler or tbufs) and (per_path_targets or per_path_shadows)
+                and perpath.applies(provider, scene)):
+            # Project audit 2026-12: these paths have no per-path treatment; before, the rigid targets' aspect and the
+            # shadows then fell back to the straight line without a word (a 2 m plate in the image_source tier: echo
+            # energy -19.3 dB, the record of per_path_targets: false and per_path_shadows: false to the bit).
+            import warnings
+            warnings.warn("synthesis.exact_ray_doppler / target pose ticks: the per-path target aspect and shadows "
+                          "(synthesis.per_path_targets, per_path_shadows) are not built with them and are OFF for this "
+                          "ping: rigid targets and shadows are taken along the straight line", RuntimeWarning, stacklevel=2)
         straight_amplitudes = amplitudes
         if scene.occluders and per_path and per_path_shadows:
             pass                                       # every leg is tested in perpath.per_path_two_way

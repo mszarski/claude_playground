@@ -67,3 +67,32 @@ def test_a_scenario_refuses_keys_it_does_not_read():
         except ValueError:
             refused += 1
     assert refused == 2
+
+
+def _plate_cfg(**synthesis):
+    from gpusonar.config import load_scenario_config
+    cfg = load_scenario_config("fls_120k_transit", expand=False)
+    cfg.update(scene=[{"type": "mesh", "label": "plate", "primitive": "plate", "lx": 2.0, "ly": 2.0, "normal": [-1.0, 0.0, 0.3],
+                       "origin": [80.0, 0.0, 30.0], "reflection": 1.0, "max_edge_m": 0.25, "cast_shadow": False}],
+               pings={"count": 1, "interval": 0.5}, reverberation=[], synthesis=synthesis)
+    cfg["platform"] = dict(cfg["platform"], velocity=[0.0, 0.0, 0.0])
+    cfg["receiver"] = {"adc": False, "noise_rms": 0.0}
+    cfg["sonar_overrides"] = {"receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [60.0, 120.0]}}}
+    return cfg
+
+
+def test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off():
+    """Audit item A2: `synthesis.exact_ray_doppler: true` on a static 2 m mesh plate in the image_source tier gave the
+    record of per_path_targets: false and per_path_shadows: false to the bit (echo energy -60.55 dB against -41.22 dB with
+    the default synthesis, measured at max_edge_m 0.1) without a word. The fall-back is unchanged (no result moves); it
+    now warns. The default synthesis does not warn."""
+    import warnings
+    from gpusonar.sim import run_scenario
+    with pytest.warns(RuntimeWarning, match="per-path target aspect"):
+        run_scenario(_plate_cfg(exact_ray_doppler=True))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        try:
+            run_scenario(_plate_cfg())
+        except RuntimeWarning as w:
+            assert "per-path" not in str(w), w
