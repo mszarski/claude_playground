@@ -12,6 +12,8 @@ eqs. (2.7)-(2.9) (wind, attributed there to Wenz 1962; thermal and shipping, att
 Urick 1983) and its appendix listing (turbulence 17 - 30 log10 f): the same constants, f in
 kHz, wind speed in m/s, shipping density 0 to 1 (tests/python/test_literature_models.py).
 Its eq. (2.7) prints "7.5 w" where its own listing has 7.5 w^0.5; the square root is right.
+The thermal term, -15 + 20 log10 f_kHz, is confirmed against its origin: Mellen (1952), J. Acoust. Soc. Am. 24,
+478, Eq. (3), -115 + 20 log f_kc dB re 1 dyne/cm^2 (+100 dB to re 1 uPa; docs/references/thermal_noise_mellen_1952.md).
 """
 
 from __future__ import annotations
@@ -37,6 +39,41 @@ def wenz_spectrum_db(frequency, wind_speed: float = 5.0, shipping: float = 0.5,
     if components:
         return total, {"turbulence": turbulence, "shipping": ship, "wind": wind, "thermal": thermal}
     return total
+
+
+MELLEN_TEMPERATURE_K = 283.0      # Mellen (1952) p. 478, the T of his Eq. (3) (confirmed)
+SELF_NOISE_KEYS = ("noise_figure_db", "efficiency", "temperature_k", "level_db", "reference_source_level_db")
+
+
+def thermal_noise_db(frequency, temperature_k: float = MELLEN_TEMPERATURE_K):
+    """Thermal noise of the medium, dB re 1 uPa^2/Hz: Mellen (1952) Eq. (3), -115 + 20 log f_kc dB re 1 dyne/cm^2
+    at 283 K (confirmed; +100 dB to re 1 uPa, ours), scaled by T / 283 K as his Eq. (2) is (proportional to T)."""
+    f = np.maximum(np.asarray(frequency, dtype=float), 1.0) / 1e3
+    return -15.0 + 20.0 * np.log10(f) + 10.0 * np.log10(float(temperature_k) / MELLEN_TEMPERATURE_K)
+
+
+def self_noise_level_db(cfg: dict, frequency) -> np.ndarray:
+    """Receiver self-noise, referred to the water at the hydrophone, dB re 1 uPa^2/Hz (`receiver.self_noise`).
+
+    `{level_db}`: an equivalent input noise spectral density (a hydrophone/preamplifier data-sheet figure).
+    `{noise_figure_db, efficiency[, temperature_k]}`: Mellen (1952) p. 480 (confirmed): the noise at the amplifier output
+    is K T_a df [1 + (T/T_a)(F/eta - 1)] in pressure terms, F the amplifier noise figure, eta the hydrophone's
+    electroacoustic efficiency, T the receiver's temperature; the part over the ambient term is K T (F/eta - 1), i.e.
+    the thermal spectrum at T times (F/eta - 1), whatever the ambient T_a is. It is added to the ambient noise in power.
+    """
+    unknown = sorted(set(cfg) - set(SELF_NOISE_KEYS))
+    if unknown:
+        raise ValueError(f"receiver.self_noise: unknown key(s) {unknown}; the keys are {list(SELF_NOISE_KEYS)}")
+    if cfg.get("level_db") is not None:
+        if cfg.get("noise_figure_db") is not None or cfg.get("efficiency") is not None:
+            raise ValueError("receiver.self_noise: give level_db or {noise_figure_db, efficiency}, not both")
+        return np.full_like(np.asarray(frequency, dtype=float), float(cfg["level_db"]))
+    if cfg.get("noise_figure_db") is None or cfg.get("efficiency") is None:
+        raise ValueError("receiver.self_noise: needs level_db, or noise_figure_db and efficiency")
+    ratio = 10.0 ** (float(cfg["noise_figure_db"]) / 10.0) / float(cfg["efficiency"])
+    if not (0.0 < float(cfg["efficiency"]) <= 1.0) or ratio <= 1.0:
+        raise ValueError("receiver.self_noise: efficiency in (0, 1] and F / eta > 1")
+    return thermal_noise_db(frequency, float(cfg.get("temperature_k", MELLEN_TEMPERATURE_K))) + 10.0 * np.log10(ratio - 1.0)
 
 
 def isotropic_coherence(positions, frequency: float, sound_speed: float = NOMINAL_SOUND_SPEED) -> np.ndarray:

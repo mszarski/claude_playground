@@ -31,5 +31,7 @@ scene:
   - {type: mesh, label: manta_mine_centre, shape: manta_mine, origin: [83.5, -3.5, 30.0],
      radius_bottom_m: 0.50, radius_top_m: 0.38, height_m: 0.50, n_azimuth: 24,
      reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 2, cast_shadow: true}
-receiver: {noise_rms: 0.0, adc: false}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 seed: 4120

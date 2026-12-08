@@ -32,5 +32,7 @@ scene:
       - {position: [0.0, 0, -2.0], target_strength_db: 3.0, delay: 0.004}
       - {position: [5.0, 0, 0], target_strength_db: 0.0}
       - {position: [10.0, 0, 0], target_strength_db: -3.0}
-receiver: {noise_rms: 0.0, adc: false}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 seed: 7

@@ -30,5 +30,9 @@ scene:
      sbr_bounces: 2, cast_shadow: true}
   - {type: cylinder, label: piling_1, start: [22.0, 6.2, 8.8], end: [22.0, 6.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
   - {type: cylinder, label: piling_2, start: [25.0, 7.2, 8.8], end: [25.0, 7.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-lhd7): in-band ambient noise of the calibrated FLS link budget: the Wenz four-term fit
+# (sim/noise.py, via secondary; its thermal term, which sets this level, confirmed: Mellen 1952 Eq. 3) at 750 kHz (42.5 dB re 1 uPa^2/Hz at the default 5 m/s wind and 0.5 shipping, ours)
+# over the record's 300 kHz baseband band, against the FLS design source level 210 dB re 1 uPa at 1 m
+# (configs/sonars/fls_120k.yaml, ours), in this uncalibrated chain's units; white and independent between hydrophones.
+receiver: {noise_rms: 1.6e-6, adc: false}
 seed: 4750
