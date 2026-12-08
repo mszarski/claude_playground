@@ -266,6 +266,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
             bathy = f"tilted plane {prop['bottom_slope']}"
         if prop.get("walls"):
             bathy += f" + {len(prop['walls'])} wall(s)"
+        if cfg.get("bathymetry") is not None:
+            bathy += " in paths; relief under reverberation/scene"          # a top-level `bathymetry` the tier's paths do not see
     else:
         b = {"sediment": ocean["sediment"]} if ocean.get("sediment") else (
             {"speed": ocean.get("bottom_speed"), "density": ocean.get("bottom_density")} if ocean.get("bottom_speed") is not None
@@ -277,6 +279,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
             bottom += ", layered (.brc)"
         if tier == "eigenray3d" and prop.get("bathymetry") is not None:
             bathy = "3-D grid"
+        elif tier == "eigenray" and prop.get("bathymetry") is not None:
+            bathy = "3-D relief, N x 2-D (one profile per bearing)"        # a top-level `bathymetry` (sonar-umqd twins)
         elif ocean.get("bathymetry") is not None:
             bathy = "range profile (same on every bearing)"
         elif ocean.get("depth") is not None:

@@ -176,7 +176,7 @@ built module in the main checkout can be older than the C++ sources**: on 2026-1
 dated from 2026-11-22 and `tools/sonar_live.py --scenario ...` failed there with
 `KeyError: 'classify_max_fit_rms_bearing'`. Rebuild before trusting a local failure.
 
-**Bellhop is part of the build (sonar-vuey); 2-D `eigenray` runs natively without it (`own_rays`, D-361, D-379).** All 35 2-D `eigenray` scenarios and `make_eigenray_provider` default to our clean-room C++20/NumPy `own_rays` solver (`paths: own`), so `126` of `132` scenarios run without `gfortran` or `bellhop.exe`. With `gfortran` and `make` installed, the CMake build
+**Bellhop is part of the build (sonar-vuey); 2-D `eigenray` runs natively without it (`own_rays`, D-361, D-379).** All 40 2-D `eigenray` scenarios (35 before the five twins of sonar-umqd) and `make_eigenray_provider` default to our clean-room C++20/NumPy `own_rays` solver (`paths: own`), so `135` of `141` scenarios run without `gfortran` or `bellhop.exe`. With `gfortran` and `make` installed, the CMake build
 (option `SONAR_BUILD_BELLHOP`, default ON; `cmake/BellhopProgram.cmake`) fetches the Acoustics Toolbox
 (GPL-3) at the revision `tools/build_oracles.sh` pins, builds Fortran `bellhop.exe` and `bellhop3d.exe` as
 separate programs (never linked) into `<build>/bin`, and copies them to `<worktree>/python/gpusonar/_bin`

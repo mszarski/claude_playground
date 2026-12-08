@@ -1,0 +1,25 @@
+# Realistic-environment twin of flank_target_1km (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same sonar, platform, target, noise, reverberation law and seed (`base: flank_target_1km`); only the water and
+# the bed differ. Both use the `eigenray` tier (own_rays, no outside program).
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): a temperate shelf in late summer, a
+# 10 m mixed layer at 16 deg C over a thermocline 15-30 m down to 11.5 deg C and 10.5 deg C at the bed, 35 PSU;
+# speeds by Mackenzie (1981, `acoustics.sound_speed`), 1509.8 m/s at the surface to 1493.2 m/s at 100 m: downward
+# refracting. The array (30 m) is just under the thermocline at 1495.6 m/s; the base has 1496.8 m/s everywhere.
+# Absorption keeps the base's 12 deg C.
+# Bed (ILLUSTRATIVE, ours): a sand bank 12 m high (Gaussian, sigma 80 m, flanks up to about 5 degrees) lying across
+# the line of sight 600 m out (`bathymetry: {ridge: ...}`), on the base's 100 m. The paths see it bearing by bearing
+# (N x 2-D: `propagation.bathymetry`), and the bottom reverberation lies on it (`geometry: bistatic`, the form that
+# takes relief, sim/reverb_relief.py).
+# Limits: N x 2-D (no ray leaves its bearing's plane); a depth-only profile (no change with range, no internal waves).
+base: flank_target_1km
+name: flank_target_1km_realenv
+environment:
+  reference_depth_m: 30.0
+  profile:
+    depth_m: [0.0, 10.0, 15.0, 20.0, 30.0, 40.0, 60.0, 100.0]
+    speed_m_s: [1509.81, 1509.97, 1508.51, 1502.18, 1495.59, 1494.01, 1493.28, 1493.22]
+  illustrative: true
+  note: "late-summer temperate-shelf profile from an illustrative T(z) cast by Mackenzie (ours), sonar-umqd"
+bathymetry: {ridge: {depth: 100.0, height: 12.0, point: [0.0, 600.0], azimuth_deg: 0.0, sigma: 80.0}}
+reverberation:
+  - {mu_db: -27.0, geometry: bistatic}

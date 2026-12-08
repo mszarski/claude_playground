@@ -35,6 +35,12 @@ Sources (status words of docs/REFERENCES.md):
   equations in shallow water), where the printed absolute pressure gives 0.13-0.16 m/s (computed,
   tests/python/test_envbuild.py); `del_grosso_pressure="absolute"` adds one standard atmosphere (10.1325 dbar) as
   printed. No published check value of Del Grosso's was read.
+  Owner's decision (2026-12-08, sonar-umqd): the default stays `"gauge"`, with this note on the reference: the book
+  (Jensen et al. 2011, App. B.5, the source D-382 names for this form; the same 19 terms as Jackson and Richardson
+  2007 eq. (B.5)) prints "absolute" pressure; gauge (sea) pressure is kept because it agrees with the tree's TEOS-10
+  75-term polynomial (`environment_feeds.seawater_sound_speed`, via secondary), whose pressure input is sea pressure.
+  The TEOS-10 manual itself was not read (its host was not reachable from this machine, 2026-12-08): that TEOS-10
+  takes sea pressure is via secondary, not confirmed.
 - Chen and Millero (1977) / UNESCO, `formula="chen_millero"` (sonar-z25q): the form of Wong and Zhu (1995), J. Acoust.
   Soc. Am. 97 (3), 1732-1736, eq. (1) with the ITS-90 coefficients of their Table I (p. 1733), confirmed (read in the
   owner's copy, 2026-12-08; docs/references/sound_speed_chen_millero_wong_zhu.md). Units as Wong and Zhu state them:
@@ -192,7 +198,9 @@ def sound_speed(temperature_c, salinity_psu=35.0, depth_m=0.0, formula: str = "m
     (environment_feeds.seawater_sound_speed), `medwin`, `chen_millero` (Wong and Zhu 1995, ITS-90; sea pressure in bars),
     `chen_millero_ipts68` (Chen and Millero 1977 as printed, IPTS-68) or `del_grosso` (depth -> sea pressure by Saunders 1981 at
     `lat_deg`, in kg/cm^2; `del_grosso_pressure` "gauge" (ours, the default) or "absolute" (plus one atmosphere, as
-    J&R print it))."""
+    J&R print it)). Note on the reference (owner, 2026-12-08, sonar-umqd): the book (Jensen et al. 2011, App. B.5)
+    prints "absolute"; gauge stays the default because it agrees with the tree's TEOS-10 75-term polynomial, which
+    takes sea pressure (via secondary; the TEOS-10 manual was not read)."""
     if formula == "medwin":
         return medwin_sound_speed(temperature_c, salinity_psu, depth_m)
     if formula == "del_grosso":

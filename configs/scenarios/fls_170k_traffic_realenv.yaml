@@ -1,0 +1,27 @@
+# Realistic-environment twin of fls_170k_traffic (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same sonar, platform, boats, pings, reverberation laws, time spreading and seed (`base: fls_170k_traffic`); only
+# the water, the bed and the tier that can carry them differ.
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): a temperate shelf in winter, mixed to
+# the bed at 9.5 deg C and 35 PSU; speeds by Mackenzie (1981, `acoustics.sound_speed`), 1488.0 m/s at the surface to
+# 1489.0 m/s at 60 m (the pressure term alone: weakly upward refracting). The base has 1496.8 m/s (12 deg C)
+# everywhere. Absorption keeps the base's 12 deg C.
+# Bed (ILLUSTRATIVE, ours): a plane shoaling 1 % ahead, 60 m under the sonar to 55.5 m at 450 m
+# (`bathymetry: {plane: ...}`, 0.57 degrees). The bottom reverberation lies on it (`geometry: bistatic`, the form that
+# takes relief, sim/reverb_relief.py).
+# Tier: `refracted` (curved paths through the profile; the base is `image_source`, straight paths).
+# Limits: the curved paths to the boats still bounce from a flat bed at 60 m (the refracted tier has no sloping bed);
+# the relief is seen by the bottom reverberation only; a depth-only profile.
+base: fls_170k_traffic
+name: fls_170k_traffic_realenv
+fidelity: refracted
+environment:
+  reference_depth_m: 20.0
+  profile:
+    depth_m: [0.0, 60.0]
+    speed_m_s: [1487.99, 1488.97]
+  illustrative: true
+  note: "winter mixed-layer profile from an illustrative isothermal cast by Mackenzie (ours), sonar-umqd"
+bathymetry: {plane: {depth: 60.0, slope: [-0.01, 0.0], point: [0.0, 0.0]}}
+reverberation:
+  - {mu_db: -27.0, geometry: bistatic}
+  - {model: chapman_harris}      # fitted at 0.4-6.4 kHz: at 170 kHz an extrapolation with no source behind it
