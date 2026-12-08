@@ -1,0 +1,175 @@
+# Why the simulated MinSAS images do not look like SAS images (sonar-6w61)
+
+Written 2026-12-08 for issue `sonar-6w61`. Investigation only: no shipped scene, record or committed figure was
+changed. One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
+`ours` (measured here, on small CPU runs of the scenes named) unless it is marked `confirmed` (read in the
+ApertureLab data set card or in the metadata files of its swath `si_0940`).
+
+## 1. What is wrong, worst first
+
+1. **The seabed is not speckle: it is a field of separate points.** The SAS scenes put 0.003 to 0.12 seabed
+   scatterers in each resolution cell (table below). Fully developed speckle needs several per cell. With fewer,
+   each point is imaged as its own point spread function on a near-empty floor: the "starfield" texture and the
+   "+" crosses of `sas_minsas_survey`, `wreck_sas`, `minefield_sas`, `sas_minsas_boulder_field` and
+   `sas_minsas_rocky_ripples`, and the grainy, high-contrast bed of the two mesh shipwrecks. Only
+   `sas_minsas_speckle` (5000 per square metre) has a speckled bed. This is a scene fault (the densities were
+   chosen to keep the CPU synthesis short), not a reconstruction fault.
+2. **Mesh targets are mirrors.** A `type: mesh` target is Kirchhoff (physical-optics) facets only
+   (`python/gpusonar/sim/mesh_targets.py`, `MeshShape._po_evaluate`). A facet many wavelengths across returns only
+   near its specular direction, so a deck, a hatch cover or a mine's top seen at 15 to 30 degrees grazing is dark:
+   the wreck's deck and the mines' tops look like holes in the image, and the hull shows only its sunlit side
+   wall as a saturated band (+83.7 dB re the seabed median on `sas_minsas_mesh_shipwreck`, +100.9 dB on
+   `sas_uhf_mesh_shipwreck`, the showcase figures' own titles). A real or well-simulated wreck is rough and
+   scatters diffusely from every lit surface. Simulation fault (a missing term).
+3. **No receiver noise in any SAS scene** (`receiver: {noise_rms: 0.0}` in all eight scenes looked at). Shadows
+   are bounded only by the point spread function's sidelobes (-24 to -26 dB re the bare-seabed mean, below), so
+   they are blacker and sharper-edged than any recorded or published SAS shadow, and there is no fall of
+   signal-to-noise ratio with range. Scene choice.
+4. **The seabed is flat and uniform.** No relief, ripples, patches or slope variation in the mesh scenes: after
+   fix 1 the floor is uniform speckle with no texture at metre scales. Scene choice; the suite already has
+   `bathymetry`, `slope` and `ripples` on `type: seafloor` items.
+5. **The figures' display mapping hides the cause and inflates the dynamic range.** The gallery and showcase
+   figures plot dB relative to the median of the seabed. On a sparse seabed the median sits in the sidelobe floor
+   (13.9 dB below the mean at 300 per square metre, 27.4 dB below at 30, table in section 3), so the seabed's own
+   mean shows at +14 to +27 dB on a -12/-15 to +30 dB colour bar, the bright points saturate, and their sidelobes
+   become visible crosses. The showcase's "shadow -5.8 dB re sunlit seabed" on `sas_uhf_mesh_shipwreck` is a
+   ratio of two sidelobe floors, not a shadow depth. The gallery's 2 cm pixels are 0.83 x 0.57 of our speckle
+   grain (section 2), slightly coarser than the reference's 0.68 x 0.45: a minor point. Display only.
+6. **Glints are far brighter than the bed** (+33.5 dB re bare-seabed mean on a Manta mine, section 3; up to
+   +84 dB re the median on the hull), and the along-track sidelobes of such a glint more than a metre away are
+   -26 dB below it (section 3, E6), so a horizontal streak at about +8 dB over the bed runs through each mine
+   and along the hull. Follows from 2 (smooth facets) and 1 (a weak, sparse bed).
+
+What was tested and is **not** a cause: the interpolation (linear against 8-tap sinc moves the shadow by 0.2 dB
+and the speckle contrast by 0.03), the facet size for along-track focus (a 0.5 m plate in two facets images
+0.51 m long with 94 % of its energy in its own box, against 99.97 % at 2 cm facets), the 2-bounce SBR term (no
+change on the Manta mine), the along-track sampling (0.544 m per ping is half the array; the ghosts are -47 to
+-54 dB, `tests/python/test_minsas_resolution.py`), motion (the `wreck_sas` figure's true-motion panel shows the
+same texture) and single-precision samples.
+
+### Seabed scatterers per resolution cell (ours: density x along-track cell D/2 x ground-range cell c/2B/cos(grazing))
+
+| scene | sonar | density (per m^2) | cell (cm^2) | scatterers per cell |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_survey` | `sas_minsas120` | 8 | 4.0 | 0.003 |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | `sas_minsas120` | 18 | 4.0 | 0.007 |
+| `wreck_sas` | `sas_auv` | 25 | 4.0 | 0.010 |
+| `minefield_sas` | `sas_auv` | 30 | 4.0 | 0.012 |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | 420 | 0.8 | 0.033 |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | 300 | 4.1 | 0.12 |
+| `sas_minsas_speckle` | `sas_minsas120` | 5000 | 4.0 | 2.0 |
+| ApertureLab v1.1 (for comparison) | HISAS-1030 class | 10000 (`confirmed`) | about 5.7 | about 5.7 |
+
+The ApertureLab cell is ours from its card's figures: 4 cm channels (D/2 = 2 cm along track) and 30 kHz
+bandwidth (2.5 cm slant range) at about 29 degrees grazing; the Hamming replica the gallery uses widens our
+ground-range cell by about 1.37 (2.6 cm against 1.9 cm, `tests/python/test_minsas_resolution.py`).
+
+## 2. The reference: ApertureLab Synthetic SAS Dataset v1.1
+
+`idg101/Aperture_Lab_Synthetic_Aperture_Sonar_v1_1` on the Hugging Face hub (Gerg, I., 2026, ApertureLab
+Synthetic SAS Dataset, version 1.1). Licence ALSD-1.0: free use with attribution, except by the parties its
+Exclusion clause names, and redistributed copies must carry the licence and the Exclusion (`confirmed`, its
+`LICENSE.md`). Nothing of it is committed here: no image, crop or figure of it; only the numbers below.
+
+What it is (`confirmed`, card and the swath's metadata): **simulated, not recorded** (its licence section 5:
+"entirely simulated"); 1000 swaths 80 m along track by 200 m ground range from a HISAS 1030-class sonar,
+100 kHz centre, 30 kHz bandwidth, 32 receive channels 4 cm apart, 4 ms pulse; time-domain backprojection with a
+Hann beam window and 8-fold range upsampling; 10,000 point scatterers per square metre on a composed seafloor
+(fractal relief, sand waves, ripple zones, gravel patches) with shadowing on a 5 cm height grid; meshes for
+targets and clutter; receiver noise and a small residual motion per swath; images delivered as 8-bit
+dynamic-range-compressed GeoTIFFs at 2.5 cm pixels (Schlick tone map, brightness 0.25, median-normalised),
+not complex or magnitude data. **It holds no shipwreck**: its object kinds are four target shapes, boulders
+and 22 clutter kinds (the largest a 2.9 m ship propeller). The comparison below uses swath `si_0940` (flat
+sand, two truncated cones at 48 and 57 m ground range, a ship propeller at 111 m; 23 MB, the one file read).
+
+Measured on that swath (ours; display values 0 to 255, because only the compressed image is published):
+
+| quantity | ApertureLab `si_0940` | ours, shipped (`sas_minsas_mesh_shipwreck` bed, 300 per m^2) | ours, 5000 per m^2 + `diffuse` |
+| --- | --- | --- | --- |
+| seabed amplitude std / mean (Rayleigh speckle: 0.52) | 0.46 at 40 to 50 m, 0.52 at 107 m (display values, compressive map) | 1.36 to 1.39 | 0.58 to 0.60 |
+| seabed pixels clipped at full scale | 0 % (99th percentile 125 to 198 of 255) | figure clips at +30 dB re median | - |
+| speckle grain (amplitude autocorrelation half-width) | 3.7 cm along x 5.5 cm range (1.5 x 2.2 pixels) | 3.1 x 4.3 cm (point spread function of isolated points) | 2.4 x 3.5 cm |
+| pixel spacing over grain (along x range) | 0.68 x 0.45 | - | gallery 2 cm: 0.83 x 0.57; showcase 1.5 cm: 0.63 x 0.43 |
+| shadow behind a 1.5 m object | display mean 34 against 74 of the bed: -6.7 dB in display units, noise-filled | -26.1 dB re bed mean (intensity), no noise | -25.9 dB, no noise |
+| object (lit surface) against bed | propeller and cone rims textured, 99th percentile 209 against 169 of the bed | mine top median -24.9 dB re bed mean, 9 % of its pixels above the bed mean | median -1.3 dB, 49 % above |
+
+What the reference has that ours lacks: a continuous speckled floor (5.7 scatterers per cell); diffusely lit
+objects whose whole lit surface is textured, with specular rims; metre-scale seabed texture from relief, ripples
+and patches; noise in the shadows and a range-dependent signal-to-noise ratio; a display mapping that keeps the
+bed in the middle of the grey scale with no clipping, at pixels smaller than the speckle grain.
+
+## 3. The experiments (ours, CPU host backend, one core)
+
+- **E2, seabed density** (`sas_minsas_speckle` geometry, 9 m x 5 m bed, a 0.6 m box, 44 pings, 0.5 cm pixels,
+  Hamming replica, 1.6 beamwidths, beam-weighted): amplitude std/mean 3.62 / 1.39 / 0.79 / 0.60 and intensity
+  median over mean -27.4 / -13.9 / -3.9 / -2.3 dB at 30 / 300 / 1250 / 5000 per square metre (Rayleigh: 0.52 and
+  -1.6 dB). Box shadow -23.7 / -25.7 / -25.5 / -24.6 dB re the bed mean; box +27.0 to +28.4 dB. Synthesis took
+  27 / 85 / 289 / 1074 s: the cost is proportional to the scatterer count.
+- **E1, interpolation** (the same runs): linear against sinc changes the contrast by at most 0.03 and the shadow
+  by at most 0.3 dB. The 60 kHz baseband sampling of a 40 kHz band is adequate for linear interpolation here.
+- **E3, mine** (the fore Manta mine of `sas_minsas_mesh_shipwreck`, 6 m x 5 m bed, 30 pings), figure
+  `docs/figures/sas_quality/mine_density_diffuse.png`: as shipped, the mine top's median pixel is -24.9 dB re the
+  bare-seabed mean; a 5000 per square metre bed alone leaves it at -23.9 dB; adding `diffuse: {mu_db: -15.0,
+  density: 5000.0}` brings it to -1.3 dB (49 % of its pixels above the bed mean). Glint peaks +33.5 / +33.8 /
+  +36.9 dB; shadow -26.1 / -25.8 / -25.9 dB.
+- **E5, facet size**: a 0.5 m x 0.5 m plate facing the middle of the aperture, at `max_edge_m` 0.5 / 0.1 /
+  0.02 m: 94.0 / 99.8 / 99.97 % of the image energy inside its box, along-track extent at -10 dB 0.51 / 0.50 /
+  0.50 m. A far-field facet's response across aspect carries its along-track extent, so coarse facets still focus.
+  Its range extent is not carried (one wavenumber per facet), which is the few per cent that leaks. The scenes
+  warn about this themselves ("range 47.6 m is inside L^2/lambda = 55.4 m") at 0.75 m facets.
+- **E6, SBR and the streak** (the mine alone): 2-bounce SBR adds nothing on the mine; energy beyond 1 m along
+  track is 2.1 % at 0.18 m facets and 1.6 % at 3 cm, peaking -26.1 and -30.6 dB below the glint.
+
+## 4. The opt-in diffuse term (added, sonar-6w61)
+
+`diffuse: {mu_db: <dB>, density: <per m^2>, lift_m: 0.002}` on a `type: mesh` scene item adds Lambert points on
+the mesh's facets (area-weighted, `mesh_surface_points` in `python/gpusonar/sim/mesh_targets.py`), with the
+facet normals, through the same `Scene.add_surface` the point-sampled box, sphere and cylinder already use. The
+cosine law comes from each point's normal (a facet turned away returns nothing); points behind other parts of
+the mesh are hidden by the mesh's own shadow test when it casts shadows (`cast_shadow: true`). It is the
+point-scatterer model of a rough surface (`ours`), the same one the seabed uses; the Kirchhoff facets stay as
+they are, so a smooth mirror-like facet keeps its glint. Static meshes only. Without the key nothing changes
+(`tests/python/test_sas_image_quality.py`). Values for a wreck are not known here: `mu_db` -15 dB was used in E3
+as an illustration (`ours`), not a measured strength.
+
+## 5. The same faults in the other chains
+
+They share `python/gpusonar/sim/scene.py`, `python/gpusonar/sim/mesh_targets.py`, the synthesis kernel and the
+backprojection kernel.
+
+- **FLS, seabed density: present, milder.** Seabed points per FLS resolution cell (range c/2B by 0.886 lambda/L
+  at the patch's mid range, ours): 0.013 (`fls_120k_cluttered_seabed`) to 1.4 (`fls_120k_mesh_shipwreck`);
+  `fls_400k_mesh_shipwreck` 0.50, `fls_750k_mesh_harbour_hull` 0.86, `harbour_fls_750k` 0.10. Measured (E4, one
+  `fls_400k_cross` ping, fan image, seabed points only): amplitude std/mean 0.81 at the shipped 125 per square
+  metre, 0.63 at 2000 (Rayleigh 0.52). Most FLS scenes also carry boundary reverberation (a Gaussian series per
+  sector, `python/gpusonar/sim/reverb.py`), which is fully developed by construction and fills in.
+- **FLS, specular-only meshes: present, same code.** The four FLS mesh scenes use the same `MeshShape`. Measured
+  (the test above, `fls_400k_mesh_shipwreck` geometry): a 1 m flat deck seen off specular returns 19.5 dB more
+  echo energy with `diffuse` than with the Kirchhoff facets only (20.9 dB in the SAS geometry).
+- **FLS, noise and display:** not checked here.
+- **Long-range active:** the bed and surface are reverberation items, not points, so the density fault does not
+  apply. One mesh scene (`flank_trial_sea_state_bubble`, 1.5 m facets) is specular-only too, but at 4 to 6 kHz a
+  1.5 m facet is 4 to 6 wavelengths, so its lobes are wide; the effect is small and was not measured.
+- **Passive:** no scatterers, meshes or backprojected images of a seabed; none of these faults applies.
+
+## 6. Recommended fixes, ranked (benefit, then cost)
+
+1. **Seabed density of at least 2 scatterers per resolution cell, 5 for Rayleigh** (5000 to 12,500 per square
+   metre on `sas_minsas120` and `sas_auv`, about 25,000 to 60,000 on `sas_uhf_600k`). Largest benefit (E2:
+   std/mean 1.39 -> 0.60). Moves every SAS record: owner decision; GPU re-render (synthesis time is
+   proportional to the count: the 32 m x 34 m shipwreck bed at 5000 per square metre is 5.4 million points). A
+   cheaper middle way is to image smaller areas.
+2. **Turn on `diffuse` on the mesh targets** (wreck hull, mines), with an owner-chosen `mu_db`. Second benefit
+   (E3: mine top -24 -> -1 dB). Cost proportional to the mesh area times the density; GPU re-render.
+3. **Receiver noise in the SAS scenes** at a stated signal-to-noise ratio. Shadows become realistic. Free in
+   compute; moves records.
+4. **Display: dB re the bare-seabed mean (or a median-normalised compressive map like the reference's), pixels of
+   1.5 cm or finer on `sas_minsas120`, shadow depth measured against the mean.** Display only; changes committed
+   figures when they are next rendered.
+5. **Seabed relief and texture** in the mesh scenes (`bathymetry`, `ripples`, patches of other `lambert_mu_db`).
+   Medium benefit, small cost once 1 is done.
+6. **A rough-surface coherent loss on Kirchhoff facets** (the specular reflection of a plate whose rms roughness
+   is comparable to a wavelength is weaker). Reduces the +34 to +84 dB glints and their streaks. Needs the
+   C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own.
+7. **Facets no larger than the far-field limit** (`max_edge_m` such that L^2/lambda is below the range: about
+   0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit.

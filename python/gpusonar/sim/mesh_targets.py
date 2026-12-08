@@ -1389,6 +1389,34 @@ class MeshShape(Shape):
         return ("mesh", self.mesh, None)
 
 
+def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Generator, *,
+                        lift_m: float = 2.0e-3) -> tuple[np.ndarray, np.ndarray]:
+    """Random points on the facets of `mesh`, `density` per square metre (area-weighted facet
+    choice, uniform barycentric position), each lifted `lift_m` along its facet's normal so the
+    shadow test does not stop on its own facet. Returns (positions [n, 3], normals [n, 3]).
+
+    The opt-in diffuse (rough-surface) term of a mesh target (`diffuse:` on a `type: mesh` scene
+    item, sonar-6w61, `ours`): a Lambert point layer on the mesh, the same point-scatterer model as
+    the seabed and the point-sampled shapes, added to the specular Kirchhoff facets. Without it a
+    mesh whose facets are many wavelengths across returns only near the specular direction.
+    """
+    if density <= 0.0:
+        raise ValueError("mesh diffuse: density must be positive")
+    if mesh.n_faces == 0:
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    n = int(round(mesh.total_area * float(density)))
+    if n == 0:
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    face = rng.choice(mesh.n_faces, size=n, p=mesh.areas / mesh.areas.sum())
+    u, v = rng.uniform(0.0, 1.0, n), rng.uniform(0.0, 1.0, n)
+    flip = u + v > 1.0
+    u, v = np.where(flip, 1.0 - u, u), np.where(flip, 1.0 - v, v)
+    v0 = mesh.v0[face]
+    pts = v0 + u[:, None] * (mesh.v1[face] - v0) + v[:, None] * (mesh.v2[face] - v0)
+    nrm = mesh.normals[face]
+    return pts + float(lift_m) * nrm, nrm.copy()
+
+
 def _resolve_obj_path(src):
     """A scene's `obj:` / `file:` path as given when it exists (absolute, or relative to the working directory), else
     relative to the config roots in order (configs/, then GPUSONAR_CONFIG_PATH and added roots: `config.config_dirs`),
