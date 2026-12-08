@@ -171,7 +171,7 @@ def test_facet_roughness_scales_the_specular_return(engine):
     for sigma in (0.3e-3, 1.0e-3):
         rough = MeshShape(plate, self_shadow=False, roughness_rms_m=sigma).evaluate(tx, tx, k, engine=engine)[1]
         ratio = abs(rough.sum()) / abs(smooth.sum())
-        assert ratio == pytest.approx(np.exp(-2.0 * (k * sigma) ** 2), rel=1e-9)   # Jafari et al. 2005 Eq. 2
+        assert ratio == pytest.approx(np.exp(-2.0 * (k * sigma) ** 2), rel=1e-4)   # Jafari et al. 2005 Eq. 2 (centroids slightly off axis)
     tilted = np.array([30.0, 0.0, -40.0])
     r0 = MeshShape(plate, self_shadow=False, roughness_rms_m=1.0e-3).evaluate(tilted, tilted, k, engine=engine)[1]
     r1 = MeshShape(plate, self_shadow=False).evaluate(tilted, tilted, k, engine=engine)[1]

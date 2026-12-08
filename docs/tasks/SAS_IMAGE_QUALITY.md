@@ -160,7 +160,8 @@ backprojection kernel.
    proportional to the count: the 32 m x 34 m shipwreck bed at 5000 per square metre is 5.4 million points). A
    cheaper middle way is to image smaller areas.
 2. **Turn on `diffuse` on the mesh targets** (wreck hull, mines), with an owner-chosen `mu_db`. Second benefit
-   (E3: mine top -24 -> -1 dB). Cost proportional to the mesh area times the density; GPU re-render.
+   (E3: mine top -24 -> -1 dB). Cost proportional to the mesh area times the density; GPU re-render. Done in
+   sonar-r6hk through `material` (section 7).
 3. **Receiver noise in the SAS scenes** at a stated signal-to-noise ratio. Shadows become realistic. Free in
    compute; moves records.
 4. **Display: dB re the bare-seabed mean (or a median-normalised compressive map like the reference's), pixels of
@@ -170,6 +171,93 @@ backprojection kernel.
    Medium benefit, small cost once 1 is done.
 6. **A rough-surface coherent loss on Kirchhoff facets** (the specular reflection of a plate whose rms roughness
    is comparable to a wavelength is weaker). Reduces the +34 to +84 dB glints and their streaks. Needs the
-   C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own.
+   C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own. Built opt-in in sonar-r6hk
+   (`roughness_rms_m`, applied after either engine's PO sum; section 7).
 7. **Facets no larger than the far-field limit** (`max_edge_m` such that L^2/lambda is below the range: about
-   0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit.
+   0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit. (sonar-r6hk refines curved
+   surfaces by sagitta instead, `max_sagitta_m`, section 7; `max_edge_m` is unchanged.)
+
+## 7. Mesh quality: materials, tessellation, a closed mine, distinct hulls (sonar-r6hk)
+
+Owner's decision of 2026-12-08: the diffuse term on by default for the wreck and mine meshes, finer facets where the
+surface is curved, the cracked mine closed, and some variety of hulls. What got worse or is not done, first:
+
+- **Mine echoes moved up and scintillate more in two FLS scenes.** The finer azimuth tessellation lets a facet face
+  the sonar where 24 to 32 coarse facets left a gap between lobes, so the mines' mean echo over the track rose by
+  0.4 to 6.4 dB (worst: `sas_auv_mesh_multipath` -26.5 -> -20.1 dB) and their spread over the track rose in
+  `fls_330k_mesh_shipwreck` (6.8 -> 8.1 dB) and `fls_400k_mesh_shipwreck` (6.9 -> 9.2 dB). The table below.
+- **The diffuse strengths are not sourced.** A search of the open literature (arXiv and open-access papers, generic
+  terms) found no measured diffuse or Lambert backscatter strength of corroded steel, concrete or mine casings at 100
+  to 750 kHz. The table `configs/materials/mesh_materials.yaml` holds the owner's placeholders, `ours, unconfirmed`:
+  `corroded_steel` and `concrete` -20 dB, `smooth_casing` -25 dB.
+- **No edge-diffraction term.** No readable source was found for a first-order wedge diffraction coefficient in
+  time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
+  the mesh's real edges (where facets end, not between neighbours); the fringe (PTD/GTD) correction is not modelled.
+- **Facet roughness is opt-in only.** The coherent loss is sourced (below) but no roughness of these surfaces is:
+  at 330 kHz 1 mm rms takes 33 dB from a normal-incidence glint, 0.3 mm takes 3 dB (`ours`, from the formula).
+- **The three FLS shipwreck scenes keep the same 18 m hull** on purpose: `docs/figures/mesh_showcase/fls_multiband_mesh_comparison.png` compares
+  bands on one wreck. Every hull remains illustrative: procedural, not a surveyed or published wreck.
+- **Cost:** the diffuse layer on the 18 m hull at 1000 points per square metre is about 0.3 million points (the
+  seabed of `fls_400k_mesh_shipwreck` is 0.27 million); on the SAS pair's 22 m hull at 2500 per square metre about
+  1.0 million (the SAS seabed 0.33 million as shipped). Synthesis time is proportional to the point count. Facets at
+  lambda/8: 18 m hull 3979 -> 9279 (120 kHz) to 41,770 (750 kHz); mines 728 to 952 -> 1040 to 2314; the mesh build
+  takes under 0.5 s; one ping's evaluation and shadow test of a hull with its diffuse points took 1 to 21 s on one CPU core (21 s: the UHF hull, 1.1 million points).
+
+What was built:
+
+1. **Materials** (`material:` on a `type: mesh` item, `mesh_diffuse_settings` in
+   `python/gpusonar/sim/mesh_targets.py`): a name in `configs/materials/mesh_materials.yaml` or an inline mapping
+   gives the diffuse Lambert layer of section 4 (`diffuse_mu_db`, density `diffuse_density`, default 1000 per square
+   metre); an item's own `diffuse:` overrides it and `diffuse: false` switches it off. No points on facets facing
+   down (cosine above 0.9: a mine's base, a wreck's keel strip on the bed), and none lifted below the mesh's lowest
+   vertex. The wreck and mine meshes of the eight scenes in the table carry `corroded_steel` / `smooth_casing`; the
+   harbour quay corner carries `concrete`. The two thermocline mesh scenes and the long-range vessel hull are unchanged.
+2. **Tessellation by sagitta** (`max_sagitta_m`): `manta_mine` and `cylinder_hull` raise their azimuth count so a
+   chord departs from the circle by at most that; `ship_hull` bisects its station/waterline grid where the surface
+   leaves the chord by more (`_refine_tensor_grid`, intervals no shorter than 1e-4 of the parameter at the sharp
+   stem); the mast and yard follow. The shipped scenes use lambda/8 at the sonar's centre frequency (1.5 mm at
+   120 kHz to 0.25 mm at 750 kHz). Subdividing a flat facet changes nothing (its integral is exact); only a finer
+   approximation of the curved surface spreads the specular return over aspect.
+3. **The crack.** `subdivide` splits each triangle on its own, so a neighbour that does not split the shared edge
+   leaves a T-junction; the mines of `sas_uhf_mesh_shipwreck` had 3 open edges. A repair after `subdivide` splits
+   every face with a hanging vertex on its edge; meshes without T-junctions are returned face for face (all other
+   shipped mines, boxes and the OBJ). The hulls had 22 such junctions, now split (their open edges are the thin walls
+   and plates, open by design). `tests/python/test_mesh_quality.py` checks every shipped mesh: no edge used by more
+   than two faces, and the solids (mines, boxes, OBJ) closed with outward normals.
+4. **Opt-in facet roughness** (`roughness_rms_m`, per item or material): the coherent facet return is multiplied by
+   exp(-(k sigma n.(s + r))^2 / 2), i.e. the coherent intensity by exp(-g), g = k^2 sigma^2 C^2,
+   C = -(cos theta_1 + cos theta_2) (Jafari et al. 2005, arXiv:physics/0504149, eqs. 2 and 11, `confirmed`; after
+   Ogilvy, `via secondary`), per facet at its centroid, both mesh engines (applied after the C++ or NumPy PO sum).
+   Not applied to SBR bounces. The energy taken is not handed to the diffuse layer.
+5. **Hull variety:** `ship_hull` takes `deckhouse_position: midship` (a bridge amidships in place of the hold). The
+   SAS pair (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`) now carries a 22 m x 5.6 m x 3.2 m midship-bridge
+   wreck with no hold instead of the 18 m FLS hull; the harbour hull (14 m) and the long-range vessel (10 m) were
+   already distinct.
+
+Before -> after (`ours`; one CPU core, each wreck or mine item alone, monostatic, 9 sonar positions along the scene's
+own track; level: mean over positions of the echo energy, path loss removed, dB re 1 m^2; spread: its standard
+deviation; body: share of the target's 10 cm ground cells whose echo exceeds the bare seabed's mean in a cell at the
+scene's `lambert_mu_db`, middle position). The SAS hull rows compare two different hulls.
+
+| scene / item | level (dB) | spread (dB) | body |
+| --- | --- | --- | --- |
+| `sas_auv_mesh_multipath` mine | -26.5 -> -20.1 | 0.6 -> 0.8 | 0.41 -> 0.68 |
+| `sas_minsas_mesh_shipwreck` mine aft | -7.8 -> -4.0 | 7.1 -> 4.1 | 0.24 -> 0.53 |
+| `sas_minsas_mesh_shipwreck` mine fore | -9.2 -> -6.7 | 5.9 -> 4.3 | 0.16 -> 0.52 |
+| `sas_uhf_mesh_shipwreck` mine aft | -11.6 -> -5.9 | 4.6 -> 5.4 | 0.13 -> 0.58 |
+| `sas_uhf_mesh_shipwreck` mine fore | -10.1 -> -9.4 | 3.9 -> 5.9 | 0.18 -> 0.57 |
+| `fls_330k_mesh_shipwreck` mines | -16.2 / -15.8 -> -12.5 / -11.9 | 6.8 / 6.0 -> 8.1 / 6.7 | 0.18 / 0.17 -> 0.69 / 0.67 |
+| `fls_400k_mesh_shipwreck` mines | -18.1 / -16.7 -> -14.1 / -13.3 | 6.9 / 6.0 -> 9.2 / 7.7 | 0.16 / 0.17 -> 0.65 / 0.64 |
+| `fls_120k_mesh_shipwreck` mines | -9.1 / -10.1 -> -8.7 / -9.0 | 7.0 / 3.5 -> 4.8 / 4.2 | 0.21 / 0.24 -> 0.65 / 0.69 |
+| `fls_120k_sea_state_mine` mine | -21.4 -> -20.0 | 0.0 -> 0.0 | 0.35 -> 0.67 |
+| `fls_750k_mesh_harbour_hull` hull | 1.2 -> 3.4 | 7.7 -> 5.2 | 0.04 -> 0.49 |
+| `fls_400k_mesh_shipwreck` hull | 16.3 -> 16.5 | 4.1 -> 4.0 | 0.03 -> 0.58 |
+| `fls_330k_mesh_shipwreck` hull | 17.8 -> 18.1 | 3.0 -> 2.8 | 0.04 -> 0.63 |
+| `fls_120k_mesh_shipwreck` hull | 15.5 -> 15.5 | 1.0 -> 1.0 | 0.08 -> 0.68 |
+| `sas_uhf_mesh_shipwreck` hull (18 m -> 22 m) | -1.0 -> 3.0 | 13.3 -> 9.8 | 0.03 -> 0.89 |
+| `sas_minsas_mesh_shipwreck` hull (18 m -> 22 m) | -0.1 -> 2.8 | 11.8 -> 8.9 | 0.04 -> 0.90 |
+
+The hulls' total echo is set by their few large specular walls and barely moves (FLS: -0.0 to +0.3 dB; harbour
++2.2 dB); what changes is the body: from 3 to 8 % of the hull's ground cells above the seabed to 49 to 90 %. The
+images themselves are owed to a GPU re-render (`GPUSONAR_JOB=gallery` with `--only` on these eight scenes, and
+`tools/mesh_scenarios_showcase.py --backend cuda`); the committed figures still show the specular-only meshes.
