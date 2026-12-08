@@ -86,7 +86,10 @@ Keys used below, per scene entry of `gallery.json`:
 field: no floor or surface multipath, which a real pool will have strongly. In
 `pool_fls_l12_5d` the rope is barely visible (3.8 dB over the median) and a patch at left
 is the side wall seen through a grating lobe, not an object. The `fls_750k` sonar file
-behind the harbour scene is a placeholder.
+behind the harbour scene is a placeholder. The harbour and seafloor pictures and the table below were
+made without receiver noise; since `sonar-lhd7` both scenes have it (white, at the in-band Wenz level
+against a 210 dB source, ours), so their shadows fill to about -14 dB (harbour) and -21 dB
+(seafloor) re the image median, and the `object_over_median_db` values fall until the GPU redraw.
 
 ![pool_fls_l12_5d](../figures/pool_fls_l12_5d.png)
 
