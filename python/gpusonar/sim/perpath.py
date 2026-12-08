@@ -19,8 +19,13 @@ one visible kept every path. Here:
   approximation over a profile), and a pair is kept only when both of its legs are clear. A tier whose legs cannot be
   unfolded that way (`sediment`, tilted planes) keeps the straight-line test of before.
 
-The `free_field` tier (one straight leg: nothing changes) and the `refracted` tier (its own curved aspect and shadows,
-sim/refraction.py, the refracted-tier package's) do not use this module. Both simulator engines: the pairing is the
+The `free_field` tier (one straight leg: nothing changes) does not use this module. The `refracted` tier has its own
+curved aspect and shadows on its EARLIEST path (sim/refraction.py `apparent_sensor`, `earliest_paths`; the simulator's
+default for it, unchanged). Since sonar-zbnm (SIM-3) this module also takes the refracted tier, opt-in for a caller
+that asks (`applies(..., refracted=True)`; the simulator does not yet: wiring it is a follow-up in simulator.py): each
+leg's virtual sensor is placed back along that ray's own Snell-refracted arrival unit vector at its travel-time
+distance (`pair_amplitudes`, the same construction as the straight tiers' unfolded image), and each leg is tested for
+shadows along its own curved polyline (`refracted_ray_paths`, every ray of the set, not only the earliest). Both simulator engines: the pairing is the
 engine's own (`two_way_paths` on eigenray sets reduced to one outbound and one return ray each), so the C++ and NumPy
 engines stay equal; the target evaluation and the shadows are the one NumPy implementation both engines share
 (scene.py, mesh_targets.py). Sources: the geometry is ours; the target models are those of sim/targets.py.
@@ -34,6 +39,8 @@ import numpy as np
 from .propagation import EigenraySet, pair_eigenrays
 
 PER_PATH_TIERS = ("image_source", "eigenray", "eigenray3d", "sediment")
+OPT_IN_TIERS = ("refracted",)
+"""Tiers this module takes only when the caller asks (`applies(..., refracted=True)`; sonar-zbnm)."""
 
 
 def _base(provider):
@@ -46,11 +53,12 @@ def _base(provider):
     return None
 
 
-def applies(provider, scene) -> bool:
+def applies(provider, scene, refracted: bool = False) -> bool:
     """True when the per-path treatment can change something: a tier with more than the straight leg, and a rigid
-    target or an occluder in the scene."""
+    target or an occluder in the scene. The refracted tier only with `refracted=True` (opt-in, sonar-zbnm)."""
     base = _base(provider)
-    if base is None or getattr(base, "tier", "") not in PER_PATH_TIERS:
+    tiers = PER_PATH_TIERS + (OPT_IN_TIERS if refracted else ())
+    if base is None or getattr(base, "tier", "") not in tiers:
         return False
     rigid = any(hasattr(obj, "pose") for _f, _n, obj in scene.modifiers)
     return rigid or bool(scene.occluders)
@@ -135,12 +143,58 @@ def _end_on_points(poly: np.ndarray, points: np.ndarray) -> np.ndarray:
     return out
 
 
-def leg_visible(scene, es: EigenraySet, sensor, points, bounds) -> np.ndarray:
+def refracted_ray_paths(provider, source, points, n: int = 16):
+    """([S, K, n + 1, 3], [S, K] bool): points along EVERY eigenray of the refracted tier's set from `source` to `points`,
+    in the set's own column order (the earliest first within a point, as RefractedProvider orders them), each from the
+    source to its field point; and whether the ray exists. The generalisation of RefractedProvider.earliest_paths to
+    each bounce family (sonar-zbnm), on the provider's own solver engine (`ray_points_on`)."""
+    from .refraction import ray_points_on
+    base = _base(provider)
+    source = np.asarray(source, dtype=float).reshape(3)
+    points = np.atleast_2d(np.asarray(points, dtype=float))
+    es = base.eigenrays(source, points)
+    sol = base.last
+    s, k = es.delay.shape
+    out = np.full((s, k, n + 1, 3), np.nan)
+    have = np.zeros((s, k), dtype=bool)
+    if sol is None or len(sol["point"]) == 0:
+        return out, have
+    pt = np.asarray(sol["point"])
+    by = np.lexsort((sol["t"], pt))
+    pt_sorted = pt[by]
+    start = np.searchsorted(pt_sorted, pt_sorted, side="left")
+    slot = np.zeros(len(pt), dtype=int)
+    slot[by] = np.arange(len(pt)) - start
+    prof = base.profile
+    zs = float(np.clip(source[2], 0.0, prof.bottom))
+    zt = np.clip(points[pt, 2], 0.0, prof.bottom)
+    horiz = points[pt, :2] - source[:2]
+    rng = np.linalg.norm(horiz, axis=1)
+    unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(pt), 1)), where=rng[:, None] > 0)
+    rz = ray_points_on(base._engine_name(), prof, zs, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt, rng, n)
+    poly = np.empty((len(pt), n + 1, 3))
+    poly[:, :, :2] = source[:2] + rz[..., 0:1] * unit[:, None, :]
+    poly[:, :, 2] = rz[..., 1]
+    poly[:, 0] = source
+    poly[:, -1] = points[pt]
+    out[pt, slot] = poly
+    have[pt, slot] = True
+    return out, have
+
+
+def leg_visible(scene, es: EigenraySet, sensor, points, bounds, provider=None) -> np.ndarray:
     """[S, K] bool: each leg clear of every occluder along its unfolded polyline (`bounds` from `boundaries`), or, without
-    bounds, the straight line's answer for every leg (as before)."""
+    bounds, the straight line's answer for every leg (as before). With the refracted tier as `provider`: along each
+    ray's own curved polyline (`refracted_ray_paths`)."""
     s, k = es.delay.shape
     if not scene.occluders:
         return np.ones((s, k), dtype=bool)
+    if provider is not None and getattr(_base(provider), "tier", "") == "refracted":
+        poly, have = refracted_ray_paths(provider, sensor, points)
+        out = np.ones((s, k), dtype=bool)
+        for j in range(min(k, poly.shape[1])):
+            out[:, j] = scene.visible_along(poly[:, j], have[:, j], sensor, points)
+        return out
     if bounds is None:
         return np.repeat(scene.visible(sensor, points)[:, None], k, axis=1)
     poly = _end_on_points(unfolded_legs(es, sensor, *bounds), np.asarray(points, dtype=float))
@@ -214,8 +268,8 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
         amp3 = np.broadcast_to(np.asarray(amplitudes, dtype=complex)[:, None, None], (s, ko, kb)).copy()
     if shadows and scene.occluders:
         bounds = boundaries(provider)
-        vis_o = leg_visible(scene, out, tx, points, bounds)
-        vis_b = leg_visible(scene, back, rx, points, bounds)
+        vis_o = leg_visible(scene, out, tx, points, bounds, provider)
+        vis_b = leg_visible(scene, back, rx, points, bounds, provider)
         amp3 = np.where(vis_o[:, :, None] & vis_b[:, None, :], amp3, 0.0)
     # One pairing call per (outbound ray, return ray) index pair, on sets reduced to that pair, so that each kept pair has
     # its own amplitude; the pairing is the engine's own. Pairs whose amplitude is the same for every pair class are

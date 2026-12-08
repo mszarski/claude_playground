@@ -463,3 +463,35 @@ give a line-array FLS a coarse measured elevation, and with it the depth per pix
   two tests of this package that were wrong, fixed: the graph test assumed a capture on the first call, the runner warms
   up first; the 3-D test read the elevation on a 1 cm range grid) and 6b1289099a452457e18755a6 (test_refraction_device.py
   and test_fls3d_profile.py, 13 passed), A10G, 2026-12-04.
+
+## SIM-3 (sonar-zbnm, 2026-12-08): the target above the thermocline is focused; the mesh aspect per path
+
+### Not done, approximate, or worse (read first)
+
+- **The per-element horizontal range lookup in `BpProfileTable` was not built**, and no kernel (host, CUDA, Metal)
+  changed. The defocus it was to cure is the measurement grid's, not the image's (below); the kernel's delays to
+  points about the target above the thermocline are within 5.0e-9 s of the exact solve per element (median 1.4e-9 s;
+  0.22 degree of phase at 120 kHz), so there is no residual phase across the 0.76 m aperture to remove.
+- **The target above the thermocline stays 6.4 dB under its isovelocity twin.** That is the record's level, not focus:
+  the kernel's image equals the exact backprojection (reference_bp, the profile solved per element and pixel) at the
+  peak within 0.00004 dB. Each leg of its direct path is 1.7 dB under spherical spreading through the thermocline and
+  leaves the array 11.5 degrees up where the straight line is 6.1 (the vertical beam). The playbook's "peak within
+  0.5 dB of the twin" cannot hold for this record and is not held.
+- **The refracted tier's per-path mesh aspect and curved shadows are in `sim/perpath.py` but the simulator does not
+  call them yet**: `simulator.py` (another package's file in this wave) keeps its gate `curved is None`; wiring an
+  opt-in key there is a follow-up. So no shipped `refracted` scene moved, and none was measured end to end.
+
+### What was found and built
+
+1. **The x1.85 was the grid's.** `fls_120k` resolves 3.75 cm; on the 2 cm x 0.05 degree grid of the phase 2
+   measurement the -3 dB region is one range pixel deep or two depending on where the peak falls between samples (the
+   twin's second-highest range sample -3.2 dB, the corrected image's -0.8 dB). On a 2 mm x 0.01 degree grid: the
+   corrected -3 dB area is 1.016 times the twin's, the peak 6 mm and 0.00 degree from the twin's
+   (tests/python/test_recon_profile.py `test_fls_above_the_thermocline_is_focused_on_a_fine_grid`; the target below:
+   0.998). The phase 2 table above stands for what it measured on its grid.
+2. **`perpath` takes the refracted tier, opt-in** (`applies(..., refracted=True)`): each leg's virtual sensor back
+   along that ray's own Snell-refracted arrival vector at its travel-time distance, and shadows along each ray's own
+   curved polyline (`refracted_ray_paths`, every bounce family, not only the earliest). A 0.6 m PO plate at 100 m
+   turned to face a leg's arrival: the pair's glint equals the rotated free-field glint within 0.0001 dB (direct leg,
+   0.57 degree off the straight line; surface leg 26.6 degrees off), where the straight-line aspect gives -19.9 and
+   -53.5 dB (tests/python/test_refraction_rays.py).
