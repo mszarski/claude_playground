@@ -393,9 +393,11 @@ Ours, from this sweep; each is a statement of what the tree lacks, not a measure
    scenario used to set the chain; the non-equivalences above mean a scene can silently drop the site's profile,
    wind, bubble layer or bed (findings 1 to 6). Before a trial, the trial's own scenario should load with no
    IGNORED cell, enforced by a refusal rather than this document.
-2. **Wind on the paths the FLS uses.** The FLS transit and traffic scenes run `image_source` with a site wind
-   (5 m/s on `fls_120k_transit`, section 9 of `SIMULATION_SETUP.md`) that does not reach their surface bounce (section
-   2, the wind list): their surface multipath is that of a flat sea whatever the wind.
+2. **Done for FLS (sonar-kvjc, D-351, D-354); still off on the long-range Bellhop-tier scenes.** The FLS transit and
+   traffic scenes run `image_source` with the site wind (5 m/s on `fls_120k_transit`) on their surface bounces as
+   `time_spread.surface` since D-351 (section 2, finding 2). The 24 long-range `eigenray` scenes of section 2's wind
+   list still reflect from a flat surface by a stated `environment_overrides` entry ("so that the record does not
+   change"); a trial rehearsal should not (`docs/tasks/VISUAL_REVIEW.md`, `sonar-9b1v`).
 3. **Done (D-352): the seabed-origin scenes re-framed.** The 22 scenes that put z = 0 at the seabed now put it at the
    sea surface with a stated water depth (`ours`); section 2 counts 0 left, and `tests/python/test_surface_frame.py`
    holds every scenario to the frame. The depths are placeholders a trial rehearsal replaces with its site's.
