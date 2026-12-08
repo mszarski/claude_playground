@@ -110,3 +110,45 @@ def test_seabed_mean_is_the_mean_of_developed_speckle_without_the_bright_objects
     assert ref == pytest.approx(bed[:300].mean(), rel=0.01)
     # Rayleigh: the mean is 10 log10(1 / ln 2) = 1.6 dB over the median.
     assert 10 * np.log10(ref / np.median(img[img > 0])) == pytest.approx(1.59, abs=0.1)
+
+
+def test_an_extended_object_has_an_along_track_copy_far_stronger_than_a_points():
+    """The ghosts of the survey figures (docs/tasks/VISUAL_REVIEW.md item 5) are the receive array's along-track grating
+    lobe: elements 2.27 cm apart (5 wavelengths at 330 kHz) put it at asin(lambda / pitch) = 11.6 degrees, R tan of that
+    up the track. A point's copy there is -54.5 dB (tests/python/test_minsas_resolution.py) because it is defocused; an
+    object larger than the resolution sums the copies of all its parts, so its copy stands at its integrated level:
+    -33 to -38 dB under the object's peak for 2 m x 0.7 m clouds of 200 to 400 points; the copy's energy is about -30 dB of
+    the object's for a point and a cloud alike (measured 2026-12-08, sonar-2djs, ours). A bright
+    object 17 dB over a developed bed therefore leaves a copy a few dB over the bed (+2.8 dB measured on a 2 m box),
+    which a dense seabed and noise do not hide."""
+    x0, y0 = 20.0, 50.65
+    cfg = load_scenario_config("sas_minsas_survey")
+    cfg["platform"]["legs"] = [{"start": [x0 - 0.544 * 28, 0.0, 28.0], "heading_deg": 0.0, "pings": 56}]
+    cfg["sonar_overrides"]["receive"]["window"] = {"range": [50.5, 54.5]}
+    rng = np.random.default_rng(1)
+    cloud = np.column_stack([x0 + rng.uniform(-1.0, 1.0, 200), rng.uniform(50.3, 51.0, 200), np.full(200, 40.0)])
+    cfg["scene"] = [{"type": "points", "positions": cloud.tolist(), "target_strength_db": -20.0}]
+    cfg["receiver"] = {"adc": False, "noise_rms": 0.0}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        records = run_scenario(cfg, backend=HOST).records
+    recon.prepare(records, window="hamming", backend=HOST)
+    x, y = np.arange(x0 - 2.0, x0 + 13.0, 0.02), np.arange(50.0, 51.4, 0.02)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    P = np.abs(recon.sas_image(records, np.stack([X, Y, np.full_like(X, 40.0)], axis=-1), interp="linear", fov_factor=1.6,
+                               directivity_weight=True, replica_window="hamming", backend=HOST)) ** 2
+    far = np.where(X - x0 > 3.0, P, 0.0)
+    i = np.unravel_index(far.argmax(), far.shape)
+    sonar = SonarModel.load("sas_minsas120")
+    wavelength = float(records[0].environment.sound_speed) / sonar.center_frequency
+    slant = np.hypot(y0, 12.0)
+    expected = slant * np.tan(np.arcsin(wavelength / sonar.config["array"]["pitch"]))
+    peak_db = 10 * np.log10(far.max() / P[np.abs(X - x0) < 1.2].max())
+    energy_db = 10 * np.log10(P[np.abs(X - x0 - expected) < 2.5].sum() / P[np.abs(X - x0) < 1.2].sum())
+    print("copy at", round(float(x[i[0]] - x0), 2), "m (grating lobe", round(float(expected), 2), "m): peak", round(float(peak_db), 1),
+          "dB, energy", round(float(energy_db), 1), "dB")
+    assert x[i[0]] - x0 == pytest.approx(expected, abs=0.6)
+    # The copy's energy against the object's: a point's is -29.6 dB though its peak is -54.3 dB (ours, 2026-12-08); an
+    # extended object's copy keeps that energy and is no longer much wider than the point's, so its peak rises to it.
+    assert -36.0 < energy_db < -24.0
+    assert peak_db > -45.0                               # against -54.5 dB for one point

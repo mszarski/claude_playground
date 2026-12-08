@@ -3,7 +3,8 @@
 # than separate points on black. A 13 m x 6 m strip at 50 m, with a calibration cube, five
 # rocks, a short pipe and a cable across the track. It answers one question the sparse
 # scenes could not: are the along-track ambiguity copies (10.3 m from each object, -47 dB on
-# a point) covered by the seabed's own return? One leg, 12 m altitude, 0.544 m per ping.
+# a point's peak, about -30 dB in energy, so a few dB over the bed beside a bright object: sonar-2djs) covered by the
+# seabed's own return? One leg, 12 m altitude, 0.544 m per ping.
 # Limits: the strip is small because every scatterer is synthesised (390,000 of them);
 # exact navigation; Lambert facets, no glints. Wenz receiver noise since sonar-2djs.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 12 m above the bed;

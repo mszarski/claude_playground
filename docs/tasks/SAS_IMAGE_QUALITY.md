@@ -1,7 +1,8 @@
 # Why the simulated MinSAS images do not look like SAS images (sonar-6w61)
 
 Written 2026-12-08 for issue `sonar-6w61`. Investigation only: no shipped scene, record or committed figure was
-changed. One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
+changed. **Since `sonar-2djs` (section 7) the shipped SAS scenes carry dense seabeds and receiver noise and the SAS
+figures are scaled to the seabed mean; sections 1 to 6 describe the state before.** One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
 `ours` (measured here, on small CPU runs of the scenes named) unless it is marked `confirmed` (read in the
 ApertureLab data set card or in the metadata files of its swath `si_0940`).
 
@@ -173,3 +174,100 @@ backprojection kernel.
    C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own.
 7. **Facets no larger than the far-field limit** (`max_edge_m` such that L^2/lambda is below the range: about
    0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit.
+
+## 7. Done in `sonar-2djs`: dense seabeds, receiver noise, mean-scaled figures, and what the ghosts are
+
+The owner approved these default moves on 2026-12-08. Every number is `ours` (measured here) unless marked.
+
+**What is not fixed, first.**
+
+1. **The along-track ghosts remain, fainter.** They are the receive array's along-track grating lobe, and their level
+   for an extended object was understated (below). On a reduced survey strip (a 2 m x 0.7 m x 1.5 m box, 17 dB over
+   a developed bed) the copy 10.3 m up the track fell from +26.1 dB over the image median (8 per square metre, no
+   noise) to +4.6 dB over the median, which is **+2.8 dB over the bed mean**: still a faint smear beside a bright object.
+2. **Noise does not fill the shadows at these ranges.** At 50 m the MINSAS image's Wenz noise floor is 28.5 dB under
+   the bed mean (`wreck_sas`'s `sas_auv` 46.9 dB under); the box's shadow is -24.0 dB re the bed mean on the dense bed with noise
+   (-22.8 dB on the sparse bed without): sidelobe-limited either way. Real shadows at this range are filled mostly by multipath and volume
+   returns, which the free-field scenes leave out (section 1, item 3; `image_source` is the follow-up).
+3. **Not changed:** the multipath and thermocline SAS scenes keep their sparse seabeds (`sas_auv_multipath` and its
+   free twin 4, `sas_auv_thermocline` and its twin 1 per square metre): their point targets and multipath or refraction
+   copies are what they show, on tiers whose cost is the scatterer count times the paths. `sas_uhf_mesh_shipwreck` has
+   one scatterer per cell, not two (two would be 27 million points). The buried-object volume figures keep their
+   reference (the sediment clutter: there is no seabed in a slice under the interface). The `diffuse` mesh term is not
+   switched on here (another package).
+4. **The committed figures, `docs/figures/gallery.json` and the tables of `docs/handoff/OUTPUTS.md` 1.4 and 1.5 are the
+   old state until the GPU re-render** (`GPUSONAR_JOB=gallery`, and `tools/mesh_scenarios_showcase.py --backend cuda`
+   for the mesh shipwrecks): the dense scenes cannot be synthesised on one CPU core in a test's time.
+
+**Seabed density chosen per scene** (resolution cell `ours`: along-track D/2 by c/2B/cos(grazing) on the ground):
+
+| scene | sonar | cell | before (per m^2) | after (per m^2) | per cell | bed points |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_minsas_survey` | `sas_minsas120` | 4.0 cm^2 | 8 | 5000 | 2.0 | 6.2 M |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | `sas_minsas120` | 4.0 cm^2 | 18 | 5000 | 2.0 | 5.2 M each |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | 4.1 cm^2 | 300 | 5000 | 2.0 | 5.4 M |
+| `sas_minsas_speckle` | `sas_minsas120` | 4.0 cm^2 | 5000 | 5000 | 2.0 | 0.39 M |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | 0.8 cm^2 | 420 | 12,500 | 1.0 | 13.6 M |
+| `wreck_sas`, `minefield_sas` | `sas_auv` | 4.0 cm^2 | 25, 30 | 5000 | 2.0 | 2.4 M each |
+| `rail_objects` | `sas_rail` | about 0.65 mm^2 (0.38 mm by 1.7 mm along the 0.3 m rail) | 40,000 | 3.0e+6 | about 2 | 0.28 M |
+| `buried_objects` (interface) | `subbottom` | about 13 cm^2 (3.6 cm square) | 400 | 1500 | about 2 | 10,000 |
+
+The owner's number is 5000 per square metre on the MINSAS scenes; two per cell is the "several" we chose elsewhere
+where a GPU run stays near the cost of the 5.4 M-point mesh shipwreck. Tests and the quick gallery and scene pages keep
+the thin seabeds they had (`tools/gallery.py` `_cap_seabed`, `gpusonar.viz.catalogue.QUICK_SEABED`,
+`tools/mesh_scenarios_showcase.py` at most 30 per square metre in `--quick`).
+
+**Receiver noise in all 22 SAS scenes**, the FLS scenes' two models:
+
+| sonars | model | level | source |
+| --- | --- | --- | --- |
+| `sas_minsas120` (5 scenes), `sas_uhf_600k` (1) | `receiver.ambient_noise: {model: wenz}` | 35.4 dB re 1 uPa^2/Hz at 330 kHz, 40.6 at 600 kHz (thermal dominates); 5 m/s wind and shipping 0.5, the stated defaults (the environments name none) | Wenz four-term fit `via secondary` (`python/gpusonar/sim/noise.py`); through the design source level and sensitivity of the sonar config (`ours`, `unconfirmed`) |
+| `sas_auv` (8 scenes) | `receiver.noise_rms` | 1.5e-7 (100 kHz baseband), 3.3e-7 (500 kHz real band) | the same fit at 200 kHz (31.4 dB) through the SAS design source level 215 dB re 1 uPa at 1 m (`sas_minsas120`, `ours`), in this uncalibrated chain's units |
+| `sas_rail` (5 scenes) | `receiver.noise_rms` | 3.0e-5 | the same rule at 2.72 MHz (53.7 dB). Two ADC steps (1.0e-3, as `pool_fls_p4_2v`) were tried first and buried the rail floor: the pipe fell from over 30 to 15 dB over the image median |
+| `subbottom` (2 scenes) | `receiver.noise_rms` | 4.2e-7 | the same rule at 20 kHz (40.4 dB) |
+
+The per-scene levels are in each scene's header: no new key. `noise_rms` per real component, sigma = sqrt(N(fc) B) /
+10^(SL/20) / sqrt(2), B the record's band (the sample rate at baseband, half of it real), as the FLS package uses.
+
+**Figures** (display only): the SAS figures of `tools/gallery.py` (wreck, minefield, MINSAS survey, boulder, ripple,
+speckle, rail) and the SAS panels of `tools/mesh_scenarios_showcase.py` are in dB re the seabed mean (pixels over 20
+times the median left out: `seabed_mean`; on developed speckle the mean is 1.6 dB over the median), -20 to +25 dB on
+the gallery. The metrics keep their median reference (`object_over_median_db`), and a new `seabed_mean_over_median_db`
+is reported beside them; the showcase's shadow and peak numbers are now read against the sunlit seabed mean.
+
+**The ghosts: cause found.** The copy lies R tan(asin(lambda / pitch)) up and down the track: the 48 receive elements
+are 2.27 cm apart, 5 wavelengths at 330 kHz, so the array's grating lobe is at 11.6 degrees, 10.4 to 10.9 m at the
+survey's 50 to 53 m (measured 10.44 m for a point at 50.6 m ground range, 10.72 m for a cloud; predicted 10.58 m).
+It is not the ping spacing (0.544 m, half the array: its ambiguity would be 0.2 m away), and not the synthesis beam
+floor (a point's copy is -54.5 dB with the -40 dB floor and without it). What was missing is the level for extended
+objects: a point's copy is defocused, **-54.3 dB at its peak but -29.6 dB in energy** against the point's main lobe;
+an object larger than the resolution sums the copies of its parts, so its copy shows at about that energy: -33 to
+-38 dB under the peak of a 2 m x 0.7 m cloud of points, -31 dB in energy, and on the box -14.2 dB in mean intensity
+over the copy region against the box's own region (`tests/python/test_sas_scene_realism.py`). The point-target figure
+"-47 to -54 dB" quoted in sections 1 and 3 and in `docs/handoff/OUTPUTS.md` holds for points only.
+
+Before -> after on the reduced survey strip (leg 1 geometry, 56 pings, seabed strip 13.3 m x 1.5 m, gallery imaging):
+
+| quantity | 8 per m^2, no noise | 5000 per m^2, Wenz noise |
+| --- | --- | --- |
+| copy region over image median | +26.1 dB | +4.6 dB |
+| copy region over bed mean | +6.5 dB (a sparse bed's mean is its few points) | +2.8 dB |
+| bed mean over median | +19.6 dB | +1.8 dB (Rayleigh 1.6) |
+| bare-bed intensity std / mean | 20.5 | 1.19 (1.0 developed) |
+| box shadow over bed mean | -22.8 dB | -24.0 dB |
+| box over bed mean | +18.1 dB | +17.0 dB |
+| synthesis on one core | 20 s | 548 s |
+
+What would remove the copies (not done; each moves the design or the processing): receive elements at most a
+wavelength or so apart (the grating lobe moves out of the transmit beam: at 32 elements and 3.4 cm it was at 7.6
+degrees and -42 dB on a point, `tests/python/test_minsas_resolution.py`), a narrower transmit beam, or an
+along-track ambiguity suppression in the processing. The element pitch is a design value (`ours`,
+`configs/sonars/sas_minsas120.yaml`), so this is the owner's choice.
+
+**Tests.** `tests/python/test_sas_scene_realism.py` (16): 22 SAS scenes and every one has noise; the density per scene
+(table above) and the MINSAS 5000; the sparse ones are the named ones; quick runs keep thin seabeds; `seabed_mean` on
+exponential speckle; the extended-object copy at the grating-lobe offset with energy between -36 and -24 dB.
+Changed: `tests/python/test_sas_image_quality.py` (its no-noise deck test now drops the scene's ambient noise, as it
+says), `tests/python/test_surface_frame.py` (`wreck_sas` thinned to 0.005 of its density, 25 per square metre: cost
+only; the bound is unchanged).
+
