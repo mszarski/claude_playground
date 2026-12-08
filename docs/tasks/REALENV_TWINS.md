@@ -48,8 +48,62 @@ may differ. No new key: every key the twins use is in `docs/CONFIGURATION.md`.
 
 ## Base against twin (measured once, ours)
 
-RESULTS_PLACEHOLDER
+One ping of each (the first), host engine (C++), one core, `tools/realenv_compare.py --pings 1 --backend host`
+(2026-12-08, ours). "Arrivals" are the eigenrays from the projector (for the two passive scenes: from the array) to the
+first scene point or source, counted within 30 dB of the strongest; "SNR" is the beamformed output SNR of
+`tests/python/test_long_range.py` (the measure its bounds pin for the bases). Worst first (largest change):
+
+| Twin | Record energy (dB) | Arrivals within 30 dB, spread, strongest, summed | Output SNR (dB) |
+| --- | --- | --- | --- |
+| `flank_target_5km_realenv` | -18.59 -> -15.83 (+2.76) | 39 -> 48; 237.7 -> 173.8 ms; -73.98 -> -67.43 dB (+6.55); -61.51 -> -59.57 dB (+1.94) | **23.86 -> 34.37 (+10.51)** |
+| `flank_passive_moving_ships_realenv` | 6.95 -> 12.87 (**+5.92**) | 2 -> 16 (a bed now returns); 0.18 -> 94.7 ms; -70.88 -> -66.07 dB; -67.87 -> -62.35 dB (+5.52) | n/a (passive) |
+| `asiaex_dahl_2004_realenv` | -15.38 -> -15.04 (+0.34) | 5 -> 2; 36.7 -> 11.9 ms; -53.40 -> -52.24 dB; -47.20 -> -50.07 dB (**-2.87**) | n/a (one-way) |
+| `flank_trial_1000m_realenv` | -5.17 -> -4.23 (+0.94) | 28 -> 32; 54.0 -> 61.2 ms; -60.01 -> -59.16 dB; -48.53 -> -47.95 dB | 25.79 -> 27.33 (+1.54) |
+| `flank_target_1km_realenv` | 20.09 -> 20.16 (+0.07) | 14 -> 16; 139.9 -> 115.5 ms; -60.01 -> -57.95 dB; -52.10 -> -52.80 dB | 28.20 -> 27.10 (-1.10) |
+| `fls_120k_transit_realenv` | 7.99 -> 7.23 (**-0.76**) | 3 -> 3; 12.8 -> 14.0 ms; -47.56 -> -48.98 dB; -43.40 -> -44.33 dB (-0.93) | n/a |
+| `fls_170k_traffic_realenv` | -12.70 -> -12.61 (+0.09) | 3 -> 3; 7.78 -> 7.75 ms; -52.07 -> -52.02 dB | n/a |
+| `sas_auv_multipath_realenv` | -48.21 -> -48.18 (+0.03) | 7 -> 7; 29.3 -> 29.0 ms; -35.26 -> -35.01 dB | n/a |
+| `sas_auv_mesh_multipath_realenv` | -27.52 -> -27.52 (0.00) | 7 -> 7; 33.2 -> 33.4 ms; -32.96 -> -32.96 dB | n/a |
+
+Reading them (ours):
+- The first arrival moves with the water: +8.2 ms at 5 km (3340.4 -> 3348.6 ms), +6.7 ms at 1 km in the slower winter
+  water (668.1 -> 674.8 ms), -1.3 ms on the FLS transit in the faster summer layer.
+- The 5 km summer twin is louder at the target (+6.6 dB strongest path, +10.5 dB output SNR). Why is not separated
+  here: the downward-refracting profile, the sand bank and the bistatic reverberation over it all change at once
+  (inferred candidates, not measured one by one); the
+  base's SNR sits inside its pinned band (spherical +- 6 dB) and the twin's would not. The twins are not pinned: their
+  numbers are measured once, here.
+- The passive twin is the largest change in kind: the base has no bottom return (`deep_no_bottom_return`, two paths),
+  the twin's shelf gives 16 paths over 95 ms and +5.9 dB of record energy.
+- The ASIAEX twin keeps two of the base's five arrivals within 30 dB of the strongest (the refracting profile and the
+  eigenray tier's surface treatment, which spreads the surface bounce, ours to separate; not separated here).
+- The SAS and FLS records hardly move on the first ping (within 0.8 dB): the first SAS ping sees little of the targets
+  (they lie abreast mid-track), the FLS relief acts only on the bottom reverberation, and the winter twins differ from
+  their bases mostly by the speed itself. A per-ping or image-level comparison over the full runs is owed (GPU, below).
+- Only one ping each: no detection or tracking statistics; the bases' own pinned detections are untouched (no base file
+  changed).
 
 ## Run times on one core
 
-TIMES_PLACEHOLDER
+One core, host engine, the first ping measured (`seconds` above); a full run extrapolated by the ping count (ours):
+
+| Twin | Base, 1 ping | Twin, 1 ping | Twin, full run (pings) |
+| --- | --- | --- | --- |
+| `flank_target_5km_realenv` | 31.5 s | 1352 s | **22.5 min (1): over 10 min, GPU** |
+| `fls_170k_traffic_realenv` | 84.4 s | 334 s | **about 45 min (8): GPU** |
+| `fls_120k_transit_realenv` | 41.7 s | 235 s | **about 39 min (10): GPU** |
+| `flank_passive_moving_ships_realenv` | 13.0 s | 178 s | **about 12 min (4): GPU** |
+| `sas_auv_multipath_realenv` | 0.6 s | 3.3 s | about 5 min (90) |
+| `flank_target_1km_realenv` | 8.9 s | 205 s | 3.4 min (1) |
+| `flank_trial_1000m_realenv` | 5.1 s | 75.5 s | 1.3 min (1) |
+| `sas_auv_mesh_multipath_realenv` | 2.4 s | 2.6 s | about 31 s (12) |
+| `asiaex_dahl_2004_realenv` | 0.0 s | 1.0 s | about 20 s (20) |
+
+The eigenray twins with relief cost 10 to 40 times their bases: the N x 2-D provider traces a profile per bearing
+sector (`sim/bellhop.py` `along_profile`, own_rays), and the bistatic reverberation over relief traces per sector too.
+The GPU job that measures every pair (`tests/python/test_realenv_twins.py`, opt-in):
+
+```bash
+GPUSONAR_ONLY="tests/python/test_realenv_twins.py" GPUSONAR_ONLY_ARGS="-s -k measure" GPUSONAR_REALENV_MEASURE=1 \
+  GPUSONAR_REALENV_PINGS=2 bash tools/gpu_job.sh        # prints one "REALENV {json}" line per base and twin
+```

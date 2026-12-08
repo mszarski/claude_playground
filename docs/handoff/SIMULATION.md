@@ -278,13 +278,13 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `harbour_fls_750k` | `fls_750k_cross` | free | quay wall, pilings, rocks; absorption | gallery; `realistic_scenes` | CPU 14 s; L4 1.6 s |
 | `seafloor_objects_fls` | `fls_300k_cross` | free | sphere, box, rocks with shadows | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 3 | CPU 5 s (measured here: 5 s on 2 threads); L4 0.3 s |
 | `fls_120k_transit` | `fls_120k_cross` | image | boats, buoy, pinnacle; reverberation with ownship Doppler; 10 pings, tracking | gallery; `realistic_scenes`, `simcal`, `taps`, `classify_rules_eval`; `calibrate_sim.py` | CPU 77 s; L4 10.4 s |
-| `fls_120k_transit_realenv` | `fls_120k_cross` | refracted | sonar-umqd twin (`base:` the scene): late-summer thermocline (ours), a 4 m sand-wave crest under bistatic bottom reverberation | `realenv_twins` | COST_fls_120k_transit_realenv |
+| `fls_120k_transit_realenv` | `fls_120k_cross` | refracted | sonar-umqd twin (`base:` the scene): late-summer thermocline (ours), a 4 m sand-wave crest under bistatic bottom reverberation | `realenv_twins` | CPU 235 s a ping (about 39 min for 10; base 42 s a ping); `docs/tasks/REALENV_TWINS.md` |
 | `fls_170k_transit` | `fls_170k_cross` | image | the same out to 450 m | gallery; `realistic_scenes` | CPU 3 min; L4 17.6 s |
 | `fls_330k_transit` | `fls_330k_cross` | image | the same at 330 kHz | gallery; `realistic_scenes` | CPU 3 min; L4 14.7 s |
 | `fls_120k_cluttered_seabed` | `fls_120k_cross` | free | boat with wake over boulders, debris, a pipeline | gallery; `realistic_scenes` | CPU 54 s; L4 9.3 s |
 | `fls_120k_rough_surface` | `fls_120k_cross` | free | wave facets at 10 m/s wind, kayak, buoy | gallery; `rough_surface_bands.py` | CPU 2 min; L4 18.7 s |
 | `fls_170k_traffic` | `fls_170k_cross` | image | three boats: closing, crossing, at anchor | gallery; `realistic_scenes` | CPU 2 min; L4 14.5 s |
-| `fls_170k_traffic_realenv` | `fls_170k_cross` | refracted | sonar-umqd twin: winter mixed water (ours), a bed shoaling 1 % ahead under bistatic bottom reverberation | `realenv_twins` | COST_fls_170k_traffic_realenv |
+| `fls_170k_traffic_realenv` | `fls_170k_cross` | refracted | sonar-umqd twin: winter mixed water (ours), a bed shoaling 1 % ahead under bistatic bottom reverberation | `realenv_twins` | CPU 334 s a ping (about 45 min for 8); `docs/tasks/REALENV_TWINS.md` |
 | `fls_glints_on_sediment` | `fls_300k_cross` | free | specular sphere and cylinder on a model-driven seabed | `scene_targets`; `gpu_benchmark_all.py` | not recorded |
 | `fls_highlight_target_aspect` | `fls_120k_cross` | free | a five-highlight target, strength against aspect | `scene_targets` | not recorded |
 | `fls_120k_quay_multipath` | `fls_120k_cross` | image (tilted bed, a `{point, normal}` wall) | a quay wall and a bed sloping 5 degrees across the look; a moored sphere's ghosts via the wall and the bed; 6 pings | `multipath_scenes` | sphere alone, one ping: 10 s on the CPU (measured here) |
@@ -319,20 +319,20 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `buried_cylinder` | `subbottom` | sediment (`penetration: fluid`, medium sand at 1700 m/s, D-212) | refraction into the sediment, one cylinder | `scene_objects` | not recorded |
 | `buried_objects` | `subbottom` | sediment (`penetration: fluid`, D-212; its gallery figure regenerated after D-240, cylinder over clutter 21.12 -> 20.32 dB) | cylinder and sphere under a rough interface; raster of 625 positions | gallery; `realistic_scenes`, `sediment_penetration` | CPU 109 s; L4 20.1 s (`gallery.json`, job 6b08c12b54072e8b71683be9; 19.5 s before) |
 | `sas_auv_multipath` | `sas_auv` | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 90 pings | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
-| `sas_auv_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: late-summer thermocline between sonar and bed (ours), the scatterer seabed on a 1 degree slope | `realenv_twins` | COST_sas_auv_multipath_realenv |
+| `sas_auv_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: late-summer thermocline between sonar and bed (ours), the scatterer seabed on a 1 degree slope | `realenv_twins` | CPU 3.3 s a ping (about 5 min for 90); `docs/tasks/REALENV_TWINS.md` |
 | `sas_auv_multipath_free` | `sas_auv` | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
 | `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 18 m `ship_hull` mesh (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP |
 | `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same wreck, mines & `trihedral` | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP |
 | `sas_auv_thermocline`, `_iso` | `sas_auv` | refracted (max_order 1) | stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed, 90 pings; `_iso` its isovelocity twin (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | not recorded |
 | `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
-| `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | COST_sas_auv_mesh_multipath_realenv |
+| `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
 
 ### Flank array, 32 hydrophones, 6 to 10 kHz (22)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
 | `flank_target_1km`, `_5km`, `_10km` | `flank_32` | eigenray | one target in noise and reverberation: the link-budget cases | `long_range`; `sonar_live.py --emulate` example | not recorded |
-| `flank_target_1km_realenv`, `flank_target_5km_realenv` | `flank_32` | eigenray (N x 2-D over relief) | sonar-umqd twins: late-summer shelf thermocline (ours), a sand bank across the line of sight, bistatic reverberation over it | `realenv_twins` | COST_flank_target_1km_realenv |
+| `flank_target_1km_realenv`, `flank_target_5km_realenv` | `flank_32` | eigenray (N x 2-D over relief) | sonar-umqd twins: late-summer shelf thermocline (ours), a sand bank across the line of sight, bistatic reverberation over it | `realenv_twins` | CPU 205 s (1 km), 22.5 min (5 km: GPU); `docs/tasks/REALENV_TWINS.md` |
 | `flank_seamount_3d` | `flank_32` | eigenray3d (Bellhop3D) | ILLUSTRATIVE relief: a 180 m seamount in 200 m of water, a target 4 km out over its flank, one top-level `bathymetry`; no reverberation (a target in noise) | `eigenray3d_scenario` (the bed's distribution; both engines on a stand-in) | CPU 231 s with Bellhop3D (`docs/tasks/PROPAGATION_3D.md` P5) |
 | `flank_patrol` | `flank_32` | eigenray | six pings, a 56 m mover, a small vehicle, a wreck; detection and tracking. The −3 dB small vehicle is below the scene's bottom reverberation (3.8 to 5.1 dB over its background against the gallery's 12 dB cut) and never detected: a hard target left so on purpose (D-198) | gallery; `realistic_scenes`, `hsb`; `sonar_live_hsb.py` | CPU 11 min; L4 50.3 s |
 | `flank_patrol_doppler`, `_underway` | `flank_32` | eigenray | `flank_patrol` with a pulse train: a 1 s Hann tone at 8 kHz, then the 6-10 kHz sweep, half the energy each (`source_energy_db`); the second with the platform at 1.5 m/s. The tone in the sweep's band is masked by the sweep's reverberation: small vehicle 10.9 dB (under way 7.8) where the tone alone reached 39.8 (D-231) | `doppler_scenes` (the margin tests with `GPUSONAR_DOPPLER_STUDY=1`); `doppler_study.py` | the margin study 5 to 11 min a scene on one core (`test_doppler_scenes.py`) |
@@ -354,7 +354,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `sst_echo_level` | `flank_32` | image | one highlight against the sonar equation | `tools/sst_validation.py` | same |
 | `sst_sediment_reverb` | `flank_8` | free | `medium_sand` reverberation against the integral of its strength | `tools/sst_validation.py`, `gpu_benchmark_all.py` | same |
 | `asiaex_dahl_2004` | `flank_32` | image | Dahl 2004's printed ASIAEX geometry and sea (source 25 m, receiver 52 m, 467 m, 105 m water, 7 m/s, rms height 0.3 m); its vertical coherence is a strict xfail (0.12 against 0.69 measured) (D-217) | `asiaex_dahl_2004`, `kirchhoff_go` | not recorded |
-| `asiaex_dahl_2004_realenv` | `flank_32` | eigenray | sonar-umqd twin: a profile of our shape inside Dahl's Fig. 3a range (1528 to 1521 m/s, read from figure); printed flat 105 m bed | `realenv_twins` | COST_asiaex_dahl_2004_realenv |
+| `asiaex_dahl_2004_realenv` | `flank_32` | eigenray | sonar-umqd twin: a profile of our shape inside Dahl's Fig. 3a range (1528 to 1521 m/s, read from figure); printed flat 105 m bed | `realenv_twins` | CPU 1 s a ping; `docs/tasks/REALENV_TWINS.md` |
 
 The first four's parameters are ours and marked `unconfirmed` in the files: TR 0702 does not print them. `asiaex_dahl_2004` takes Dahl 2004's printed geometry and sea; its sound speed, bottom, source level and window are ours.
 
@@ -363,7 +363,7 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
 | `flank_trial_100m`, `_1000m`, `_2000m` | `flank_8` | eigenray | eight hydrophones, a +10 dB target; reverberation- or noise-limited by range | `long_range`; `_1000m` is in the gallery | CPU 11 s; L4 2.4 s (`_1000m`) |
-| `flank_trial_1000m_realenv` | `flank_8` | eigenray (N x 2-D over relief) | sonar-umqd twin: winter mixed water (ours), a bed shoaling 30 to 26 m, bistatic reverberation over it | `realenv_twins` | COST_flank_trial_1000m_realenv |
+| `flank_trial_1000m_realenv` | `flank_8` | eigenray (N x 2-D over relief) | sonar-umqd twin: winter mixed water (ours), a bed shoaling 30 to 26 m, bistatic reverberation over it | `realenv_twins` | CPU 76 s; `docs/tasks/REALENV_TWINS.md` |
 | `flank_far_mover` | `flank_array` | eigenray | a ship-sized mover at 6 km, ownship at 1.5 m/s, six pings | gallery; `realistic_scenes` | CPU 4 min; L4 25.5 s |
 | `flank_far_mover_doppler` | `flank_array` | eigenray | `flank_far_mover` with the train of `flank_patrol_doppler`; noise-limited, so the tone keeps its margin (47.9 dB with the bank; D-231) | `doppler_scenes`; `doppler_study.py` | as above |
 
@@ -386,7 +386,7 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `flank_short_range_mode` | `flank_long_range` with `short_range` | free | the short-range mode (opt-in; `docs/design/short_range_mode.md`): the 2 s hyperbolic sweep alternating with the same sweep cut to 0.25 s; a ship at 12 km, a still object at 800 m (inside the long pulse's 1.5 km blind range) and a mover opening through 1.5 km; ten pings | `short_range_mode` | simulation 10 s for ten pings, each chain 70 s (measured here, one thread) |
 | `flank_12km_ocean_front` | `flank_long_range` | eigenray (`front` + `internal_waves`) | 12 km across a 2.5-D NE shelf-break thermal front with internal waves (one seeded realisation of WKB modes with Garrett–Munk-type modal weights, peak RMS 0.25 m/s by its inputs, ours; not a fitted Garrett–Munk spectrum) (`sonar-pup`: per-bearing `.ssp` sections) | `wakes_and_fronts` | seconds |
 | `flank_passive_moving_ships` | `flank_long_range_3row` | free (`transmit: false`, `ship_signature`) | passive listening (`96 ch`): two closing ships (`4`-blade `120 RPM` freighter & `5`-blade `150 RPM` patrol vessel) with `Wales–Heitmeyer` + `Ross` cavitation, `DEMON` blade-rate envelopes, and machinery harmonics (D-305) | `passive_ship_signature` | ~4 s (`engine=cpp`) |
-| `flank_passive_moving_ships_realenv` | `flank_long_range_3row` | eigenray (N x 2-D over relief; `transmit: false`) | sonar-umqd twin: late-summer shelf, 150 m over sand shoaling towards the ships (ours), in place of the base's no-bottom water | `realenv_twins` | COST_flank_passive_moving_ships_realenv |
+| `flank_passive_moving_ships_realenv` | `flank_long_range_3row` | eigenray (N x 2-D over relief; `transmit: false`) | sonar-umqd twin: late-summer shelf, 150 m over sand shoaling towards the ships (ours), in place of the base's no-bottom water | `realenv_twins` | CPU 178 s a capture (about 12 min for 4); `docs/tasks/REALENV_TWINS.md` |
 
 ### Stacked rows: elevation and depth (5)
 
