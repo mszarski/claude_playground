@@ -492,9 +492,17 @@ def test_transmission_loss_against_the_images_and_one_provider_gives_both_modes(
     assert np.all(np.isfinite(tl3)) and np.max(np.abs(tl3 - tl2)) < 0.01, np.max(np.abs(tl3 - tl2))
 
 
+@pytest.fixture(scope="module")
+def waveguide_fan():
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    rr = np.array([300.0, 700.0, 1200.0, 2500.0])
+    return rr, o3.trace3d(env, 1000.0, (0.0, 0.0, 30.0), rr, angles=(-80.0, 80.0), n_alpha=481, beta_deg=(-20.0, 60.0),
+                          n_beta=161, bottom=lambda g: -np.ones(np.shape(g), complex))
+
+
 @pytest.mark.parametrize("construction, bound_i, bound_c", [("triangle", 0.02, 0.01), ("hat", 0.03, 0.01),
                                                            ("gaussian", 1.0, 0.35)])
-def test_beam_constructions_against_the_images(construction, bound_i, bound_c):
+def test_beam_constructions_against_the_images(waveguide_fan, construction, bound_i, bound_c):
     """The three constructions of the field from one fan (Porter (2019), J. Acoust. Soc. Am. 146, 2016-2029, section
     III.C: geometric hat beams, eqs. (56)-(58), and geometric Gaussian beams, eqs. (61)-(62), "confirmed"; triangles:
     ours) in isovelocity water 100 m deep with pressure-release surface and bed, 2 bearings x 4 depths x 4 ranges,
@@ -502,11 +510,9 @@ def test_beam_constructions_against_the_images(construction, bound_i, bound_c):
     hat within 0.011 dB incoherent and 0.003 coherent (|p - p_exact| / p_inc); Gaussian within 0.06 dB and 0.03 from
     700 m out, 0.75 dB and 0.27 at 300 m (three water depths: its beams reach across the boundaries further than the
     boundary images it is given). In free space (deep water, 1 km) the Gaussian sum is within 0.002 dB of 1 / R."""
-    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
     f, zs = 1000.0, 30.0
-    rr, rd, brg = np.array([300.0, 700.0, 1200.0, 2500.0]), np.array([10.0, 37.0, 61.0, 88.0]), [0.0, 33.0]
-    tr = o3.trace3d(env, f, (0.0, 0.0, zs), rr, angles=(-80.0, 80.0), n_alpha=481, beta_deg=(-20.0, 60.0), n_beta=161,
-                    bottom=lambda g: -np.ones(np.shape(g), complex))
+    rr, tr = waveguide_fan
+    rd, brg = np.array([10.0, 37.0, 61.0, 88.0]), [0.0, 33.0]
     arr = o3.arrivals3d(tr, brg, rd, construction=construction)
     for key in arr.keys():
         keep = np.abs(arr.source_decl[key]) <= math.radians(60.0)
@@ -527,3 +533,68 @@ def test_beam_constructions_against_the_images(construction, bound_i, bound_c):
                 wi = max(wi, abs(20 * math.log10(pi[ib, iz, ir] / math.sqrt(inc))))
                 wc = max(wc, abs(pc[ib, iz, ir] - abs(ex)) / math.sqrt(inc))
     assert wi < bound_i and wc < bound_c, (construction, wi, wc)
+
+
+def _buckingham_I(mu, r, rp, z, k, n=20001):
+    """Buckingham (1987), J. Acoust. Soc. Am. 82 (1), 198-210, eq. (30) with the perfect wedge's R0 (eqs. (31a, b)):
+    the mode coefficient I_mu(r, r', z) = (1 / 2 pi R0) int_{-pi}^{pi} cos(mu s) exp(-j k R0 (1 - 2 a cos s)^(1/2)) /
+    (1 - 2 a cos s)^(1/2) ds, R0 = (r^2 + r'^2 + z^2)^(1/2), a = r r' / R0^2 ("confirmed", p. 202; exact for wedge
+    angles pi / N, p. 202). Its time convention exp(+j omega t) is the suite's. Periodic trapezoid rule (ours)."""
+    s = np.linspace(-math.pi, math.pi, n)[:-1]
+    R0 = math.sqrt(r * r + rp * rp + z * z)
+    D = R0 * np.sqrt(1.0 - 2.0 * (r * rp / R0 ** 2) * np.cos(s))
+    return complex(np.sum(np.cos(mu * s) * np.exp(-1j * k * D) / D) / (n - 1))
+
+
+def test_perfect_wedge_mode_coefficients_against_buckingham():
+    """(b) The perfect wedge of Buckingham (1987) (pressure-release surface and bed, wedge angle pi / 6, k = 0.1 /m,
+    source at r' = 600 m from the apex at angular depth theta0 / 3; receivers on the arc r = 300 m about the apex at
+    16 angular depths, 2 km along the apex): the field our tracer makes is projected on the wedge's modes sin(mu
+    theta), mu = m pi / theta0, by the finite sine transform of his eq. (5a), and his eq. (28) turns that into the mode
+    coefficient I_mu, against his eq. (30) evaluated here. First the reading is checked: the image sum (exact for pi / N)
+    projected the same way equals eq. (30) within 1e-6 relative (measured 2e-9) for modes 1 and 2. Then the tracer
+    (181 x 121 rays, 89 degrees of declination): mode 1 within 2 %; mode 2, past the edge of its across-slope shadow
+    (Buckingham eq. (37b): z_s = 1342 m here; at 2 km eq. (30) gives 4 % of its peak), under a tenth of its peak
+    (measured 8 %: the tracer's floor in a mode's shadow; the sweep's finer fan gave 6 % of the exact there). A sweep of z from 0.5 to 3.5 km (docs/tasks/OWN_RAYS_3D.md section 4.2) holds mode 1 within
+    4 % from 1 km out and shows mode 2 falling into its shadow; the tracer's floor there is 2 to 3 % of the mode's
+    peak."""
+    n_w = 6
+    th0 = math.pi / n_w
+    c, k = 1500.0, 0.1
+    f = k * c / (2.0 * math.pi)
+    rp, thp, r, zc = 600.0, th0 / 3.0, 300.0, 2000.0
+    xs, zs = rp * math.cos(thp), rp * math.sin(thp)
+    thj = (np.arange(16) + 0.5) * th0 / 16.0
+    pts = np.c_[r * np.cos(thj), np.full(16, zc), r * np.sin(thj)]
+    dx, dy = pts[:, 0] - xs, pts[:, 1]
+    R, B = np.hypot(dx, dy), np.degrees(np.arctan2(dy, dx))
+    Rs = np.sort(R)
+
+    def images(x, y, z):
+        p = 0j
+        for m in range(n_w):
+            for sg in (1, -1):
+                psi = sg * thp + 2 * m * th0
+                D = math.sqrt((x - rp * math.cos(psi)) ** 2 + y ** 2 + (z - rp * math.sin(psi)) ** 2)
+                p += sg * np.exp(-1j * k * D) / D
+        return p
+    env = bh.OceanEnvironment(depth=zs * 3.0, sound_speed=c, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    tr = o3.trace3d(env, f, (xs, 0.0, zs), Rs, bathymetry=plane(0.0, (math.tan(th0), 0.0), (0.0, 0.0)),
+                    angles=(-89.0, 89.0), n_alpha=181, beta_deg=(60.0, 130.0), n_beta=121,
+                    bottom=lambda g: -np.ones(np.shape(g), complex), max_bounces=60)
+    p_tr = []
+    for i in range(16):
+        ir = int(np.searchsorted(Rs, R[i]))
+        a = o3.arrivals3d(tr, [B[i]], [pts[i, 2]])
+        p_tr.append(np.sum(a.amplitude[(0, 0, ir)] * np.exp(-2j * math.pi * f * a.delay[(0, 0, ir)])))
+    p_tr = np.array(p_tr)
+    p_im = np.array([images(*pts[i]) for i in range(16)])
+    for m in (1, 2):
+        mu = m * math.pi / th0
+        proj = lambda p: 2.0 / math.sin(mu * thp) * np.sum(p * np.sin(mu * thj)) * (th0 / 16.0) / (4.0 * math.pi)  # noqa: E731
+        ex = _buckingham_I(mu, r, rp, zc, k)
+        assert abs(abs(proj(p_im)) / abs(ex) - 1.0) < 1e-6, (m, proj(p_im), ex)
+        if m == 1:
+            assert abs(abs(proj(p_tr)) / abs(ex) - 1.0) < 0.02, (m, abs(proj(p_tr)), abs(ex))
+        else:                       # in its shadow: under a tenth of its own peak (eq. (30) at z = 1 km)
+            assert abs(proj(p_tr)) < 0.1 * abs(_buckingham_I(mu, r, rp, 1000.0, k)), (m, abs(proj(p_tr)))
