@@ -712,7 +712,7 @@ def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, 
 
 # --- arrivals on the screen ------------------------------------------------------------------------------------------
 
-def _images(cr, tr, keep):
+def _images(cr, tr, scale: float = 1.0):
     """Mirrored corners (own_rays.py's images in 3-D): a crossing within `reach` (its distance in depth to its
     declination neighbours of the same crossing) of the surface or the bed lends its mirror image across that
     boundary (vertical mirror about the boundary's depth below it) to the next bounce history when it heads for the
@@ -733,6 +733,7 @@ def _images(cr, tr, keep):
         hit = ks[pos] == key + off
         other = order[pos]
         reach = np.where(hit, np.maximum(reach, np.abs(cr["z"][other] - cr["z"])), reach)
+    reach = reach * scale
     zb = bed.depth(cr["x"], cr["y"])
     extra = []
     for zbound, kind, toward in ((np.zeros(len(key)), 1, cr["t"][:, 2] < 0.0), (zb, 2, cr["t"][:, 2] > 0.0)):
@@ -785,12 +786,16 @@ def _images(cr, tr, keep):
 
 
 def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: float = 10.0,
-               reflection_phase: str = "exp_plus_iwt", images: bool = True, centre_deg: float | None = None) -> Arrivals3D:
+               reflection_phase: str = "exp_plus_iwt", images: bool = True, centre_deg: float | None = None,
+               construction: str = "triangle", beam_reach: float = 4.0) -> Arrivals3D:
     """Arrivals at every receiver (bearing, depth, range) of the traced ranges, as Arrivals3D (sim/bellhop3d.py)
     keyed by (i_bearing, i_depth, i_range): complex amplitude (pressure re 1 m, exp(+i omega t), boundary and caustic
     phases folded in), delay, launch declination and azimuth, arrival declination and azimuth (rad; declination + down,
     azimuth from north towards east), bounce counts. Module docstring for the construction; `tube` "fd" (default:
-    the triangle's own area on the screen) or "drt" (|J| of the paraxial rays, interpolated)."""
+    the triangle's own area on the screen) or "drt" (|J| of the paraxial rays, interpolated). `construction`:
+    "triangle" (default) or "gaussian" (geometric Gaussian beams, `_assemble_gaussian`; `tube` does not apply)."""
+    if construction not in ("triangle", "gaussian"):
+        raise ValueError(f"own3d: construction {construction!r}: triangle or gaussian")
     if tube not in ("fd", "drt"):
         raise ValueError(f"own3d: tube {tube!r}: fd or drt")
     from .propagation import _check_reflection_phase
@@ -810,7 +815,7 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
         return out
     cr["image"] = np.zeros(len(cr["ray"]), dtype=bool)
     if images:
-        ex = _images(cr, tr, None)
+        ex = _images(cr, tr, beam_reach if construction == "gaussian" else 1.0)
         if ex is not None:
             cr = {k: np.concatenate([cr[k], ex[k]]) for k in cr}
     na, nbeta = tr["n_alpha"], tr["n_beta"]
@@ -825,6 +830,8 @@ def arrivals3d(tr, bearings_deg, depths, *, tube: str = "fd", caustic_clip: floa
     ia, ib = cr["ray"] // nbeta, cr["ray"] % nbeta
     ctx = dict(cr=cr, out=out, src=src, ranges=ranges, depths=depths, bearings=bearings, alpha=alpha, beta=beta,
                nbeta=nbeta, c_s=c_s, tube=tube, caustic_clip=caustic_clip, reflection_phase=reflection_phase)
+    if construction == "gaussian":
+        return _assemble_gaussian(ctx, tr, hist, ia, ib, centre, beam_reach)
     if tr.get("mode") == "nx2d":
         return _assemble_pairs_nx2d(ctx, tr, hist, Ks, order, nl, ia, ib)
     # the two triangles of each quad: T1 = (i, j), (i+1, j), (i, j+1) anchored at (i, j); T2 = (i+1, j+1), (i+1, j),
@@ -940,6 +947,139 @@ def _assemble_pairs_nx2d(ctx, tr, hist, Ks, order, nl, ia, ib):
         return out
     return _assemble(ctx, np.concatenate(Vs), np.concatenate(Ws), np.concatenate(Rs), np.concatenate(Bs),
                      np.concatenate(Zs), np.concatenate(Dz))
+
+
+def _spacing(v):
+    """Each fan angle's spacing: half the distance between its neighbours (one-sided at the ends)."""
+    v = np.asarray(v, float)
+    if len(v) < 2:
+        return np.ones(len(v))
+    d = np.diff(v)
+    return 0.5 * (np.r_[d[:1], d] + np.r_[d, d[-1:]])
+
+
+def _assemble_gaussian(ctx, tr, hist, ia, ib, centre, reach):
+    """Geometric Gaussian beams (Bellhop3D's user guide, section II.C, "confirmed" as a beam type there: a beam about
+    each ray whose width follows the ray tube, weight exp(-((n / L1)^2 + (m / L2)^2) / 2), its minimum width held at
+    one wavelength; the construction below is ours, no source read). Every ray crossing (with its images) is a beam:
+    a receiver offset d on the screen maps to launch-angle offsets (da, db) through the paraxial rays projected along
+    the ray onto the screen; the beam's weight there is exp(-((da / sa)^2 + (db / sb)^2) / 2) / (2 pi ka kb), sa, sb the
+    fan's local spacings widened by ka, kb >= 1 so that the beam is at least a wavelength wide (so the weights of one
+    family sum to one over the fan: Poisson summation, ours); its amplitude the paraxial tube's (c_r / c_s) cos(a_s) /
+    max(|J|, lambda^2 / (sa sb)) (the tube's cross-section held at a wavelength squared: finite at a caustic), its delay the corner's second-order delay, its phase the caustic count and boundary coefficients.
+    The beams of one bounce history at a receiver whose delays lie within a tenth of a period of the next are joined
+    into one arrival (their coherent sum about the |a|-weighted mean delay), as the 2-D tracer joins its hat beams."""
+    cr, out, src, ranges, depths, bearings = ctx["cr"], ctx["out"], ctx["src"], ctx["ranges"], ctx["depths"], ctx["bearings"]
+    alpha, beta, nbeta, c_s = ctx["alpha"], ctx["beta"], ctx["nbeta"], ctx["c_s"]
+    f = float(tr["frequency"])
+    sa, sb = _spacing(alpha)[ia], _spacing(beta)[ib]
+    R = ranges[cr["ir"]]
+    th = np.arctan2(cr["y"], cr["x"])
+    e_th = np.stack([-np.sin(th), np.cos(th), np.zeros(len(th))], axis=1)
+    rhat = np.stack([np.cos(th), np.sin(th), np.zeros(len(th))], axis=1)
+    t = cr["t"]
+    tr_ = _dot(t, rhat)
+    tr_ = np.where(np.abs(tr_) > 1e-9, tr_, 1e-9)
+
+    def proj(v):                                     # along the ray onto the screen's tangent plane: (u, z)
+        w = v - t * (_dot(v, rhat) / tr_)[:, None]
+        return np.stack([_dot(w, e_th), w[:, 2]], axis=1)
+    A = np.stack([proj(cr["dxa"]), proj(cr["dxb"])], axis=2)              # [n, 2 (u, z), 2 (a, b)]
+    lam = cr["c"] / f
+    Wa = np.linalg.norm(A[:, :, 0], axis=1) * sa
+    Wb = np.linalg.norm(A[:, :, 1], axis=1) * sb
+    ka = np.maximum(1.0, lam / np.maximum(Wa, 1e-300))
+    kb = np.maximum(1.0, lam / np.maximum(Wb, 1e-300))
+    ea, eb = reach * sa * ka, reach * sb * kb
+    half_u = np.abs(A[:, 0, 0]) * ea + np.abs(A[:, 0, 1]) * eb
+    half_z = np.abs(A[:, 1, 0]) * ea + np.abs(A[:, 1, 1]) * eb
+    u0 = R * np.angle(np.exp(1j * (th - centre)))
+    rb = np.angle(np.exp(1j * (np.radians(bearings) - centre)))
+    ob = np.argsort(rb)
+    rbs = rb[ob]
+    od = np.argsort(depths)
+    ds_ = depths[od]
+    b_lo = np.searchsorted(rbs, (u0 - half_u) / R, side="left")
+    b_hi = np.searchsorted(rbs, (u0 + half_u) / R, side="right")
+    z_lo = np.searchsorted(ds_, cr["z"] - half_z, side="left")
+    z_hi = np.searchsorted(ds_, cr["z"] + half_z, side="right")
+    nbx, nzx = np.maximum(b_hi - b_lo, 0), np.maximum(z_hi - z_lo, 0)
+    cnt = nbx * nzx
+    if cnt.sum() == 0:
+        return out
+    v = np.repeat(np.arange(len(cnt)), cnt)
+    off = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    kbi = b_lo[v] + off // np.maximum(nzx[v], 1)
+    kzi = z_lo[v] + off % np.maximum(nzx[v], 1)
+    bi, zi = ob[kbi], od[kzi]
+    brg = np.radians(bearings[bi])
+    Rv = R[v]
+    xr = np.stack([src[0] + Rv * np.cos(brg), src[1] + Rv * np.sin(brg), depths[zi]], axis=1)
+    wet = depths[zi] < tr["bed"].depth(xr[:, 0] - src[0], xr[:, 1] - src[1])
+    xv = np.stack([cr["x"][v] + src[0], cr["y"][v] + src[1], cr["z"][v]], axis=1)
+    d = xr - xv
+    proj_v = d - t[v] * (_dot(d, rhat[v]) / tr_[v])[:, None]
+    dsc = np.stack([_dot(proj_v, e_th[v]), proj_v[:, 2]], axis=1)
+    det = A[v, 0, 0] * A[v, 1, 1] - A[v, 0, 1] * A[v, 1, 0]
+    okd = np.abs(det) > 1e-12
+    det = np.where(okd, det, 1.0)
+    da = (A[v, 1, 1] * dsc[:, 0] - A[v, 0, 1] * dsc[:, 1]) / det
+    db = (-A[v, 1, 0] * dsc[:, 0] + A[v, 0, 0] * dsc[:, 1]) / det
+    g = (da / (sa[v] * ka[v])) ** 2 + (db / (sb[v] * kb[v])) ** 2
+    keep = wet & okd & (g <= reach * reach)
+    v, bi, zi, xr, d, g = v[keep], bi[keep], zi[keep], xr[keep], d[keep], g[keep]
+    if len(v) == 0:
+        return out
+    w = np.exp(-0.5 * g) / (2.0 * np.pi * ka[v] * kb[v] * (1.0 - np.exp(-0.5 * reach * reach)))   # the cut-off tail
+    p = t[v] / cr["c"][v][:, None]
+    X = np.stack([cr["dxa"][v], cr["dxb"][v], t[v]], axis=2)
+    okJ = np.abs(cr["J"][v]) > 1e-3
+    coef = np.zeros((len(v), 3))
+    if okJ.any():
+        coef[okJ] = np.linalg.solve(X[okJ], d[okJ][..., None])[..., 0]
+    dp = coef[:, 0:1] * cr["dpa"][v] + coef[:, 1:2] * cr["dpb"][v] + coef[:, 2:3] * cr["gu"][v]
+    tau = cr["tau"][v] + _dot(p, d) + 0.5 * _dot(d, dp)
+    a_l = alpha[cr["ray"][v] // nbeta]
+    j_min = lam[v] ** 2 / (sa[v] * sb[v])               # a beam's cross-section held at a wavelength squared
+    amp2 = cr["c"][v] * np.cos(a_l) / (c_s * np.maximum(np.maximum(np.abs(cr["J"][v]), j_min), 1e-300))
+    slant = np.linalg.norm(xr - src, axis=1)
+    amp = np.sqrt(np.minimum(amp2, (ctx["caustic_clip"] / slant) ** 2))
+    a = w * amp * cr["refl"][v] * (1j) ** (cr["nc"][v] % 4)
+    if ctx["reflection_phase"] == "legacy_d36":
+        a = np.conj(a)
+    # join: per receiver and bounce history, delays sorted, a new arrival where the gap exceeds a tenth of a period
+    node = (bi * len(depths) + zi) * len(ranges) + cr["ir"][v]
+    order = np.lexsort((tau, hist[v], node))
+    node, hv, tau, a, v = node[order], hist[v][order], tau[order], a[order], v[order]
+    new = np.ones(len(node), dtype=bool)
+    new[1:] = (node[1:] != node[:-1]) | (hv[1:] != hv[:-1]) | (np.diff(tau) > 0.1 / f)
+    starts = np.flatnonzero(new)
+    grp = np.cumsum(new) - 1
+    mag = np.abs(a)
+    wsum = np.add.reduceat(mag, starts)
+    wdiv = np.where(wsum > 0, wsum, 1.0)
+    tm = np.where(wsum > 0, np.add.reduceat(mag * tau, starts) / wdiv, tau[starts])
+    a_g = np.add.reduceat(a * np.exp(-2j * np.pi * f * (tau - tm[grp])), starts)
+    al = np.add.reduceat(mag * alpha[cr["ray"][v] // nbeta], starts) / wdiv
+    be = np.add.reduceat(mag * beta[cr["ray"][v] % nbeta], starts) / wdiv
+    tv = np.stack([np.add.reduceat(mag * t[v][:, k], starts) for k in range(3)], axis=1)
+    tv /= np.maximum(np.linalg.norm(tv, axis=1), 1e-300)[:, None]
+    ns_, nb_ = cr["ns"][v[starts]], cr["nb"][v[starts]]
+    gnode = node[starts]
+    cuts = np.flatnonzero(np.r_[True, gnode[1:] != gnode[:-1]])
+    for c0, c1 in zip(cuts, np.r_[cuts[1:], len(gnode)]):
+        sl = np.arange(c0, c1)
+        nd = gnode[c0]
+        key = (int(nd) // (len(depths) * len(ranges)), (int(nd) // len(ranges)) % len(depths), int(nd) % len(ranges))
+        out.amplitude[key] = a_g[sl]
+        out.delay[key] = tm[sl]
+        out.source_decl[key] = al[sl]
+        out.source_azim[key] = be[sl]
+        out.receiver_decl[key] = np.arcsin(np.clip(tv[sl, 2], -1.0, 1.0))
+        out.receiver_azim[key] = np.arctan2(tv[sl, 1], tv[sl, 0])
+        out.n_surface[key] = ns_[sl].astype(int)
+        out.n_bottom[key] = nb_[sl].astype(int)
+    return out
 
 
 def _assemble(ctx, V, W, Rk, bi, zi, size):
