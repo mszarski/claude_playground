@@ -967,7 +967,7 @@ headers say what each shows and its limits) and prints, measured here on 2026-12
 bounce: moraine 1.1 dB, medium sand 5.4 dB, limestone 8.1 dB, chalk 9.0 dB per bounce (chalk and limestone lose
 through their slow shear wave; as fluids they would lose under 0.05 dB). The example cast's sound speed by
 Chen-Millero is 0.01-0.31 m/s above Del Grosso, Mackenzie and TEOS-10 (0-1000 m), so its vertical travel time to
-1000 m is 68-82 us shorter; in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
+1000 m is 68-82 us shorter (Leroy et al. 2008, the fifth row of the table, 97 us longer); in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
 Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_examples.py`,
 `test_rain_noise.py`, `test_jensen_seabed_rows.py`, `test_sound_speed_chen_millero.py`; the sources:
 `docs/references/rain_noise_ma_nystuen_lien_2005.md`, `sound_speed_chen_millero_wong_zhu.md`,

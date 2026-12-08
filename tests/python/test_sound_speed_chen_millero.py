@@ -123,6 +123,10 @@ def test_the_its90_refit_moves_the_speed_by_less_than_wong_and_zhus_bound():
     s, t, p = np.meshgrid(np.linspace(0, 40, 9), np.linspace(0, 40, 9), np.linspace(0, 1000, 11), indexing="ij")
     d = eb.chen_millero_sound_speed(t * 1.00024, s, p, scale="ipts68") - eb.chen_millero_sound_speed(t, s, p)
     assert np.max(np.abs(d)) < 0.024, np.max(np.abs(d))   # measured 0.0095 m/s
+    # Their 0.024 m/s compares the two coefficient sets at the same number for t (Figs. 1-2: c_t68 - c_t90 from 0 down to
+    # about -24e-3, read from figure): measured -0.0208 to 0 m/s (sonar-z25q follow-up; the same reading as Del Grosso's)
+    same = eb.chen_millero_sound_speed(t, s, p, scale="ipts68") - eb.chen_millero_sound_speed(t, s, p)
+    assert -0.024 < np.min(same) and np.max(same) <= 1e-12, (np.min(same), np.max(same))
 
 
 def test_formula_choice_pressure_convention_and_range_warning():
