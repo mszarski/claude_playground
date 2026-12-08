@@ -17,10 +17,11 @@ in the request, retries with backoff. OPeNDAP point subset first (--access auto)
 for all sites (only the needed rows kept). Cache: extracted cells only, OUTSIDE the repository (--cache,
 GPUSONAR_WOA_CACHE, default ~/.cache/gpusonar-woa); offline runs read it. An unreachable host is a clear refusal.
 
-TERMS: NCEI says the data are "openly available to the public" and asks for acknowledgment; it does not say derived
-values may be redistributed in a commercial repository. Until the owner rules, the output goes to an overlay outside
-the repository (default <cache>/overlay; use it with GPUSONAR_CONFIG_PATH=<out>); --into-repo writes configs/ and is
-for after the terms are cleared (docs/OPEN_SOURCE.md, docs/tasks/WOA_SITE_PROFILES.md).
+TERMS: NCEI says the data are "openly available to the public" and asks for acknowledgment. The owner ruled on
+2026-12-08 that WOA23 is public domain (a US-government work) and the derived profiles may be committed with the
+acknowledgment, which every written file carries. By default the output goes to an overlay outside the repository
+(<cache>/overlay; use it with GPUSONAR_CONFIG_PATH=<out>); --into-repo writes the repository's configs/ (the derived
+files only: never the cache). docs/OPEN_SOURCE.md, docs/tasks/WOA_SITE_PROFILES.md.
 
 Adding a site: one line in configs/sites.yaml, then
     tools/woa_site_profile.py --site <name> --live
@@ -68,6 +69,7 @@ def _parser():
     p.add_argument("--out", default=None, help="overlay root for environments/ and scenarios/ (default <cache>/overlay)")
     p.add_argument("--into-repo", action="store_true", help="write into the repository's configs/ (only once the data terms are cleared)")
     p.add_argument("--no-scenes", action="store_true", help="write environments only")
+    p.add_argument("--no-twins", action="store_true", help="do not write the <shipped scene>_woa twins of analogue sites (`twin_season`)")
     p.add_argument("--sites", default=None, help="another sites table (default configs/sites.yaml)")
     p.add_argument("--json", default=None, help="also write the per-profile summary as JSON to this path")
     p.add_argument("--timeout", type=float, default=180.0, help="seconds per request (default 180)")
@@ -165,6 +167,13 @@ def main(argv=None) -> int:
             (out_root / "scenarios").mkdir(parents=True, exist_ok=True)
             (out_root / "scenarios" / f"{scene}.yaml").write_text(w.scene_text(scene, env, s, bottoms, lab), encoding="utf-8")
             written.append(f"scenarios/{scene}.yaml")
+        if s.get("analogue_of") and s.get("twin_season") == lab and not args.no_twins:
+            shipped = w.REPO_ROOT / "configs" / "scenarios" / f"{s['analogue_of']}.yaml"
+            twin = f"{s['analogue_of']}_woa"
+            (out_root / "scenarios").mkdir(parents=True, exist_ok=True)
+            (out_root / "scenarios" / f"{twin}.yaml").write_text(
+                w.twin_scene_text(shipped.read_text(encoding="utf-8"), s["analogue_of"], env, s, lab), encoding="utf-8")
+            written.append(f"scenarios/{twin}.yaml")
         summ = w.summary(prof)
         cw = s.get("compare_with")
         names = [cw.get(lab), cw.get("annual")] if isinstance(cw, dict) else [cw]

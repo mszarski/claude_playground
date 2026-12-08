@@ -508,11 +508,17 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
      (`access/metadata/landing-page/bin/iso?id=gov.noaa.nodc:0270533`): `accessLevel: public`, a citation as the use
      constraint, distribution and use liability disclaimers, "electronic downloads of the data are free" (confirmed). No
      NCEI page read says "public domain", `CC0`, or that values derived from the atlas may be redistributed in a
-     commercial product; NOAA's general disclaimer (`www.noaa.gov/disclaimer`) was not reachable. **Until the owner
-     rules, no WOA-derived value is committed**: the fetcher writes into an overlay outside the repository and a test holds
-     `configs/` free of its files. Acknowledgment text to use if they are committed: the citation on the WOA page
-     (`docs/REFERENCES.md`). Requests carry a generic client name only; the CSV fallback streams a global file and keeps
-     only the needed cells' rows, in a cache outside the repository.
+     commercial product; NOAA's general disclaimer (`www.noaa.gov/disclaimer`) was not reachable. The `license` attribute
+     points to an `acknowledgment` attribute that was not found in the file header read; the citation on the WOA page is
+     used instead (`docs/REFERENCES.md`).
+     **The owner's ruling, 2026-12-08: "yes commit the WOA profiles, its public domain".** WOA23 is treated as public
+     domain (a US-government work) and the DERIVED profiles may be committed with the acknowledgment. This is the owner's
+     ruling, not a statement confirmed on an NCEI page. Committed under it: the 20 `configs/environments/woa_*.yaml`
+     files (depth, sound speed, and in the header the WOA T and S of one cell per site and season) and the scenes that use
+     them; each header carries the product, cell, access date, NCEI citation and the acknowledgment
+     (`woa_profiles.ACKNOWLEDGMENT`), held by `tests/python/test_woa_site_profile.py`. Never committed: the fetcher's
+     cache or any raw NCEI file. Requests carry a generic client name only; the CSV fallback streams a global file and
+     keeps only the needed cells' rows, in a cache outside the repository.
    - **Argo Global Data Assembly Centre (`Argo` GDAC, Wong et al. 2020):** `CC BY 4.0` ("These data were collected and made
      freely available by the International Argo Program and the national programs that contribute to it").
    - **GEBCO Bathymetric Grid (`GEBCO` Compilation Group) & `EMODnet` Bathymetry:** `CC0` / public domain (`GEBCO`) and

@@ -1,6 +1,7 @@
 """WOA23 site profiles: the site table, the fetcher ("crawler") with the network mocked, the written environment and
-scene, and the refusals (sonar-pavk). Every value served here is MADE UP (no WOA value is in the repository); one opt-in
-live test (GPUSONAR_WOA_LIVE=1) reads one real cell from www.ncei.noaa.gov into a temporary cache."""
+scene, the refusals, and the committed derived files (sonar-pavk; committed by the owner's ruling of 2026-12-08). Every
+value the mocked service serves is MADE UP; one opt-in live test (GPUSONAR_WOA_LIVE=1) reads one real cell from
+www.ncei.noaa.gov into a temporary cache."""
 import gzip
 import io
 import os
@@ -102,11 +103,64 @@ def test_site_table_has_the_owners_regions_and_the_analogues():
         assert set(b["bottom"]) == {"speed", "density", "attenuation"} and b["mu_db"] < 0
 
 
-def test_no_derived_woa_values_are_committed():
-    """Until the owner clears WOA's terms for a commercial repository (docs/OPEN_SOURCE.md, sonar-pavk), nothing the
-    tool writes is in configs/. When cleared, this test is changed on purpose."""
-    assert not list((ROOT / "configs" / "environments").glob("woa_*.yaml"))
-    assert not list((ROOT / "configs" / "scenarios").glob("*_woa_*.yaml"))
+COMMITTED_ENVS = sorted((ROOT / "configs" / "environments").glob("woa_*.yaml"))
+REGION_SCENES = sorted((ROOT / "configs" / "scenarios").glob("flank_12km_woa_*.yaml"))
+TWINS = sorted((ROOT / "configs" / "scenarios").glob("flank_env_*_woa.yaml"))
+
+
+def test_committed_woa_files_carry_their_source_and_only_the_derived_table():
+    """The owner ruled (2026-12-08) that WOA23 is public domain and the derived profiles may be committed with the
+    acknowledgment. Every committed file names its source and carries nothing beyond the derived profile table."""
+    sites = w.load_sites()["sites"]
+    assert len(COMMITTED_ENVS) == sum(len(w.site_labels(s)) for s in sites.values())
+    for path in COMMITTED_ENVS:
+        text = path.read_text(encoding="utf-8")
+        for needed in ("SOURCE (status: confirmed", "World Ocean Atlas 2023", "cell centre", "access csv on", "Citation: Reagan",
+                       "NCEI Accession 0270533", "Acknowledgment: " + w.ACKNOWLEDGMENT, "OWNER'S RULING of 2026-12-08", "Sound speed: "):
+            assert needed in text, (path.name, needed)
+        env = environment.load_named(path.stem)
+        assert environment.problems([env]) == []
+        table = [ln for ln in text.splitlines() if ln.startswith("#   ") and len(ln.split()) == 5 and ln.split()[1][0].isdigit()]
+        assert len(table) == len(env["profile"]["depth_m"]), path.name          # one T/S row per profile knot, no more
+        assert len(text) < 8000, path.name                                       # small derived file, no raw field
+        assert all(1440.0 < c < 1560.0 for c in env["profile"]["speed_m_s"])
+
+
+def test_the_committed_scenes_load():
+    regions = [n for n, s in w.load_sites()["sites"].items() if s.get("scene")]
+    assert len(REGION_SCENES) == 2 * len(regions) == 12
+    assert {p.stem for p in TWINS} == {"flank_env_winter_sand_200m_woa", "flank_env_summer_mud_60m_woa",
+                                       "flank_env_deep_silt_1000m_woa", "flank_env_gravel_30m_woa"}
+    ref = load_scenario_config("flank_12km", expand=False)
+    for path in REGION_SCENES:
+        cfg = load_scenario_config(path.stem)
+        assert cfg["propagation"]["paths"] == "own" and cfg["environment"]["profile"] is not None
+        mine = load_scenario_config(path.stem, expand=False)
+        for key in ("sonar", "fidelity", "sonar_overrides", "platform", "pings", "scene", "seed", "receiver"):
+            assert mine[key] == ref[key], (path.stem, key)
+    for path in TWINS:
+        shipped = load_scenario_config(path.stem[:-4], expand=False)
+        mine = load_scenario_config(path.stem, expand=False)
+        assert {k for k in mine if mine[k] != shipped.get(k)} == {"name", "environment"}, path.stem   # the water only
+        assert load_scenario_config(path.stem)["environment"]["profile"] is not None
+
+
+def test_committed_profiles_match_what_the_tool_regenerates_from_the_cache():
+    cache = w.cache_dir()
+    if not (cache / "woa23").is_dir():
+        pytest.skip(f"no WOA cache at {cache} (fill it with tools/woa_site_profile.py --all --live)")
+    sites = w.load_sites()["sites"]
+    for path in COMMITTED_ENVS:
+        env = environment.load_named(path.stem)
+        site_name, label = path.stem[len("woa_"):].rsplit("_", 1)
+        s = sites[site_name]
+        try:
+            prof = w.site_profile(float(s["lat"]), float(s["lon"]), water_depth_m=float(s["water_depth_m"]),
+                                  season=None if label == "annual" else label, allow_network=False)
+        except w.WoaUnavailable as exc:
+            pytest.skip(str(exc))
+        assert env["profile"]["depth_m"] == pytest.approx(prof["depth_m"])
+        assert env["profile"]["speed_m_s"] == pytest.approx(prof["speed_m_s"], abs=0.006)
 
 
 # --- grid and seasons ------------------------------------------------------------------------------------------------
@@ -195,7 +249,7 @@ def test_no_valid_cell_is_an_error(tmp_path):
 def test_cache_and_output_refuse_the_repository(tmp_path):
     with pytest.raises(w.WoaError, match="inside the repository"):
         w.cache_dir(ROOT / "woa_cache")
-    with pytest.raises(w.WoaError, match="owner clears"):
+    with pytest.raises(w.WoaError, match="--into-repo"):
         w.output_root(ROOT / "configs")
     assert w.output_root(ROOT / "configs", into_repo=True) == ROOT / "configs"
     assert w.output_root(tmp_path / "o") == tmp_path / "o"
@@ -224,6 +278,7 @@ def test_written_environment_and_scene_load(tmp_path):
         (out / "environments").mkdir(parents=True, exist_ok=True)
         text = w.environment_text(env, prof, site=site, bottoms=t["bottoms"], label=label)
         assert "status: confirmed" in text and "cell centre" in text and "FALLBACK" in text and w.CSV_URL in text
+        assert w.ACKNOWLEDGMENT in text
         (out / "environments" / f"{env}.yaml").write_text(text)
         (out / "scenarios").mkdir(parents=True, exist_ok=True)
         scene = w.scene_name("testsite", label)

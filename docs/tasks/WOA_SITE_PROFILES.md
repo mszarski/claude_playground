@@ -7,15 +7,15 @@ site.
 
 ## What is not done or not cleared (first)
 
-- **No derived WOA value is committed.** The NCEI pages read on 2026-12-08 say the data "are openly available to the
-  public" and ask that their use be acknowledged (the files' `license` attribute; the WOA23 metadata record gives
-  `accessLevel: public`, a citation as its use constraint and two liability disclaimers). None of them says that
-  values derived from the atlas may be redistributed in a commercial repository, and NOAA's general disclaimer page
-  (`www.noaa.gov`) was not reachable from this session. The repository's earlier line "US Government work (public
-  domain / `CC0`)" (`docs/OPEN_SOURCE.md` Sec. 3.15) was not found on any NCEI page: `unconfirmed`. Until the owner
-  rules, the fetcher writes into an overlay directory OUTSIDE the repository, and
-  `tests/python/test_woa_site_profile.py::test_no_derived_woa_values_are_committed` holds that no `woa_*` environment or
-  `*_woa_*` scene is under `configs/`.
+- **Committed by the owner's ruling, not by an NCEI statement.** The NCEI pages read on 2026-12-08 say the data "are
+  openly available to the public" and ask that their use be acknowledged (the files' `license` attribute; the WOA23
+  metadata record gives `accessLevel: public`, a citation as its use constraint and two liability disclaimers). None of
+  them says "public domain" or speaks of commercial redistribution; NOAA's general disclaimer page (`www.noaa.gov`) was
+  not reachable. The owner ruled the same day: "yes commit the WOA profiles, its public domain" (a US-government work;
+  `docs/OPEN_SOURCE.md` Sec. 3.15). The derived files are committed with the acknowledgment
+  (`woa_profiles.ACKNOWLEDGMENT`); the `acknowledgment` attribute the licence line points to was not found in the file
+  header read, so the WOA page's citation stands in for it. The cache and raw NCEI files are never committed.
+- **No scene was simulated at full size on this machine** (one core); the 12 km study on these scenes is a GPU job.
 - **The OPeNDAP subset path is `unconfirmed`.** NCEI's ocean THREDDS server (`/thredds-ocean/`) did not answer from this
   machine on 2026-12-08 (the WOA page notes a move of NCEI's data to the cloud with access portals unavailable). The
   fetcher tries it once a process (`--access auto`) with a 20 s limit and then reads the season's CSV: one whole global
@@ -66,7 +66,7 @@ Politeness: one request at a time with a pause between, the client name `woa-pro
 request, three tries with backoff on a timeout or a 429/5xx, and then a refusal that names the host ("sorry, nothing
 written", exit 3). Without `--live` only the cache is read.
 
-## Cache and overlay (nothing in the repository)
+## Cache and overlay
 
 - Cache: `GPUSONAR_WOA_CACHE` or `--cache`, default `~/.cache/gpusonar-woa`; a directory inside the repository is
   refused. It holds one small JSON file per field (the candidate cells' columns, the depth list, the file title, URL,
@@ -79,7 +79,8 @@ written", exit 3). Without `--live` only the cache is read.
 
 1. Add one line to `configs/sites.yaml` (name, title, lat, lon, water_depth_m, bottom, seasons; `scene: true` for a
    12 km scene; `compare_with` the illustrative environment it would replace).
-2. `python3 tools/woa_site_profile.py --site <name> --live` (add `--out <dir>` to choose the overlay).
+2. `python3 tools/woa_site_profile.py --site <name> --live --into-repo` (or `--out <dir>` for an overlay outside the
+   repository); commit only the written `woa_*` environment and scene files.
 3. Read the header's `FALLBACK` line, if any, and the printed summary. A point not worth a table line:
    `--lat <deg> --lon <deg> --water-depth <m> --name <name> [--month 8]`.
 
@@ -94,3 +95,16 @@ Regions the owner named, summer and winter, each with a scene: `boston_mass_bay`
 
 Tests: `tests/python/test_woa_site_profile.py` (made-up values served by a mocked NCEI; `GPUSONAR_WOA_LIVE=1` runs one
 live fetch of one cell).
+
+## What is committed (2026-12-08)
+
+- 20 environments `configs/environments/woa_<site>_<season>.yaml` (all sites of the table, their seasons).
+- 12 scenes `configs/scenarios/flank_12km_woa_<site>_<season>.yaml` (the six region sites, summer and winter).
+- 4 twins of the shipped site scenes with the analogue's WOA water (`twin_season` in the table; the analogue choice is
+  ours; every line but `name` and `environment` is the shipped scene's): `configs/scenarios/flank_env_winter_sand_200m_woa.yaml`
+  (Celtic Sea, winter), `configs/scenarios/flank_env_summer_mud_60m_woa.yaml` (New England Mud Patch, summer; 75 m of water
+  there), `configs/scenarios/flank_env_deep_silt_1000m_woa.yaml` (Sydney slope, summer),
+  `configs/scenarios/flank_env_gravel_30m_woa.yaml` (Dover Strait, winter). The shipped scenes are unchanged.
+- `test_woa_site_profile.py` holds that every committed `woa_*` file carries its source header and acknowledgment and only
+  the derived table, that the 16 scenes load, and (with a filled cache, `GPUSONAR_WOA_CACHE`) that each committed profile
+  is what the tool regenerates.

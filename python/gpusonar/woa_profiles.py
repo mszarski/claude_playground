@@ -22,9 +22,11 @@ Cache: the extracted cell columns only, as small JSON files under a directory OU
 (`allow_network=False`) everything is served from it, and a missing cell is a polite refusal naming what is missing.
 
 Licence (docs/OPEN_SOURCE.md, sonar-pavk): the NCEI pages read on 2026-12-08 say the data are "openly available to the
-public" and ask for acknowledgment; they do NOT state that derived values may be redistributed in a commercial
-repository. Until the owner rules, NO derived profile is committed: the tool writes into an overlay directory
-(`GPUSONAR_CONFIG_PATH`) and refuses the repository's own `configs/` unless `into_repo=True`.
+public" and ask for acknowledgment; they do not themselves say "public domain" or speak of commercial redistribution.
+The OWNER'S RULING of 2026-12-08: WOA23 is public domain (a US-government work) and the derived profiles may be
+committed with the acknowledgment (`ACKNOWLEDGMENT`). The tool writes into an overlay directory by default
+(`GPUSONAR_CONFIG_PATH`); `into_repo=True` writes the repository's `configs/`. Only the derived files are committed,
+never the cache or a raw NCEI file.
 """
 
 from __future__ import annotations
@@ -53,9 +55,12 @@ PRODUCT = "World Ocean Atlas 2023 (WOA23), NOAA NCEI"
 PRODUCT_CITATION = ("Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; "
                     "Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. "
                     "NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533")
-PRODUCT_LICENCE = ("NCEI file attribute `license`: \"These data are openly available to the public. Please acknowledge the use of "
-                   "these data with the text given in the acknowledgment attribute.\" (read 2026-12-08); no statement on "
-                   "commercial redistribution of derived values found on the NCEI pages")
+PRODUCT_LICENCE = ("public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the "
+                   "acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): \"These data are openly "
+                   "available to the public. Please acknowledge the use of these data with the text given in the acknowledgment "
+                   "attribute.\" (no such attribute was found in the file header read; the WOA page's citation is used)")
+ACKNOWLEDGMENT = ("Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information "
+                  "(NCEI Accession 0270533); cited as NCEI asks on the WOA page")
 CSV_URL = ("https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/"
            "woa23_{period}_{v}{tt:02d}an{gg}.csv.gz")
 OPENDAP_URL = ("https://www.ncei.noaa.gov/thredds-ocean/dodsC/woa23/DATA/{var}/netcdf/{period}/{grid}/"
@@ -538,6 +543,7 @@ def environment_text(name: str, prof: dict, *, site: dict | None = None, bottoms
         f"#   (this field: {src['urls'][0]}).",
         f"#   Citation: {src['citation']}.",
         f"#   Terms: {src['licence']}.",
+        f"#   Acknowledgment: {ACKNOWLEDGMENT}.",
         f"# Sound speed: {eq} (ours: the conversion). {prof['bottom_note'][0].upper() + prof['bottom_note'][1:]}.",
         "# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu",
         f"# below are WOA's at {HULL_DEPTH_M:g} m and give absorption only; geometry uses the profile. WOA has no bottom type.",
@@ -615,15 +621,34 @@ environment_overrides:
 
 def output_root(out=None, into_repo: bool = False, cache=None) -> pathlib.Path:
     """Where environments/ and scenarios/ are written: an overlay tree (use it with GPUSONAR_CONFIG_PATH). The
-    repository's configs/ only with `into_repo` (after the owner has cleared the data's terms)."""
+    repository's configs/ only with `into_repo` (the owner cleared the terms on 2026-12-08)."""
     root = pathlib.Path(out).expanduser().resolve() if out else cache_dir(cache) / "overlay"
     inside = root == REPO_ROOT or REPO_ROOT in root.parents
     if inside and not into_repo:
-        raise WoaError(f"{root} is inside the repository: derived WOA values are not committed until the owner clears the terms "
-                       "(docs/OPEN_SOURCE.md, sonar-pavk); write to an overlay outside it, or pass --into-repo once cleared")
+        raise WoaError(f"{root} is inside the repository: pass --into-repo to write the repository's files on purpose "
+                       "(the derived profiles only; docs/OPEN_SOURCE.md, sonar-pavk)")
     return root
 
 
 def site_labels(site: dict) -> list:
     """The seasons (or 'annual') a site is fetched for."""
     return list(site.get("seasons") or ["summer", "winter"])
+
+
+def twin_scene_text(shipped_text: str, shipped_name: str, env: str, site: dict, label: str) -> str:
+    """A shipped site scene with its environment replaced by the WOA analogue's (`env`): every other line as shipped."""
+    out, replaced = [], False
+    header = [f"# {shipped_name} with the water of a real place: {site.get('title') or site['name']}, {label}, WOA23 climatological",
+              f"# profile (configs/environments/{env}.yaml, whose header names the source). The analogue choice is OURS (configs/sites.yaml).",
+              f"# Every other line is {shipped_name}'s. Water depth {float(site['water_depth_m']):g} m and the bed are the analogue site's (the",
+              "# bed: the shipped scene's textbook values). Written by tools/woa_site_profile.py (twin_season; sonar-pavk). The shipped header:"]
+    for line in shipped_text.splitlines():
+        if line.startswith("name: "):
+            line = f"name: {shipped_name}_woa"
+        elif line.startswith("environment: "):
+            line = f"environment: {{base: {env}, absorption: ainslie_mccolm, water_depth_known: false}}"
+            replaced = True
+        out.append(line)
+    if not replaced:
+        raise WoaError(f"{shipped_name}: no one-line `environment:` to replace")
+    return "\n".join(header + out) + "\n"

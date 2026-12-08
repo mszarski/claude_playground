@@ -12,7 +12,8 @@
 # of `bottoms`), seasons (local seasons to fetch: summer, winter, spring, autumn, annual; a southern site's summer is WOA's
 # Jan-Mar field), scene (true: also write a flank_12km-style scene), analogue_of (the shipped scene whose stated setting
 # this site stands for), compare_with (the illustrative environment the fetched profile would replace: a name, or
-# {season: name}), note.
+# {season: name}), twin_season (the season whose profile also gets a `<analogue_of>_woa` twin of the shipped scene),
+# note.
 bottoms:
   # The textbook beds of the shipped scenes (not measurements), with the Lambert strength each of those scenes types.
   sand: {bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}, mu_db: -27.0, from: "flank_12km, flank_env_winter_sand_200m"}
@@ -41,16 +42,16 @@ sites:
      note: "eastern basin: the warmest, saltiest water of the Mediterranean"}
   # --- real-world analogues of the shipped site scenes' stated settings (the choice is OURS) --------------------------
   - {name: celtic_sea_outer_shelf, title: "Celtic Sea outer shelf", lat: 48.60, lon: -9.20, water_depth_m: 200.0, bottom: sand, seasons: [winter],
-     analogue_of: flank_env_winter_sand_200m, compare_with: winter_200m_sand_profile,
+     analogue_of: flank_env_winter_sand_200m, twin_season: winter, compare_with: winter_200m_sand_profile,
      note: "analogue of 'winter, 200 m, sand': the sandy outer shelf of the Celtic Sea, mixed in winter"}
   - {name: new_england_mud_patch, title: "New England Mud Patch", lat: 40.45, lon: -70.60, water_depth_m: 75.0, bottom: mud, seasons: [summer],
-     analogue_of: flank_env_summer_mud_60m, compare_with: summer_60m_mud_profile,
+     analogue_of: flank_env_summer_mud_60m, twin_season: summer, compare_with: summer_60m_mud_profile,
      note: "analogue of 'summer, 60 m, mud': the muddy shelf south of New England, strong summer thermocline (75 m there, not 60)"}
   - {name: sydney_slope, title: "Tasman slope off Sydney", lat: -33.85, lon: 151.80, water_depth_m: 1000.0, bottom: silt, seasons: [summer, winter],
-     analogue_of: flank_env_deep_silt_1000m, compare_with: slope_1000m_silt_profile,
+     analogue_of: flank_env_deep_silt_1000m, twin_season: summer, compare_with: slope_1000m_silt_profile,
      note: "analogue of '1000 m, silt, slope with a thermocline': the continental slope east of Sydney"}
   - {name: dover_strait, title: "Eastern English Channel (Dover Strait approaches)", lat: 50.60, lon: 1.20, water_depth_m: 30.0, bottom: gravel, seasons: [summer, winter],
-     analogue_of: flank_env_gravel_30m, compare_with: coastal_12c,
+     analogue_of: flank_env_gravel_30m, twin_season: winter, compare_with: coastal_12c,
      note: "analogue of 'very shallow, 30 m, gravel, isovelocity': tide-mixed gravel floor of the eastern Channel"}
   - {name: northern_north_sea, title: "Northern North Sea", lat: 58.50, lon: 1.00, water_depth_m: 100.0, bottom: sand, seasons: [summer, winter],
      analogue_of: flank_12km, compare_with: shelf_100m_sand_12c,
