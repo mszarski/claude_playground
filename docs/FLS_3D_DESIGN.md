@@ -126,7 +126,7 @@ is today's bit for bit (`tests/python/test_fls3d_profile.py`).
 
 ---
 
-## 7. A Classic Mills Cross for the FLS Sonars (`sonar-v3at`): wide and narrow modes BUILT 2026-12-04; coded mode not built
+## 7. A Classic Mills Cross for the FLS Sonars (`sonar-v3at`): wide and narrow modes BUILT 2026-12-04; coded mode built opt-in (SIM-2, Sec. 7.7)
 
 Written 2026-12-04 at the owner's request ("why isn't the fls scene a mills cross?"; then: a classic Mills cross for
 the FLS sonars, a vertical transmit line crossed with the existing horizontal receive line, wide by default, narrow
@@ -148,7 +148,8 @@ a tilted element. (3) The sonar's configured source level is its default beam's 
 the line is 12.04 dB below the whole line; a real line's drive limit and mutual impedance are not modelled. (4) Narrow mode's elevation assumes the same scatterer in a pixel on every ping of a cycle: a target or
 platform that moves between pings smears it (measured below); the profile correction takes the narrow-mode depth per
 target in the measurement tool and per pixel in `fan_image`, but no chain or gallery runs narrow mode. (5) Coded
-transmit (Sec. 7.5) is not built (`sonar-j530`): the config refuses several beams a ping or a per-beam waveform.
+transmit (Sec. 7.5) was not built in `sonar-v3at`; it is built opt-in since SIM-2 (`sonar-j530`, Sec. 7.7). A list
+schedule entry of several beams and a per-beam `waveform` key are still refused.
 
 **Config** (`python/gpusonar/transmit_beams.py`, `docs/CONFIGURATION.md`): `transmit.line {axis, count, pitch}`,
 `transmit.beams [{id, steer_deg, elements: {first, count}, beamwidth_el_deg, waveform}]`, `transmit.schedule [[id],
@@ -390,3 +391,79 @@ unconfirmed:
 The source-level line is a reminder, not a design: driving a quarter of the line with the same per-element drive
 gives a quarter of the pressure on axis (about 12 dB less source level; ours), which the link budget of
 `docs/DESIGN.md` would have to absorb or the drive raise.
+
+### 7.7 Coded transmit, the sub-aperture level law and one-ping elevation: BUILT opt-in (SIM-2: `sonar-j530`, `sonar-dzz8`, `sonar-il2r`)
+
+**Worse, approximate or not done first.** (1) **`up_down_chirp` misses the playbook's 0.4 deg on targets far off the
+beam pair's centre:** on the moving-AUV acceptance case below the two outer targets (7.6 dB down in one beam) read
+1.1 to 1.4 deg off (ours, measured): the other beam's sweep leaks through the matched filter about -24 dB re its own
+peak (measured 0.00346 against 0.0548 at `B T = 200`; the rule of thumb `-10 log10(B T)` gives -23 dB), 16 dB re the
+weak beam's level, and moves the level ratio by up to 1.4 dB. The centre target is within 0.04 deg. (2) **LFM
+range-Doppler coupling separates up and down sweeps in range on a moving platform** (about +-0.12 m at 2 m/s and
+120 kHz, 10 ms, 20 kHz; ours): narrow mode's pixel then holds one beam's peak and the other's skirt (5 to 15 deg
+errors), so `up_down_chirp` needs `narrow_elevation(cell=(15, 1))` (a per-beam maximum over +-0.3 m). Subband beams
+sweep the same way and shift together. (3) An element carrying M beams at once has up to M times one beam's peak
+drive: amplifier and projector limits, and mutual coupling, are not modelled. (4) Reverberation per coded beam reuses
+the generator state of the first (one realisation of the scatterers for every beam; ours); its strength and
+absorption are taken at the sonar's band centre, not each sub-band's. (5) A coded ping refuses the projector's direct
+path and receiver overload, cross-ping ghosts and `beam_floor_db`; only an analytic `lfm` transmit is coded; a coded
+beam must state its width or take its aperture's (`beamwidth_el_deg: transmit` is refused). (6) No shipped sonar or
+scene uses coded mode or `physical` levels; nothing moved (bit for bit, below). Metal: the coded loop calls the
+existing synthesis once per beam and adds no kernel (the shader is still unrun on Apple hardware).
+
+**Config** (`python/gpusonar/transmit_beams.py`). `transmit.schedule: {mode: coded, coding: subband | up_down_chirp,
+beams: [ids], guard_fraction: 0.1, window_alpha: 0.25}` sends the listed beams in ONE ping. `subband` cuts the LFM
+band into M equal sub-bands, beam m (in the listed order) sweeping sub-band m less a guard of `guard_fraction` of it
+(half at each edge) with a Tukey window of `window_alpha` (both ours): `fls_120k_cross`'s 110-130 kHz gives
+110.25-114.75, 115.25-119.75, 120.25-124.75 and 125.25-129.75 kHz, range resolution `c / (2 B_sub)` = 0.17 m instead
+of 0.0375 m. `up_down_chirp` (M = 2) sweeps the full band up for beam 0 and down for beam 1 with the sonar's window:
+full resolution, the leakage of (1). The record keeps the sonar's own waveform and an unsteered carrier beam block
+(`id: coded`); the beam table goes into `metadata.extra_json` `gpusonar.transmit_coded` (id, steer, width at the beam's
+band centre, body-frame boresight and line axis, elements, level, shading, waveform): no schema change (1.1.0).
+`transmit.subaperture_level_mode: physical` (default `configured`) adds the coherent gain of a beam's amplitude
+`shading` to the level rule: `20 log10((n g) / (n_d g_d))`, `g = (1/N) sum_n w_n`, 1 uniform and exactly 0.5 for the
+periodic Hann window (-6.02 dB; ours from the window, and the same 0.50 as Harris 1978 Proc. IEEE 66(1) Table 1,
+unconfirmed: not reread). A quarter-length unshaded sub-line stays -12.04 dB in both modes. A `shading: hann` beam
+without a stated width takes `1.44 lambda / L` (Harris 1978 Table 1's 3-dB width, 1.44 bins against the uniform 0.89;
+unconfirmed, not reread); the synthesized and fitted pattern stays the uniform line's sinc at that width (ours).
+
+**Hann narrow-beam table** (`fls_120k_cross`, 24 x 5.288 mm, 120 kHz band centre, 1500 m/s; ours, from the rules above):
+
+| Beam | Driven elements | Shading | -3 dB width | Level re the whole line, `configured` | `physical` |
+| --- | --- | --- | --- | --- | --- |
+| whole line | 24 | uniform | 5.00 deg | 0 dB | 0 dB |
+| whole line | 24 | hann | 8.13 deg | 0 dB | -6.02 dB |
+| quarter line | 6 | uniform | 20.0 deg | -12.04 dB | -12.04 dB |
+| quarter line | 6 | hann | 32.5 deg | -12.04 dB | -18.06 dB |
+
+Per-beam link budget: each beam's echo level is the sonar equation of `docs/DESIGN.md` with that beam's source level
+(the table) and its pattern towards the target; a coded ping adds no level, and the matched filter of a sub-band has
+`1 / M` of the band at the same duration (the same energy per beam, the same output SNR in white noise; range
+resolution `M / (1 - guard)` coarser).
+
+**Simulation** (`python/gpusonar/sim/simulator.py`): a coded ping synthesizes every beam's echoes (and reverberation
+items) into the one record, calling the synthesis once per beam with the record made that beam's (waveform, level,
+transmit element and beam block: `transmit_beams.apply_coded_beam`) and putting the carrier back after. Both engines
+(NumPy eigenrays and pairing against C++: 0 difference measured on the subband case), host; the CUDA comparison is in
+`tests/python/test_mills_cross.py` and waits for the GPU job.
+
+**Imaging** (`python/gpusonar/recon/mills_cross.py`): `coded_records(record)` gives one copy of the ping per beam and
+`coded_images(record, ranges, bearings)` images each with its own replica; `narrow_elevation(coded_images(...),
+coded_records(record))` fits the beams' levels as for a cycle, from one ping.
+
+**Accuracy on a moving AUV, one coded ping against a four-ping cycle** (ours, measured, `fls_120k_cross`, 2 m/s surge,
+5 deg/s yaw, three points 50 m away at 2, 10 and 18 m depth = -9.3, -0.1, +9.1 deg, noise free;
+`test_coded_single_ping_recovers_elevation_on_a_moving_turning_auv`):
+
+| Method | Pings | Worst elevation error |
+| --- | --- | --- |
+| coded `subband`, M = 4 (n1..n4) | 1 | 0.35 deg (pings 0 and 3) |
+| coded `up_down_chirp`, M = 2 (20 deg beams at +-6 deg), `cell=(15, 1)` | 1 | 0.04 deg centre target, 1.41 deg outer targets |
+| narrow cycle n1..n4, each ping on its own fan (no ownship compensation) | 4 | 17.8 deg |
+
+`cycle_images` (the world-fixed fan of Sec. 7.0) takes the platform's own motion out of a cycle; a target's own motion
+between pings it does not (Sec. 7.0 (4)). A coded ping has neither.
+
+**What did not move.** No shipped config uses `mode: coded`, `subaperture_level_mode` or `shading`; the records of
+`fls_120k_cross_narrow_avoidance` (4 pings), `fls_120k_transit` (2 pings), `buried_cylinder` and `buried_objects`
+on both engines are bit-for-bit those of the base commit (sha256 of samples and `extra_json`, ours).
