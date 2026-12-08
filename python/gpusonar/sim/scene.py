@@ -561,7 +561,22 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
         elif kind == "mesh":
             from .targets import MeshTarget
             cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
-            scene.add_target(MeshTarget.from_config(item, rng), item.get("label", "mesh"), cast_sh)
+            target = MeshTarget.from_config(item, rng)
+            scene.add_target(target, item.get("label", "mesh"), cast_sh)
+            diffuse = item.get("diffuse")
+            if diffuse:
+                # Opt-in rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets
+                # beside its specular Kirchhoff facets. They are hidden by the mesh itself when it
+                # casts shadows (cast_shadow), and a facet turned away from a path returns nothing.
+                from .mesh_targets import mesh_surface_points
+                if not target.is_static():
+                    raise ValueError("mesh diffuse: for meshes that do not move")
+                origin, rot, _, _ = target.pose(0.0)
+                world = target.mesh_shape.mesh.transformed(origin=origin, rotation=rot)
+                d_density = float(diffuse.get("density", 5000.0))
+                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)))
+                scene.add_surface(pts, nrm, float(diffuse.get("mu_db", -20.0)), d_density,
+                                  item.get("label", "mesh"), rng=rng)
         elif kind == "seafloor":
             mu = item.get("lambert_mu_db")
             sediment = None
