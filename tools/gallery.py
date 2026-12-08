@@ -115,6 +115,26 @@ def bed_z(cfg) -> float:
     return float(cfg["environment"]["water_depth"])
 
 
+# SAS figures (sonar-2djs, display only): dB re the seabed's mean intensity, not its median. On a sparse seabed the
+# median sits in the sidelobe floor (27 dB under the mean at 30 per square metre, docs/tasks/SAS_IMAGE_QUALITY.md
+# section 3), so a median-scaled figure lifted the bed's own mean to +14 to +46 dB and saturated it; on developed
+# speckle the mean is 1.6 dB over the median (Rayleigh). Bright objects are left out of the mean: pixels over
+# SEABED_BRIGHT times the median (a developed exponential bed has a fraction exp(-20 ln 2), about 1e-6, of its pixels
+# there; ours). The metrics (`object_over_median_db`) keep their median reference.
+SEABED_BRIGHT = 20.0
+SAS_DB_RANGE = (-20.0, 25.0)          # dB re seabed mean on the SAS figures (ours): the bed in the middle of the grey scale
+
+
+def seabed_mean(power, covered=None):
+    """Mean intensity of the seabed in an SAS image: the pixels in `covered` (default: those the beams reached,
+    power > 0) below SEABED_BRIGHT times their median."""
+    p = np.asarray(power)[covered] if covered is not None else np.asarray(power).ravel()
+    p = p[p > 0]
+    if not len(p):
+        return 1.0
+    return float(p[p < SEABED_BRIGHT * np.median(p)].mean())
+
+
 def object_levels(scene, power, to_pixel, median=None):
     """Mean image power over each labelled object's scatterers, in dB over the image median."""
     median = float(np.median(power)) if median is None else float(median)
@@ -244,19 +264,21 @@ def run_sas(name, cfg, backend, quick):
         return [(a, b) if 0 <= a < len(x) and 0 <= b < len(y) else None for a, b in zip(i, j)]
 
     metrics["object_over_median_db"] = object_levels(result.scene, best, to_pixel)
-    ref = np.median(panels["True motion"])
+    ref = seabed_mean(panels["True motion"])
+    metrics["seabed_mean_over_median_db"] = float(db(ref, np.median(panels["True motion"])))
+    lo, hi = SAS_DB_RANGE
     fig, axes = plt.subplots(1, len(panels), figsize=(4.6 * len(panels), 5.2), sharey=True, constrained_layout=True)
     for ax, (title, im) in zip(np.atleast_1d(axes), panels.items()):
-        m = ax.imshow(db(im, ref), extent=[y[0], y[-1], x[-1], x[0]], cmap="gray", vmin=-15, vmax=30, aspect="equal")
+        m = ax.imshow(db(im, ref), extent=[y[0], y[-1], x[-1], x[0]], cmap="gray", vmin=lo, vmax=hi, aspect="equal")
         ax.set_title(title)
         ax.set_xlabel("ground range y (m)")
     np.atleast_1d(axes)[0].set_ylabel("along track x (m)")
-    fig.colorbar(m, ax=axes, label="dB re median seafloor", shrink=0.85)
+    fig.colorbar(m, ax=axes, label="dB re seabed mean", shrink=0.85)
     fig.suptitle(f"{name}: {len(records)} pings, {len(result.scene)} scatterers, motion unknown to navigation (simulated)")
     order = [k for k in ("Navigation only", "Estimated motion", "True motion") if k in panels]
-    anim = dict(frames=[shrink(np.clip(db(panels[k], ref), -15, 30)) for k in order],
+    anim = dict(frames=[shrink(np.clip(db(panels[k], ref), lo, hi)) for k in order],
                 titles=[f"{name}: {k.lower()}" for k in order], extent=[y[0], y[-1], x[-1], x[0]], origin="upper",
-                xlabel="ground range y (m)", ylabel="along track x (m)", vmin=-15, vmax=30)
+                xlabel="ground range y (m)", ylabel="along track x (m)", vmin=lo, vmax=hi)
     return fig, metrics, anim
 
 
@@ -275,23 +297,26 @@ def run_rail(name, cfg, backend, quick):
         return [(a, b) if 0 <= a < len(x) and 0 <= b < len(y) else None for a, b in zip(i, j)]
 
     levels = object_levels(result.scene, power, to_pixel)
+    ref = seabed_mean(power)
+    lo, hi = SAS_DB_RANGE
     fig, ax = plt.subplots(figsize=(8.5, 5.5), constrained_layout=True)
-    m = ax.imshow(db(power, np.median(power)).T, extent=[x[0] * 100, x[-1] * 100, y[-1], y[0]], cmap="gray",
-                  vmin=-10, vmax=40, aspect="auto")
+    m = ax.imshow(db(power, ref).T, extent=[x[0] * 100, x[-1] * 100, y[-1], y[0]], cmap="gray",
+                  vmin=lo, vmax=hi, aspect="auto")
     ax.invert_yaxis()
     ax.set_xlabel("along the rail (cm)")
     ax.set_ylabel("ground range (m)")
     ax.set_title(f"{name}: {cfg['sonar']}, {len(records)} pings, {len(result.scene)} scatterers (simulated)")
-    fig.colorbar(m, ax=ax, label="dB re image median", shrink=0.8)
+    fig.colorbar(m, ax=ax, label="dB re seabed mean", shrink=0.8)
     coarse = points[::2, ::2]
     frames, titles = [], []
     for k in np.linspace(len(records) / 6, len(records), 6).astype(int):
         part = np.abs(recon.sas_image(records[:k], coarse, interp="linear", backend=backend)) ** 2
-        frames.append(np.clip(db(part, np.median(power)), -10, 40).T)
+        frames.append(np.clip(db(part, ref), lo, hi).T)
         titles.append(f"{name}: first {k} of {len(records)} pings ({k * 0.2:.1f} cm of rail)")
     anim = dict(frames=frames, titles=titles, extent=[x[0] * 100, x[-1] * 100, y[0], y[-1]], aspect="auto",
-                xlabel="along the rail (cm)", ylabel="ground range (m)", vmin=-10, vmax=40)
+                xlabel="along the rail (cm)", ylabel="ground range (m)", vmin=lo, vmax=hi)
     return fig, {"scatterers": len(result.scene), "pings": len(records), "object_over_median_db": levels,
+                 "seabed_mean_over_median_db": float(db(ref, np.median(power))),
                  "sharpness": sharpness(power)}, anim
 
 
@@ -1269,9 +1294,12 @@ def run_sas_survey(name, cfg, backend, quick):
                                        backend=backend)) ** 2
         covered = power > 0                                   # pixels this leg's beams reached
         median = float(np.median(power[covered]))
+        ref = seabed_mean(power, covered)                     # the figures' 0 dB (display only)
+        lo, hi = SAS_DB_RANGE
         side = float(np.sign(np.mean([r.rx_positions().mean(axis=0)[1] for r in recs]) - 50.0))
         m_leg = {"sonar_side": "y below" if side < 0 else "y above", "covered_fraction": float(covered.mean()),
-                 "object_over_median_db": object_levels(result.scene, power, to_pixel, median)}
+                 "object_over_median_db": object_levels(result.scene, power, to_pixel, median),
+                 "seabed_mean_over_median_db": float(db(ref, median))}
         if "speckle" in p:
             x0, x1, y0, y1 = p["speckle"]
             bare = power[(X > x0) & (X < x1) & (Y > y0) & (Y < y1)]
@@ -1293,7 +1321,7 @@ def run_sas_survey(name, cfg, backend, quick):
             m_leg["far_strip_over_near_strip_db"] = float(db(power[north & covered].mean(), power[south & covered].mean())
                                                           * (1.0 if side < 0 else -1.0))
         metrics["legs"][f"leg_{leg + 1}"] = m_leg
-        m = ax.imshow(db(power, median), extent=[y[0], y[-1], x[-1], x[0]], cmap="gray", vmin=-12, vmax=30,
+        m = ax.imshow(db(power, ref), extent=[y[0], y[-1], x[-1], x[0]], cmap="gray", vmin=lo, vmax=hi,
                       aspect="equal", interpolation="nearest")
         ax.invert_yaxis()
         heading = cfg["platform"]["legs"][leg]["heading_deg"]
@@ -1301,7 +1329,7 @@ def run_sas_survey(name, cfg, backend, quick):
         ax.set_xlabel("y (m)")
         if full_res is None:
             # Crops of leg 1 at the pixel the image was formed on: nothing is resampled for display.
-            full_res = np.clip(db(power, median), -12, 30)
+            full_res = np.clip(db(power, ref), lo, hi)
             masks = result.scene.label_masks()
             for za, (label, side_m) in zip(zoom_axes, p["zoom"]):
                 pts_l = result.scene.positions[masks[label]]
@@ -1311,7 +1339,7 @@ def run_sas_survey(name, cfg, backend, quick):
                 n_px = int(side_m / pixel)
                 i0, j0 = int(np.clip(i0, 0, len(x) - n_px)), int(np.clip(j0, 0, len(y) - n_px))
                 crop = full_res[i0:i0 + n_px, j0:j0 + n_px]
-                za.imshow(crop, extent=[y[j0], y[j0 + n_px - 1], x[i0 + n_px - 1], x[i0]], cmap="gray", vmin=-12, vmax=30,
+                za.imshow(crop, extent=[y[j0], y[j0 + n_px - 1], x[i0 + n_px - 1], x[i0]], cmap="gray", vmin=lo, vmax=hi,
                           aspect="equal", interpolation="nearest")
                 za.invert_yaxis()
                 za.set_title(f"Leg 1, {label}: {side_m:g} m x {side_m:g} m at {pixel * 100:g} cm pixels", fontsize=9)
@@ -1326,12 +1354,12 @@ def run_sas_survey(name, cfg, backend, quick):
             for k in np.linspace(len(recs) / 8, len(recs), 8).astype(int):
                 part = np.abs(recon.sas_image(recs[:k], coarse, interp="linear", fov_factor=1.6, directivity_weight=True, replica_window="hamming",
                                               backend=backend)) ** 2
-                frames.append(shrink(np.clip(db(part, median), -12, 30)))
+                frames.append(shrink(np.clip(db(part, ref), lo, hi)))
                 titles.append(f"{name}: leg 1, first {k} of {len(recs)} pings")
             anim = dict(frames=frames, titles=titles, extent=[y[0], y[-1], x[0], x[-1]], xlabel="y (m)", ylabel="x (m)",
-                        vmin=-12, vmax=30, figsize=(6.0, 6.4))
+                        vmin=lo, vmax=hi, figsize=(6.0, 6.4))
     axes[0].set_ylabel("x (m)")
-    fig.colorbar(m, ax=axes, label="dB re image median", shrink=0.8)
+    fig.colorbar(m, ax=axes, label="dB re seabed mean", shrink=0.8)
     fig.suptitle(f"{name}: {cfg['sonar']}, {p['what']} (simulated); boxes mark the crops below")
     anim["full_res"] = (full_res, f"{name}_leg1_full.png")      # the whole of leg 1, one image pixel per file pixel
     return fig, metrics, anim
@@ -1505,14 +1533,15 @@ QUICK = {
     "pool_fls_l12_5d": lambda c: _scale_density(c, 0.1),
     "pool_fls_p4_2v": lambda c: _scale_density(c, 0.1),
     "harbour_fls_750k": lambda c: _scale_density(c, 0.25),
-    "wreck_sas": lambda c: (_scale_density(c, 0.3), c["pings"].update(count=40)),
-    "minefield_sas": lambda c: (_scale_density(c, 0.3), c["pings"].update(count=40)),
-    "rail_objects": lambda c: (_scale_density(c, 0.1), c["pings"].update(count=51)),
-    "buried_objects": lambda c: c["platform"].update(raster={"x": [-0.9, 0.9001, 0.15], "y": [-0.9, 0.9001, 0.15]}),
+    "wreck_sas": lambda c: (_scale_density(c, 0.3), _cap_seabed(c, 7.5), c["pings"].update(count=40)),
+    "minefield_sas": lambda c: (_scale_density(c, 0.3), _cap_seabed(c, 9.0), c["pings"].update(count=40)),
+    "rail_objects": lambda c: (_scale_density(c, 0.1), _cap_seabed(c, 4000.0), c["pings"].update(count=51)),
+    "buried_objects": lambda c: (_cap_seabed(c, 400.0),
+                                 c["platform"].update(raster={"x": [-0.9, 0.9001, 0.15], "y": [-0.9, 0.9001, 0.15]})),
     "fls_120k_transit": lambda c: _thin_transit(c),
     "fls_170k_transit": lambda c: _thin_transit(c),
     "fls_330k_transit": lambda c: _thin_transit(c),
-    "sas_minsas_survey": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[9.0, 0.0, c["platform"]["legs"][0]["start"][2]]),
+    "sas_minsas_survey": lambda c: (_scale_density(c, 0.5), _cap_seabed(c, 4.0), c["platform"]["legs"][0].update(pings=40, start=[9.0, 0.0, c["platform"]["legs"][0]["start"][2]]),
                                     c["platform"]["legs"][1].update(pings=40, start=[31.0, 100.0, c["platform"]["legs"][1]["start"][2]])),
     "flank_far_mover": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=12)),
     "flank_12km": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
@@ -1523,9 +1552,9 @@ QUICK = {
     "fls_120k_cluttered_seabed": lambda c: _thin_transit(c),
     "fls_120k_rough_surface": lambda c: _thin_transit(c),
     "fls_170k_traffic": lambda c: _thin_transit(c),
-    "sas_minsas_boulder_field": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
+    "sas_minsas_boulder_field": lambda c: (_scale_density(c, 0.5), _cap_seabed(c, 9.0), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
     "sas_minsas_speckle": lambda c: _scale_density(c, 0.02),
-    "sas_minsas_rocky_ripples": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
+    "sas_minsas_rocky_ripples": lambda c: (_scale_density(c, 0.5), _cap_seabed(c, 9.0), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
     "flank_patrol": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=8),
                                c["sonar_overrides"].update(transmit={"waveform": {"duration": 0.2}})),
 }
@@ -1537,6 +1566,15 @@ def _thin_transit(cfg):
         if "count" in item and item["type"] in ("hull", "boat"):
             item["count"] = int(item["count"] * 0.4)
     _scale_density(cfg, 0.5)
+
+
+def _cap_seabed(cfg, per_m2):
+    """Seabed (`type: seafloor`) densities at most `per_m2`: the quick runs keep the thin seabeds they had before the
+    SAS scenes took 5000 per square metre (sonar-2djs), which a CPU cannot synthesise in a test's time; the full
+    scenes run on a GPU."""
+    for item in cfg["scene"]:
+        if item["type"] == "seafloor" and "density" in item:
+            item["density"] = min(float(item["density"]), float(per_m2))
 
 
 def _scale_density(cfg, factor):

@@ -97,12 +97,25 @@ QUICK_DENSITY = {
 }
 
 
-def thinned_scene(cfg: dict, factor: float) -> list:
-    """The scene with every `density` scaled by `factor` (tools/gallery.py `_scale_density`)."""
+# Seabed caps (per square metre) after the factor, for the SAS scenes whose seabeds became dense in sonar-2djs (5000 per
+# square metre on the MINSAS and sas_auv scenes): the quick pages keep the thin seabeds they had (tools/gallery.py
+# `_cap_seabed`, the same numbers; the mesh scenes keep their old quick seabed of 45 and 42 per square metre).
+QUICK_SEABED = {
+    "wreck_sas": 7.5, "minefield_sas": 9.0, "rail_objects": 4000.0, "sas_minsas_survey": 4.0,
+    "sas_minsas_boulder_field": 9.0, "sas_minsas_rocky_ripples": 9.0, "sas_minsas_mesh_shipwreck": 45.0,
+    "sas_uhf_mesh_shipwreck": 42.0,
+}
+
+
+def thinned_scene(cfg: dict, factor: float, seabed_cap: float | None = None) -> list:
+    """The scene with every `density` scaled by `factor` (tools/gallery.py `_scale_density`), and `type: seafloor`
+    densities then at most `seabed_cap` per square metre when one is given."""
     scene = copy.deepcopy(cfg.get("scene") or [])
     for item in scene:
         if "density" in item:
             item["density"] = float(item["density"]) * factor
+            if seabed_cap is not None and item.get("type") == "seafloor":
+                item["density"] = min(item["density"], float(seabed_cap))
     return scene
 
 
@@ -169,7 +182,7 @@ def view_plan(cfg: dict, quick: bool = False) -> dict:
         note += f"; the array is read in {mux} multiplexed halves, one a ping: this ping holds one"
     if quick and cfg.get("name") in QUICK_DENSITY:
         f = QUICK_DENSITY[cfg["name"]]
-        over["scene"] = thinned_scene(cfg, f)
+        over["scene"] = thinned_scene(cfg, f, QUICK_SEABED.get(cfg["name"]))
         note += f"; scene densities x {f:g} for a CPU (as tools/gallery.py --quick)"
     return {"overrides": over, "ping": int(k), "n_pings": len(track), "track": np.asarray(track, float),
             "note": note, "mode": mode}

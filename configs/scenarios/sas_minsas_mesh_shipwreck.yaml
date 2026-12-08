@@ -3,7 +3,8 @@
 # 1-bounce Helmholtz-Kirchhoff physical optics + 2-bounce shooting-and-bouncing rays (`sbr_bounces: 2`)
 # on concave 90-degree deck/superstructure/cargo-hold corners, with exact LBVH ray-traced seabed shadows
 # (`cast_shadow: true`), flanked by two proud truncated-cone Manta bottom mines (`sbr_bounces: 2`) and a
-# 3-bounce triangular trihedral calibration corner (`sbr_bounces: 3`) on a dense speckle seabed (`ours`).
+# 3-bounce triangular trihedral calibration corner (`sbr_bounces: 3`) on a speckle seabed (`ours`): 5000 scatterers per
+# square metre since sonar-2djs (was 300), 2 per resolution cell, about 5.4 million points: a GPU scene. Wenz receiver noise.
 # Frame: +x along-track north, +y starboard ground range, +z down; the seabed at z = 40 m, the sonar at z = 24 m.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 16 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
@@ -22,7 +23,7 @@ platform:
     - {start: [2.6, 0.0, 24.0], heading_deg: 0.0, pings: 64}   # x = 2.6 -> 36.87 m, centred on wreck at x = 20 m
 pings: {interval: 0.25}
 scene:
-  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 300.0, lambert_mu_db: -26.0}
+  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 5000.0, lambert_mu_db: -26.0}   # sonar-2djs: 2 per cell (was 300)
   - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 40.0], heading_deg: 2.5,
      length_m: 18.0, beam_m: 4.5, depth_m: 3.0, deckhouse: true, cargo_hold: true, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
@@ -37,5 +38,10 @@ scene:
      edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
      sbr_bounces: 3, cast_shadow: true}
 synthesis: {beam_floor_db: -40.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
+# through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
 seed: 331

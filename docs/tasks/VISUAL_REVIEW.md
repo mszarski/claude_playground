@@ -149,6 +149,11 @@ Looked at: `docs/figures/wreck_sas.png`, `docs/figures/minefield_sas.png`, `docs
 | element errors, self-noise | as FLS (no YAML key, no option) [read] |
 | absorption | on [read] |
 
+Since `sonar-2djs` (after this review): receiver noise in all 22 SAS scenes, seabeds of 5000 per square metre in the
+MINSAS and `sas_auv` scenes (12,500 on `sas_uhf_mesh_shipwreck`, 3.0e+6 on the rail floor, 1500 on the buried-objects
+interface), and SAS figures scaled to the seabed mean; the ghosts are measured in `docs/tasks/SAS_IMAGE_QUALITY.md`
+section 7. The rows above are the state this review saw.
+
 ## 3. Long-range active (Flank)
 
 Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs/figures/flank_far_mover.png`,

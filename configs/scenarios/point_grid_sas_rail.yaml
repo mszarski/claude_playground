@@ -17,5 +17,7 @@ scene:
     ranges: [1.5, 2.5, 3.5, 4.5]
     bearings_deg: [-10, 0, 10]
     target_strength_db: 0.0
-receiver: {noise_rms: 0.0, adc: true}
+# Receiver noise (sonar-2djs): about two ADC steps of the uncalibrated 12-bit chain, as pool_fls_p4_2v (the same
+# probe in the same pool; ours); white and independent between hydrophones.
+receiver: {noise_rms: 1.0e-3, adc: true}
 seed: 1

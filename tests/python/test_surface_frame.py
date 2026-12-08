@@ -186,7 +186,7 @@ def _records(cfg):
 # (buried_objects: its volume clutter and seabed too); a rail SAS glint (rail_cylinder_glint). Each is cut short so that the
 # pair runs in seconds; the cut is the same in both frames.
 TRANSLATED = {
-    "wreck_sas": (3, 0.1),
+    "wreck_sas": (3, 0.005),          # 25 per square metre of its 5000 since sonar-2djs (2.5 of 25 before): cost only
     "fls_400k_mesh_shipwreck": (1, 0.1),
     "buried_objects": (1, 0.2),
     "rail_cylinder_glint": (3, 1.0),

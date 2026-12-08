@@ -116,7 +116,9 @@ def _thin_cfg_for_quick(cfg: dict, *, bed_scale: float = 0.06, sas_pings: int = 
     out = copy.deepcopy(cfg)
     for it in out.get("scene", []):
         if it.get("type") == "seafloor" and "density" in it:
-            it["density"] = max(float(it["density"]) * bed_scale, 3.0)
+            # At most 30 per square metre: the SAS beds became 5000 and 12,500 per square metre in sonar-2djs, which a
+            # CPU cannot synthesise in a quick run (their quick beds were 18 and 25); the full run is a GPU job.
+            it["density"] = min(max(float(it["density"]) * bed_scale, 3.0), 30.0)
         elif it.get("type") == "mesh":
             if "max_edge_m" in it:
                 it["max_edge_m"] = max(float(it["max_edge_m"]) * 1.6, 0.28)
@@ -313,7 +315,11 @@ def simulate_and_image_sas(name: str, backend, quick: bool) -> dict:
     X, Y = np.meshgrid(x, y, indexing="ij")
     sx0, sx1, sy0, sy1 = spec["sunlit_box"]
     sunlit_mask = (X >= sx0) & (X <= sx1) & (Y >= sy0) & (Y <= sy1) & (power > 0)
-    ref = float(np.median(power[sunlit_mask])) if np.any(sunlit_mask) else float(np.median(power[power > 0]))
+    # 0 dB is the sunlit seabed's MEAN intensity (sonar-2djs; it was the median, which on a sparse seabed sits in the
+    # sidelobe floor). Pixels over 20 times the box's median (glints) are left out of the mean (tools/gallery.py
+    # `seabed_mean`, ours). Display only; the shadow and peak numbers below are read against the same 0 dB.
+    sun_px = power[sunlit_mask] if np.any(sunlit_mask) else power[power > 0]
+    ref = float(sun_px[sun_px < 20.0 * np.median(sun_px)].mean())
 
     shx0, shx1, shy0, shy1 = spec["shadow_box"]
     sh_mask = (X >= shx0) & (X <= shx1) & (Y >= shy0) & (Y <= shy1)
@@ -499,7 +505,7 @@ def render_sas_individual(data: dict, out_path: Path) -> Path:
     pix_cm = data["pixel_m"] * 100.0
     ax_main.set_title(
         f"Full-Swath SAS ({pix_cm:.2f} cm px · {data['pings']} pings)\n"
-        f"Peak +{data['wreck_peak_db']:.1f} dB · Shadow {data['shadow_median_db']:.1f} dB re sunlit seabed",
+        f"Peak +{data['wreck_peak_db']:.1f} dB · Shadow {data['shadow_median_db']:.1f} dB re sunlit seabed mean",
         fontsize=9.4, fontweight="bold", loc="left", color=INK_LIGHT, pad=6,
     )
 
@@ -543,7 +549,7 @@ def render_sas_individual(data: dict, out_path: Path) -> Path:
 
     cax = fig.add_axes([0.926, 0.14, 0.014, 0.70])
     cb = fig.colorbar(im, cax=cax)
-    cb.set_label("Backprojected intensity (dB re sunlit seabed median)", color=INK_LIGHT, fontsize=9.2)
+    cb.set_label("Backprojected intensity (dB re sunlit seabed mean)", color=INK_LIGHT, fontsize=9.2)
     cb.ax.yaxis.set_tick_params(color=MUTED_LIGHT, labelcolor=MUTED_LIGHT, labelsize=8.5)
     cb.outline.set_edgecolor("#334155")
 
@@ -651,13 +657,13 @@ def render_sas_comparison(d_legacy: dict, d_minsas: dict, d_uhf: dict, out_path:
         letter = "ABC"[col_i]
         ax_bot.set_title(
             f"{letter}') Zoom: Superstructure, 90° SBR Corner & Shadow\n"
-            f"Peak +{d['wreck_peak_db']:.1f} dB · Shadow {d['shadow_median_db']:.1f} dB re sunlit seabed",
+            f"Peak +{d['wreck_peak_db']:.1f} dB · Shadow {d['shadow_median_db']:.1f} dB re sunlit seabed mean",
             fontsize=8.6, fontweight="bold", loc="left", color=accent, pad=5,
         )
 
     cax = fig.add_axes([0.932, 0.14, 0.013, 0.68])
     cb = fig.colorbar(im_ref, cax=cax)
-    cb.set_label("SAS intensity (dB re sunlit seabed median)", color=INK_LIGHT, fontsize=9.0)
+    cb.set_label("SAS intensity (dB re sunlit seabed mean)", color=INK_LIGHT, fontsize=9.0)
     cb.ax.yaxis.set_tick_params(color=MUTED_LIGHT, labelcolor=MUTED_LIGHT, labelsize=8.5)
     cb.outline.set_edgecolor("#334155")
 

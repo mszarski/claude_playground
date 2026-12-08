@@ -20,5 +20,7 @@ scene:
     label: targets
     positions: [[0.15, 1.88, 1.684], [0.13, 1.84, 1.684]]
     target_strength_db: 0.0
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): about two ADC steps of the uncalibrated 12-bit chain, as pool_fls_p4_2v (the same
+# probe in the same pool; ours); white and independent between hydrophones.
+receiver: {noise_rms: 1.0e-3, adc: false}
 seed: 1
