@@ -61,9 +61,9 @@ class Medium:
     and the boundaries are straight."""
 
     def __init__(self, env: OceanEnvironment, r_box: float, bed: str = "linear"):
-        if env.ssp_interpolation != "C":
-            raise OwnRaysError(f"paths: own: ssp_interpolation {env.ssp_interpolation!r} is not carried (only C, c-linear); "
-                               "use the Bellhop program for it")
+        if env.ssp_interpolation not in ("C", "S", "N"):
+            raise OwnRaysError(f"paths: own: ssp_interpolation {env.ssp_interpolation!r} is not carried (C c-linear, S cubic "
+                               "spline, N n2-linear; PCHIP is not built); use the Bellhop program for it")
         if str(env.surface).lower() != "vacuum":
             raise OwnRaysError(f"paths: own: surface {env.surface!r}: only a pressure-release (vacuum) surface is carried; the "
                                "Bellhop program's `.env` is always written with a vacuum surface too")
@@ -71,12 +71,20 @@ class Medium:
             raise OwnRaysError("paths: own: geoacoustics_by_range (a half-space per bathymetry point) is not carried; "
                                "use the Bellhop program for it")
         sec = env.section()
+        self.resampled = env.ssp_interpolation != "C"
         if sec is None:
             z, c = env.profile()
             sr, zg, cm = np.array([0.0]), np.asarray(z, float), np.asarray(c, float)[None, :]
+            if self.resampled:
+                # S / N (sonar-pygu): the profile's own curve, held as fine c-linear layers (SSP_SUBDIVIDE a knot interval)
+                self.knot_cm = cm
+                zf, cf = resample_profile(zg, cm[0], env.ssp_interpolation)
+                zg, cm = zf, cf[None, :]
         else:
             sr, zg, cm = (np.asarray(v, float) for v in sec)
         self.sr, self.zg, self.cm = sr, zg, cm
+        if not self.resampled:
+            self.knot_cm = cm
         self.gm = np.diff(cm, axis=1) / np.diff(zg)[None, :]          # [n_sec, n_layer]
         self.depth = float(env.depth)
         self.r_box = float(r_box)
@@ -177,6 +185,63 @@ def smooth_profile(r, z, spacing: float | None = None):
         rs.extend(r[k] + u * h)
         zs.extend(h00 * z[k] + h10 * h * m[k] + h01 * z[k + 1] + h11 * h * m[k + 1])
     return np.array(rs), np.array(zs)
+
+
+SSP_SUBDIVIDE = 32      # c-linear layers per knot interval of an S / N profile (ours; convergence in test_own_rays_physics.py)
+
+
+def spline_second_derivatives(z, c):
+    """Second derivatives M at the knots of the not-a-knot cubic spline through (z, c): the third derivative continuous
+    across the second and the next-to-last knot (de Boor, A Practical Guide to Splines, ch. 4: via secondary; the
+    textbook tridiagonal system otherwise, Press et al., Numerical Recipes, ch. 3.3: via secondary). Three knots: the
+    parabola through them; two: the line. The end condition was chosen against Bellhop's 'S' run as a black box (its
+    documentation does not name one): on the summer-mud profile the natural spline was 3.6 dB off Bellhop's incoherent
+    TL in the median, the clamped one 5.7 dB, not-a-knot 0.07 dB (tests/python/test_own_rays_options.py)."""
+    z, c = np.asarray(z, float), np.asarray(c, float)
+    n = len(z)
+    if n < 3:
+        return np.zeros(n)
+    h = np.diff(z)
+    if n == 3:
+        m = 2.0 * ((c[2] - c[1]) / h[1] - (c[1] - c[0]) / h[0]) / (h[0] + h[1])
+        return np.full(3, m)
+    a = np.zeros((n, n))
+    b = np.zeros(n)
+    a[0, 0], a[0, 1], a[0, 2] = h[1], -(h[0] + h[1]), h[0]
+    a[-1, -3], a[-1, -2], a[-1, -1] = h[-1], -(h[-2] + h[-1]), h[-2]
+    for i in range(1, n - 1):
+        a[i, i - 1], a[i, i], a[i, i + 1] = h[i - 1] / 6.0, (h[i - 1] + h[i]) / 3.0, h[i] / 6.0
+        b[i] = (c[i + 1] - c[i]) / h[i] - (c[i] - c[i - 1]) / h[i - 1]
+    return np.linalg.solve(a, b)
+
+
+def profile_curve(z, c, kind: str, zq):
+    """c at depths `zq` of the profile through knots (z, c): 'C' linear in c, 'N' linear in 1 / c^2 (n2-linear, JKPS
+    ch. 3: via secondary), 'S' the not-a-knot cubic spline (`spline_second_derivatives`). Held flat outside the knots."""
+    z, c, zq = np.asarray(z, float), np.asarray(c, float), np.asarray(zq, float)
+    zc = np.clip(zq, z[0], z[-1])
+    if kind == "C":
+        return np.interp(zc, z, c)
+    if kind == "N":
+        return 1.0 / np.sqrt(np.interp(zc, z, 1.0 / c ** 2))
+    if kind != "S":
+        raise OwnRaysError(f"paths: own: profile interpolation {kind!r}: C, N or S")
+    m = spline_second_derivatives(z, c)
+    i = np.clip(np.searchsorted(z, zc, side="right") - 1, 0, len(z) - 2)
+    h = z[i + 1] - z[i]
+    u, v = (z[i + 1] - zc) / h, (zc - z[i]) / h
+    return u * c[i] + v * c[i + 1] + ((u ** 3 - u) * m[i] + (v ** 3 - v) * m[i + 1]) * h * h / 6.0
+
+
+def resample_profile(z, c, kind: str, subdivide: int | None = None):
+    """The S / N profile as `subdivide` c-linear layers a knot interval (the knots kept exactly). The tracer's p jump
+    at each fine layer edge is the integral of c_zz across it (D-350's derivation, docs/PHYSICS_NOTES.md Sec. 51), so
+    dynamic ray tracing through the fine layers converges to that of the smooth curve as the layers shrink (ours)."""
+    z = np.asarray(z, float)
+    subdivide = int(SSP_SUBDIVIDE if subdivide is None else subdivide)
+    u = np.arange(subdivide) / float(subdivide)
+    zf = np.concatenate([z[k] + u * (z[k + 1] - z[k]) for k in range(len(z) - 1)] + [z[-1:]])
+    return zf, profile_curve(z, c, kind, zf)
 
 
 # --- the bottom ------------------------------------------------------------------------------------------------------
@@ -579,7 +644,8 @@ def _beam_half_widths(g, da_minus, da_plus):
     return scale * np.where(pos, dm, dp), scale * np.where(pos, dp, dm)
 
 
-def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip, images: bool = True):
+def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip, images: bool = True,
+                  source_pattern=None):
     """Arrivals from geometric hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): every ray is
     the axis of a beam whose field at a receiver a vertical distance d from it, on its range, is the ray amplitude
     times (1 - |d| / W), W = |q| d(alpha) / |cos theta| the ray tube's vertical half-width on that side of the ray
@@ -657,6 +723,8 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
     amp2 = b["c"] * np.cos(alpha[i]) / (c_s * rng * np.maximum(np.abs(b["q"]), 1e-300))
     cap = (caustic_clip / np.hypot(rng, zr - source_depth)) ** 2
     a = np.sqrt(np.minimum(amp2, cap)) * weight * b["refl"] * (1j) ** (b["n_caustic"] % 4)
+    if source_pattern is not None:
+        a = a * pattern_gain(source_pattern, alpha[i])
     n = dz * b["c"] * b["xi"]
     okq = np.abs(b["q"]) > 1e-6
     t = b["tau"] + dz * b["zeta"] + np.where(okq, 0.5 * b["p"] / np.where(okq, b["q"], 1.0) * n * n, 0.0)
@@ -688,12 +756,247 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
     return _pack(frequency, source_depth, rd, rr, iz[starts], jr[starts], (a_g, tm, launch, arrive, ns[starts], nb[starts]))
 
 
+# --- opt-in beams, source pattern and transmission loss (sonar-pygu) -------------------------------------------------
+
+CONSTRUCTIONS = ("pair", "hat", "gaussian")
+GAUSS_REACH = 3.5            # a Gaussian beam is summed out to this many widths (exp(-3.5^2 / 2) = -26.6 dB; ours)
+
+
+def check_source_pattern(pattern, angles=None) -> np.ndarray:
+    """A source beam pattern as an [n, 2] array (angle deg, + down; level dB), angles increasing; refused if it does
+    not cover the fan `angles` (deg): nothing is extrapolated. The table's form is Bellhop's `.sbp` (angle-level
+    pairs, levels in dB; the BELLHOP manual's Sec. 5 and `doc/bellhop.htm`: confirmed, documentation read)."""
+    p = np.asarray(pattern, dtype=float)
+    if p.ndim != 2 or p.shape[1] != 2 or len(p) < 2 or np.any(np.diff(p[:, 0]) <= 0.0) or not np.all(np.isfinite(p)):
+        raise ValueError("own rays: source_pattern must be [[angle_deg, level_db], ...], two rows or more, angles increasing")
+    if angles is not None and (p[0, 0] > float(angles[0]) + 1e-9 or p[-1, 0] < float(angles[1]) - 1e-9):
+        raise ValueError(f"own rays: source_pattern covers {p[0, 0]:g} to {p[-1, 0]:g} deg; the fan is {angles[0]:g} to "
+                         f"{angles[1]:g} deg: give the pattern over the whole fan (nothing is extrapolated)")
+    return p
+
+
+def pattern_gain(pattern, launch_rad):
+    """Linear amplitude factor of the source pattern at launch angles (rad, + down): the level in dB interpolated
+    linearly in angle (ours; the interpolation Bellhop uses between `.sbp` rows is not documented), 10^(dB / 20)."""
+    p = np.asarray(pattern, dtype=float)
+    return 10.0 ** (np.interp(np.degrees(launch_rad), p[:, 0], p[:, 1]) / 20.0)
+
+
+def _gauss_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, source_pattern=None):
+    """Arrivals from geometric Gaussian beams (opt-in `construction: gaussian`, sonar-pygu; ours, after the Gaussian
+    beam idea of Porter and Bucker (1987) JASA 82 and JKPS ch. 3: via secondary; the exact form Bellhop's 'B' option
+    uses is not documented and its source is not read). Every ray of the fan is the axis of a beam that carries the
+    energy of its launch-angle cell dA = (d(alpha)_minus + d(alpha)_plus) / 2. At a receiver a vertical distance d
+    from the axis, on its range, the beam's field is
+
+        sqrt(c cos(a_s) |q| / (c_s r)) * dA / |c xi| / (sqrt(2 pi) sigma) * exp(-d^2 / (2 sigma^2))
+
+    times the bounce coefficients and caustic phase: the ray amplitude times the cell's vertical width
+    W = |q| dA / |c xi| spread as a unit-area Gaussian, so that a fan of beams sums to the ray amplitude where the
+    rays are smooth (a Riemann sum of the Gaussian, error about 2 exp(-2 pi^2 sigma^2 / W^2), 2e-9 at sigma = W).
+    sigma = max(W, sqrt(lambda r / pi)): never narrower than the Fresnel zone at the receiver's range (lambda the
+    wavelength at the ray; the beam width at the receiver of the order of the Fresnel zone is the choice discussed for
+    Gaussian beams in the open literature, Porter and Bucker 1987 / JKPS ch. 3: via secondary; the exact rule is ours).
+    At a caustic (W -> 0) the beam keeps that width, so the field there is finite without the hat construction's cap,
+    and a beam whose axis passes a shadow edge lends its tail into the shadow (measured against PyRAM in
+    tests/python/test_own_rays_options.py; a first trial with sigma >= lambda leaked into a fifth of the shadow and was
+    29 dB too quiet there). The delay at the receiver is the ray's, carried paraxially with the curvature term
+    p n^2 / (2 q) of dynamic ray tracing (dropped where |q| < 1e-6), as for hat beams.
+    Beams are summed out to GAUSS_REACH widths; image beams at the surface and the bed as `_hat_arrivals`; consecutive
+    beams of one history within a tenth of a period are joined into one arrival as there."""
+    cr = tr["cross"]
+    alpha = tr["alpha"]
+    da = np.abs(np.diff(alpha))
+    da_minus = np.concatenate([da[:1], da])
+    da_plus = np.concatenate([da, da[-1:]])
+    d_cell = 0.5 * (da_minus + da_plus)
+    c_s = tr["c_source"]
+    ri, rj = np.nonzero(cr["have"])
+    g = {k: cr[k][ri, rj] for k in ("z", "tau", "xi", "zeta", "c", "q", "p", "refl", "n_surface", "n_bottom", "n_caustic")}
+    g["i"], g["jr"] = ri, rj
+
+    def widths(gg):
+        w = np.abs(gg["q"]) * d_cell[gg["i"]] / np.maximum(np.abs(gg["c"] * gg["xi"]), 1e-12)
+        return w, np.maximum(w, np.sqrt(gg["c"] / frequency * rr[gg["jr"]] / np.pi))
+
+    if "last_kind" in cr and "medium" in tr:
+        med = tr["medium"]
+        lk, lc = cr["last_kind"][ri, rj], cr["last_coef"][ri, rj]
+        kk = med.range_cell(rr[rj])
+        za_t, sl_t, ra_t = med.boundary("top", kk)
+        za_b, sl_b, ra_b = med.boundary("bed", kk)
+        z_top = za_t + sl_t * (rr[rj] - ra_t)
+        z_bed = za_b + sl_b * (rr[rj] - ra_b)
+        reach0 = GAUSS_REACH * widths(g)[1]
+        extra = []
+        for zb, kind, toward in ((z_top, 1, g["zeta"] < 0.0), (z_bed, 2, g["zeta"] > 0.0)):
+            near = np.abs(g["z"] - zb) < reach0
+            for sel, sign in ((near & toward, +1), (near & ~toward & (lk == kind), -1)):
+                if not sel.any():
+                    continue
+                e = {k: v[sel].copy() for k, v in g.items()}
+                e["z"] = 2.0 * zb[sel] - e["z"]
+                e["zeta"] = -e["zeta"]
+                key = "n_surface" if kind == 1 else "n_bottom"
+                e[key] = e[key] + sign
+                if sign > 0:
+                    if kind == 1:
+                        coef = np.full(int(sel.sum()), -1.0 + 0j)
+                    else:
+                        coef = tr["bottom"](np.arcsin(np.clip(np.abs(e["c"] * e["zeta"]), 0.0, 1.0)))
+                    e["refl"] = e["refl"] * coef
+                else:
+                    e["refl"] = e["refl"] / np.where(lc[sel] != 0, lc[sel], 1.0)
+                extra.append(e)
+        for e in extra:
+            for k in g:
+                g[k] = np.concatenate([g[k], e[k]])
+    w_tube, sigma = widths(g)
+    reach = GAUSS_REACH * sigma
+    first_all = np.searchsorted(rd, g["z"] - reach, side="right")
+    cnt_all = np.maximum(np.searchsorted(rd, g["z"] + reach, side="left") - first_all, 0)
+    # wide beams reach many receivers: the work is done a block of ranges at a time (nodes of different ranges never
+    # join), so that memory stays bounded (about GAUSS_BLOCK beam-receiver pairs a block)
+    by_range = np.argsort(g["jr"], kind="stable")
+    csum = np.cumsum(cnt_all[by_range])
+    cols = []
+    lo = 0
+    while lo < len(by_range):
+        hi = int(np.searchsorted(csum, (csum[lo - 1] if lo else 0) + GAUSS_BLOCK, side="right"))
+        hi = max(hi, lo + 1)
+        while hi < len(by_range) and g["jr"][by_range[hi]] == g["jr"][by_range[hi - 1]]:
+            hi += 1                                           # a range is never split between blocks
+        rows = by_range[lo:hi]
+        part = _gauss_block(g, rows, first_all[rows], cnt_all[rows], w_tube[rows], sigma[rows], alpha, d_cell, c_s, rd,
+                            rr, frequency, source_pattern)
+        if part is not None:
+            cols.append(part)
+        lo = hi
+    if not cols:
+        return _pack(frequency, source_depth, rd, rr, np.zeros(0, int), np.zeros(0, int),
+                     (np.zeros(0, complex), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, int), np.zeros(0, int)))
+    iz, jr, a_g, tm, launch, arrive, ns, nb = (np.concatenate([c[k] for c in cols]) for k in range(8))
+    if reflection_phase == "legacy_d36":
+        a_g = np.conj(a_g)
+    return _pack(frequency, source_depth, rd, rr, iz, jr, (a_g, tm, launch, arrive, ns, nb))
+
+
+GAUSS_BLOCK = 2_000_000
+
+
+def _gauss_block(g, rows, first, cnt, w_tube, sigma, alpha, d_cell, c_s, rd, rr, frequency, source_pattern):
+    """The Gaussian beams of rows `rows` of `g` at their receivers, joined into arrivals (`_gauss_arrivals`):
+    (iz, jr, amplitude, delay, launch, arrival angle, ns, nb) or None."""
+    if int(cnt.sum()) == 0:
+        return None
+    rep = np.repeat(np.arange(len(rows)), cnt)
+    offs = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    iz = first[rep] + offs
+    b = {k: v[rows][rep] for k, v in g.items()}
+    i, jr = b["i"], b["jr"]
+    dz = rd[iz] - b["z"]
+    sg = sigma[rep]
+    base = (np.sqrt(b["c"] * np.cos(alpha[i]) * np.abs(b["q"]) / (c_s * rr[jr])) * d_cell[i]
+            / np.maximum(np.abs(b["c"] * b["xi"]), 1e-12))
+    a = base / (np.sqrt(2.0 * np.pi) * sg) * np.exp(-0.5 * (dz / sg) ** 2) * b["refl"] * (1j) ** (b["n_caustic"] % 4)
+    if source_pattern is not None:
+        a = a * pattern_gain(source_pattern, alpha[i])
+    n = dz * b["c"] * b["xi"]
+    okq = np.abs(b["q"]) > 1e-6
+    t = b["tau"] + dz * b["zeta"] + np.where(okq, 0.5 * b["p"] / np.where(okq, b["q"], 1.0) * n * n, 0.0)
+    ns, nb = b["n_surface"], b["n_bottom"]
+    arr_ang = np.arctan2(b["zeta"], b["xi"])
+    node = iz.astype(np.int64) * len(rr) + jr
+    order = np.lexsort((i, nb, ns, node))
+    node, i, jr, iz, ns, nb, a, t, arr_ang = (v[order] for v in (node, i, jr, iz, ns, nb, a, t, arr_ang))
+    join = np.zeros(len(order), dtype=bool)
+    if len(order) > 1:
+        join[1:] = ((node[1:] == node[:-1]) & (ns[1:] == ns[:-1]) & (nb[1:] == nb[:-1]) & (i[1:] - i[:-1] <= 1)
+                    & (np.abs(t[1:] - t[:-1]) < 0.1 / frequency))
+    group = np.cumsum(~join) - 1
+    starts = np.flatnonzero(~join)
+    mag = np.abs(a)
+    wsum = np.add.reduceat(mag, starts)
+    wdiv = np.where(wsum > 0, wsum, 1.0)
+    tm = np.where(wsum > 0, np.add.reduceat(mag * t, starts) / wdiv, t[starts])
+    a_g = np.add.reduceat(a * np.exp(-2j * np.pi * frequency * (t - tm[group])), starts)
+    launch = np.add.reduceat(mag * alpha[i], starts) / wdiv
+    arrive = np.add.reduceat(mag * arr_ang, starts) / wdiv
+    return iz[starts], jr[starts], a_g, tm, launch, arrive, ns[starts], nb[starts]
+
+
+TL_MODES = ("coherent", "incoherent", "semicoherent")
+
+
+def lloyd_mirror_factor(launch_rad, frequency, source_depth, c_source):
+    """The semicoherent mode's weight on an arrival's intensity: 2 sin^2(k z_s sin(a)), k = 2 pi f / c_s at the source,
+    a the arrival's launch angle (ours). The BELLHOP manual (Sec. 4.1, read: confirmed) describes its semicoherent
+    option as "putting a Lloyd mirror pattern in for the source beam pattern, but throwing away the phase of the
+    rays"; the pattern of a source and its image in a pressure-release surface is |1 - exp(2 i k z_s sin a)|^2 =
+    4 sin^2(k z_s sin a) (the Lloyd mirror, JKPS ch. 1 / 3: via secondary). Both the direct and the surface-reflected
+    ray of the pair carry it in an incoherent sum, so each is weighted by half of it: in deep water the semicoherent
+    field then equals the coherent Lloyd mirror away from the source. The factor 2 (not 4) is ours, checked against
+    Bellhop's 'S' as a black box (tests/python/test_own_rays_tl.py)."""
+    k = 2.0 * np.pi * float(frequency) / float(c_source)
+    return 2.0 * np.sin(k * float(source_depth) * np.sin(launch_rad)) ** 2
+
+
+def tl_from_arrivals(arr: Arrivals, mode: str = "coherent", c_source: float | None = None) -> np.ndarray:
+    """Transmission loss [n_depth, n_range] (dB re 1 m) from arrivals: `coherent` |sum a exp(-i w t)|, `incoherent`
+    sqrt(sum |a|^2) (the ray-theory incoherent sum, JKPS ch. 3: via secondary), `semicoherent` the incoherent sum
+    with each arrival's intensity times `lloyd_mirror_factor` (needs the source's depth on `arr` and `c_source`).
+    A node with no arrival is +inf (no field)."""
+    if mode not in TL_MODES:
+        raise ValueError(f"own rays: TL mode {mode!r}: one of {list(TL_MODES)}")
+    f = arr.frequency
+    out = np.full((len(arr.depths), len(arr.ranges)), np.inf)
+    for iz in range(len(arr.depths)):
+        for ir in range(len(arr.ranges)):
+            a = arr.amplitude[iz][ir]
+            if len(a) == 0:
+                continue
+            if mode == "coherent":
+                p2 = abs(np.sum(a * np.exp(-2j * np.pi * f * arr.delay[iz][ir]))) ** 2
+            elif mode == "incoherent":
+                p2 = float(np.sum(np.abs(a) ** 2))
+            else:
+                if c_source is None or arr.source_depth is None:
+                    raise ValueError("own rays: semicoherent TL needs the source depth and the speed there")
+                p2 = float(np.sum(np.abs(a) ** 2 * lloyd_mirror_factor(arr.launch_angle[iz][ir], f, arr.source_depth, c_source)))
+            out[iz, ir] = -10.0 * np.log10(p2) if p2 > 0.0 else np.inf
+    return out
+
+
+def transmission_loss(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
+                      modes=("coherent", "incoherent"), construction: str = "hat", source_pattern=None, n_rays: int = 0,
+                      angles=(-80.0, 80.0), step: float | None = None, engine: str = "numpy") -> dict:
+    """TL (dB re 1 m) of our own tracer on a range-depth receiver grid (opt-in tool, sonar-pygu; tools/own_rays_tl.py):
+    {mode: [n_depth, n_range]} for each of `modes` (TL_MODES), from ONE trace of the fan, plus "arrivals" (the
+    Arrivals) and "wet" (receivers in the water: between the surface and the bed at their range). Nodes outside the
+    water are NaN. `engine`: "numpy" or "cpp" for the trace (the arrivals are made in NumPy either way)."""
+    rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
+    rr = np.atleast_1d(np.asarray(receiver_ranges, dtype=float))
+    traced = trace_on(engine, env, frequency, source_depth, rr, angles, n_rays, step=step)
+    arr = arrivals(env, frequency, source_depth, rd, rr, n_rays, angles, traced=traced, construction=construction,
+                   source_pattern=source_pattern)
+    med = traced["medium"]
+    kk = med.range_cell(rr)
+    za_t, sl_t, ra_t = med.boundary("top", kk)
+    za_b, sl_b, ra_b = med.boundary("bed", kk)
+    wet = (rd[:, None] > (za_t + sl_t * (rr - ra_t))[None, :]) & (rd[:, None] < (za_b + sl_b * (rr - ra_b))[None, :])
+    out = {"arrivals": arr, "wet": wet}
+    for m in modes:
+        tl = tl_from_arrivals(arr, m, traced["c_source"])
+        out[m] = np.where(wet, tl, np.nan)
+    return out
+
+
 # --- arrivals on the grid --------------------------------------------------------------------------------------------
 
 def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
              n_beams: int = 0, angles=(-80.0, 80.0), reflection_phase: str = "exp_plus_iwt",
              caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "pair",
-             construction: str = "hat") -> Arrivals:
+             construction: str = "hat", source_pattern=None) -> Arrivals:
     """Arrivals on the receiver grid, in the form run_bellhop returns (sim/bellhop.Arrivals): per (depth, range)
     node, complex amplitude (caustic and boundary phases folded in, `reflection_phase` convention), delay, launch and
     arrival angles (rad, + towards greater depth), surface and bottom bounce counts.
@@ -710,18 +1013,33 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     "pair" brackets each receiver between two neighbouring rays of one bounce history, which leaves a receiver near
     the surface or the bed without the arrivals whose neighbouring rays differ there in bounce count (measured at the
     targets of `flank_env_winter_sand_200m`, 2 m deep: -1.52 dB against Bellhop with "pair", -0.41 dB with "hat";
-    `flank_12km`, 5 m: -0.39 and -0.04 dB). `tube` applies to "pair" only."""
+    `flank_12km`, 5 m: -0.39 and -0.04 dB). `tube` applies to "pair" only. "gaussian" (opt-in, sonar-pygu) sums
+    geometric Gaussian beams (`_gauss_arrivals`): no amplitude cap is needed at a caustic and a little energy leaks
+    into a shadow zone.
+
+    `source_pattern` (opt-in, sonar-pygu): a source beam pattern, [[launch angle deg (+ down, Bellhop's declination),
+    level dB], ...], applied to each beam (or ray pair) by its own launch angle (`pattern_gain`). None (default) leaves
+    the arrivals bit for bit as without it. The simulator applies a transmitter's own directivity to each path by its
+    launch direction (sim/waveform.py `tx_pattern`); the provider key `own_source_pattern` is refused beside a
+    transmitter that has a pattern (sim/simulator.py), so the two are never applied together."""
     if tube not in ("pair", "drt"):
         raise ValueError(f"own rays: tube {tube!r}: pair or drt")
-    if construction not in ("pair", "hat"):
-        raise ValueError(f"own rays: construction {construction!r}: pair or hat")
+    if construction not in CONSTRUCTIONS:
+        raise ValueError(f"own rays: construction {construction!r}: one of {list(CONSTRUCTIONS)}")
+    if source_pattern is not None:
+        source_pattern = check_source_pattern(source_pattern, angles)
     from .propagation import _check_reflection_phase
     _check_reflection_phase(reflection_phase, "own rays: reflection_phase")
     rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
     rr = np.atleast_1d(np.asarray(receiver_ranges, dtype=float))
     tr = traced if traced is not None else trace(env, frequency, source_depth, rr, angles, n_beams, step=step)
     if construction == "hat":
-        return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip)
+        if source_pattern is None:
+            return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip)
+        return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip,
+                             source_pattern=source_pattern)
+    if construction == "gaussian":
+        return _gauss_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, source_pattern)
     cr = tr["cross"]
     alpha = tr["alpha"]
     c_s = tr["c_source"]
@@ -762,6 +1080,8 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     refl = (1.0 - w) * cr["refl"][i0, jr] + w * cr["refl"][i1, jr]
     phase = (1j) ** (n_caustic % 4)
     a_c = amp * refl * phase
+    if source_pattern is not None:
+        a_c = a_c * pattern_gain(source_pattern, launch)
     if reflection_phase == "legacy_d36":
         a_c = np.conj(a_c)
     xi = (1.0 - w) * cr["xi"][i0, jr] + w * cr["xi"][i1, jr]
@@ -810,7 +1130,7 @@ def make_eigenray_provider(env: OceanEnvironment, options: dict, engine: str | N
     return OwnRaysProvider(env, engine=engine, **opts)
 
 
-OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip", "own_construction", "own_bed")
+OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip", "own_construction", "own_bed", "own_source_pattern")
 
 
 class OwnRaysProvider(BellhopProvider):
@@ -823,16 +1143,20 @@ class OwnRaysProvider(BellhopProvider):
     caustic's amplitude (times spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
 
     def __init__(self, env, frequency, max_range, *, engine=None, own_rays=None, own_step=None,
-                 own_caustic_clip=10.0, own_construction="hat", own_bed="linear", **kw):
+                 own_caustic_clip=10.0, own_construction="hat", own_bed="linear", own_source_pattern=None, **kw):
         super().__init__(env, frequency, max_range, **kw)
         self.engine = engine
         self.own_rays = own_rays
         self.own_step = own_step
         self.own_caustic_clip = float(own_caustic_clip)
-        if own_construction not in ("pair", "hat"):
-            raise ValueError(f"propagation.own_construction {own_construction!r}: pair or hat")
+        if own_construction not in CONSTRUCTIONS:
+            raise ValueError(f"propagation.own_construction {own_construction!r}: one of {list(CONSTRUCTIONS)}")
         self.own_construction = own_construction
         self.own_bed = own_bed
+        # opt-in (sonar-pygu): a source beam pattern on the arrivals; sim/simulator.py refuses it beside a transmitter
+        # that has a directivity of its own (which the simulator applies per path), so neither is applied twice
+        self.source_pattern = (None if own_source_pattern is None
+                               else check_source_pattern(own_source_pattern, self.angles))
         self.program = PROGRAM
         self.program_args = []
         # refuse now what the tracer does not carry (an error at the first ping would come later)
@@ -860,7 +1184,8 @@ class OwnRaysProvider(BellhopProvider):
                               bed=self.own_bed)
             self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,
                                         reflection_phase=self.reflection_phase, caustic_clip=self.own_caustic_clip,
-                                        traced=traced, construction=self.own_construction)
+                                        traced=traced, construction=self.own_construction,
+                                        source_pattern=self.source_pattern)
         return self._cache[key]
 
     def _eigenray_label(self) -> str:
@@ -894,7 +1219,7 @@ def launch_angles(med: Medium, zs: float, angles, n_base: int, bottom_speed: flo
     bed_z0 = float(za_b[0] + sl_b[0] * (0.0 - ra_b[0]))
     c_top = float(med.eval(np.zeros(1), np.full(1, top_z0), k0, med.depth_cell(np.full(1, top_z0)))[0][0])
     c_bed = float(med.eval(np.zeros(1), np.full(1, bed_z0), k0, med.depth_cell(np.full(1, bed_z0)))[0][0])
-    speeds = np.concatenate([med.cm.ravel(), [c_top, c_bed, float(bottom_speed)]])
+    speeds = np.concatenate([med.knot_cm.ravel(), [c_top, c_bed, float(bottom_speed)]])   # an S / N profile: its knots
     above = speeds[speeds > c_s * (1.0 + 1e-12)]
     raw = np.sort(np.arccos(np.clip(c_s / above, -1.0, 1.0))) if len(above) else np.zeros(0)
     a_pos = []
@@ -994,7 +1319,7 @@ def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays
     from . import engine as _engine
     ranges, med, bottom, _, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
     tables = _medium_tables(med, bottom)
-    if hasattr(_engine.core, "sim_own_rays_launch_angles"):
+    if hasattr(_engine.core, "sim_own_rays_launch_angles") and not med.resampled:   # S / N: the knots set the fan (_setup)
         n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
         alpha = _engine.call("sim_own_rays_launch_angles", tables, zs, np.radians(float(angles[0])),
                              np.radians(float(angles[1])), n_base, float(env.bottom_speed))

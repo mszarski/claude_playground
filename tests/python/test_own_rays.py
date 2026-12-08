@@ -156,7 +156,7 @@ def test_caustic_phase_counts_every_passage_in_a_channel():
 
 def test_unsupported_features_are_refused():
     with pytest.raises(orr.OwnRaysError, match="ssp_interpolation"):
-        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="S",
+        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="P",
                                        bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5), 100.0)
     with pytest.raises(ValueError, match="vacuum"):
         bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="rigid")

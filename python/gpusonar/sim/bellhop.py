@@ -758,6 +758,51 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
         return arrivals
 
 
+def read_shade_2d(path: str) -> np.ndarray:
+    """Complex pressure [n_rz, n_rr] of a 2-D Bellhop shade file (one source, one frequency, one bearing): the
+    Acoustics Toolbox's SHDFIL record layout as tools/eigenray_tl_check.py reads it (the record length in 4-byte
+    words first; the counts in record 2; the field from record 10, one record a receiver depth)."""
+    raw = open(path, "rb").read()
+    recl = 4 * int(np.frombuffer(raw, dtype="<i4", count=1)[0])
+    counts = np.frombuffer(raw[2 * recl:3 * recl], dtype="<i4", count=7)
+    n_rz, n_rr = int(counts[5]), int(counts[6])
+    return np.stack([np.frombuffer(raw[(10 + i) * recl:(11 + i) * recl], dtype="<c8", count=n_rr) for i in range(n_rz)])
+
+
+def run_bellhop_tl(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
+                   run_type: str = "C", n_beams: int = 0, angles=(-80.0, 80.0), executable: str | None = None,
+                   source_pattern=None, timeout: float = 600.0) -> np.ndarray:
+    """Transmission loss (dB re 1 m) [n_rz, n_rr] of a Bellhop TL run (opt-in oracle, sonar-pygu): `run_type` is
+    Bellhop's RunType ('C' coherent, 'I' incoherent, 'S' semicoherent; a second letter the beam: 'G' geometric hat,
+    'B' geometric Gaussian; `doc/bellhop.htm`, read). `source_pattern` [[deg, dB], ...] is written as the `.sbp` file
+    and RunType(3:3) '*' set. Bellhop runs as a separate program; only its files are used."""
+    exe = executable or find_bellhop()
+    if exe is None:
+        raise BellhopError("Bellhop is not installed: set GPUSONAR_BELLHOP to bellhop.exe")
+    rt = str(run_type)
+    if source_pattern is not None:
+        rt = (rt + "G")[:2] + "*"
+    with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_tl_") as tmp:
+        write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths, receiver_ranges, rt,
+                  n_beams, angles)
+        if source_pattern is not None:
+            p = np.asarray(source_pattern, dtype=float)
+            with open(os.path.join(tmp, "run.sbp"), "w", encoding="ascii") as f:
+                f.write(f"{len(p)}\n" + "".join(f"{a:.6f} {v:.6f}\n" for a, v in p))
+        proc = subprocess.run([exe, *program_args(exe), "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+        shd = os.path.join(tmp, "run.shd")
+        if proc.returncode != 0 or not os.path.exists(shd) or os.path.getsize(shd) == 0:
+            log = ""
+            prt = os.path.join(tmp, "run.prt")
+            if os.path.exists(prt):
+                with open(prt, "r", errors="replace") as f:
+                    log = f.read()[-800:]
+            raise BellhopError(f"Bellhop TL run failed (exit {proc.returncode}; {failure_note(exe)}): {proc.stderr[-300:]}\n{log}")
+        p = read_shade_2d(shd)
+    with np.errstate(divide="ignore"):
+        return -20.0 * np.log10(np.abs(p).astype(float))
+
+
 def _beams_from_print(prt: str) -> int | None:
     """The number of beams the program traced, from its own print file ("Number of beams in elevation = N", as
     Fortran Bellhop prints it; None when absent). For the beam-count convergence of tools/own_rays_vs_bellhop.py."""
