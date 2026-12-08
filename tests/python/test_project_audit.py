@@ -108,3 +108,26 @@ def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
     _rate, data, _bits = trial_ingest.read_daq(str(tmp_path))
     boards = np.round(data[::2, 0] * 32768.0 / 1000.0).astype(int)
     assert boards.tolist() == list(range(1, 13))
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "Audit item A4 (reported, not fixed: the fix is in libs/live derive.cpp, a C++ change): a record whose sample rate is "
+    "NaN is not refused by the chain's derive step; it writes `\"sample_rate\": nan` into its JSON, which the Python engine "
+    "then fails to parse (json.JSONDecodeError at char 669), while the C++ engine stops with 'FFT size is too large'. A "
+    "sound speed of 0 or NaN is refused by name in both ('derive: the record has no sound speed')."))
+def test_both_live_engines_refuse_a_record_without_a_sample_rate_by_name(flank):
+    from gpusonar.live import LiveChain
+    chain = {"bearings_deg": [-40.0, 40.0, 1.0], "range_cell_m": 1.0, "backend": "host", "min_snr_db": 12.0}
+    rec = _ping(flank, Scene().add_points([[0.0, 250.0, 0.0]], target_strength_db=10.0))
+    s = rec.samples
+    s.sample_rate = float("nan")
+    rec.samples = s
+    for engine in ("python", "cpp"):
+        with pytest.raises(ValueError, match="sample rate|sample_rate"):
+            with LiveChain(dict(chain, engine=engine)) as ch:
+                try:
+                    ch.run([rec.copy()])
+                except Exception as exc:          # any other kind of error is the fault this test records
+                    if "sample" in str(exc) and isinstance(exc, ValueError) and "Expecting value" not in str(exc):
+                        raise
+                    raise AssertionError(f"{engine}: {type(exc).__name__}: {exc}") from exc
