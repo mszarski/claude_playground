@@ -108,28 +108,30 @@ def test_the_link_budget_level_is_the_simulators_flat_wenz_noise_on_a_calibrated
     assert rms == pytest.approx(link_budget_white_rms(sonar), rel=0.02)    # measured 4.42e-5 V
 
 
-def _image_p2_re_p90_db(name, receiver=None):
+def _images(name, receiver):
     from gpusonar import recon
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
-    cfg = load_scenario_config(name)
-    if receiver is not None:
-        cfg = {**cfg, "receiver": receiver}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        rec = run_scenario(cfg).records[0]
-        img = recon.fan_image([rec], np.linspace(3.5, 10.0, 300), np.radians(np.linspace(-30.0, 30.0, 121)),
-                              interp="linear", window="hann")
-    p = np.abs(np.asarray(img.image)) ** 2
-    return 10.0 * np.log10(np.percentile(p, 2) / np.percentile(p, 90))
+    cfg = load_scenario_config(name, {"pings": {"count": 1}})
+    out = []
+    for rx in (receiver, None):
+        c = cfg if rx is None else {**cfg, "receiver": rx}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            rec = run_scenario(c).records[0]
+            out.append(np.asarray(recon.fan_image([rec], np.linspace(3.5, 10.0, 300), np.radians(np.linspace(-15.0, 15.0, 121)),
+                                                  interp="linear", window="hann").image))
+    return out
 
 
-def test_seafloor_objects_shadows_fill_to_the_noise_not_to_black():
-    """seafloor_objects_fls (one ping, 3.5 to 10 m, +-30 deg): the darkest 2 % of the image (the shadows behind the
-    sphere, box and rocks, and the floor's gaps) against its 90th percentile. With no noise (before sonar-lhd7) it sat
-    some 80 dB down, black on any display; with the link-budget noise it sits within 40 dB (measured here: about -25)."""
-    before = _image_p2_re_p90_db("seafloor_objects_fls", {"noise_rms": 0.0, "adc": False})
-    after = _image_p2_re_p90_db("seafloor_objects_fls")
-    print(f"seafloor_objects_fls image p2 re p90: {before:.1f} -> {after:.1f} dB")
-    assert before < -60.0
-    assert -40.0 < after < -10.0
+def test_seafloor_objects_has_noise_at_the_link_budget_level_under_its_seabed():
+    """seafloor_objects_fls (one ping, 3.5 to 10 m, +-15 deg): the image of the noise alone (with noise - silent, same
+    seed) against the silent image's median (the seabed). Before sonar-lhd7 the scene was silent: no noise at all.
+    Now the noise sits 37.8 dB under the seabed (measured here). Also what is still wrong: that is too low to fill its
+    shadows (they stay near -40 dB, docs/tasks/VISUAL_REVIEW.md item 6); at 1 to 10 m against a 210 dB source the
+    ambient noise is that far down, and multipath, volume and self-noise are not in this free-field scene."""
+    silent, noisy = _images("seafloor_objects_fls", {"noise_rms": 0.0, "adc": False})
+    noise = float(np.mean(np.abs(noisy - silent) ** 2))
+    level = 10.0 * np.log10(max(noise, 1e-300) / float(np.median(np.abs(silent) ** 2)))
+    print(f"seafloor_objects_fls noise re seabed median: {level:.1f} dB")
+    assert -45.0 < level < -30.0

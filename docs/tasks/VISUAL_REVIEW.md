@@ -51,7 +51,7 @@ regenerated; two small runs were made in scratch (section 6).
    [read: `docs/SYSTEM_SUMMARY.md` 11.1; seen in `docs/figures/mesh_showcase/fls_120k_mesh_shipwreck.png` and
    `docs/figures/mesh_showcase/sas_minsas_mesh_shipwreck.png`]. Real shadows are filled to the noise, multipath and
    volume level, typically 15 to 30 dB below the seabed [inferred, practitioner's figure, no source].
-   **FLS part fixed (`sonar-lhd7`, 2026-12-08; the SAS part is a separate package):** 25 of the 26 silent FLS scenes
+   **FLS noise added (`sonar-lhd7`, 2026-12-08; shadows filled on most, not all; the SAS part is a separate package):** 25 of the 26 silent FLS scenes
    now have receiver noise; 39 of 40 have some. Levels: Wenz (`ambient_noise: {model: wenz}`, the four-term fit,
    via secondary; the environment's wind and shipping, else the stated defaults 5 m/s and 0.5, ours) on the 17 scenes
    whose sonar is calibrated (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`, `fls_330k_3d`), as the nine FLS scenes
@@ -60,11 +60,15 @@ regenerated; two small runs were made in scratch (section 6).
    pool-probe scenes the white level of their pool scene (3.0e-4, ours). Measured here, first ping, noise-free run
    against the run with noise, same seed (CPU, `fan_image`; ours): the darkest 2 % of the image against its 90th
    percentile rose from -80 to -126 dB to -32 to -34 dB on the thermocline family, `fls_170k_ship_wake_curtain` and
-   `fls_750k_mesh_harbour_hull`, and to -19 dB on `fls_120k_sea_state_mine`; against the image median, from -84 to
-   -104 dB to -21 to -25 dB on `seafloor_objects_fls`, `fls_glints_on_sediment` and `fls_120k_mesh_shipwreck`, from
-   -41 to -14 dB on `harbour_fls_750k`. **Still dark:** `fls_330k_mesh_shipwreck` and `fls_400k_mesh_shipwreck` reach
-   only -50 dB (Wenz at 330 to 400 kHz is low against a 210 dB source at 30 to 60 m); a receiver self-noise figure
-   would fill them, and none is in the sonar files. **Left silent:** `point_grid_p4_2v` (the pool's two-ADC-step
+   `fls_750k_mesh_harbour_hull`, and to -19 dB on `fls_120k_sea_state_mine`; on `fls_120k_mesh_shipwreck` from -104
+   to -23 dB re the image median; on `harbour_fls_750k` (a sparse floor) the noise sits 2 dB under the clean image's
+   median and the darkest 2 % rose from -22.6 to -14.1 dB re it. **Still dark (worst first):**
+   `seafloor_objects_fls` and `fls_glints_on_sediment` (300 kHz at 1 to 10 m): the noise is 38 and 42 dB under the
+   seabed's median, so their shadows stay at about -40 dB, black on a 40 dB display; `fls_330k_mesh_shipwreck` and
+   `fls_400k_mesh_shipwreck` reach only -50 dB re the 90th percentile. Ambient noise against a 210 dB source at tens
+   of metres is that low; what fills a real shadow at these ranges is multipath, volume return and receiver
+   self-noise, none of which these free-field scenes or sonar files carry (items 3, 5 and 9 of section 7).
+   **Left silent:** `point_grid_p4_2v` (the pool's two-ADC-step
    noise at the grid's bare gain put the image peak 11.5 dB over its median: far targets lost; reported, not changed).
    Smallest margins after: `fls_330k_3d_thermocline` image peak 43 dB over the noise (record 25 dB),
    `pool_wires_l12_5d` 41 dB, `point_grid_fls_300k` weakest target (250 m, 40 deg) 28.5 dB. Figures still show the
