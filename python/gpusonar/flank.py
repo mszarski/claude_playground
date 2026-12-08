@@ -139,8 +139,42 @@ def blank_transmit(record, guard: float = 0.0, taper: float = 0.0) -> None:
     record.samples = s
 
 
+def mvdr_subband_weights(f_bb, lo: float, hi: float, n_subbands: int) -> tuple[np.ndarray, np.ndarray]:
+    """How each frequency bin is shared between the MVDR sub-bands (libs/live beamform.cpp mvdr_subband_weights the
+    same arithmetic): per bin the lower of the two sub-bands it falls between (-1: outside [lo, hi), dropped) and that
+    sub-band's weight; the next sub-band takes 1 - weight. Between two sub-band centres the weights are cos^2 and sin^2
+    of (pi / 2) (f - centre) / width, which add to one; below the first centre and above the last a bin is its sub-band's
+    alone. The sum of the sub-bands is therefore the band, as with brick-wall sub-bands, but the weights of neighbouring
+    sub-bands blend across frequency instead of stepping at the edges (sonar-gw0o, ours: a staircase of per-sub-band
+    gains is periodic in frequency with the sub-band width and put echoes c / (2 width) apart in range)."""
+    f = np.asarray(f_bb, dtype=float)
+    width = (hi - lo) / n_subbands
+    band = np.full(f.shape, -1, dtype=np.int32)
+    weight = np.zeros(f.shape, dtype=np.float32)
+    inside = (f >= lo) & (f < hi)
+    first, last = lo + 0.5 * width, lo + (n_subbands - 0.5) * width
+    below, above = inside & (f < first), inside & (f >= last)
+    band[below], weight[below] = 0, 1.0
+    band[above], weight[above] = n_subbands - 1, 1.0
+    mid = inside & ~below & ~above
+    if np.any(mid):
+        s = np.clip(np.floor((f[mid] - first) / width).astype(np.int64), 0, max(n_subbands - 2, 0))
+        u = (f[mid] - (lo + (s + 0.5) * width)) / width
+        band[mid] = s
+        weight[mid] = np.cos(0.5 * np.pi * u) ** 2
+    return band, weight
+
+
+def mvdr_noise_floor(covariance) -> float:
+    """The noise floor of an element covariance: the mean of its smallest max(1, N // 2) eigenvalues (libs/live
+    beamform.cpp the same; sonar-gw0o, ours)."""
+    ev = np.linalg.eigvalsh(np.asarray(covariance))
+    return float(np.mean(ev[:max(1, len(ev) // 2)]))
+
+
 def mvdr_beamform(record, bearings_rad, n_subbands: int = 32, loading: float = 3e-2,
-                  block: int = 256, guard_blocks: int = 1, engine: str | None = None, backend=None) -> BeamMap:
+                  block: int = 256, guard_blocks: int = 1, engine: str | None = None, backend=None,
+                  noise_loading: float = 10.0) -> BeamMap:
     """Adaptive (minimum-variance distortionless-response) beamformer.
 
     The band is split into `n_subbands` sub-bands, narrow against c / aperture so that one
@@ -158,6 +192,15 @@ def mvdr_beamform(record, bearings_rad, n_subbands: int = 32, loading: float = 3
     `loading` is diagonal loading as a fraction of the mean element power in the training
     data: it limits noise gain and makes the weights tolerant of calibration errors. The default
     3e-2 is our choice (docs/REFERENCES.md Sec. 12.2, which also cites MVDR and loading).
+    `noise_loading` (sonar-gw0o, ours): the loading is at least this many times the sub-band's
+    noise floor (`mvdr_noise_floor` of its covariance over the whole record). With a few hundred
+    snapshots per sub-band, an unloaded estimate of a 32 x 32 covariance has eigenvalues that
+    scatter by about a factor (1 +- sqrt(N / K))^2 around the noise; weights fitted to that
+    scatter have random sidelobes some 20 dB below the beam, which the detector's sidelobe rule
+    (a conventional pattern) does not expect. A loading 10 dB above the noise floor smooths them
+    out and still nulls anything stronger (a jammer 30 dB above the noise). 0: off (before).
+    The sub-bands are not brick-wall: neighbouring sub-bands share the bins between their
+    centres with cos^2 / sin^2 weights (`mvdr_subband_weights`).
 
     The output is scaled by the number of elements so that a target reads the same as in
     the conventional sum beamformer and in backprojection (which have a gain of N).
@@ -173,13 +216,16 @@ def mvdr_beamform(record, bearings_rad, n_subbands: int = 32, loading: float = 3
         try:
             return BeamMap(**core.mvdr_beamform_cpp(record, [float(b) for b in np.asarray(bearings_rad, dtype=float)],
                                                     n_subbands=int(n_subbands), loading=float(loading), block=int(block),
-                                                    guard_blocks=int(guard_blocks), **_cpp_backend(backend)))
+                                                    guard_blocks=int(guard_blocks), noise_loading=float(noise_loading),
+                                                    **_cpp_backend(backend)))
         except ValueError as e:                                  # the same refusals, in the words of this function
             raise ValueError(str(e).replace("mvdr_beamform: ", "")) from None
         except RuntimeError as e:
             if "singular" not in str(e):
                 raise
             raise np.linalg.LinAlgError(str(e).replace("mvdr_beamform: ", "")) from None   # what NumPy's solve raises
+    if not noise_loading >= 0.0:
+        raise ValueError("noise_loading must not be negative")
     prepare([record])
     x = record.samples.array
     fs, fc = record.samples.sample_rate, record.samples.center_frequency
@@ -195,21 +241,23 @@ def mvdr_beamform(record, bearings_rad, n_subbands: int = 32, loading: float = 3
         raise ValueError("record too short for this block size: no training data would be left")
     out = np.zeros((len(tau), n), dtype=np.complex128)
     eye = np.eye(n_el)
+    band, weight = mvdr_subband_weights(f_bb, lo, hi, n_subbands)
     for k in range(n_subbands):
-        sel = (f_bb >= edges[k]) & (f_bb < edges[k + 1])
-        if not sel.any():
+        mask = np.where(band == k, weight, np.where((band >= 0) & (band + 1 == k), 1.0 - weight, 0.0))
+        if not (mask > 0.0).any():
             continue
-        xk = np.fft.ifft(np.where(sel[None, :], X, 0.0), axis=1)          # [N, n]
+        xk = np.fft.ifft(X * mask[None, :], axis=1)                       # [N, n]
         f_abs = fc + 0.5 * (edges[k] + edges[k + 1])
         a = np.exp(2j * np.pi * f_abs * tau)                              # [B, N] steering vectors
         blocks = [xk[:, i * block:(i + 1) * block] for i in range(n_blocks)]
         outer = [b @ b.conj().T for b in blocks]
         counts = [b.shape[1] for b in blocks]
         total, total_count = sum(outer), sum(counts)
+        floor = noise_loading * mvdr_noise_floor(total / total_count) if noise_loading > 0.0 else 0.0
         for i in range(n_blocks):
             j0, j1 = max(i - guard_blocks, 0), min(i + guard_blocks + 1, n_blocks)
             r = (total - sum(outer[j0:j1])) / (total_count - sum(counts[j0:j1]))
-            r = r + loading * np.trace(r).real / n_el * eye
+            r = r + max(loading * np.trace(r).real / n_el, floor) * eye
             ra = np.linalg.solve(r, a.T).T                                # rows: R^-1 a
             weights = ra / np.einsum("bn,bn->b", a.conj(), ra)[:, None]
             out[:, i * block:(i + 1) * block] += n_el * (weights.conj() @ blocks[i])

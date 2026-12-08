@@ -90,15 +90,20 @@ void farfield_batched(Exec& ex, const float* samples, const float* w, const doub
   watch.lap(profile.transfer);
 }
 
+/// The noise floor of an n_el x n_el covariance (beamform.hpp; defined in beamform.cpp, host only).
+double mvdr_noise_floor(const double* covariance, std::int64_t n_el);
+
 struct MvdrBatchedInput {
   const float* samples;       ///< [n_el][n] interleaved complex (conditioned)
   const double* tau;          ///< [n_b][n_el]
-  const std::int32_t* band;   ///< [n] sub-band of each frequency bin, or -1
+  const std::int32_t* band;   ///< [n] the lower sub-band of each frequency bin, or -1 (mvdr_subband_weights)
+  const float* band_weight;   ///< [n] the share of sub-band band[i]; band[i] + 1 takes the rest
   const std::int32_t* sub;    ///< [n_sub] the sub-bands that have bins, increasing
   const double* f_abs;        ///< [n_sub] their centre frequencies, Hz
   std::int64_t n, n_el, n_b, n_sub;
   std::int64_t block, guard_blocks;
   double loading;
+  double noise_loading;       ///< the loading is at least this many times the sub-band's noise floor (0: off)
 };
 
 /// Device memory the sub-band arrays of one run may take, bytes.
@@ -122,6 +127,7 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
   auto x = ex.upload(in.samples, static_cast<std::size_t>(2 * n_el * n));
   auto d_tau = ex.upload(in.tau, static_cast<std::size_t>(n_b * n_el));
   auto d_band = ex.upload(in.band, static_cast<std::size_t>(n));
+  auto d_band_weight = ex.upload(in.band_weight, static_cast<std::size_t>(n));
   auto d_out = ex.template alloc<float>(static_cast<std::size_t>(2 * n_b * n));
   ex.zero(d_out);
   watch.lap(profile.transfer);
@@ -146,6 +152,7 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
   auto status = ex.template alloc<std::int32_t>(count(n_blocks));
   auto singular = ex.template alloc<std::int32_t>(count(n_blocks * n_b));
   std::vector<std::int32_t> h_status(count(n_blocks)), h_singular(count(n_blocks * n_b));
+  std::vector<double> h_total(count(2 * nn)), h_floor(static_cast<std::size_t>(run), 0.0);
   const std::int64_t n_groups = (n_b + kMvdrApplyGroup - 1) / kMvdrApplyGroup;
 
   MvdrBatchedStatus result = MvdrBatchedStatus::Ok;
@@ -153,7 +160,7 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
     const std::int64_t n_sub = in.n_sub - first < run ? in.n_sub - first : run;
     auto d_sub = ex.upload(in.sub + first, static_cast<std::size_t>(n_sub));
     auto d_f = ex.upload(in.f_abs + first, static_cast<std::size_t>(n_sub));
-    ex.run(n_sub * n_el * n, MvdrBandKernel{x.data(), d_band.data(), d_sub.data(), y.data(), n, n_el,
+    ex.run(n_sub * n_el * n, MvdrBandKernel{x.data(), d_band.data(), d_band_weight.data(), d_sub.data(), y.data(), n, n_el,
                                             1.0F / static_cast<float>(n)});
     ex.fft(y.data(), n, n_sub * n_el, true);
     ex.run(n_sub * n * n_el, MvdrTransposeKernel{y.data(), xt.data(), n, n_el});
@@ -161,8 +168,19 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
     ex.run(n_sub * n_blocks * nn, MvdrOuterKernel{xt.data(), outer.data(), n, n_el, n_blocks, in.block});
     ex.run(n_sub * nn, MvdrTotalKernel{outer.data(), total.data(), n_el, n_blocks});
     watch.lap(profile.outer);
-    ex.run(n_sub * n_blocks, MvdrFactorKernel{outer.data(), total.data(), r.data(), status.data(), n, n_el, n_blocks,
-                                              in.block, in.guard_blocks, in.loading});
+    // The loading's lower bound: noise_loading times each sub-band's noise floor, from its covariance over the whole
+    // record (a few n_el x n_el eigenvalue problems, on the host: beamform.cpp mvdr_noise_floor).
+    std::fill(h_floor.begin(), h_floor.end(), 0.0);
+    if (in.noise_loading > 0.0) {
+      ex.download(total, h_total.data());
+      for (std::int64_t s = 0; s < n_sub; ++s) {
+        h_floor[static_cast<std::size_t>(s)] =
+            in.noise_loading * mvdr_noise_floor(h_total.data() + 2 * s * nn, n_el) / static_cast<double>(n);
+      }
+    }
+    auto d_floor = ex.upload(h_floor.data(), static_cast<std::size_t>(n_sub));
+    ex.run(n_sub * n_blocks, MvdrFactorKernel{outer.data(), total.data(), d_floor.data(), r.data(), status.data(), n, n_el,
+                                              n_blocks, in.block, in.guard_blocks, in.loading});
     watch.lap(profile.factor);
     ex.run(n_sub * n_b * n_el, MvdrSteerKernel{d_tau.data(), d_f.data(), steer.data(), n_el, n_b});
     ex.run(n_sub * n_blocks * n_b, MvdrSolveKernel{r.data(), status.data(), steer.data(), work.data(), coeff.data(),

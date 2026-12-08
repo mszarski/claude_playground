@@ -1421,6 +1421,7 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
   const std::vector<ds_float> tau_ds = to_ds_vector(in.tau, static_cast<std::size_t>(n_b * n_el));
   SharedMetalBuffer b_tau = SharedMetalBuffer::wrap_or_upload(device, tau_ds.data(), tau_ds.size() * sizeof(ds_float));
   SharedMetalBuffer b_band = SharedMetalBuffer::wrap_or_upload(device, in.band, static_cast<std::size_t>(n) * sizeof(std::int32_t));
+  SharedMetalBuffer b_band_weight = SharedMetalBuffer::wrap_or_upload(device, in.band_weight, static_cast<std::size_t>(n) * sizeof(float));
   SharedMetalBuffer b_out = SharedMetalBuffer::alloc(device, static_cast<std::size_t>(2 * n_b * n) * sizeof(float), true);
   watch.lap(profile.transfer);
 
@@ -1469,6 +1470,7 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
       [enc setBuffer:b_band.handle() offset:0 atIndex:2];
       [enc setBuffer:b_sub.handle() offset:0 atIndex:3];
       [enc setBuffer:b_y.handle() offset:0 atIndex:4];
+      [enc setBuffer:b_band_weight.handle() offset:0 atIndex:5];
       metal_encode_1d(enc, pso_band, n_sub * n_el * n);
     });
     metal_vdsp_fft_batched(b_y.as<float>(), n, n_sub * n_el, true);
@@ -1505,12 +1507,26 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
       [enc setBuffer:b_outer.handle() offset:0 atIndex:1];
       [enc setBuffer:b_total.handle() offset:0 atIndex:2];
       metal_encode_1d(enc, pso_tot, n_sub * nn);
-
+    });
+    // The loading's lower bound: noise_loading times each sub-band's noise floor, from its covariance over the whole
+    // record, on the host (beamform_batched.hpp the same).
+    std::vector<ds_float> least_ds(static_cast<std::size_t>(n_sub), ds_from_double(0.0));
+    if (in.noise_loading > 0.0) {
+      const auto* tot = b_total.as<ds_float>();
+      std::vector<double> m(static_cast<std::size_t>(2 * nn));
+      for (std::int64_t s = 0; s < n_sub; ++s) {
+        for (std::int64_t q = 0; q < 2 * nn; ++q) m[static_cast<std::size_t>(q)] = ds_to_double(tot[2 * s * nn + q]);
+        least_ds[static_cast<std::size_t>(s)] = ds_from_double(in.noise_loading * mvdr_noise_floor(m.data(), n_el) / static_cast<double>(n));
+      }
+    }
+    SharedMetalBuffer b_least = SharedMetalBuffer::wrap_or_upload(device, least_ds.data(), least_ds.size() * sizeof(ds_float));
+    metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
       [enc setBuffer:b_fp.handle() offset:0 atIndex:0];
       [enc setBuffer:b_outer.handle() offset:0 atIndex:1];
       [enc setBuffer:b_total.handle() offset:0 atIndex:2];
       [enc setBuffer:b_r.handle() offset:0 atIndex:3];
       [enc setBuffer:b_status.handle() offset:0 atIndex:4];
+      [enc setBuffer:b_least.handle() offset:0 atIndex:5];
       metal_encode_1d(enc, pso_fac, n_sub * n_blocks);
 
       [enc setBuffer:b_stp.handle() offset:0 atIndex:0];

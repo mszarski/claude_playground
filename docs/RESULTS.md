@@ -621,16 +621,17 @@ Source: `tests/python/test_detect.py`. CPU. `flank_32`, 0.1 s pulse, targets nea
 
 | Check | Result |
 | --- | --- |
-| MVDR against conventional, white noise only (target SNR) | 17.3 dB against 19.7 dB: 2.4 dB worse |
-| MVDR against conventional, with a broadband jammer 30 dB above ambient at −20° | 19.4 dB against 5.5 dB: 13.9 dB better |
+| MVDR against conventional, white noise only (target SNR) | 17.3 dB against 19.7 dB: 2.4 dB worse (as first measured). Since `sonar-gw0o` (blended sub-bands, loading at least 10 x the noise floor), `test_detect.py`'s scene measured again: 22.8 dB against 22.8 dB (19.9 dB with the brick-wall sub-bands and no floor, 20.8 dB with the blended sub-bands alone) |
+| MVDR against conventional, with a broadband jammer 30 dB above ambient at −20° | 19.4 dB against 5.5 dB: 13.9 dB better (as first measured). Since `sonar-gw0o`: 22.6 dB against 7.5 dB, 15.1 dB better (22.4 dB before it, on the same run); target peak 0.89 of conventional |
 | MVDR output looking straight at the jammer | within 1.5 dB of conventional (nothing to reject) |
 | CA-CFAR false-alarm rate on noise with a 20 dB level ramp, design 1e-2 and 1e-3 | within 25% of design |
 | Split-window normaliser on a 30 dB level ramp | background flat within 0.5 dB |
 | Detection of a 10 dB target at 2040 m, 12°, in noise | range within 1 m, bearing within 1°, SNR above 20 dB |
 | Tracking a target crossing at 5 m/s over 20 pings, two injected false alarms per ping | position within 10 m at 1.9 km, velocity within 1 m/s, at most one spurious confirmed track |
 
-- MVDR's 2.4 dB loss in white noise is the price of estimating a 32 × 32 covariance per
-  sub-band from one ping. It pays off only when there is something directional to reject.
+- MVDR's 2.4 dB loss in white noise was the price of estimating a 32 × 32 covariance per
+  sub-band from one ping. The loading tied to the noise floor (`sonar-gw0o`) removes it; MVDR still pays off only
+  when there is something directional to reject.
 - The MVDR here rejects interference that extends in range (jammers, directional noise,
   reverberation). It does not separate two point targets at the same range: the cell under
   test is kept out of the covariance so that the echo is not cancelled.

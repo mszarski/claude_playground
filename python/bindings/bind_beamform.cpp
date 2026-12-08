@@ -72,8 +72,9 @@ void bind_beamform(py::module_& m) {
   m.def(
       "mvdr_beamform_cpp",
       [](PingRecord& record, const std::vector<double>& bearings, std::int64_t n_subbands, double loading, std::int64_t block,
-         std::int64_t guard_blocks, Backend backend, int device, bool batched) {
+         std::int64_t guard_blocks, Backend backend, int device, bool batched, double noise_loading) {
         live::MvdrOptions o;
+        o.noise_loading = noise_loading;
         o.n_subbands = n_subbands;
         o.loading = loading;
         o.block = block;
@@ -88,10 +89,22 @@ void bind_beamform(py::module_& m) {
       },
       py::arg("record"), py::arg("bearings"), py::arg("n_subbands") = 32, py::arg("loading") = 3e-2, py::arg("block") = 256,
       py::arg("guard_blocks") = 1, py::arg("backend") = Backend::Host, py::arg("device") = 0, py::arg("batched") = false,
+      py::arg("noise_loading") = 10.0,
       "Adaptive (MVDR) beamformer (C++). Conditions the record in place; returns the fields of\n"
       "gpusonar.flank.BeamMap as a dict. On the CUDA backend the covariances, their Cholesky factors, the\n"
       "solves and the application of the weights run on the device; batched=True runs the device's\n"
       "formulation on the host.");
+  m.def(
+      "mvdr_subband_weights_cpp",
+      [](std::int64_t n, double sample_rate, double lo, double hi, std::int64_t n_subbands) {
+        std::vector<std::int32_t> band;
+        std::vector<float> weight;
+        live::mvdr_subband_weights(n, sample_rate, lo, hi, n_subbands, band, weight);
+        return py::make_tuple(band, weight);
+      },
+      py::arg("n"), py::arg("sample_rate"), py::arg("lo"), py::arg("hi"), py::arg("n_subbands"),
+      "How the MVDR beamformer shares each frequency bin between its sub-bands (libs/live beamform.hpp; "
+      "gpusonar.flank.mvdr_subband_weights the same): (lower sub-band or -1, its share).");
   // The C++ beamformers take a backend (python/gpusonar/flank.py, live.py).
   m.attr("BEAMFORM_BACKENDS") = true;
   m.def(

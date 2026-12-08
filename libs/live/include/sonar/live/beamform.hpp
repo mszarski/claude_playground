@@ -68,7 +68,24 @@ struct MvdrOptions {
   double loading = 3e-2;          ///< diagonal loading, as a fraction of the mean element power in the training data
   std::int64_t block = 256;       ///< samples per range block
   std::int64_t guard_blocks = 1;  ///< blocks either side of a block that are kept out of its training data
+  /// The loading is at least this many times the sub-band's noise floor (mvdr_noise_floor of its covariance over the
+  /// whole record): weights fitted to a covariance estimated from a few hundred snapshots otherwise have random
+  /// sidelobes some 20 dB below the beam, which the detector's sidelobe rule does not expect (sonar-gw0o, ours). 0: off.
+  double noise_loading = 10.0;
 };
+
+/// How each frequency bin is shared between the MVDR sub-bands of [lo, hi) (baseband Hz): `band[i]` is the lower of
+/// the two sub-bands bin i falls between (-1: outside the band, dropped) and `weight[i]` its share; sub-band band[i] + 1
+/// takes 1 - weight[i]. Between two sub-band centres the shares are cos^2 and sin^2 of (pi / 2) (f - centre) / width,
+/// which add to one; below the first centre and above the last a bin is its sub-band's alone. Brick-wall sub-bands
+/// gave the beam a gain that steps from sub-band to sub-band, periodic in frequency with the sub-band width, which puts
+/// echoes c / (2 width) apart in range (sonar-gw0o, ours). flank.py mvdr_subband_weights is the same arithmetic.
+void mvdr_subband_weights(std::int64_t n, double sample_rate, double lo, double hi, std::int64_t n_subbands,
+                          std::vector<std::int32_t>& band, std::vector<float>& weight);
+
+/// The noise floor of an element covariance (n_el x n_el, interleaved complex, row major, Hermitian; the lower
+/// triangle is read): the mean of its smallest max(1, n_el / 2) eigenvalues (flank.py mvdr_noise_floor the same).
+double mvdr_noise_floor(const double* covariance, std::int64_t n_el);
 
 /// Adaptive beamformer. In every sub-band and range block the element covariance R comes
 /// from the other range blocks (all but the block and its guards: an echo in its own

@@ -196,7 +196,12 @@ and for Apple Metal in `backproject_metal.mm`, and reached from Python as `core.
 | Elevation at each detection (stacked rows) | `elevation.py`, `libs/live/src/elevation.cpp`: the whole array steered over elevation with the same kernel |
 
 The far-field and MVDR beamformers (`libs/live/src/beamform.cpp`) are alternatives the chain
-can select (`beamformer: farfield | mvdr`); the default is the kernel.
+can select (`beamformer: farfield | mvdr`); the default is the kernel. The detector's sidelobe rule models the
+conventional (rect-window for MVDR) beam; MVDR meets it because its sub-bands blend (`mvdr_subband_weights`) and its
+loading is at least 10 times each sub-band's noise floor (`sonar-gw0o`). What it cannot model: a strong echo in the
+training data close to a beam's look direction is partly nulled by that beam, whose sidelobes then rise to 12 to 15 dB
+below the echo; at 85 dB above the noise that is a second detection of each target at the other target's bearing
+(`tests/python/test_beamform_cpp.py`, test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection).
 
 The kernel's options that change the travel time (`BpOptions`, `libs/recon/include/sonar/recon/backproject.hpp`), all
 off by default: `refraction` (a flat water-sediment interface, D-23; Newton per path and element in double) and, since

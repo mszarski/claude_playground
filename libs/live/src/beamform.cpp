@@ -223,6 +223,50 @@ BeamMap farfield_beamform(const PingRecord& record, const std::vector<double>& b
   return out;
 }
 
+void mvdr_subband_weights(std::int64_t n, double sample_rate, double lo, double hi, std::int64_t n_subbands,
+                          std::vector<std::int32_t>& band, std::vector<float>& weight) {
+  band.assign(static_cast<std::size_t>(n), -1);
+  weight.assign(static_cast<std::size_t>(n), 0.0F);
+  const double bin_hz = 1.0 / (static_cast<double>(n) * (1.0 / sample_rate));
+  const double width = (hi - lo) / static_cast<double>(n_subbands);
+  const double first = lo + 0.5 * width, last = lo + (static_cast<double>(n_subbands) - 0.5) * width;
+  for (std::int64_t i = 0; i < n; ++i) {
+    const double f = static_cast<double>(signed_bin(i, n)) * bin_hz;
+    if (!(f >= lo && f < hi)) continue;
+    const auto at = static_cast<std::size_t>(i);
+    if (f < first) {
+      band[at] = 0;
+      weight[at] = 1.0F;
+    } else if (f >= last) {
+      band[at] = static_cast<std::int32_t>(n_subbands - 1);
+      weight[at] = 1.0F;
+    } else {
+      auto k = static_cast<std::int64_t>(std::floor((f - first) / width));
+      k = std::clamp<std::int64_t>(k, 0, std::max<std::int64_t>(n_subbands - 2, 0));
+      const double u = (f - (lo + (static_cast<double>(k) + 0.5) * width)) / width;
+      const double c = std::cos(0.5 * kPi * u);
+      band[at] = static_cast<std::int32_t>(k);
+      weight[at] = static_cast<float>(c * c);
+    }
+  }
+}
+
+double mvdr_noise_floor(const double* covariance, std::int64_t n_el) {
+  MatCd m(n_el, n_el);
+  for (std::int64_t p = 0; p < n_el; ++p) {
+    for (std::int64_t q = 0; q <= p; ++q) {
+      const Cd v(covariance[2 * (p * n_el + q)], p == q ? 0.0 : covariance[2 * (p * n_el + q) + 1]);
+      m(p, q) = v;
+      m(q, p) = std::conj(v);
+    }
+  }
+  const Eigen::SelfAdjointEigenSolver<MatCd> eig(m, Eigen::EigenvaluesOnly);   // increasing
+  const std::int64_t k = std::max<std::int64_t>(1, n_el / 2);
+  double sum = 0.0;
+  for (std::int64_t i = 0; i < k; ++i) sum += eig.eigenvalues()[i];
+  return sum / static_cast<double>(k);
+}
+
 BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& bearings, const MvdrOptions& o, Backend backend,
                       int device, bool batched) {
   require_conditioned(record, "mvdr_beamform");
@@ -233,8 +277,10 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
 #if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
   if (backend == Backend::Metal) throw std::runtime_error("mvdr_beamform: built without the Metal backend");
 #endif
-  if (o.n_subbands < 1 || o.block < 1 || o.guard_blocks < 0 || !(o.loading >= 0.0)) {
-    throw std::invalid_argument("mvdr_beamform: n_subbands and block must be positive, guard_blocks and loading not negative");
+  if (o.n_subbands < 1 || o.block < 1 || o.guard_blocks < 0 || !(o.loading >= 0.0) || !(o.noise_loading >= 0.0) ||
+      !std::isfinite(o.noise_loading)) {
+    throw std::invalid_argument(
+        "mvdr_beamform: n_subbands and block must be positive, guard_blocks, loading and noise_loading not negative");
   }
   const Samples& s = record.samples;
   const std::int64_t n = s.n_samples, n_el = s.n_channels;
@@ -246,37 +292,49 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
   const double fc = s.center_frequency;
   const Waveform& w = record.transmit.waveform;
   const double lo = std::min(w.f_start, w.f_stop) - fc, hi = std::max(w.f_start, w.f_stop) - fc;
-  // Bin frequencies and sub-band edges are formed the way NumPy forms them (fftfreq, linspace),
-  // so a bin that sits on an edge falls into the same sub-band here as in the Python stage.
-  const double bin_hz = 1.0 / (static_cast<double>(n) * (1.0 / s.sample_rate));
+  // Bin frequencies and sub-band edges are formed the way NumPy forms them (fftfreq, linspace); each bin is shared
+  // between the two sub-bands whose centres it lies between (mvdr_subband_weights, flank.py the same).
   const double edge_step = (hi - lo) / static_cast<double>(o.n_subbands);
   auto edge = [&](std::int64_t k) { return k == o.n_subbands ? hi : lo + static_cast<double>(k) * edge_step; };
+  std::vector<std::int32_t> band;
+  std::vector<float> band_weight;
+  mvdr_subband_weights(n, s.sample_rate, lo, hi, o.n_subbands, band, band_weight);
+  // The bins of sub-band k and their shares.
+  const auto bins_of = [&](std::int64_t k, std::vector<std::int64_t>& bins, std::vector<float>& share) {
+    bins.clear();
+    share.clear();
+    for (std::int64_t i = 0; i < n; ++i) {
+      const std::int32_t b = band[static_cast<std::size_t>(i)];
+      if (b < 0) continue;
+      const float w = band_weight[static_cast<std::size_t>(i)];
+      const float v = b == k ? w : (b + 1 == k ? 1.0F - w : 0.0F);
+      if (v > 0.0F) {
+        bins.push_back(i);
+        share.push_back(v);
+      }
+    }
+  };
 
   const std::vector<double> tau = steering_delays(record, bearings);
   BeamMap out = empty_map(record, bearings);
   if ((backend == Backend::Cuda || backend == Backend::Metal || batched) && n_b > 0) {
-    // The batched formulation: the bins of each sub-band are found here, by the same
-    // comparisons as below; the executor does the rest.
-    std::vector<std::int32_t> band(static_cast<std::size_t>(n), -1), sub;
+    // The batched formulation: the sub-bands that have bins are found here, by the same
+    // shares as below; the executor does the rest.
+    std::vector<std::int32_t> sub;
     std::vector<double> f_abs;
+    std::vector<std::int64_t> bins;
+    std::vector<float> share;
     for (std::int64_t k = 0; k < o.n_subbands; ++k) {
-      bool any = false;
-      for (std::int64_t i = 0; i < n; ++i) {
-        const double f = static_cast<double>(signed_bin(i, n)) * bin_hz;
-        if (f >= edge(k) && f < edge(k + 1)) {
-          band[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(k);
-          any = true;
-        }
-      }
-      if (any) {
+      bins_of(k, bins, share);
+      if (!bins.empty()) {
         sub.push_back(static_cast<std::int32_t>(k));
         f_abs.push_back(fc + 0.5 * (edge(k) + edge(k + 1)));
       }
     }
     if (sub.empty()) return out;
-    const MvdrBatchedInput in{s.data.data(), tau.data(), band.data(), sub.data(), f_abs.data(),
-                              n,             n_el,       n_b,         static_cast<std::int64_t>(sub.size()),
-                              o.block,       o.guard_blocks,          o.loading};
+    const MvdrBatchedInput in{s.data.data(), tau.data(),     band.data(), band_weight.data(), sub.data(), f_abs.data(),
+                              n,             n_el,           n_b,         static_cast<std::int64_t>(sub.size()),
+                              o.block,       o.guard_blocks, o.loading,   o.noise_loading};
     auto* data = reinterpret_cast<float*>(out.data.data());
     MvdrBatchedStatus status = MvdrBatchedStatus::Ok;
     if (backend == Backend::Cuda) {
@@ -310,17 +368,15 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
   const std::int64_t group = 8, n_groups = (n_b + group - 1) / group;
   std::atomic<bool> singular{false};
 
+  std::vector<std::int64_t> bins;
+  std::vector<float> share;
   for (std::int64_t k = 0; k < o.n_subbands; ++k) {
-    std::vector<std::int64_t> bins;
-    for (std::int64_t i = 0; i < n; ++i) {
-      const double f = static_cast<double>(signed_bin(i, n)) * bin_hz;
-      if (f >= edge(k) && f < edge(k + 1)) bins.push_back(i);
-    }
+    bins_of(k, bins, share);
     if (bins.empty()) continue;
     parallel_for_host(n_el, [&](std::int64_t c) {
       Cf* row = xk.data() + c * n;
       std::fill(row, row + n, Cf{});
-      for (std::int64_t i : bins) row[i] = x[static_cast<std::size_t>(c * n + i)];
+      for (std::size_t q = 0; q < bins.size(); ++q) row[bins[q]] = x[static_cast<std::size_t>(c * n + bins[q])] * share[q];
       dsp::fft(row, static_cast<std::size_t>(n), true);
     });
     const double f_abs = fc + 0.5 * (edge(k) + edge(k + 1));
@@ -333,6 +389,18 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
     });
     MatCd total = MatCd::Zero(n_el, n_el);
     for (const MatCd& m : outer) total += m;
+    double least = 0.0;   // the loading's lower bound: noise_loading times the sub-band's noise floor
+    if (o.noise_loading > 0.0) {
+      std::vector<double> mean(static_cast<std::size_t>(2 * n_el * n_el));
+      for (std::int64_t p = 0; p < n_el; ++p) {
+        for (std::int64_t q = 0; q < n_el; ++q) {
+          const Cd v = total(p, q) / static_cast<double>(n);
+          mean[static_cast<std::size_t>(2 * (p * n_el + q))] = v.real();
+          mean[static_cast<std::size_t>(2 * (p * n_el + q) + 1)] = v.imag();
+        }
+      }
+      least = o.noise_loading * mvdr_noise_floor(mean.data(), n_el);
+    }
     parallel_for_host(n_blocks, [&](std::int64_t i) {
       // Training data: every block but this one and its guards. With a strong echo in its own
       // training data MVDR takes the echo's small mismatch to the steering vector for
@@ -346,7 +414,7 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
       }
       r /= static_cast<double>(count);
       const double power = r.trace().real() / static_cast<double>(n_el);
-      r.diagonal().array() += o.loading * power;
+      r.diagonal().array() += std::max(o.loading * power, least);
       MatCd ra;                                  // columns: R^-1 a
       const Eigen::LLT<MatCd> llt(r);
       if (llt.info() == Eigen::Success) {

@@ -131,7 +131,9 @@ TEST(Batched, MvdrKernelsSolveTheLoadedCovarianceAndPassTheLookDirection) {
   for (std::int64_t i = 0; i < n_blocks * n_el * n_el; ++i) k_outer(i);
   const live::MvdrTotalKernel k_total{outer.data(), total.data(), n_el, n_blocks};
   for (std::int64_t i = 0; i < n_el * n_el; ++i) k_total(i);
-  const live::MvdrFactorKernel k_factor{outer.data(), total.data(), r.data(), status.data(), n, n_el, n_blocks, block, 0, loading};
+  const std::vector<double> least{0.0};   // no lower bound on the loading (MvdrOptions::noise_loading 0)
+  const live::MvdrFactorKernel k_factor{outer.data(), total.data(), least.data(), r.data(), status.data(), n, n_el, n_blocks, block, 0,
+                                        loading};
   for (std::int64_t i = 0; i < n_blocks; ++i) k_factor(i);
   std::vector<double> steer(2 * n_b * n_el);
   const live::MvdrSteerKernel k_steer{tau.data(), f.data(), steer.data(), n_el, n_b};

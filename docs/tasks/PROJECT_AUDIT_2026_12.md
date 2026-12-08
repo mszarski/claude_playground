@@ -80,7 +80,7 @@ Real fix: the per-path treatment for those paths (or refusal).
 `test_a_directory_of_board_files_is_read_in_natural_order`. Affected: CAL-2 ingests of more than nine unpadded board
 files (new code; nothing shipped).
 
-### A4. MVDR detects every strong echo at many bearings (reported)
+### A4. MVDR detects every strong echo at many bearings (fixed at noise 3e-3; a residual at 1e-5; `sonar-gw0o`)
 
 On the `test_live.py` scene (two 10 dB points at 250 m and 320 m, `flank_32`, six pings), `beamformer: mvdr` gives 96
 to 103 detections and 16 to 18 tracks against 12 detections and 2 tracks for backprojection and farfield, at noise
@@ -89,6 +89,25 @@ rms 1e-5 and 3e-3; at 1e-2 all three give 12. The extra detections sit at the ta
 engines agree exactly, so it is the method: the detector's sidelobe margin (`cfar.sidelobe_margin_db`) models the
 conventional pattern, not MVDR's data-dependent one. Opt-in beamformer; no shipped deployment uses it (not checked
 for every file).
+
+**Fix (`sonar-gw0o`).** The suspected cause was not the cause. A rect-window farfield map passes the detector's
+sidelobe rule with 2 detections a ping, and MVDR with its weights forced to the conventional ones (loading 1e6) gave
+49 in the first ping (noise 1e-5): the faults were in the MVDR beamformer, two of them. (1) Brick-wall sub-bands: the
+beam's gain stepped from sub-band to sub-band, a staircase periodic in frequency with the sub-band width (4 kHz / 32 =
+125 Hz), which puts ghost echoes every c / (2 x 125 Hz) = 6 m in range (the 1e-5 detections were at 240, 247, 253, 259,
+265 m along the target's beam). Neighbouring sub-bands now share the bins between their centres with cos^2 / sin^2
+weights (`mvdr_subband_weights`, both engines' beamformer, NumPy reference, batched host, CUDA and Metal kernels).
+(2) About 175 snapshots per sub-band for a 32 x 32 covariance: weights fitted to its noise scatter had random
+sidelobes some 20 dB below the beam (the 3e-3 detections across the fan). The loading is now at least 10 times each
+sub-band's noise floor (the mean of the smaller half of the eigenvalues of its covariance over the record;
+`MvdrOptions::noise_loading`). Before -> after, six pings, both engines equal: noise 1e-5 103 -> 25 detections, 16 -> 4
+tracks; noise 3e-3 96 -> 12 detections, 18 -> 2 tracks (backprojection and farfield 12 and 2 at both).
+**What is left**: at 1e-5 (echoes 85 dB above the noise) each target is also detected at the other's bearing, 12 to
+15 dB below it. A strong echo in other blocks' training data near a beam's look direction is partly nulled by that
+beam (signal self-nulling), which raises the beam's sidelobes; no loading from 0.03 to 0.3, block size, guard or
+sub-band count changed it, and censoring strong blocks from the training made it worse (9 to 31 a ping). An MVDR-aware
+sidelobe rule (the adaptive weights' actual response to the stronger echo's steering vector) is the follow-up.
+Held by `tests/python/test_beamform_cpp.py` (test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection).
 
 ### A5. A record whose sample rate is NaN breaks the chain's derive step with an unrelated error (xfail)
 
@@ -211,7 +230,7 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | 2 | Run the record validator at every chain input and in trial ingest; refuse non-finite metadata by name in `derive` (both engines); NaN guard in the three synthesis kernels | A1, A5: corrupt metadata gives NaN records or unrelated errors | 1 day plus a GPU job |
 | 3 | K-aware FLS calibration: median correction for the fitted shape, texture band chosen where one boundary dominates over several correlation lengths | item K: -1.1 dB at shape 2.5, and a wrong shape when the band is short | 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
-| 5 | MVDR-aware sidelobe veto (or a loading tied to the noise floor) | A4: 8 times the detections at strong echoes | 2 to 3 days, both engines |
+| 5 | MVDR-aware sidelobe veto (the loading tied to the noise floor is done, `sonar-gw0o`) | A4: at 85 dB above the noise, twice the detections (self-nulling); was 8 times | 2 days, both engines |
 | 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2 | 2 days |
 | 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2: written and tested, unreachable | 1 day |
 | 8 | Cell deviates that decorrelate with incidence angle in the rough-penetration model | section 2 item 2: buried targets too sharp in SAS | 3 to 5 days, both engines |
