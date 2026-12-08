@@ -111,7 +111,7 @@ ALIASES = {"water_depth": "water_depth_m", "sound_speed": "sound_speed_m_s", "te
            "wind_speed": "wind_speed_m_s", "rms_wave_height": "rms_wave_height_m", "depth": "reference_depth_m",
            "k_shape": "reverberation_k_shape"}
 PROFILE_FAMILIES = ("munk", "linear")
-SURFACE_REVERB_MODELS = ("chapman_harris", "kraus_surface", "bubble_layer_surface")
+SURFACE_REVERB_MODELS = ("chapman_harris", "kraus_surface", "bubble_layer_surface", "dahl_1999_bistatic", "bragg_capillary")
 BOTTOM_REVERB_MODELS = ("lambert", "searay_bottom", "fluid_sediment")
 
 

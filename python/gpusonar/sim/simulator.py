@@ -721,6 +721,8 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
             extra["shadowing"] = bool(item["shadowing"])
         if item.get("bottom_bounces") is not None:
             extra["bottom_bounces"] = str(item["bottom_bounces"])
+        elif item.get("relief_multi_bounce"):
+            extra["bottom_bounces"] = "include"
         if item.get("scatterer_motion") is not None:
             extra["scatterer_motion"] = dict(item["scatterer_motion"])
         if item.get("doppler") is not None:
@@ -1161,6 +1163,39 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         per_path_targets=bool((cfg.get("synthesis") or {}).get("per_path_targets", True)),
         per_path_shadows=bool((cfg.get("synthesis") or {}).get("per_path_shadows", True)),
         exact_ray_doppler=bool((cfg.get("synthesis") or {}).get("exact_ray_doppler", False)))
+    if plat.get("tx_position") is not None:
+        ping_kwargs["tx_pose"] = make_pose(
+            plat["tx_position"],
+            plat.get("tx_rpy", (0.0, 0.0, 0.0)),
+            plat.get("tx_velocity", (0.0, 0.0, 0.0)),
+        )
+    if plat.get("ins_rate") is not None:
+        ping_kwargs["ins_rate"] = float(plat["ins_rate"])
+    if plat.get("pose_ticks"):
+        own_buf = core.PoseRingBuffer(float(plat.get("pose_history_s", 120.0)))
+        for tk in plat["pose_ticks"]:
+            own_buf.push_state(
+                float(tk["t"]),
+                position=tuple(float(v) for v in tk.get("position", (0.0, 0.0, 0.0))),
+                rpy=tuple(float(v) for v in tk.get("rpy", (0.0, 0.0, 0.0))),
+                velocity=tuple(float(v) for v in tk.get("velocity", (0.0, 0.0, 0.0))),
+                rates=tuple(float(v) for v in tk.get("rates", (0.0, 0.0, 0.0))),
+            )
+        ping_kwargs["ownship_pose_buffer"] = own_buf
+    if cfg.get("target_pose_ticks"):
+        tbufs_map = {}
+        for k_idx, ticks in cfg["target_pose_ticks"].items():
+            tb = core.PoseRingBuffer(float(cfg.get("target_pose_history_s", 120.0)))
+            for tk in ticks:
+                tb.push_state(
+                    float(tk["t"]),
+                    position=tuple(float(v) for v in tk.get("position", (0.0, 0.0, 0.0))),
+                    rpy=tuple(float(v) for v in tk.get("rpy", (0.0, 0.0, 0.0))),
+                    velocity=tuple(float(v) for v in tk.get("velocity", (0.0, 0.0, 0.0))),
+                    rates=tuple(float(v) for v in tk.get("rates", (0.0, 0.0, 0.0))),
+                )
+            tbufs_map[int(k_idx)] = tb
+        ping_kwargs["target_pose_buffers"] = tbufs_map
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed

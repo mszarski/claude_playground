@@ -225,7 +225,7 @@ Bellhop3D run on the CPU as processes.
 - [E21] `python/gpusonar/sim/simulator.py:362`
 - [E22] `python/gpusonar/sim/simulator.py:357`
 - [E23] `python/gpusonar/sim/mesh_targets.py:30`
-- [E24] `python/gpusonar/sim/simulator.py:1115`
+- [E24] `python/gpusonar/sim/simulator.py:1117`
 - [E25] `python/gpusonar/recon/fls.py:150`
 - [E26] `python/gpusonar/recon/sas.py:333`
 - [E27] `python/gpusonar/live.py` (no `sound_speed_profile`)

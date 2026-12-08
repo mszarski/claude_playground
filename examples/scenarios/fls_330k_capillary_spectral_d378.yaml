@@ -1,0 +1,70 @@
+# Lightweight 330 kHz FLS ultrasonic & maneuvering scenario exercising D-375..D-378:
+# - SIM-5 (D-376): ultrasonic (> 70 kHz) two-scale tilted Bragg-capillary + whitecap-onset microbubble sea-surface
+#   scattering (`model: bragg_capillary`, `whitecap_onset_m_s: 3.5`) at low wind (`2.8 m/s`, below whitecap threshold).
+# - SIM-4 (D-375): uncorrelated/anisotropic 3-D sediment volume scattering (`volume_model: spectral_3d`, `rho_rk: 0.0`,
+#   `anisotropy_z: 2.0`).
+# - RTSIM-1 (D-377): turning AUV (`platform.pose_ticks`, `50 Hz` sub-ping INS) imaging a maneuvering UUV
+#   (`target_pose_ticks`) with exact 3-D Fermat ray-triad Doppler (`synthesis.exact_ray_doppler: true`).
+name: fls_330k_capillary_spectral_d378
+sonar: fls_330k_cross
+fidelity: image_source
+sonar_overrides:
+  receive:
+    kind: baseband
+    sample_rate: 6.0e+4
+    window: {range: [20.0, 80.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 35.0
+  wind_speed_m_s: 2.8
+  shipping: 0.3
+  absorption: francois_garrison
+propagation:
+  surface_z: 0.0
+  max_order: 1
+time_spread:
+  slope_tail: two_scale
+  coherence_length: dahl
+synthesis:
+  exact_ray_doppler: true
+platform:
+  position: [0.0, 0.0, 12.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+  ins_rate: 50.0
+  pose_ticks:
+    - {t: 0.0, position: [0.00, 0.00, 12.0], rpy: [0.0, 0.0, 0.00], velocity: [2.00, 0.00, 0.0], rates: [0.0, 0.0, 0.08]}
+    - {t: 0.3, position: [0.60, 0.01, 12.0], rpy: [0.0, 0.0, 0.024], velocity: [2.00, 0.05, 0.0], rates: [0.0, 0.0, 0.08]}
+    - {t: 0.6, position: [1.20, 0.03, 12.0], rpy: [0.0, 0.0, 0.048], velocity: [1.99, 0.10, 0.0], rates: [0.0, 0.0, 0.08]}
+    - {t: 1.0, position: [1.99, 0.08, 12.0], rpy: [0.0, 0.0, 0.080], velocity: [1.99, 0.16, 0.0], rates: [0.0, 0.0, 0.08]}
+pings:
+  count: 2
+  interval: 0.4
+scene:
+  - type: points
+    label: crossing_uuv
+    positions: [[48.0, 8.0, 14.0]]
+    velocities: [[-1.5, -3.0, -0.6]]
+    target_strength_db: -4.0
+target_pose_ticks:
+  "0":
+    - {t: 0.0, position: [48.0, 8.0, 14.0], velocity: [-1.5, -3.0, -0.6]}
+    - {t: 0.5, position: [47.2, 6.5, 13.7], velocity: [-1.7, -3.0, -0.6]}
+    - {t: 1.0, position: [46.3, 5.0, 13.4], velocity: [-1.9, -3.0, -0.6]}
+reverberation:
+  - model: fluid_sediment
+    sediment: williams_jackson_1998_panama_city
+    roughness_model: small_slope
+    volume_model: spectral_3d
+    rho_rk: 0.0
+    anisotropy_z: 2.0
+    geometry: bistatic
+    n_azimuth: 16
+  - model: bragg_capillary
+    whitecap_onset_m_s: 3.5
+    geometry: bistatic
+    n_azimuth: 16
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
+seed: 3782

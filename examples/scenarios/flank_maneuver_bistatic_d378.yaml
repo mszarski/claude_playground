@@ -1,0 +1,90 @@
+# Lightweight end-to-end Flank maneuvering & D-374..D-378 physics scenario:
+# - RTSIM-1 (D-377): C++20 PoseRingBuffer maneuvering ownship S-turn (`platform.pose_ticks` -> sub-ping `navigation.ins`
+#   in Stage A1 `arrival_time_ext`), retarded target hit-time Taylor back-shift (`target_pose_ticks`), and 3-D Fermat
+#   ray-triad & mirror reflector Doppler (`synthesis.exact_ray_doppler: true`).
+# - SIM-1 (D-374): sloping 3-D bathymetry relief reverberation with multi-bounce waveguide leg retention
+#   (`relief_multi_bounce: true`).
+# - SIM-4 (D-375): 3-D anisotropic/correlated spectral sediment volume scattering (`volume_model: spectral_3d`,
+#   `rho_rk: -0.5`, `anisotropy_z: 1.5`, `slope_average: book_1d`).
+# - SIM-5 (D-376): Dahl (1999) asymmetric bistatic sea-surface law (`model: dahl_1999_bistatic`,
+#   `subtract_coherent: true`) and `SPACE'08` steep two-scale forward-scatter decay tail (`slope_tail: two_scale`).
+name: flank_maneuver_bistatic_d378
+sonar: flank_face_1row
+fidelity: image_source
+sonar_overrides:
+  transmit:
+    waveform: {duration: 0.25}
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window: {range: [1750.0, 2150.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 100.0
+  wind_speed_m_s: 8.0
+  shipping: 0.5
+  absorption: ainslie_mccolm
+propagation:
+  surface_z: 0.0
+  max_order: 2
+time_spread:
+  slope_tail: two_scale
+  coherence_length: dahl
+synthesis:
+  exact_ray_doppler: true
+platform:
+  tx_position: [35.0, -30.0, 22.0]
+  position: [0.0, 0.0, 30.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [3.0, 0.0, 0.0]
+  ins_rate: 20.0
+  pose_ticks:
+    - {t: 0.0, position: [0.0, 0.0, 30.0], rpy: [0.0, 0.0, 0.00], velocity: [3.00, 0.00, 0.0], rates: [0.0, 0.0, 0.06]}
+    - {t: 1.0, position: [2.99, 0.09, 30.0], rpy: [0.0, 0.0, 0.06], velocity: [2.99, 0.18, 0.0], rates: [0.0, 0.0, 0.06]}
+    - {t: 2.0, position: [5.98, 0.36, 30.0], rpy: [0.0, 0.0, 0.12], velocity: [2.98, 0.36, 0.0], rates: [0.0, 0.0, 0.04]}
+    - {t: 3.0, position: [8.94, 0.78, 30.0], rpy: [0.0, 0.0, 0.14], velocity: [2.97, 0.42, 0.0], rates: [0.0, 0.0, 0.00]}
+    - {t: 4.0, position: [11.92, 1.14, 30.0], rpy: [0.0, 0.0, 0.10], velocity: [2.98, 0.30, 0.0], rates: [0.0, 0.0, -0.05]}
+    - {t: 5.0, position: [14.91, 1.35, 30.0], rpy: [0.0, 0.0, 0.04], velocity: [3.00, 0.12, 0.0], rates: [0.0, 0.0, -0.05]}
+    - {t: 6.0, position: [17.91, 1.40, 30.0], rpy: [0.0, 0.0, 0.00], velocity: [3.00, 0.00, 0.0], rates: [0.0, 0.0, 0.00]}
+pings:
+  count: 2
+  interval: 2.0
+scene:
+  - type: points
+    label: diving_maneuver_sub
+    positions: [[1920.0, 120.0, 48.0]]
+    velocities: [[-6.0, 1.5, 2.5]]
+    target_strength_db: 18.0
+target_pose_ticks:
+  "0":
+    - {t: 0.0, position: [1920.0, 120.0, 48.0], velocity: [-6.0, 1.5, 2.5]}
+    - {t: 2.0, position: [1907.0, 123.0, 53.0], velocity: [-7.0, 1.5, 2.5]}
+    - {t: 4.0, position: [1892.0, 126.0, 58.0], velocity: [-8.0, 1.5, 2.5]}
+    - {t: 6.0, position: [1875.0, 129.0, 63.0], velocity: [-9.0, 1.5, 2.5]}
+reverberation:
+  - model: fluid_sediment
+    sediment: williams_jackson_1998_panama_city
+    roughness_model: composite
+    slope_average: book_1d
+    volume_model: spectral_3d
+    rho_rk: -0.5
+    anisotropy_z: 1.5
+    cutoff_k0: 0.1
+    geometry: bistatic
+    relief_multi_bounce: true
+    n_azimuth: 16
+    bathymetry:
+      x: [0.0, 1200.0, 2600.0]
+      y: [-1500.0, 0.0, 1500.0]
+      depth:
+        - [96.0, 100.0, 104.0]
+        - [94.0, 98.0, 103.0]
+        - [98.0, 102.0, 106.0]
+  - model: dahl_1999_bistatic
+    subtract_coherent: true
+    geometry: bistatic
+    n_azimuth: 16
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
+seed: 3781

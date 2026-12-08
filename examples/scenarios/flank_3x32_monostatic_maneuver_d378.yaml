@@ -1,0 +1,92 @@
+# Priority monostatic Flank 3x32 (`flank_long_range_3row`, 96 channels on 3 stacked rows,
+# bottom-centre Neptune T170 projector at lever_arm `[0, 0, 1]` m on the same vehicle face)
+# exercising all new D-374..D-378 physics & C++20 kinematics/laws:
+# - Monostatic vehicle geometry (`tx` and `rx` co-located on the maneuvering AUV hull face).
+# - RTSIM-1 (D-377): C++20 `PoseRingBuffer` S-turn ownship (`platform.pose_ticks` -> 20 Hz sub-ping
+#   `navigation.ins` in Stage A1 `arrival_time_ext` across all 96 elements & 3 vertical rows),
+#   retarded hit-time Taylor back-shift on a diving/accelerating starboard submarine
+#   (`target_pose_ticks`), and 3-D Fermat ray-triad & mirror bounce Doppler (`exact_ray_doppler: true`).
+# - SIM-1 (D-374): monostatic 3-D sloping-shelf bathymetry relief reverberation with multi-bounce
+#   waveguide leg retention (`relief_multi_bounce: true`).
+# - SIM-4 (D-375): monostatic `geometry: monostatic` 3-D spectral sediment volume scattering
+#   (`volume_model: spectral_3d`, `rho_rk: -0.5`, `anisotropy_z: 1.5`, `slope_average: book_1d`).
+# - SIM-5 (D-376): `model: dahl_1999_bistatic` (`subtract_coherent: true`, evaluated on monostatic
+#   direct-out/bounce-back waveguide pairs) and `SPACE'08` `slope_tail: two_scale` forward time spread.
+name: flank_3x32_monostatic_maneuver_d378
+sonar: flank_long_range_3row
+fidelity: image_source
+sonar_overrides:
+  transmit:
+    waveform: {duration: 0.25}
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window: {range: [1950.0, 2450.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 100.0
+  wind_speed_m_s: 7.0
+  shipping: 0.5
+  absorption: ainslie_mccolm
+propagation:
+  surface_z: 0.0
+  max_order: 2
+time_spread:
+  slope_tail: two_scale
+  coherence_length: dahl
+synthesis:
+  exact_ray_doppler: true
+platform:
+  position: [0.0, 0.0, 30.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.5, 0.0, 0.0]
+  ins_rate: 20.0
+  pose_ticks:
+    - {t: 0.0, position: [0.00, 0.00, 30.0], rpy: [0.00, 0.0, 0.00], velocity: [2.50, 0.00, 0.0], rates: [0.005, 0.0, 0.04]}
+    - {t: 1.5, position: [3.74, 0.11, 30.0], rpy: [0.007, 0.0, 0.06], velocity: [2.49, 0.15, 0.0], rates: [0.005, 0.0, 0.04]}
+    - {t: 3.0, position: [7.47, 0.45, 30.0], rpy: [0.012, 0.0, 0.11], velocity: [2.48, 0.27, 0.0], rates: [0.000, 0.0, 0.02]}
+    - {t: 4.5, position: [11.19, 0.90, 30.0], rpy: [0.006, 0.0, 0.12], velocity: [2.48, 0.30, 0.0], rates: [-0.005, 0.0, -0.02]}
+    - {t: 6.0, position: [14.92, 1.30, 30.0], rpy: [0.000, 0.0, 0.08], velocity: [2.49, 0.20, 0.0], rates: [-0.005, 0.0, -0.03]}
+    - {t: 8.0, position: [19.91, 1.60, 30.0], rpy: [0.000, 0.0, 0.02], velocity: [2.50, 0.05, 0.0], rates: [0.000, 0.0, 0.00]}
+pings:
+  count: 2
+  interval: 2.5
+scene:
+  - type: points
+    label: starboard_diving_sub
+    positions: [[320.0, 2180.0, 58.0]]
+    velocities: [[-3.5, -4.0, 2.0]]
+    target_strength_db: 22.0
+target_pose_ticks:
+  "0":
+    - {t: 0.0, position: [320.0, 2180.0, 58.0], velocity: [-3.5, -4.0, 2.0]}
+    - {t: 2.5, position: [310.5, 2169.5, 63.0], velocity: [-4.1, -4.4, 2.0]}
+    - {t: 5.0, position: [299.5, 2158.0, 68.0], velocity: [-4.7, -4.8, 2.0]}
+    - {t: 8.0, position: [284.5, 2143.0, 74.0], velocity: [-5.3, -5.2, 2.0]}
+reverberation:
+  - model: fluid_sediment
+    sediment: williams_jackson_1998_panama_city
+    roughness_model: composite
+    slope_average: book_1d
+    volume_model: spectral_3d
+    rho_rk: -0.5
+    anisotropy_z: 1.5
+    cutoff_k0: 0.1
+    geometry: bistatic
+    relief_multi_bounce: true
+    n_azimuth: 16
+    bathymetry:
+      x: [-500.0, 500.0, 1800.0]
+      y: [0.0, 1400.0, 2800.0]
+      depth:
+        - [96.0, 100.0, 105.0]
+        - [95.0, 99.0, 104.0]
+        - [97.0, 101.0, 106.0]
+  - model: dahl_1999_bistatic
+    subtract_coherent: true
+    geometry: monostatic
+    n_azimuth: 16
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
+seed: 3780
