@@ -95,7 +95,7 @@ def test_ranges_are_refused_and_the_band_is_said():
         _noise_spectrum({"model": "fitted", "file": "x", "rain_rate_mm_hr": 20.0})
 
 
-def test_no_rain_is_the_present_model_to_the_bit():
+def test_no_rain_is_the_present_model_to_the_bit(tmp_path):
     """Key absent, 0 or null: the spectrum function is the Wenz one, value for value, and a scenario's record is bit-identical."""
     f = np.geomspace(10.0, 500e3, 300)
     base = _noise_spectrum({"wind_speed": 5.0, "shipping": 0.5})
@@ -104,7 +104,15 @@ def test_no_rain_is_the_present_model_to_the_bit():
     with_rain = _noise_spectrum({"wind_speed": 5.0, "shipping": 0.5, "rain_rate_mm_hr": 25.0})
     assert np.array_equal(with_rain(np.array([120e3, 300e3])), base(np.array([120e3, 300e3])))      # nothing above 50 kHz
     a = run_scenario("configs/scenarios/flank_rain_25mmh.yaml", overrides={"receiver": {"ambient_noise": {"rain_rate_mm_hr": 0.0}}})
-    b = run_scenario("configs/scenarios/flank_rain_25mmh.yaml", overrides={"receiver": {"ambient_noise": {}}})
+    from gpusonar.config import load_scenario_config
+    plain = load_scenario_config("configs/scenarios/flank_rain_25mmh.yaml", expand=False)
+    # the scene as the tree wrote it before the key: `ambient_noise: true` (the Wenz fit at the environment's wind and
+    # shipping). An EMPTY mapping would switch the noise off altogether (`_noise_spectrum` returns None for it).
+    plain["receiver"]["ambient_noise"] = True
+    import yaml
+    path = tmp_path / "flank_no_rain.yaml"
+    path.write_text(yaml.safe_dump(plain), encoding="utf-8")
+    b = run_scenario(str(path))
     assert np.array_equal(a.records[0].samples.array, b.records[0].samples.array)
 
 
