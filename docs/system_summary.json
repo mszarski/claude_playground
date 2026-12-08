@@ -109,8 +109,8 @@
    "group": "bottom",
    "note": "",
    "tiers": {
-    "eigenray": "approx: same range profile on every bearing E38",
-    "eigenray3d": "yes",
+    "eigenray": "Nx2D per-bearing slices (D-355); radial fallback E38",
+    "eigenray3d": "yes (incl. batched 3-D relief reverb, D-374)",
     "free_field": "n/a",
     "image_source": "n/a",
     "refracted": "n/a",
@@ -146,7 +146,7 @@
   {
    "feature": "surface roughness, time and Doppler spread (time_spread.surface)",
    "group": "surface",
-   "note": "opt-in; rms_wave_height_m reaches only this wrapper (E54), not the paths (E53)",
+   "note": "opt-in (+ SPACE'08 slope_tail: two_scale, D-376, and C++20 sim_timespread_params, D-378); rms_wave_height_m reaches only this wrapper (E54), not the paths (E53)",
    "tiers": {
     "eigenray": "yes",
     "eigenray3d": "yes; relief WARNED E44",
@@ -183,9 +183,9 @@
    }
   },
   {
-   "feature": "surface reverberation (chapman_harris, kraus_surface, bubble_layer_surface)",
+   "feature": "surface reverberation (chapman_harris, kraus_surface, bubble_layer_surface, dahl_1999_bistatic, bragg_capillary)",
    "group": "surface",
-   "note": "scattering-function method through the tier's eigenrays; flat boundary (E39)",
+   "note": "scattering-function method through the tier's eigenrays (Python & C++20 acoustic_laws, D-376, D-378); flat boundary (E39)",
    "tiers": {
     "eigenray": "yes E43",
     "eigenray3d": "yes E43",
@@ -211,7 +211,7 @@
   {
    "feature": "metocean wind and wave feeds (D-342)",
    "group": "surface",
-   "note": "Python only; never run against the live services (D-342)",
+   "note": "Python only; NDBC & Open-Meteo run live in D-348",
    "tiers": {
     "eigenray": "opt-in, builds the environment",
     "eigenray3d": "opt-in, builds the environment",
@@ -224,7 +224,7 @@
   {
    "feature": "mesh targets (Kirchhoff PO, SBR, material)",
    "group": "targets",
-   "note": "since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, E20) a rigid target is evaluated per pair of first-order legs; facet code NumPy, shared by both engines (E23)",
+   "note": "since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, E20) a rigid target is evaluated per pair of first-order legs; C++20 OpenMP 196.6x default since D-367 (NumPy reference kept, E23)",
    "tiers": {
     "eigenray": "yes per first-order leg pair E68 (classes by bounce counts)",
     "eigenray3d": "as eigenray E68",
@@ -250,7 +250,7 @@
   {
    "feature": "boundary reverberation",
    "group": "targets",
-   "note": "",
+   "note": "WorldTexture K-clutter (D-371), multi-bounce/bistatic 3-D relief + batched Bellhop3D (D-374), spectral_3d/book_1d (D-375), and C++20 acoustic_laws (D-378)",
    "tiers": {
     "eigenray": "yes",
     "eigenray3d": "yes",
@@ -266,9 +266,9 @@
    "families": {
     "3-D FLS": "opt-in, backproject method only E28",
     "FLS fan": "opt-in sound_speed_profile, needs image_depth E25 E47",
-    "FLS live chain": "NO option E27",
+    "FLS live chain": "yes: imaging_profile: {mode: scene} across all 9 FLS deploy files E27 (D-353, D-359, D-362, D-370)",
     "SAS": "opt-in E26",
-    "long-range live chain": "one speed for range/bearing E27; depth by the ray ladder (rows)"
+    "long-range live chain": "yes: imaging_profile: {mode: scene} across all 14 Flank deploy files E27 (D-359, D-362, D-370; sweep_bank fusion open, LIVE-1); depth by the ray ladder"
    },
    "feature": "sound-speed profile in imaging",
    "note": ""
@@ -394,8 +394,8 @@
   },
   "E27": {
    "file": "python/gpusonar/live.py",
-   "kind": "absent",
-   "pattern": "sound_speed_profile"
+   "kind": "present",
+   "pattern": "\"imaging_profile\": \\{\"mode\": \"auto\""
   },
   "E28": {
    "file": "python/gpusonar/fls3d.py",
@@ -735,7 +735,7 @@
     "E26"
    ],
    "fix": "port recon/profile.py tables to the live chain's backprojection (both engines), opt-in",
-   "status": "open",
+   "status": "done (D-353, D-359, D-362, D-370): chain.imaging_profile: {mode: scene} enabled across all 23 shipped backprojection deploy files on Host, CUDA (+ cuda_graph) and Metal* (< 5 ms flat fast path, 59.9 ms cold / 81.0 ms L4 12 km); sweep_bank fusion tracked in LIVE-1",
    "title": "The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option",
    "what": "FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping"
   },

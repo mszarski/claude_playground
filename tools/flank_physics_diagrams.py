@@ -2018,12 +2018,12 @@ def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
             0.55, 8.85,
             "1. 3-D Ray & Facet Kinematics\n"
             "* `FreeField` / `ImageSource` / `Sediment`\n"
-            "* `BellhopProvider` (2-D + `along_profile` 2.5-D)\n"
-            "* `Bellhop3DProvider` (`eigenray3d` 3-D relief)\n"
-            "* `libs/live` `RayStepper` (exact c(z) arcs)\n"
-            "* `MeshBVH` 30-bit Morton `PO + SBR` facets\n"
-            "=> Preserves 3-D (k_tx, k_rx), tau_k(t), Doppler!",
-            fontsize=7.2, va="top", color=INK,
+            "* `OwnRaysProvider` (35/35 Bellhop parity, D-361)\n"
+            "* `Refracted` (KMAH + A3/A2, D-366) & `Bellhop3D`\n"
+            "* `libs/live` `RayStepper` + `ImagingProfile` (D-362)\n"
+            "* C++20 `MeshBVH` `PO+SBR` (196.6x, D-367)\n"
+            "=> Preserves 3-D (k_tx, k_rx), INS tau_k(t), Fermat Doppler!",
+            fontsize=7.0, va="top", color=INK,
         )
 
         # Right runtime box: Exact Local Wave Boundary Solvers
@@ -2034,10 +2034,10 @@ def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
             "* Homogeneous `(U, W)` N-layer reflection\n"
             "  (`reflection.hpp`, `.brc` Bottom Opt 'F')\n"
             "* Elastic P/SV `W_pp, W_ps` (`penetration.cpp`)\n"
-            "* `D-272` `exp(+i wt)` head-wave branch cut\n"
-            "* J&R `(13.26)/(M.36)` rough/volume scatter\n"
-            "* `1/B` broadband pulse gating & Airy/Gauss",
-            fontsize=7.2, va="top", color=INK,
+            "* `D-272` `exp(+i wt)` + Airy/Pearcey caustics\n"
+            "* C++20 `acoustic_laws`: `spectral_3d`, `dahl_1999`,\n"
+            "  `bragg_capillary` & `two_scale` (D-374..D-378)",
+            fontsize=7.0, va="top", color=INK,
         )
 
         ax_b.annotate("", xy=(5.20, 7.25), xytext=(4.85, 7.25), arrowprops=dict(arrowstyle="<->", lw=1.8, color=NAVY))
@@ -2051,8 +2051,8 @@ def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
             (1.95, "SCOOTER\nHankel sum over\n.grn wavenumbers", "0.008 dB vs\n20 log r (gated\ndirect arrival)"),
             (3.52, "KRAKEN / C\nTrapped & leaky\nnormal modes", "0.21 dB (8 kHz)\n<0.15 dB shear"),
             (5.09, "PyRAM 1.3\n8-term Padé\nwide-angle PE", "0.010 dB vs\n20 log r\n0.44 dB wedge"),
-            (6.66, "SPARC (D-343)\ntime-marched\nFFP pulses", "0.04 dB Lloyd\nimage; refracted\n2 faults (xfail)"),
-            (8.23, "Bellhop3D\nConverged 3-D\nrelief field", "1.17 dB worst\nseamount flank"),
+            (6.66, "SPARC (D-343/366)\ntime-marched\nFFP pulses", "0.04 dB Lloyd;\n-1.1 deg KMAH,\n+1.5 dB A3 (0 xfail)"),
+            (8.23, "Bellhop3D\nConverged 3-D\nrelief + reverb", "1.17 dB seamount\n0.16 dB 3D reverb"),
         ]
         for bx, btitle, bstat in oracle_boxes:
             ax_b.add_patch(FancyBboxPatch((bx, 0.42), 1.45, 2.98, boxstyle="round,pad=0.10", facecolor=SURFACE, edgecolor="#fdba74", lw=1.0))

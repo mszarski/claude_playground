@@ -8,12 +8,17 @@ gives now, or when a cited code line is no longer there. The prose around the ta
 the code and is not regenerated: when it and a table disagree, the table is right. How a ping is set up, with
 diagrams, is [`SIMULATION_SETUP.md`](SIMULATION_SETUP.md).
 
-**In progress on 2026-12-04, described here as the tree is at `c0b6473`:** the long-range false-alarm default
-(`sonar-cl0q`), the Mills cross 20/5 degree beams, and the HFM JSON regeneration and fetchers (the own curved-ray
-tracer at parity with Bellhop, `sonar-1b94` / D-355, is now built in NumPy and C++ and switched on via
-`propagation.paths: own` across all 35 `eigenray` scenarios in D-361; Bellhop stays via `paths: bellhop` as the
-credibility oracle, the owner: "Keep bellhop support though, for credibility"). The fixes for the findings below are
-a following package (`sonar-kvjc`).
+**State through D-378 (updating the 2026-12-04 snapshot at `c0b6473`):** the long-range false-alarm default
+(`sonar-cl0q`, `D-360` `cal_s350e7` + `tail_span_m: 60.0` moving `FLK-3` to `"met"`), the Mills cross `20` and `5`
+degree beams (`D-350`), the HFM JSON regeneration and fetchers (`D-351`, `D-357`), the own curved-ray tracer at parity
+with Bellhop (`sonar-1b94`, `D-355`, built in NumPy and C++ `libs/sim/src/own_rays.cpp` and switched on via
+`propagation.paths: own` across all 35 `eigenray` scenarios in `D-361` with `paths: bellhop` kept as the credibility
+oracle), `LiveChain` `imaging_profile: {mode: scene}` across all 23 backprojection deploy files (`D-353`, `D-359`,
+`D-362`, `D-370` `20–97x` cold-start), `SPARC`-clean multi-caustic KMAH + $A_3/A_2$ regularisation in `refracted`
+(`D-366`, `0` `xfail`s), `196.6x` C++20 `mesh_targets.cpp` + 2-stage zero-atomic GPU synthesis (`D-367`), `WorldTexture`
+K-clutter (`D-371`), 3-D relief/sediment/surface scattering laws (`D-374`–`D-376`), sub-ping `PoseRingBuffer`
+maneuvering & 3-D Fermat ray-triad Doppler (`D-377`), and C++20 `acoustic_laws.cpp` (`D-378`) are all built and tested.
+The equivalence fixes for Section 2 landed in `sonar-kvjc` and `D-352`–`D-370`.
 
 Nothing described here has run on a vehicle, the Flank boards, the owner's own data, Sensor Bridge hardware, a
 Jetson or DGX Spark, or Apple hardware (Metal has never been compiled). Public open data sets were processed
@@ -26,42 +31,48 @@ Jetson or DGX Spark, or Apple hardware (Metal has never been compiled). Public o
 signal page (`docs/figures/scenes/<name>.png`), the 3-D figure (`docs/figures/scenes/<name>_3d.png`) and the HTML
 3-D page (`docs/figures/scenes/<name>.html`); the count is checked on disk by the tool (section 2, last line). The
 files exist; whether each still matches its scenario file was not re-rendered here (that needs the simulator and,
-for 40 scenes, Bellhop). One known stale label: the 2-D pages print the `refracted` tier as "NumPy only", which is
-false since D-332 (finding 12). The engineering documents were checked against this summary (section 10); what
-still has no diagram, and why, is listed there.
+for 40 scenes, Bellhop). The stale "NumPy only" label on `refracted` was fixed in `sonar-kvjc` (finding 12). The
+engineering documents and architecture/primer/setup figures were updated through `D-378`; what still has no diagram,
+and why, is listed in section 10.
 
 **"Am I correct in saying we have our own engine for everything and the other programs are just oracles?"** Almost
 everywhere now. Plainly:
 
-- **Ours, everywhere:** the scene and target models (points, highlights, meshes with Kirchhoff/SBR, seabed point
-  patches), the echo synthesis kernel (C++, host/CUDA/Metal), reverberation, noise, the receiver model, the record,
+- **Ours, everywhere:** the scene and target models (points, highlights, meshes with Kirchhoff/SBR in C++20
+  `libs/sim/src/mesh_targets.cpp` and NumPy, `D-367`, seabed point patches, sub-ping maneuvering trajectories via
+  `PoseRingBuffer`, `D-377`), the echo synthesis kernel (C++, host/CUDA/Metal, 2-stage zero-atomic on GPU, `D-367`),
+  coarse acoustic boundary laws and reverberation power (`libs/sim/src/acoustic_laws.cpp`, `D-378`, plus `WorldTexture`
+  K-clutter `D-371` and `D-374`–`D-376` relief/sediment/surface physics), noise, the receiver model, the record,
   five of the six propagation tiers on shipped scenarios (`free_field`, `image_source`, `sediment`, `refracted`, and
-  all 35 `eigenray` scenarios via `propagation.paths: own` in NumPy and C++, D-355 / D-361), every imaging and
-  detection stage, and both live-chain engines (Python and C++). The live chain runs no outside program; its own ray
-  code (`libs/live/src/raytrace.cpp`, `python/gpusonar/raytrace.py`) gives depth and elevation.
-- **Not ours, inside the simulation:** in the `eigenray3d` tier (and when `eigenray` opts into `paths: bellhop`),
+  all 35 `eigenray` scenarios via `propagation.paths: own` in NumPy and C++ `libs/sim/src/own_rays.cpp`, D-355 /
+  D-361), every imaging and detection stage (including `imaging_profile: {mode: scene}` on Host/CUDA/Metal*, `D-362` /
+  `D-370`), and both live-chain engines (Python and C++). The live chain runs no outside program; its own ray code
+  (`libs/live/src/raytrace.cpp`, `python/gpusonar/raytrace.py`) gives depth, elevation and curved-ray pixel delays.
+- **Not ours, inside the simulation:** in the `eigenray3d` tier (including opt-in 3-D relief reverberation via
+  `Bellhop3DProvider.batched_eigenrays`, `D-374`, and when `eigenray` opts into `paths: bellhop`),
   Bellhop3D and Bellhop (GPL-3, Fortran, built by the CMake build, run as separate processes, never linked) compute
   the eigenrays (delays, amplitudes, angles, bounce counts) that the simulator then pairs and synthesises.
   6 of the 132 scenarios use `eigenray3d` on Bellhop3D (35 + 6, all long-range: all 35 `eigenray` scenarios run
   `ours (paths: own)` with converged `n_beams` kept for `paths: bellhop`, and 6 `eigenray3d` scenarios run Bellhop3D;
-  section 3). Bellhop also runs inside the depth planner when an environment has a sound-speed profile
+  section 3; an own C++20 3-D horizontal-refraction ray tracer is tracked as `PROP-2` in `docs/FUTURE_WORK.md`).
+  Bellhop also runs inside the depth planner when an environment has a sound-speed profile
   (`python/gpusonar/depthplan.py`, the design report's depth plans) and inside the environment figures
   (`python/gpusonar/viz/environment.py`).
 - **Pure oracles (test side or separately run, never in a simulated result by default):** KRAKEN, KRAKENC + FIELD,
-  BOUNCE, SCOOTER, SPARC (D-343) and PyRAM (imported by tests only). bellhopcxx and bellhopcuda are opt-in
-  substitutes for Fortran Bellhop (they can run the tier when chosen; `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses them)
-  and comparison oracles (`docs/tasks/BELLHOP_PROGRAMS.md`). Bellhop is also an oracle for our own `refracted` tier,
-  `raytrace.cpp`, `lloyd.py` and the image-source tier.
-- **What our `refracted` tier would need before it could replace Bellhop** (code and D-332, D-337, D-343): water
-  that changes with range (it runs one speed with a warning: capability row "range-dependent profile"); a bed that
-  changes with range, tilted beds and walls (refused: E9); the 3-D fronts and internal waves the `eigenray` tier
-  carries per bearing (E45); a fix for the two faults SPARC found, held as strict expected failures (a path after
-  two caustic passages has the wrong sign, 178.9 degrees from SPARC; a near-grazing group in a gradient duct is
-  15.9 dB too loud: E33, E34, `docs/tasks/FLS_REFRACTION.md`); caustics through more than one passage are not
-  counted (161 of 293 arrivals' phases agreed with Bellhop in a deep channel, the rest off by 90 or 180 degrees,
-  same document); no head wave (SPARC shows one at -40.9 dB re the direct arrival that the image-source boundary
-  model lacks, `docs/handoff/SIMULATION.md` section 5); and validation at long range: its checks are at FLS and SAS
-  scales and SPARC's at 1 to 1.5 kHz over 50 to 600 m. The own tracer at parity (`sonar-1b94`) is in progress.
+  BOUNCE, SCOOTER, SPARC (`D-343`, `0` expected failures since `D-366`) and PyRAM (imported by tests only).
+  bellhopcxx and bellhopcuda are opt-in substitutes for Fortran Bellhop (they can run the tier when chosen;
+  `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses them) and comparison oracles (`docs/tasks/BELLHOP_PROGRAMS.md`). Bellhop is
+  also an oracle for our own `own_rays` (`35/35` parity, `D-355`/`D-361`) and `refracted` tiers, `raytrace.cpp`,
+  `lloyd.py` and the image-source tier.
+- **Where `own_rays` and `refracted` divide the work (`D-355`, `D-361`, `D-366`):** `own_rays` (`OwnRaysProvider`,
+  `libs/sim/src/own_rays.cpp`) handles all 35 range-dependent `eigenray` scenes (`c(r, z)`, piecewise bathymetry,
+  altimetry, `.brc` layered bottoms, and `Nx2D` 3-D bathymetry slicing). Meanwhile `refracted` (`RefractedProvider`,
+  `libs/sim/src/refraction.cpp`) provides closed-form per-layer exact point-to-point curved paths through a depth-only
+  profile $c(z)$ for FLS and SAS without a receiver grid: `D-366` fixed both faults `SPARC` had found in `D-343`
+  (arbitrary-count `KMAH` turning-point phase `178.9 deg -> -1.1 deg` and smooth Airy/Fock $A_3/A_2$ near-grazing duct
+  regularisation `+15.9 dB -> +1.5 dB`, leaving `0` `xfail`s in `tests/python/test_sparc_oracle.py`), while
+  range-dependent water/beds stay with `own_rays` and lateral branch-cut head waves (`-40.9 dB` re direct in `SPARC`)
+  remain wave-oracle physics.
 
 **"Not everything was equivalent (no thermocline for FLS, no bottom type in some scenarios)."** The shipped scenes
 no longer carry a profile that their tier drops (section 2: 0 silent, 0 warned), and every FLS and SAS thermocline
@@ -86,7 +97,7 @@ on the shipped scenes is in `docs/RESULTS.md` ("Equivalence across families") an
 7. **Mesh echoes take one aspect for every path pair.** Kirchhoff/SBR amplitudes are computed from the straight (refracted: earliest curved) geometry and reused on surface/bottom/Bellhop paths that arrive from other directions. Evidence: `python/gpusonar/sim/simulator.py:328`. Proposed fix: evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order. **Status:** done (sonar-kvjc): per pair of first-order legs (E68), default on, opt-out synthesis.per_path_targets: false; refracted: the refracted-tier package's.
 8. **Shadows are tested on the straight line only (all tiers but refracted).** a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none. Evidence: `python/gpusonar/sim/simulator.py:362`, `python/gpusonar/sim/simulator.py:357`. Proposed fix: test occlusion along each path's legs (image points / Bellhop launch angles). **Status:** done (sonar-kvjc): each leg's unfolded path (E69), default on, opt-out synthesis.per_path_shadows: false; sediment and tilted planes keep the straight line.
 9. **Bellhop3D silently ignores altimetry.** propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field. Evidence: `python/gpusonar/sim/bellhop3d.py:478`, `python/gpusonar/sim/bellhop.py:406`. Proposed fix: refuse altimetry under eigenray3d. **Status:** done (sonar-kvjc): REFUSED (E18).
-10. **The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option.** FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping. Evidence: `python/gpusonar/live.py` (no `sound_speed_profile`), `python/gpusonar/recon/fls.py:150`, `python/gpusonar/recon/sas.py:333`. Proposed fix: port recon/profile.py tables to the live chain's backprojection (both engines), opt-in. **Status:** open.
+10. **The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option.** FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping. Evidence: `python/gpusonar/live.py:161`, `python/gpusonar/recon/fls.py:150`, `python/gpusonar/recon/sas.py:333`. Proposed fix: port recon/profile.py tables to the live chain's backprojection (both engines), opt-in. **Status:** done (D-353, D-359, D-362, D-370): chain.imaging_profile: {mode: scene} enabled across all 23 shipped backprojection deploy files on Host, CUDA (+ cuda_graph) and Metal* (< 5 ms flat fast path, 59.9 ms cold / 81.0 ms L4 12 km); sweep_bank fusion tracked in LIVE-1.
 11. **22 scenes put z = 0 at the seabed, not the sea surface.** every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it. Evidence: `python/gpusonar/sim/propagation.py:1295`, `python/gpusonar/sim/scene.py:583`. Proposed fix: refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header. **Status:** done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z moved by the depth (tests/python/test_surface_frame.py).
 12. **Stale labels say the refracted tier is NumPy only.** both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted. Evidence: `python/gpusonar/viz/trace.py:752`, `python/gpusonar/sim/propagation.py:1277`, `python/gpusonar/sim/engine.py:32`. Proposed fix: change the three texts (the pages then need redrawing). **Status:** done (sonar-kvjc): texts changed (E30, E31, E50).
 <!-- /system_summary:findings -->
@@ -175,18 +186,18 @@ Bellhop3D run on the CPU as processes.
 | bottom | elastic bottom (shear) | WARNED [E8] | yes | opt-in elastic_shear [E49] | yes | yes (named row; environment dict shear since sonar-kvjc [E61]) | yes (named row; dict shear [E61]) |  |
 | bottom | layered sediment | WARNED [E63] | yes (bottom.layers) | REFUSED [E37] | yes | .brc yes; environment dict layers since sonar-kvjc [E61] | .brc yes; dict layers [E61] |  |
 | bottom | tilted bed, walls | n/a | yes | n/a | REFUSED [E9] | range profile only [E38] | yes (3-D grid) |  |
-| bottom | 3-D bathymetry | n/a | n/a | n/a | n/a | approx: same range profile on every bearing [E38] | yes |  |
+| bottom | 3-D bathymetry | n/a | n/a | n/a | n/a | Nx2D per-bearing slices (D-355); radial fallback [E38] | yes (incl. batched 3-D relief reverb, D-374) |  |
 | surface | surface reflection in the paths | n/a (none) | yes, flat R = -1 [E36] | n/a (none) | yes, flat R = -1 | yes (vacuum) | yes (vacuum) |  |
 | surface | wind speed / sea state: coherent surface loss on bounce paths | n/a | yes by default as time_spread.surface [E70]; coherent-only by propagation.surface_loss: coherent [E13] [E67]; flat by propagation.wind_speed: null; WARNED with tilted planes [E58] | n/a | yes by default as time_spread.surface [E70] (no coherent-only form: WARNED [E64]; no wind in the tier itself [E14]) | yes by default as time_spread.surface [E70]; Bellhop's coherent factor by surface_loss: coherent [E11] | as eigenray [E70] [E12] | sea_state becomes wind_speed everywhere (acoustics.resolve_sea_state); on by default since the owner's decision of 2026-12-04, energy-aware since sonar-kvjc step A: the coherent part on the ray, the incoherent rest spread after it (sim/timespread.py) |
-| surface | surface roughness, time and Doppler spread (time_spread.surface) | n/a (no bounce) | yes; REFUSED with tilted planes [E19] | n/a | yes | yes | yes; relief WARNED [E44] | opt-in; rms_wave_height_m reaches only this wrapper ([E54]), not the paths ([E53]) |
+| surface | surface roughness, time and Doppler spread (time_spread.surface) | n/a (no bounce) | yes; REFUSED with tilted planes [E19] | n/a | yes | yes | yes; relief WARNED [E44] | opt-in (+ SPACE'08 slope_tail: two_scale, D-376, and C++20 sim_timespread_params, D-378); rms_wave_height_m reaches only this wrapper ([E54]), not the paths ([E53]) |
 | surface | bubble layer loss (environment.bubble_model) | n/a | yes with time_spread.surface (taken from the environment [E59], applied [E55]); WARNED without it [E60] | n/a | yes with time_spread.surface (taken from the environment [E59], applied [E55]); WARNED without it [E60] | yes with time_spread.surface (taken from the environment [E59], applied [E55]); WARNED without it [E60] | yes with time_spread.surface (taken from the environment [E59], applied [E55]); WARNED without it [E60] | read by the planners (depthplan, coverage, multipath_depth: [E16]); the simulator applies it at each surface bounce of the time-spread paths (no reader in simulator.py, [E15]) |
 | surface | altimetry (wave shape) | n/a | n/a | n/a | n/a | yes, opt-in via propagation.environment.altimetry [E17] | REFUSED [E18] | a scene sea_surface item ([E41]) adds facets that scatter; it does not move the reflecting surface |
-| surface | surface reverberation (chapman_harris, kraus_surface, bubble_layer_surface) | yes [E43] | yes [E43] | yes [E43] | yes [E43] | yes [E43] | yes [E43] | scattering-function method through the tier's eigenrays; flat boundary ([E39]) |
+| surface | surface reverberation (chapman_harris, kraus_surface, bubble_layer_surface, dahl_1999_bistatic, bragg_capillary) | yes [E43] | yes [E43] | yes [E43] | yes [E43] | yes [E43] | yes [E43] | scattering-function method through the tier's eigenrays (Python & C++20 acoustic_laws, D-376, D-378); flat boundary ([E39]) |
 | surface | wind-driven ambient noise (Wenz) | yes [E42] | yes [E42] | yes [E42] | yes [E42] | yes [E42] | yes [E42] | receiver stage, tier-free |
-| surface | metocean wind and wave feeds (D-342) | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | Python only; never run against the live services (D-342) |
-| targets | mesh targets (Kirchhoff PO, SBR, material) | yes | yes per first-order leg pair [E68]; higher orders: straight-line aspect | yes, the refracted leg's aspect [E68] | approx: curved-path aspect at centroid [E48] | yes per first-order leg pair [E68] (classes by bounce counts) | as eigenray [E68] | since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, [E20]) a rigid target is evaluated per pair of first-order legs; facet code NumPy, shared by both engines ([E23]) |
+| surface | metocean wind and wave feeds (D-342) | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | opt-in, builds the environment | Python only; NDBC & Open-Meteo run live in D-348 |
+| targets | mesh targets (Kirchhoff PO, SBR, material) | yes | yes per first-order leg pair [E68]; higher orders: straight-line aspect | yes, the refracted leg's aspect [E68] | approx: curved-path aspect at centroid [E48] | yes per first-order leg pair [E68] (classes by bounce counts) | as eigenray [E68] | since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, [E20]) a rigid target is evaluated per pair of first-order legs; C++20 OpenMP 196.6x default since D-367 (NumPy reference kept, [E23]) |
 | targets | mesh / occluder shadows | yes, straight line [E21] | yes, each leg's unfolded path [E69]; tilted planes: straight line | approx: straight line | yes, earliest curved path [E22] | approx: each leg unfolded straight between z = 0 and the depth [E69] | as eigenray over a level bed [E69]; relief: straight line | since sonar-kvjc (synthesis.per_path_shadows, default on; false: the straight line for every path, [E21]) |
-| targets | boundary reverberation | yes | yes; tilted bed REFUSED [E24] | yes | yes | yes | yes |  |
+| targets | boundary reverberation | yes | yes; tilted bed REFUSED [E24] | yes | yes | yes | yes | WorldTexture K-clutter (D-371), multi-bounce/bistatic 3-D relief + batched Bellhop3D (D-374), spectral_3d/book_1d (D-375), and C++20 acoustic_laws (D-378) |
 <!-- /system_summary:capabilities -->
 
 ### 4.2 Reconstruction and chains, per family
@@ -194,7 +205,7 @@ Bellhop3D run on the CPU as processes.
 <!-- system_summary:chain (generated by tools/system_summary.py: do not edit) -->
 | feature | FLS fan | FLS live chain | 3-D FLS | SAS | long-range live chain | note |
 | --- | --- | --- | --- | --- | --- | --- |
-| sound-speed profile in imaging | opt-in sound_speed_profile, needs image_depth [E25] [E47] | NO option [E27] | opt-in, backproject method only [E28] | opt-in [E26] | one speed for range/bearing [E27]; depth by the ray ladder (rows) |  |
+| sound-speed profile in imaging | opt-in sound_speed_profile, needs image_depth [E25] [E47] | yes: imaging_profile: {mode: scene} across all 9 FLS deploy files [E27] (D-353, D-359, D-362, D-370) | opt-in, backproject method only [E28] | opt-in [E26] | yes: imaging_profile: {mode: scene} across all 14 Flank deploy files [E27] (D-359, D-362, D-370; sweep_bank fusion open, LIVE-1); depth by the ray ladder |  |
 | bottom type in the chain | not used | not used | not used | volume imaging: sediment speed only | multipath depth uses surface/bottom geometry |  |
 | backends | host, CUDA, Metal* | host, CUDA, Metal* | host, CUDA, Metal* | host, CUDA, Metal*; motion delays CUDA opt-in | host, CUDA, Metal* | * Metal: written, never compiled or run |
 <!-- /system_summary:chain -->
@@ -228,7 +239,7 @@ Bellhop3D run on the CPU as processes.
 - [E24] `python/gpusonar/sim/simulator.py:1117`
 - [E25] `python/gpusonar/recon/fls.py:150`
 - [E26] `python/gpusonar/recon/sas.py:333`
-- [E27] `python/gpusonar/live.py` (no `sound_speed_profile`)
+- [E27] `python/gpusonar/live.py:161`
 - [E28] `python/gpusonar/fls3d.py:916`
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:752`
@@ -281,11 +292,12 @@ The rows are `tools/architecture_diagrams.py` `STAGES` and `METAL_STAGES` (held 
 | group | stage | host | CUDA | Metal | reached by |
 | --- | --- | --- | --- | --- | --- |
 | Simulator | Ocean & seabed feeds (WOA23, Argo, GEBCO, CRUST1.0) | Python (h5py, NumPy) | - | - | `environment_feeds, fetch_environment.py` |
-| Simulator | 3-D triangle meshes: Kirchhoff PO, SBR & shadows | NumPy (30-bit Morton LBVH) | - | - | `sim.mesh_targets, scene (type: mesh)` |
-| Simulator | Echo synthesis (every scatterer, path and channel) | C++ kernel, OpenMP | same kernel, CUDA | synth_metal (never compiled) | `core.synthesize_into(backend=)` |
-| Simulator | Paths: free field, images, sediment refraction | C++ (NumPy kept) | - | - | `sim.propagation(engine=)` |
+| Simulator | 3-D triangle meshes: Kirchhoff PO, SBR & shadows | C++20 OpenMP (NumPy kept) | - | - | `sim.mesh_targets, libs/sim/src/mesh_targets.cpp` |
+| Simulator | Echo synthesis (every scatterer, path and channel) | C++ AVX2/OpenMP | 2-stage zero-atomic, CUDA | synth_metal (never compiled) | `core.synthesize_into(backend=)` |
+| Simulator | Paths: free field, images, sediment & own_rays 2-D | C++20 (NumPy kept) | - | - | `sim.propagation, own_rays (paths: own, D-361)` |
 | Simulator | Paths: refracted (curved, depth-only profile; opt-in) | C++ and NumPy | - | - | `sim.refraction (fidelity: refracted)` |
 | Simulator | Paths: Bellhop, Bellhop3D & wave oracles | external programs | - | - | `sim.bellhop(.brc), bellhop3d; test_wave_oracles` |
+| Simulator | Coarse boundary/volume laws & ReverbPower builder | C++20 OpenMP (Python kept) | - | - | `libs/sim/src/acoustic_laws.cpp, sim.{bottom,surface}` |
 | Simulator | Boundary reverberation: sum over sectors into channels | C++ kernel (NumPy kept) | same kernel, CUDA | reverb_metal (never compiled) | `sim.reverb(backend=, engine=)` |
 | Simulator | Ambient noise, analog filter, impairments, ADC | NumPy / SciPy | - | - | `sim.noise, sim.receiver, ambient` |
 | Conditioning | Baseband conversion, pulse compression | C++ (pocketfft) | cuFFT | pulse_compression_metal (never compiled) | `recon.prepare(backend=)` |
@@ -299,7 +311,7 @@ The rows are `tools/architecture_diagrams.py` `STAGES` and `METAL_STAGES` (held 
 | Detection | CFAR | C++ kernel | same kernel, CUDA | cfar_metal (never compiled) | `detect.cfar(backend=)` |
 | Detection | Multiscale detector: the cell statistic | C++ (libs/live) and NumPy | same kernels, CUDA | live_metal (never compiled) | `cell_statistic: multiscale (the live chain's default)` |
 | Detection | Batched Doppler: sweep bank and tone filter bank | C++ (libs/live) and NumPy | same templates, CUDA | live_metal (never compiled) | `chain doppler (sweep_bank, tone: bank; batched)` |
-| Detection | Sparse Bayesian bearings (active gates, passive) | C++ kernels, OpenMP | same kernels, CUDA | live_metal (never compiled) | `core.doa_gate(backend=), core.doa_passive, doa: sbl` |
+| Detection | Sparse Bayesian bearings (active gates, passive) | C++ fused L1, OpenMP | same kernels, CUDA | live_metal (never compiled) | `core.doa_gate(backend=), core.doa_passive, doa: sbl` |
 | Detection | Stacked rows: per-row maps, elevation at each detection | C++ (libs/live) and NumPy | same kernel, CUDA | backproject_metal (never compiled) | `chain: {elevation: {...}}` |
 | Detection | Clustering, tracking, classification, multipath depth | C++ (libs/live) and NumPy | - | - | `live chain; detect, classify, multipath_depth` |
 | Live chain | Board stream, DLPack views, passive listen, report | C++ | - | - | `sonar_live, sonar_live_holoscan, LiveChain` |

@@ -92,21 +92,22 @@ FIGURES = ("frames", "image_source_paths", "bellhop_grid", "eigenray3d_bins", "r
 # formula, "own" our own code against itself, "none" nothing independent. Every test file named is checked to exist.
 VALIDATION = [
     ("image_source tier", [("Bellhop (Pekeris)", "program"), ("SPARC", "program"), ("BOUNCE", "program"), ("NumPy = C++", "own")]),
-    ("refracted tier", [("Bellhop at nodes", "program"), ("SPARC: 2 strict xfails", "program"), ("closed forms", "analytic"), ("NumPy = C++", "own")]),
-    ("eigenray / eigenray3d", [("Bellhop is the model", "none"), ("2-D vs 3-D", "program"), ("bellhopcxx/cuda vs Fortran", "program")]),
+    ("refracted tier", [("Bellhop at nodes (95.9 %)", "program"), ("SPARC (0 xfails, D-366)", "program"), ("closed forms", "analytic"), ("NumPy = C++", "own")]),
+    ("eigenray / eigenray3d", [("own_rays = Bellhop 35/35", "program"), ("2-D vs 3-D + relief", "program"), ("bellhopcxx/cuda vs Fortran", "program")]),
     ("range-dependent TL", [("PyRAM (tests only)", "program"), ("KRAKEN", "program")]),
     ("sediment tier", [("J&R formulas", "analytic"), ("NumPy = C++", "own")]),
-    ("reverberation", [("TR 0702 figures", "analytic"), ("UACR / Watermark / Smart Ocean", "data"), ("NumPy = C++", "own")]),
-    ("meshes (PO, SBR)", [("dihedral / trihedral", "analytic"), ("measured target", "none")]),
+    ("reverberation & laws", [("TR 0702 / Dahl / J&R", "analytic"), ("UACR / Watermark / Smart Ocean", "data"), ("C++20 = Python (D-378)", "own")]),
+    ("meshes (PO, SBR)", [("dihedral / trihedral", "analytic"), ("C++20 = NumPy (D-367)", "own"), ("measured target", "none")]),
     ("FLS / SAS imaging", [("PICMUS", "data"), ("Oculus, ARIS, inSAS (D-313)", "data"), ("reference backprojector", "own")]),
     ("long-range chain", [("SWellEx-96 (D-313)", "data"), ("Python = C++ engines", "own"), ("Flank recordings", "none")]),
-    ("false alarms, depth, classifier", [("simulation only", "own"), ("real noise / real tracks", "none")]),
-    ("Metal backend", [("text checks", "own"), ("compiled on Apple", "none")]),
+    ("false alarms, depth, classifier", [("20k-ping FLK-3 proof (D-360)", "own"), ("real noise / real tracks", "none")]),
+    ("Metal backend", [("ds_float + c++14 checks", "own"), ("compiled on Apple", "none")]),
 ]
 VALIDATION_TESTS = ("test_propagation.py", "test_sparc_oracle.py", "test_wave_oracles.py", "test_refraction.py", "test_sim_cpp.py",
                     "test_seamount_3d.py", "test_bellhop_programs_equal.py", "test_ram_crosscheck.py", "test_kraken_crosscheck.py",
                     "test_mesh_kirchhoff_sbr.py", "test_picmus.py", "test_live_cpp.py", "test_metal_backend.py",
-                    "test_open_fls_cal.py", "test_open_sas_cal.py", "test_open_array_32plus_cal.py", "test_sst_validation.py")
+                    "test_open_fls_cal.py", "test_open_sas_cal.py", "test_open_array_32plus_cal.py", "test_sst_validation.py",
+                    "test_sim_cpp_acoustic_laws.py", "test_realtime_kinematics.py")
 
 
 def scenario(name: str) -> dict:
@@ -479,18 +480,18 @@ def fig_reverb(path):
 # --- figure 7: what simulate_ping does, in order ---------------------------------------------------------------------
 
 PING_STAGES = [
-    ("make_record", "empty record: geometry (tx lever_arm, element lever arms), window, waveform", NAVY),
-    ("scene.evaluate", "targets, meshes, seabed points at this ping: positions, amplitudes, velocities", BLUE),
-    ("visible", "shadows: straight line (curved earliest path on refracted)", BLUE),
-    ("two_way_paths", "tier's eigenrays from tx_position and rx_reference; all pairs", BLUE),
-    ("synthesize_into", "echo kernel: every (path pair, channel); host / CUDA / Metal", ORANGE),
-    ("_add_reverberation_items", "boundary / volume reverberation series", ORANGE),
-    ("add_sources", "one-way radiating sources", ORANGE),
-    ("direct_arrival", "projector heard directly (opt-in)", ORANGE),
+    ("make_record", "empty record: geometry (tx lever_arm, element lever arms), sub-ping navigation.ins (D-377)", NAVY),
+    ("scene.evaluate", "targets (+ retarded hit-time, D-377), C++20 MeshBVH PO/SBR (D-367), seabed points", BLUE),
+    ("visible", "shadows: per-leg unfolded path (curved earliest path on refracted)", BLUE),
+    ("two_way_paths", "tier's eigenrays from tx_position & rx_reference; 3-D Fermat ray Doppler (D-377)", BLUE),
+    ("synthesize_into", "2-stage zero-atomic GPU / 0-ULP AVX2 echo kernel + sub-ping INS; host / CUDA / Metal", ORANGE),
+    ("_add_reverberation_items", "C++20 acoustic_laws, 3-D relief, WorldTexture K-clutter & boundary/volume series", ORANGE),
+    ("add_sources", "one-way radiating sources (Wales-Heitmeyer / DEMON ship stream)", ORANGE),
+    ("direct_arrival", "projector heard directly (opt-in, bottom-centre T170)", ORANGE),
     ("add_reference_signal", "board sync bursts; true clocks then cleared", AQUA),
     ("apply_channel_errors", "per-channel gain / phase / position errors", AQUA),
-    ("add_noise", "white noise; then ambient (Wenz, coherent) and fitted noise", AQUA),
-    ("apply_analog_filter", "front-end filter (opt-in)", AQUA),
+    ("add_noise", "white noise; then ambient (Wenz / components, coherent) and fitted noise", AQUA),
+    ("apply_analog_filter", "front-end filter (opt-in Butterworth / Chebyshev-I / Bessel)", AQUA),
     ("apply_front_end", "overload model, or apply_hardware_tvg", AQUA),
     ("apply_impairments", "I/Q impairments (opt-in)", AQUA),
     ("apply_adc", "quantise and clip (receiver.adc)", AQUA),

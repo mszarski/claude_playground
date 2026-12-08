@@ -1,6 +1,6 @@
 # How a simulated ping is set up
 
-Written 2026-12-04 (issue `sonar-fbv4`) against the tree at `c0b6473`. Where things are, where rays start and end,
+Written 2026-12-04 (issue `sonar-fbv4`) and brought current through `D-378` (2026-12-07). Where things are, where rays start and end,
 how the two legs of an echo are put together, and what the record holds when the chains read it. The figures are
 drawn by `tools/simulation_setup_diagrams.py` from the configuration files (no simulation; the code names printed on
 them are checked against the code by `tests/python/test_simulation_setup.py`); the worked-example tables in
@@ -19,34 +19,40 @@ families is in [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md); the models' sources are
 - **The return leg of every echo is traced to one point, the array's centroid** (`rx_reference`), and carried to
   each element by a straight line from the apparent source. Across a 4.8 m Flank row or a 0.77 m FLS line that is
   the plane- or spherical-wave approximation of the arrival direction, not a ray per element.
-- **Bellhop's paths are 2-D (range, depth) and the same on every bearing**, looked up at the nearest grid node with
-  a first-order correction to the point; the surface is flat for the paths unless wind is put on them.
-- **A mesh target is evaluated once a ping**, from the straight-line geometry (the earliest curved path on the
-  `refracted` tier); that one amplitude rides on every surface, bottom or Bellhop path of the facet.
+- **2-D `eigenray` paths (`own_rays` default since D-361, or `paths: bellhop` oracle) are (range, depth)**, looked up
+  at the nearest grid node with a first-order correction to the point (or sliced per bearing under `ocean_3d` fronts /
+  internal waves or `Nx2D` 3-D bathymetry, `D-308`, `D-355`).
+- **Mesh facets and occluder shadows evaluate per first-order path pair by default** (`sonar-kvjc`, opt-out
+  `synthesis.per_path_targets: false` / `per_path_shadows: false`), accelerated `196.6x` by native C++20 OpenMP
+  `libs/sim/src/mesh_targets.cpp` (`D-367`).
 
 ## 1. Frames
 
 ![Body frame, lever arms of a Mills cross FLS, a SAS line and the three-row Flank face](simulation_setup/frames.png)
 
-- **World:** north-east-down (NED), metres; x north, y east, z down. z = 0 is the sea surface in every scene that
-  has a surface or bottom (the exceptions above).
+- **World:** north-east-down (NED), metres; x north, y east, z down. z = 0 is the sea surface in every scene.
 - **Body:** x forward, y starboard, z down, rotated into the world by roll, pitch and yaw (`platform.rpy`). A pose
-  has position, velocity and, opt-in, rates (`platform.rates`).
+  has position, velocity and, opt-in, rates (`platform.rates`), or an arbitrary curved/turning trajectory sampled via
+  sub-ping `PoseRingBuffer` (`libs/sim/include/sonar/sim/pose_buffer.hpp`, `python/gpusonar/sim/simulator.py`, `D-377`), which populates `navigation.ins` across the
+  full `[t_tx, t_rx_end]` span (`100 Hz` default) and evaluates `tx_pose`, retarded target hit-time `t_hit = t_tx + tau_out`,
+  and `rx_pose` separately rather than stop-and-hop.
 - **Lever arms:** every element and the transmitter are positions in the body frame from the platform's origin
   (`array` layout and `transmit.lever_arm` of the sonar file; `python/gpusonar/sonar.py` `_positions`,
   `make_record`). A line is `count` elements at `pitch` along `axis`, centred on the origin; stacked rows sit at
   `up` metres towards the vehicle's top. The record carries the lever arms and the poses; positions in the world are
   worked out from them (`record.tx_position()`, `record.rx_positions()`).
-- **A Mills cross** (the `fls_*_cross` sonars, D-344) adds a vertical transmit line (`transmit.line`) at the
+- **A Mills cross** (the `fls_*_cross` sonars, D-344, D-350) adds a vertical transmit line (`transmit.line`) at the
   transmitter's lever arm; each ping uses one beam of `transmit.beams` by `transmit.schedule`. The default beam
-  `wide` drives the centre quarter of the line unsteered (orange in the figure), which reproduces the line-array
-  record; narrow steered beams are opt-in (D-344). The 20 and 5 degree beams are in progress (2026-12-04).
+  `v20` (`20 deg` vertical fan, center quarter of the line unsteered, D-350) reproduces the line-array
+  record; narrow `5 deg` steered elevation cycles (`v5`, `+12.04 dB` axial level at equal per-element drive, D-350) are
+  opt-in via `recon/mills_cross.py`.
 
 ## 2. Where things are put
 
 - **Targets** (`scene:` items; `python/gpusonar/sim/scene.py` `build_scene`): points, spheres, boxes, cylinders,
   hulls, wires, plates, highlight targets and meshes, in world coordinates at the start of the run, moving with
-  their `velocity`. Each ping evaluates them at that ping's time (`scene.evaluate`): positions, complex amplitudes
+  their `velocity` or arbitrary turning/accelerating `trajectory` (`PoseRingBuffer`, `D-377`). Each ping evaluates
+  them at that ping's retarded hit time (`scene.evaluate`): positions, complex amplitudes
   (target strength, aspect, glints, Kirchhoff facets) and velocities, from the projector and the array as they are
   at that ping.
 - **Seabed points** (`type: seafloor`, `seafloor_patch`): random points at `density` per square metre over
@@ -54,13 +60,17 @@ families is in [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md); the models' sources are
   optionally on slopes, ripples or a `bathymetry`. They are drawn once a run, so they are the same seabed every
   ping: coherent, which is what lets SAS focus a seabed. Their depth is typed in the item and is not taken from the
   environment (the tool checks: no shipped scene differs).
-- **Meshes** (`type: mesh`): a triangle mesh on a trajectory; per ping one Kirchhoff (physical-optics) integral per
-  lit facet, opt-in 2 to 3 SBR bounces, self-shadowing and seabed shadows through a BVH
-  (`python/gpusonar/sim/mesh_targets.py`, NumPy, shared by both engines).
-- **Surface and bottom:** not scatterers but boundaries of the tier (section 3). A scene `sea_surface` item adds
-  scattering points on a moving wave surface; it does not move the reflecting surface.
+- **Meshes** (`type: mesh`): a triangle mesh on a trajectory; per ping Kirchhoff (physical-optics) integrals per
+  lit facet (per first-order path pair by default), opt-in 2 to 3 SBR bounces, self-shadowing and seabed shadows
+  through a 30-bit Morton LBVH (`libs/sim/src/mesh_targets.cpp` in C++20 OpenMP at `196.6x` speedup, `D-367`, held to
+  `< 1e-12` against `python/gpusonar/sim/mesh_targets.py`).
+- **Surface and bottom:** boundaries of the tier (section 3), with opt-in `WorldTexture` spatially persistent
+  gamma-modulated K-clutter (`python/gpusonar/sim/reverb.py`, `libs/sim/src/reverb_cuda.cu`, `D-371`), anisotropic/bistatic sediment volume (`volume_model: spectral_3d`, `D-375`), and `two_scale` time-spread + `dahl_1999_bistatic` +
+  `bragg_capillary` `68–750 kHz` surface scattering (`D-376`). A scene `sea_surface` item adds scattering points on
+  a moving wave surface.
 - **Shadows** (`visible`): a scatterer hidden from the projector or from the array's centroid by an occluder
-  returns nothing; the test is along the straight line on every tier but `refracted` (its earliest curved path).
+  returns nothing; tested along each unfolded bounce/Bellhop leg by default (`sonar-kvjc`, or earliest curved path on
+  `refracted`).
 
 ## 3. Where rays start and end, tier by tier
 
@@ -73,29 +83,33 @@ return j) per scatterer.
 ![Image-source paths, surface and bottom images, and the apparent positions q and p](simulation_setup/image_source_paths.png)
 
 - **`free_field`** (ours): the straight line, one path, spherical spreading; no surface, no bottom.
-- **`image_source`** (ours, `ImageSourceProvider`): the field point's mirror images in the flat surface (R = -1)
-  and the bed (Rayleigh coefficient of the environment's bottom, elastic or layered), up to `max_order` bounces or
-  the energy rule; opt-in tilted beds and walls as planes. One sound speed: the environment's at the sonar.
-- **`sediment`** (ours): one refracted ray across a flat water-sediment interface to a buried point (Snell); no
-  surface or bottom reflection paths.
-- **`refracted`** (ours, opt-in, `RefractedProvider`): curved paths through the environment's depth-only profile,
-  closed form per linear layer, with the image-source tier's surface and bottom; the curved earliest path also sets
-  each rigid target's aspect and the shadow test.
+- **`image_source`** (ours, `ImageSourceProvider`): the field point's mirror images in the flat surface (with rough-surface
+  coherent wind loss by default since `sonar-kvjc`) and the bed (Rayleigh or N-layer `(U, W)` elastic/fluid coefficient
+  of the environment's bottom, `D-272`, `D-300`), up to `max_order` bounces or the energy rule; opt-in tilted beds and
+  walls as planes. One sound speed: the environment's at the sonar.
+- **`sediment`** (ours, `SedimentProvider`): refracted ray across a water-sediment interface to a buried point (Snell,
+  elastic $W_{pp}/W_{ps}$ shear `D-300`, and `penetration: rough`).
+- **`refracted`** (ours, opt-in, `RefractedProvider`, `libs/sim/src/refraction.cpp`): curved paths through the
+  environment's depth-only profile, closed form per linear layer, with arbitrary-count `KMAH` turning-point phase and
+  smooth Airy/Fock $A_3/A_2$ near-grazing duct regularisation (`D-366`, `0` `SPARC` `xfail`s); the curved earliest path
+  also sets each rigid target's aspect and the shadow test.
 
 ![Curved rays through the thermocline of fls_120k_thermocline](simulation_setup/refracted_rays.png)
 
-- **`eigenray`** (Bellhop, GPL-3, separate process, `BellhopProvider`): one Bellhop run per source depth: the
-  transmitter's depth for the outbound leg, the array centroid's for the return. Receivers on a grid of ranges
-  (`range_step`) by depths (`depth_step`); each scatterer takes the arrivals of its nearest node with a first-order
-  delay correction to its own range and depth. The section is 2-D: range from the source, the same on every bearing
-  (a range-dependent profile and bathymetry are functions of that range). Opt-in fronts and internal waves split the
-  bearings into sectors with their own section.
+- **`eigenray`** (`OwnRaysProvider` in C++20 `libs/sim/src/own_rays.cpp` & NumPy `sim/own_rays.py` by default via
+  `paths: own` across all 35 `eigenray` scenes since `D-361`; or separate-process Fortran `Bellhop`, GPL-3, via
+  `paths: bellhop`): one run per source depth — the transmitter's depth for the outbound leg, the array centroid's for
+  the return. Receivers on a grid of ranges (`range_step`) by depths (`depth_step`); each scatterer takes the arrivals
+  of its nearest node with a first-order delay correction to its own range and depth. Supports range-dependent profiles,
+  piecewise bathymetry, altimetry, `.brc` layered bottoms, opt-in `ocean_3d` fronts / internal waves (`D-308`), and
+  `Nx2D` 3-D bathymetry slicing (`D-355`).
 
 ![Bellhop's source, receiver grid and the nearest-node lookup for flank_12km](simulation_setup/bellhop_grid.png)
 
 - **`eigenray3d`** (Bellhop3D, GPL-3, separate process, opt-in, `Bellhop3DProvider`): 3-D rays over a 3-D bed, one
   run per source position (x, y rounded to 1 m); receivers only on the bearings the points need (snapped to
-  `bearing_step`) times the depth and range grid; arrivals merged into eigenrays and scaled to Bellhop3D's own TL.
+  `bearing_step`) times the depth and range grid; arrivals merged into eigenrays and scaled to Bellhop3D's own TL,
+  plus opt-in `Bellhop3DProvider.batched_eigenrays` 3-D relief reverberation (`D-374`).
 
 ![Bellhop3D's azimuth fan and bearing bins for flank_seamount_3d](simulation_setup/eigenray3d_bins.png)
 
@@ -106,24 +120,27 @@ return j) per scatterer.
   the tier's speed at the source). For the direct path q = p = the scatterer; for a bounce they are its images.
 - The pair's amplitude is the scatterer's amplitude times the two legs' excess amplitudes (reflection
   coefficients, curvature), and, for Lambert boundary points, the boundary's angle law at each leg's grazing angle.
-- The **echo kernel** (`synthesize_into`, C++ on host, CUDA or Metal; `libs/sim/include/sonar/sim/synth.hpp`) takes
-  straight lines from q to the transmitter and from p to each element, with spreading 1 / (R_out R_back), the
-  absorption table, both ends' beam patterns (a steered transmit line's cone for a Mills cross), every element's
-  clock, and motion: the platform and the scatterer move during the ping (velocities of q and p, the arrival-time
-  solve's passes). So per-element differences come from the straight line from p, not from a ray per element.
-- **Doppler** follows from those velocities; time-spread bounce paths (`time_spread`) also carry a path-length rate
-  per leg (`two_way_paths`).
+- The **echo kernel** (`synthesize_into`, C++ on host, CUDA or Metal; `libs/sim/include/sonar/sim/synth.hpp`, using a
+  2-stage zero-atomic element-major gather on CUDA and Metal since `D-367`) takes straight lines from q to the
+  transmitter and from p to each element, with spreading 1 / (R_out R_back), the absorption table, both ends' beam
+  patterns (a steered transmit line's cone for a Mills cross), every element's clock, and continuous sub-ping motion.
+- **Doppler**: on rectilinear runs, follows from the apparent velocities of q and p plus `time_spread` boundary rates;
+  under `PoseRingBuffer` / curved-ray maneuvering (`D-377`, `libs/sim/src/paths.cpp`, `python/gpusonar/sim/propagation.py`), Fermat's
+  ray-tangent derivative $\dot{\tau}(t) = (\mathbf{v}_{\text{tgt}}\cdot\hat{\mathbf{a}}_{\text{out}} - \mathbf{v}_{\text{tx}}\cdot\hat{\mathbf{l}}_{\text{out}})/c_{\text{tx}} + (\mathbf{v}_{\text{tgt}}\cdot\hat{\mathbf{a}}_{\text{ret}} - \mathbf{v}_{\text{rx}}\cdot\hat{\mathbf{l}}_{\text{ret}})/c_{\text{rx}}$ builds exact 3-sample `(0, T/2, T)` quadratic warping $u(t)$ per pair.
 
 ## 5. Reverberation, sources, the direct sound
 
 ![Scattering-function reverberation (long-range) and the SAS point seabed](simulation_setup/reverb_and_seabed.png)
 
-- **Boundary reverberation** (`reverberation:` items; `_add_reverberation_items`, `python/gpusonar/sim/reverb.py`,
-  C++ kernel on host / CUDA / Metal): the boundary (surface at z = 0 or bed at the water depth) is cut into range
-  rings and azimuth sectors; the tier's eigenrays from the array centre give each ring's path pairs; power per
-  sector against time is summed incoherently and a new Gaussian series is drawn per sector each ping, then steered
-  to the elements as plane waves. Monostatic by default (the transmitter taken at the array centre), bistatic
-  opt-in. New noise each ping: it cannot be focused by SAS, which is why SAS scenes use seabed points instead.
+- **Boundary & relief reverberation** (`reverberation:` items; `_add_reverberation_items`, `python/gpusonar/sim/reverb.py`,
+  `reverb_bistatic.py`, `reverb_relief.py`, C++20 coarse acoustic laws & `build_reverb_power` in
+  `libs/sim/src/acoustic_laws.cpp` `D-378`, and C++ synthesis kernel on host / CUDA / Metal): the boundary is cut into
+  range rings and azimuth sectors (with separated bistatic TX/RX ground points, multi-bounce pre-cell `max_bounces`
+  legs, and opt-in `eigenray3d` over 3-D relief since `D-374`, and `WorldTexture` spatial K-clutter modulation since
+  `D-371`); power per sector against time is summed incoherently and a Gaussian series is drawn per sector each ping,
+  then steered to the elements as plane waves (with `per_frequency` wideband Doppler by default, `D-251`). Lightweight
+  reference scenarios exercising `D-374`–`D-378` live in `examples/scenarios/` (`flank_3x32_monostatic_maneuver_d378.yaml`,
+  `flank_maneuver_bistatic_d378.yaml`, `fls_330k_capillary_spectral_d378.yaml`).
 - **Volume and basin reverberation**, **cross-ping carryover** and **one-way sources** (`add_sources`) use the same
   tier; the **direct sound** of the projector (`direct_arrival`, opt-in) is a one-way source at the transmitter.
 
@@ -141,20 +158,23 @@ impairments (opt-in), and the ADC (`apply_adc`, when `receiver.adc`).
 ## 7. The record
 
 `run_scenario` writes each ping's record (schema 1.1.0, `docs/RECORD_FORMAT.md`) through `RecordWriter`: samples
-(real passband or complex baseband), the transmit waveform and level, the poses, the lever arms and beam patterns,
-the board tables, the environment's one sound speed and water depth (when the vehicle would know it), and, in
-`metadata.extra_json`, which engine ran each stage and the HFM re-seed interval when it is not 4. Beside the
-records, never in them: the truth (platform positions, scatterer positions, velocities and amplitudes, labels, the
-tier) and the scenario as typed.
+(real passband or complex baseband), the transmit waveform and level, the poses (plus `navigation.ins` sub-ping samples
+under `PoseRingBuffer`, `D-377`), the lever arms and beam patterns, the board tables, the environment's one sound speed
+and water depth (when the vehicle would know it), and, in `metadata.extra_json`, which engine ran each stage and the
+HFM re-seed interval when it is not 4. Beside the records, never in them: the truth (platform positions, scatterer
+positions, velocities and amplitudes, labels, the tier) and the scenario as typed.
 
 ## 8. How each chain reads it
 
 - **FLS fan** (`fan_image`) and **SAS** (`sas_image`): the replica from the record's waveform, the geometry from the
-  poses and lever arms, one sound speed per ping from the record (`environment.sound_speed`); the depth-profile
-  correction is an opt-in argument, not part of the record.
+  poses and lever arms, one sound speed per ping from the record (`environment.sound_speed`), plus opt-in depth-profile
+  ray-bending correction (`recon/profile.py`) and SAS `nadir_blank_factor = 1.05` / `multipath_suppression: auto`
+  (`D-368`).
 - **Live chain** (`LiveChain`, Python or C++; FLS deployments and long-range): the same record (or the boards'
-  stream assembled into one), navigation for pose and sound speed, and the deployment file for everything else; it
-  images with one speed per ping and uses its own ray code for depth.
+  stream assembled into one), navigation for pose and sound speed, and the deployment file for everything else; since
+  `D-362` and `D-370` all 23 backprojection deploy files enable `chain.imaging_profile: {mode: scene}` (exact constant-$c$
+  fast path in `< 5 ms` when isovelocity, cached 2-D `(R_h, z)` ray delay tables on Host, CUDA + `cuda_graph`, and
+  Metal* when stratified) alongside curved-ray target depth and 3-row elevation.
 
 ## 9. Worked examples (numbers read from the configuration files)
 
