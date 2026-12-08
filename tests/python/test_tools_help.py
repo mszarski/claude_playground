@@ -63,6 +63,7 @@ def _tree_state():
 
 def test_every_tool_is_listed():
     assert len(TOOLS) >= 50 and "fetch_picmus.py" in TOOLS
+    assert "sonar_sim_host.py" in TOOLS                      # the real-time tick host's runner (sonar-eau0)
 
 
 @pytest.mark.parametrize("name", TOOLS)
