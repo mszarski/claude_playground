@@ -119,7 +119,8 @@ def result_from_records(name_or_config, records, config_yaml: str | None = None)
     from ..sonar import SonarModel
     if config_yaml:
         import yaml
-        cfg = yaml.safe_load(config_yaml)
+        from ..config import _Loader
+        cfg = yaml.load(config_yaml, Loader=_Loader)  # noqa: S506 (a SafeLoader subclass; reads 38.0e3 as a number)
     elif isinstance(name_or_config, dict):
         cfg = name_or_config
     else:
