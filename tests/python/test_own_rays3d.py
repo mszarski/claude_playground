@@ -1,0 +1,377 @@
+"""Our own 3-D ray tracer (`propagation.paths: own3d` on the `eigenray3d` tier; sim/own_rays3d.py; sonar-0r95).
+
+Oracles that need no external program (docs/tasks/OWN_RAYS_3D.md section 4):
+(a) the 2-D own tracer (sim/own_rays.py) where nothing varies across the bearing: a range-independent profile over a
+    level bed, and an axisymmetric (radial, piecewise-linear) bed about the source: N x 2-D is then the exact answer;
+(b) horizontal refraction over an ideal wedge: the image solution (exact for a wedge of angle pi / N with
+    pressure-release boundaries; images computed here, independently), the invariant along the apex (p_y) and the
+    out-of-plane turn of one bounce (bathymetry.out_of_plane_turn);
+(c) a constant horizontal sound-speed gradient: rays are circle arcs (closed form, computed here).
+Bellhop3D as a black box is tests/python/test_own_rays3d_vs_bellhop3d.py (oracle-gated)."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from gpusonar.sim import bellhop as bh
+from gpusonar.sim import own_rays as orr
+from gpusonar.sim import own_rays3d as o3
+from gpusonar.sim.bathymetry import out_of_plane_turn, plane, polar
+
+PROFILE = dict(depth=200.0, ssp_depth=[0.0, 50.0, 120.0, 200.0], ssp_speed=[1500.0, 1495.0, 1490.0, 1492.0],
+               bottom_speed=1650.0, bottom_density=1.8, bottom_attenuation=0.5)
+
+
+def _compare(a2, a3, rd, rr, ib=0, floor=0.1):
+    """Per arrival of the 2-D run within `floor` of its node's strongest, the 3-D arrival of the same bounce counts and
+    nearest delay: |level| dB, |phase| deg, |delay| s, |launch| rad, |arrival declination| rad; and the 3-D minus
+    2-D incoherent sums (dB) per node. Misses are counted."""
+    worst = np.zeros(5)
+    inc, n, miss = [], 0, 0
+    for iz in range(len(rd)):
+        for ir in range(len(rr)):
+            key = (ib, iz, ir)
+            A2, T2 = a2.amplitude[iz][ir], a2.delay[iz][ir]
+            A3, T3 = a3.amplitude[key], a3.delay[key]
+            inc.append(10.0 * math.log10(np.sum(np.abs(A3) ** 2) / np.sum(np.abs(A2) ** 2)))
+            for k in range(len(A2)):
+                if abs(A2[k]) < floor * np.abs(A2).max():
+                    continue
+                m = (a3.n_surface[key] == a2.n_surface[iz][ir][k]) & (a3.n_bottom[key] == a2.n_bottom[iz][ir][k])
+                if not m.any():
+                    miss += 1
+                    continue
+                j = np.flatnonzero(m)[np.argmin(np.abs(T3[m] - T2[k]))]
+                worst = np.maximum(worst, [abs(20 * math.log10(abs(A3[j]) / abs(A2[k]))),
+                                           abs(math.degrees(np.angle(A3[j] / A2[k]))), abs(T3[j] - T2[k]),
+                                           abs(a3.source_decl[key][j] - a2.launch_angle[iz][ir][k]),
+                                           abs(a3.receiver_decl[key][j] - a2.arrival_angle[iz][ir][k])])
+                n += 1
+    return worst, np.asarray(inc), n, miss
+
+
+def test_range_independent_reduces_to_the_2d_tracer():
+    """(a) A refracting profile (three c-linear layers) over a level bed: the 3-D tracer's arrivals on the bearing of a
+    ray of its fan against the 2-D tracer's (sim/own_rays.py `construction="pair"`, the same fan of declinations).
+    `tube="drt"` against the 2-D `tube="drt"` and `tube="fd"` against the 2-D `tube="pair"`: the same physics, so the
+    same numbers. Measured (ours): every arrival found, phase 0.000 deg; level 0.0000 dB (drt) and within 0.0102 dB
+    (fd: the 2-D pair takes the tube's obliquity from its first ray, the triangle from the interpolated direction); delay within 2.1e-6 s, which
+    is the 2-D tracer's second-order delay term (it keeps only the normal part, p n^2 / 2q): against the 2-D tracer at
+    20 times the rays the 3-D delays are within 9e-8 s and the 2-D ones within 2.0e-6 s. Bounds: 0.001 dB (drt), 0.05 dB (fd), 0.1 deg,
+    3e-6 s, 1e-4 rad; the arrival azimuth is the bearing within 1e-9 rad."""
+    env = bh.OceanEnvironment(**PROFILE)
+    f, zs = 2000.0, 40.0
+    rr, rd = np.array([1000.0, 3000.0]), np.array([25.0, 77.0, 150.0])
+    tr2 = orr.trace(env, f, zs, rr, (-30.0, 30.0), 121)
+    tr3 = o3.trace3d(env, f, (0.0, 0.0, zs), rr, angles=(-30.0, 30.0), n_alpha=121, beta_deg=(89.0, 91.0), n_beta=3)
+    for tube2, tube3 in (("drt", "drt"), ("pair", "fd")):
+        a2 = orr.arrivals(env, f, zs, rd, rr, 121, (-30.0, 30.0), traced=tr2, construction="pair", tube=tube2)
+        a3 = o3.arrivals3d(tr3, [90.0], rd, tube=tube3)
+        worst, inc, n, miss = _compare(a2, a3, rd, rr, floor=0.0)
+        assert n > 60 and miss == 0, (n, miss)
+        assert worst[0] < (0.001 if tube3 == "drt" else 0.05) and worst[1] < 0.1 and worst[2] < 3e-6, (tube3, worst)
+        assert worst[3] < 1e-4 and worst[4] < 1e-4, (tube3, worst)
+        assert np.all(np.abs(inc) < 0.01), inc
+        az = np.concatenate([a3.receiver_azim[k] for k in a3.keys()])
+        assert np.all(np.abs(az - np.pi / 2) < 1e-9)
+
+
+def test_axisymmetric_bed_reduces_to_the_2d_tracer():
+    """(a) A bed that changes only with range from the source (a cone and a sill, piecewise linear in range: sim/
+    bathymetry.py `polar`), the same profile: every ray stays in its vertical plane, so the 3-D run on a bearing is the
+    2-D run over that bed (`tube="fd"` against the 2-D `tube="pair"`, which both take the spreading from neighbouring
+    rays). Measured (ours, 241 declinations): levels median 0.0004 dB, at most 0.05 dB; incoherent sums within 0.07 dB;
+    delays within 7.5e-6 s (the 2-D second-order term, as above, and rays that meet the bed within a metre of a
+    vertex, where the 3-D bed's numerical gradient is rounded). Bounds: median 0.01 dB, max 0.2 dB, sums 0.15 dB,
+    1e-5 s; the 3-D rays leave their vertical plane by less than 1e-9 rad."""
+    rp, dp = [0.0, 1000.0, 2200.0, 3500.0], [90.0, 150.0, 140.0, 200.0]
+    kw = dict(PROFILE)
+    env3 = bh.OceanEnvironment(**kw)
+    kw["bathymetry"] = np.c_[rp, dp].tolist()
+    env2 = bh.OceanEnvironment(**kw)
+    f, zs = 2000.0, 40.0
+    rr, rd = np.array([1500.0, 3000.0]), np.array([25.0, 60.0, 120.0])
+    a2 = orr.arrivals(env2, f, zs, rd, rr, 241, (-30.0, 30.0), construction="pair", tube="pair")
+    tr3 = o3.trace3d(env3, f, (0.0, 0.0, zs), rr, bathymetry=polar(rp, dp), angles=(-30.0, 30.0), n_alpha=241,
+                     beta_deg=(89.5, 90.5), n_beta=3)
+    a3 = o3.arrivals3d(tr3, [90.0], rd)
+    worst, inc, n, miss = _compare(a2, a3, rd, rr)
+    assert n > 70 and miss == 0
+    assert worst[0] < 0.2 and worst[2] < 1e-5, worst
+    assert np.all(np.abs(inc) < 0.15), inc
+    az = np.concatenate([a3.receiver_azim[k] for k in a3.keys()])
+    assert np.all(np.abs(az - np.pi / 2) < 1e-9)
+
+
+def test_paraxial_tube_against_neighbouring_rays_over_a_curved_bed():
+    """The paraxial tube J (docs/tasks/OWN_RAYS_3D.md sections 2.2 and 2.3: the reflection's curvature terms, the
+    interface kicks of a 3-layer profile) against the finite difference of three rays traced on their own, launched
+    1e-6 rad apart in declination and azimuth, crossing 3 km over a Gaussian seamount beside the bearing (2 to 8 bed
+    bounces off its flank, rays turned up to 68 degrees out of their plane). Measured (ours): within 4.4e-5 relative
+    over 24 ray families (the finite difference's own error). Bound 2e-4."""
+    from gpusonar.sim.bathymetry import seamount
+    env = bh.OceanEnvironment(**PROFILE)
+    bed = seamount(200.0, 140.0, (300.0, 1500.0), 500.0)
+    h = 1e-6
+    a0, b0 = np.array([3.0, 6.0, 9.0, 12.0, 15.0, 20.0]), np.array([84.0, 87.0, 90.0, 93.0])
+    al, be = np.sort(np.r_[a0, a0 + np.degrees(h)]), np.sort(np.r_[b0, b0 + np.degrees(h)])
+    tr = o3.trace3d(env, 2000.0, (0.0, 0.0, 40.0), [3000.0], bathymetry=bed, n_alpha=al, n_beta=be, max_crossings=1)
+    cr, nb_ = tr["cross"], len(be)
+    at = {int(r): k for k, r in enumerate(cr["ray"])}
+    rel, bounces, turn = [], [], []
+    for i in range(0, len(al), 2):
+        for j in range(0, len(be), 2):
+            rays = (i * nb_ + j, (i + 1) * nb_ + j, i * nb_ + j + 1)
+            if not all(r in at for r in rays):
+                continue
+            k0, ka, kb = (at[r] for r in rays)
+            if len({(int(cr["ns"][k]), int(cr["nb"][k])) for k in (k0, ka, kb)}) > 1:
+                continue
+            pos = [np.array([cr["x"][k], cr["y"][k], cr["z"][k]]) for k in (k0, ka, kb)]
+            J = float(np.dot(cr["t"][k0], np.cross((pos[2] - pos[0]) / h, (pos[1] - pos[0]) / h)))
+            rel.append(abs(cr["J"][k0] / J - 1.0))
+            bounces.append(int(cr["nb"][k0]))
+            turn.append(abs(math.degrees(math.atan2(cr["t"][k0][1], cr["t"][k0][0])) - 90.0))
+    assert len(rel) >= 20 and max(bounces) >= 6 and max(turn) > 30.0, (len(rel), max(bounces), max(turn))
+    assert max(rel) < 2e-4, max(rel)
+
+
+# --- (b) the wedge -------------------------------------------------------------------------------------------------------
+
+N_WEDGE = 30                       # the wedge angle pi / 30 = 6 degrees
+
+
+def _wedge_images(xs, zs, xr, zr, n=N_WEDGE):
+    """The 2N images of a source in a wedge of angle pi / n about its apex (x = z = 0, the apex along y; surface z = 0,
+    bed z = x tan(pi / n)), each with the surface and bed reflections of its path to (xr, zr) (the wedge boundaries
+    its unfolded straight line crosses, k theta, even k the surface) (ours, the method of images)."""
+    th = math.pi / n
+    rs, phs, phr = math.hypot(xs, zs), math.atan2(zs, xs), math.atan2(zr, xr)
+    out = []
+    for k in range(n):
+        for sgn in (1, -1):
+            psi = sgn * phs + 2 * k * th
+            psi = phr + float(np.angle(np.exp(1j * (psi - phr))))
+            lo, hi = sorted((phr, psi))
+            ks = [m for m in range(math.ceil(lo / th) - 1, math.floor(hi / th) + 2) if lo + 1e-12 < m * th < hi - 1e-12]
+            out.append((rs * math.cos(psi), rs * math.sin(psi), sum(1 for m in ks if m % 2 == 0), sum(1 for m in ks if m % 2)))
+    return out
+
+
+def test_ideal_wedge_against_the_image_solution():
+    """(b) Isovelocity water in a 6 degree wedge with a pressure-release surface and a pressure-release bed (the
+    image solution is exact for pi / N wedges; the 3-D fan has to turn rays across the slope at every bed bounce to
+    find them). Every image path with up to 4 reflections, at 3 bearings, 3 depths and 3 ranges along the slope:
+    delay |x_r - x_image| / c, amplitude (-1)^(ns + nb) / |x_r - x_image|. Measured (ours, 121 x 81 rays): 234 paths,
+    none missed, delay within 3e-7 s, level within 0.07 dB, phase 0.00 deg. Bounds: none missed, 1e-6 s, 0.25 dB,
+    0.5 deg."""
+    th = math.pi / N_WEDGE
+    c, d0, zs = 1500.0, 200.0, 100.0
+    xs = d0 / math.tan(th)
+    env = bh.OceanEnvironment(depth=d0, sound_speed=c, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    rr, brg, rd = np.array([1000.0, 2500.0, 4000.0]), np.array([80.0, 90.0, 97.0]), np.array([30.0, 90.0, 150.0])
+    tr = o3.trace3d(env, 1000.0, (xs, 0.0, zs), rr, bathymetry=plane(d0, (math.tan(th), 0.0), (xs, 0.0)),
+                    angles=(-60.0, 60.0), n_alpha=121, beta_deg=(30.0, 150.0), n_beta=121,
+                    bottom=lambda g: -np.ones(np.shape(g), complex), max_bounces=40)
+    a3 = o3.arrivals3d(tr, brg, rd)
+    worst, n, miss = np.zeros(3), 0, []
+    for ib, b in enumerate(brg):
+        for iz, zr in enumerate(rd):
+            for ir, R in enumerate(rr):
+                xr, yr = xs + R * math.cos(math.radians(b)), R * math.sin(math.radians(b))
+                if zr >= xr * math.tan(th):
+                    continue
+                key = (ib, iz, ir)
+                for xi, zi, ns, nb in _wedge_images(xs, zs, xr, zr):
+                    if ns + nb > 4:
+                        continue
+                    d = math.sqrt((xr - xi) ** 2 + yr ** 2 + (zr - zi) ** 2)
+                    m = (a3.n_surface[key] == ns) & (a3.n_bottom[key] == nb)
+                    if not m.any():
+                        miss.append((key, ns, nb))
+                        continue
+                    j = np.flatnonzero(m)[np.argmin(np.abs(a3.delay[key][m] - d / c))]
+                    a = a3.amplitude[key][j]
+                    worst = np.maximum(worst, [abs(a3.delay[key][j] - d / c), abs(20 * math.log10(abs(a) * d)),
+                                               abs(math.degrees(np.angle(a * d * (-1.0) ** (ns + nb))))])
+                    n += 1
+    assert n > 200 and not miss, (n, miss[:5])
+    assert worst[0] < 1e-6 and worst[1] < 0.25 and worst[2] < 0.5, worst
+
+
+def test_across_slope_invariant_and_the_out_of_plane_turn():
+    """(b) Over a bed that slopes only along x (the wedge's), with water that changes only with depth, nothing depends
+    on y: the slowness along the apex, p_y = cos(declination) sin(azimuth) / c, is a ray invariant (translation
+    symmetry; ours). Held at every crossing of every ray within 1e-9 relative, through refraction (three layers) and
+    up to tens of bed bounces. And one bounce off the slope turns a ray launched along the contour out of its vertical
+    plane by atan(tan g sin 2 alpha) (bathymetry.out_of_plane_turn, ours, docs/tasks/PROPAGATION_3D.md section 3):
+    isovelocity, the first crossing after exactly one bed bounce, within 1e-9 rad."""
+    th = math.radians(6.0)
+    d0 = 200.0
+    xs = d0 / math.tan(th)
+    env = bh.OceanEnvironment(**PROFILE)
+    tr = o3.trace3d(env, 1000.0, (xs, 0.0, 40.0), [500.0, 1500.0, 3000.0], bathymetry=plane(d0, (math.tan(th), 0.0), (xs, 0.0)),
+                    angles=(-40.0, 40.0), n_alpha=41, beta_deg=(45.0, 135.0), n_beta=19, max_bounces=60)
+    cr = tr["cross"]
+    a, b = tr["alpha"][cr["ray"] // tr["n_beta"]], tr["beta"][cr["ray"] % tr["n_beta"]]
+    py0 = np.cos(a) * np.sin(b) / tr["c_source"]
+    py = cr["t"][:, 1] / cr["c"]
+    assert len(py) > 1000 and cr["nb"].max() >= 10
+    assert np.max(np.abs(py / py0 - 1.0)) < 1e-9
+    env_iso = bh.OceanEnvironment(depth=d0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    alphas = np.array([5.0, 10.0, 20.0])
+    tr = o3.trace3d(env_iso, 1000.0, (xs, 0.0, 40.0), [2500.0], bathymetry=plane(d0, (math.tan(th), 0.0), (xs, 0.0)),
+                    n_alpha=alphas, n_beta=[90.0], max_crossings=1)
+    cr = tr["cross"]
+    one = (cr["nb"] == 1) & (cr["ns"] == 0)
+    assert one.sum() >= 1
+    for k in np.flatnonzero(one):
+        g = math.radians(alphas[cr["ray"][k]])
+        turn = math.pi / 2 - math.atan2(cr["t"][k, 1], cr["t"][k, 0])          # towards north (+x): the deeper side
+        assert abs(turn - abs(float(out_of_plane_turn(math.tan(th), g)))) < 1e-9, (turn, g)
+
+
+# --- (c) a horizontal gradient ---------------------------------------------------------------------------------------
+
+def _circle_ray(c0, gvec, t0, s):
+    """Position on the ray launched from the origin along unit t0 in c = c0 + gvec . x, after arclength s: a circle arc
+    of radius c0 / (|g| cos theta0) bending towards lower speed (ours; the circular rays of a constant gradient, JKPS
+    ch. 3, via secondary)."""
+    gn = np.linalg.norm(gvec)
+    gh = gvec / gn
+    perp = gh - np.dot(gh, t0) * t0
+    cos0 = np.linalg.norm(perp)
+    e2 = -perp / cos0
+    rho = c0 / (gn * cos0)
+    return np.sin(s / rho) * rho * t0 + rho * (1.0 - np.cos(s / rho)) * e2
+
+
+def _circle_tau(c0, gvec, t0, s, n=400):
+    x, w = np.polynomial.legendre.leggauss(n)
+    ss = 0.5 * s * (x + 1.0)
+    pos = np.array([_circle_ray(c0, gvec, t0, v) for v in ss])
+    return 0.5 * s * float(np.sum(w / (c0 + pos @ gvec)))
+
+
+def test_horizontal_gradient_rays_are_circle_arcs():
+    """(c) c = 1500 + 0.05 x (m/s, x north, across the bearings east; 3-D water with no depth gradient, deep so that nothing reflects): every
+    crossing of every ray against the closed-form circle of its launch direction at the same range: position within
+    1e-6 m, delay (Gauss-Legendre along the arc) within 1e-9 s, the tube J against the finite difference of the closed
+    form in the launch angles within 1e-5 relative. Eigenrays at receivers 1 to 3 km out against the closed form's
+    two-point travel time, (1 / |g|) acosh(1 + |g|^2 |x_r - x_s|^2 / (2 c_s c_r)) (Cerveny 2001 for constant-gradient
+    media: via secondary; held here to 1e-12 s against the arc quadrature, so ours too) within 1e-7 s. The eigenrays
+    are launched north of their bearing and arrive heading south of it (they bend towards lower speed). Measured (ours): position 2e-10 m, delay 4e-13 s,
+    J 4e-7, eigenray delay 3e-9 s."""
+    c0, gx = 1500.0, 0.05
+    gvec = np.array([gx, 0.0, 0.0])
+    env = bh.OceanEnvironment(depth=6000.0, sound_speed=c0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    zs = 3000.0
+    rr = np.array([1000.0, 2000.0, 3000.0])
+    tr = o3.trace3d(env, 1000.0, (0.0, 0.0, zs), rr, angles=(-4.0, 4.0), n_alpha=np.linspace(-4, 4, 17),
+                    beta_deg=(70.0, 110.0), n_beta=41, ssp_gradient=(gx, 0.0), step=50.0)
+    cr = tr["cross"]
+    assert len(cr["ray"]) > 1000 and cr["nb"].max() == 0 and cr["ns"].max() == 0
+    worst = np.zeros(3)
+    rng = np.random.default_rng(1)
+    for k in rng.choice(len(cr["ray"]), 60, replace=False):
+        a, b = tr["alpha"][cr["ray"][k] // tr["n_beta"]], tr["beta"][cr["ray"][k] % tr["n_beta"]]
+
+        def t0_of(a_, b_):
+            return np.array([math.cos(a_) * math.cos(b_), math.cos(a_) * math.sin(b_), math.sin(a_)])
+        R = rr[cr["ir"][k]]
+        lo, hi = 0.5 * R, 2.0 * R
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            p = _circle_ray(c0, gvec, t0_of(a, b), mid)
+            lo, hi = (mid, hi) if math.hypot(p[0], p[1]) < R else (lo, mid)
+        s = 0.5 * (lo + hi)
+        p = _circle_ray(c0, gvec, t0_of(a, b), s) + [0.0, 0.0, zs]
+        tau = _circle_tau(c0, gvec, t0_of(a, b), s)
+        h = 1e-6
+        dxa = (_circle_ray(c0, gvec, t0_of(a + h, b), s) - _circle_ray(c0, gvec, t0_of(a - h, b), s)) / (2 * h)
+        dxb = (_circle_ray(c0, gvec, t0_of(a, b + h), s) - _circle_ray(c0, gvec, t0_of(a, b - h), s)) / (2 * h)
+        t_end = cr["t"][k]
+        J = float(np.dot(t_end, np.cross(dxb, dxa)))
+        worst = np.maximum(worst, [np.linalg.norm(p - [cr["x"][k], cr["y"][k], cr["z"][k]]), abs(tau - cr["tau"][k]),
+                                   abs(cr["J"][k] / J - 1.0)])
+    assert worst[0] < 1e-6 and worst[1] < 1e-9 and worst[2] < 1e-5, worst
+    a3 = o3.arrivals3d(tr, [88.0, 90.0, 92.0], [2950.0, 3000.0, 3040.0])
+    n = 0
+    for (ib, iz, ir) in a3.keys():
+        key = (ib, iz, ir)
+        if len(a3.delay[key]) == 0:
+            continue
+        brg = math.radians([88.0, 90.0, 92.0][ib])
+        xr = np.array([rr[ir] * math.cos(brg), rr[ir] * math.sin(brg), [2950.0, 3000.0, 3040.0][iz]])
+        cr_ = c0 + gx * xr[0]
+        d2 = (xr[0]) ** 2 + xr[1] ** 2 + (xr[2] - zs) ** 2
+        t_ex = math.acosh(1.0 + gx * gx * d2 / (2.0 * c0 * cr_)) / gx
+        assert len(a3.delay[key]) == 1
+        assert abs(a3.delay[key][0] - t_ex) < 1e-7, (key, a3.delay[key][0] - t_ex)
+        assert a3.receiver_azim[key][0] > brg > a3.source_azim[key][0]      # bent towards lower speed (south)
+        n += 1
+    assert n >= 20
+    # the closed-form travel time against the arc quadrature (so the formula is checked here, not taken on trust)
+    t0v = np.array([math.sin(0.2), math.cos(0.3) * math.cos(0.2), math.sin(0.3) * math.cos(0.2)])
+    s = 2500.0
+    p = _circle_ray(c0, gvec, t0v, s)
+    t_ex = math.acosh(1.0 + gx * gx * float(p @ p) / (2.0 * c0 * (c0 + gx * p[0]))) / gx
+    assert abs(t_ex - _circle_tau(c0, gvec, t0v, s)) < 1e-12
+
+
+# --- the provider ----------------------------------------------------------------------------------------------------
+
+def _prop(paths="own3d", **kw):
+    p = {"environment": {"depth": 100.0, "sound_speed": 1500.0, "bottom_speed": 1700.0, "bottom_density": 1.8,
+                         "bottom_attenuation": 0.5},
+         "frequency": 2000.0, "max_range": 2000.0, "range_step": 20.0, "depth_step": 4.0, "paths": paths}
+    p.update(kw)
+    return p
+
+
+def test_provider_keys_and_paths():
+    """`paths: own3d` is opt-in (Bellhop3D stays the tier's default); Bellhop3D-only keys are refused under own3d and
+    own3d keys under bellhop3d; an unknown key is refused with the nearest."""
+    from gpusonar.sim.bellhop3d import Bellhop3DProvider
+    from gpusonar.sim.propagation import make_provider
+    p = make_provider("eigenray3d", 1500.0, {k: v for k, v in _prop().items() if k != "paths"})
+    assert type(p) is Bellhop3DProvider and p._eigenray_label() == "bellhop3d"
+    p = make_provider("eigenray3d", 1500.0, _prop())
+    assert isinstance(p, o3.OwnRays3DProvider) and p._eigenray_label() == "own3d_numpy" and p.tier == "eigenray3d"
+    with pytest.raises(ValueError, match=r"propagation\.n_beta is a key of Bellhop3D's run"):
+        make_provider("eigenray3d", 1500.0, _prop(n_beta=181))
+    with pytest.raises(ValueError, match=r"propagation\.own3d_beta is a key of `paths: own3d`"):
+        make_provider("eigenray3d", 1500.0, _prop(paths="bellhop3d", own3d_beta=61))
+    with pytest.raises(ValueError, match=r"did you mean 'own3d'"):
+        make_provider("eigenray3d", 1500.0, _prop(paths="own_3d"))
+    with pytest.raises(ValueError, match=r"propagation\.own3d_alpah: unknown key for fidelity eigenray3d; did you mean 'own3d_alpha'"):
+        make_provider("eigenray3d", 1500.0, _prop(own3d_alpah=61))
+
+
+def test_provider_eigenrays_over_a_level_bed_against_the_images():
+    """The provider end to end (its nodes, arrival floor and first-order delay correction from Bellhop3DProvider): a
+    level isovelocity bed, points on nodes 1 to 1.6 km out on three bearings: every arrival it keeps lies on an image
+    delay within 5e-6 s (measured 1.1e-6 s at this coarse 121 x 31 fan; off the nodes the correction from a node to its point is first order, as Bellhop3D's), the direct path's amplitude is 1 / R within 0.1 dB and
+    its launch vector points at the point within 1e-6."""
+    from gpusonar.sim.propagation import make_provider
+    p = make_provider("eigenray3d", 1500.0, _prop(own3d_alpha=121, own3d_beta=31, azimuth_span=20.0))
+    src = np.array([0.0, 0.0, 30.0])
+    b = math.radians(150.0)
+    pts = np.array([[1001.0, 0.0, 50.0], [0.0, 1501.0, 70.0], [1561.0 * math.cos(b), 1561.0 * math.sin(b), 22.0]])   # on nodes
+    es = p.eigenrays(src, pts)
+    assert p.runs and p.runs[-1]["program"] == "own3d"
+    for i, x in enumerate(pts):
+        r = math.hypot(x[0] - src[0], x[1] - src[1])
+        delays = np.array([math.hypot(r, x[2] - zi) / 1500.0 for m in range(-4, 5)
+                           for zi in (2 * m * 100.0 + src[2], 2 * m * 100.0 - src[2])])
+        valid = es.valid[i]
+        assert valid.sum() >= 6
+        for t in es.delay[i][valid]:
+            assert np.min(np.abs(delays - t)) < 5e-6
+        R0 = float(np.linalg.norm(x - src))
+        k = int(np.argmin(np.where(valid, np.abs(es.delay[i] - R0 / 1500.0), np.inf)))
+        assert abs(20 * math.log10(abs(es.amplitude[i][k]) * R0)) < 0.1
+        assert abs(float(np.dot(es.launch[i][k], (x - src) / R0)) - 1.0) < 1e-6
