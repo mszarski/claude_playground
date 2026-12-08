@@ -1,8 +1,10 @@
 # MINSAS-class SAS over rippled sand with a rock outcrop: sand ripples 4 cm high and 60 cm
 # apart, a cluster of large rocks, small stones scattered around it and a cable running
 # past. One leg, 12 m altitude, 2.18 m/s (4.2 kn), 0.544 m per ping.
+# Sand (sonar-2djs): 5000 scatterers per square metre, 2 per resolution cell (the owner's number), about 5.2 million
+# points: a GPU scene; tests run it thinned. Wenz receiver noise.
 # Limits: exact navigation; ripples change the return through their slope only (they do
-# not shadow one another); sparse sand texture.
+# not shadow one another).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 12 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: sas_minsas_rocky_ripples
@@ -20,7 +22,7 @@ platform:
     - {start: [-1.0, 0.0, 28.0], heading_deg: 0.0, pings: 64}
 pings: {interval: 0.25}
 scene:
-  - {type: seafloor, label: rippled_sand, x_range: [-2.0, 34.0], y_range: [37.0, 66.0], depth: 40.0, density: 18.0, lambert_mu_db: -27.0,
+  - {type: seafloor, label: rippled_sand, x_range: [-2.0, 34.0], y_range: [37.0, 66.0], depth: 40.0, density: 5000.0, lambert_mu_db: -27.0,   # sonar-2djs: 2 per cell (was 18)
      ripples: {amplitude: 0.04, wavelength: 0.6, direction_deg: 80.0}}
   - {type: rocks, label: outcrop, x_range: [12.0, 20.0], y_range: [46.0, 54.0], depth: 40.0, count: 12, radius_range: [0.4, 1.3],
      density: 80.0, mu_db: -14.0}
@@ -29,5 +31,10 @@ scene:
   - {type: cable, label: cable, radius: 0.04, density: 300.0, mu_db: -10.0,
      waypoints: [[2.0, 58.0, 39.96], [10.0, 56.5, 39.96], [22.0, 59.0, 39.96], [31.0, 57.0, 39.96]]}
 synthesis: {beam_floor_db: -40.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
+# through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
 seed: 72

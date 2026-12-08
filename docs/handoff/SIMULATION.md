@@ -310,21 +310,21 @@ Receiver noise (`sonar-lhd7`, 2026-12-08): every FLS scene but `point_grid_p4_2v
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
-| `wreck_sas` | `sas_auv` | free | unknown sway and heave, motion estimation, 80 pings | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 4 | CPU 42 s (older scene); measured here 70 s on 2 threads; L4 2.6 s |
-| `minefield_sas` | `sas_auv` | free | rippled sand, cylinders, sphere, rocks; unknown motion | gallery; `realistic_scenes`; `gpu_benchmark_all.py` | CPU 56 s (older scene); L4 5.8 s |
-| `sas_minsas_survey` | `sas_minsas120` | free | two opposite legs over a wreck, a cable, a cube | gallery; `realistic_scenes`, `minsas_resolution`, `moving_ownship` | CPU 3 min; L4 16.3 s |
-| `sas_minsas_boulder_field` | `sas_minsas120` | free | 45 boulders on sand | gallery; `realistic_scenes`, `minsas_resolution` | CPU 98 s; L4 17.1 s |
-| `sas_minsas_rocky_ripples` | `sas_minsas120` | free | rippled sand, outcrop, stones, cable | gallery; `realistic_scenes`, `minsas_resolution` | CPU 105 s; L4 20.2 s |
-| `sas_minsas_speckle` | `sas_minsas120` | free | 5000 scatterers per m² (445,567 in all): developed speckle | gallery; `realistic_scenes`, `simcal` | CPU 14 min; L4 92.3 s. The one scene that wants a GPU |
-| `rail_objects` | `sas_rail` | free | ball, pipe, brick, pebbles; stop-and-go | gallery; `realistic_scenes` | CPU 3 min; L4 15.8 s |
+| `wreck_sas` | `sas_auv` | free | unknown sway and heave, motion estimation, 80 pings; seabed 5000 per m² (about 2.4 million points) and receiver noise since sonar-2djs | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 4 | GPU since sonar-2djs (before: CPU 70 s on 2 threads, L4 2.6 s at 25 per m²); tests thin the seabed |
+| `minefield_sas` | `sas_auv` | free | rippled sand, cylinders, sphere, rocks; unknown motion; seabed 5000 per m² and receiver noise since sonar-2djs | gallery; `realistic_scenes`; `gpu_benchmark_all.py` | GPU since sonar-2djs (before: L4 5.8 s at 30 per m²); tests thin the seabed |
+| `sas_minsas_survey` | `sas_minsas120` | free | two opposite legs over a wreck, a cable, a cube; seabed 5000 per m² (about 6.2 million points) and Wenz noise since sonar-2djs | gallery; `realistic_scenes`, `minsas_resolution`, `moving_ownship` | GPU since sonar-2djs (before: CPU 3 min, L4 16.3 s at 8 per m²); tests thin the seabed |
+| `sas_minsas_boulder_field` | `sas_minsas120` | free | 45 boulders on sand (5000 per m², Wenz noise since sonar-2djs) | gallery; `realistic_scenes`, `minsas_resolution` | GPU since sonar-2djs (before: L4 17.1 s at 18 per m²) |
+| `sas_minsas_rocky_ripples` | `sas_minsas120` | free | rippled sand, outcrop, stones, cable (5000 per m², Wenz noise since sonar-2djs) | gallery; `realistic_scenes`, `minsas_resolution` | GPU since sonar-2djs (before: L4 20.2 s at 18 per m²) |
+| `sas_minsas_speckle` | `sas_minsas120` | free | 5000 scatterers per m² (445,567 in all): developed speckle; Wenz noise since sonar-2djs | gallery; `realistic_scenes`, `simcal` | CPU 14 min; L4 92.3 s |
+| `rail_objects` | `sas_rail` | free | ball, pipe, brick, pebbles; stop-and-go; floor 3.0e+6 per m² (about 280,000 points) and receiver noise since sonar-2djs | gallery; `realistic_scenes` | GPU since sonar-2djs (before: L4 15.8 s at 40,000 per m²) |
 | `rail_cylinder_glint` | `sas_rail` | free | a smooth rod: one glint per ping | `scene_targets`; `gpu_benchmark_all.py` | not recorded |
 | `buried_cylinder` | `subbottom` | sediment (`penetration: fluid`, medium sand at 1700 m/s, D-212) | refraction into the sediment, one cylinder | `scene_objects` | not recorded |
 | `buried_objects` | `subbottom` | sediment (`penetration: fluid`, D-212; its gallery figure regenerated after D-240, cylinder over clutter 21.12 -> 20.32 dB) | cylinder and sphere under a rough interface; raster of 625 positions | gallery; `realistic_scenes`, `sediment_penetration` | CPU 109 s; L4 20.1 s (`gallery.json`, job 6b08c12b54072e8b71683be9; 19.5 s before) |
 | `sas_auv_multipath` | `sas_auv` | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 90 pings | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
 | `sas_auv_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: late-summer thermocline between sonar and bed (ours), the scatterer seabed on a 1 degree slope | `realenv_twins` | CPU 3.3 s a ping (about 5 min for 90); `docs/tasks/REALENV_TWINS.md` |
 | `sas_auv_multipath_free` | `sas_auv` | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
-| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 22 m x 5.6 m `ship_hull` with a midship bridge and no hold (sonar-r6hk; was the 18 m FLS hull) (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, lambda/8 tessellation and `material` diffuse layers at 2500 per m^2, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP |
-| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same 22 m wreck, mines & `trihedral` (mines watertight since sonar-r6hk) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 22 m x 5.6 m `ship_hull` with a midship bridge and no hold (sonar-r6hk; was the 18 m FLS hull) (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, lambda/8 tessellation and `material` diffuse layers at 2500 per m^2, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP Seabed 5000 per m2 (2 per resolution cell, about 5.4 M points: a GPU scene) and Wenz receiver noise since sonar-2djs. |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same 22 m wreck, mines & `trihedral` (mines watertight since sonar-r6hk) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP Seabed 12,500 per m2 (1 per cell, about 13.6 M points: a GPU scene) and Wenz receiver noise since sonar-2djs. |
 | `sas_auv_thermocline`, `_iso` | `sas_auv` | refracted (max_order 1) | stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed, 90 pings; `_iso` its isovelocity twin (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | not recorded |
 | `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
 | `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
@@ -459,9 +459,9 @@ platform:
            seafloor_depth: 40.0}                                       # the DVL's bed
 pings: {count: 80, interval: 0.2}                    # s between transmits
 scene:                          # a list of items; each draws scatterers from the scenario's one generator
-  - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], depth: 40.0, density: 25.0, lambert_mu_db: -27.0}
+  - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], depth: 40.0, density: 5000.0, lambert_mu_db: -27.0}   # 2 per resolution cell (sonar-2djs)
   - {type: box, label: wreck, min: [8.0, 41.0, 39.0], max: [11.0, 42.0, 40.0], density: 120.0, mu_db: -15.0}
-receiver: {noise_rms: 0.0, adc: false}               # no added noise, no quantisation
+receiver: {noise_rms: 1.5e-7, adc: false}            # white receiver noise in the record's units (sonar-2djs); no quantisation
 seed: 5                         # numpy default_rng(seed): scene, motion, noise, reverberation
 ```
 

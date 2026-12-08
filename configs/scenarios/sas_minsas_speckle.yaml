@@ -3,9 +3,10 @@
 # than separate points on black. A 13 m x 6 m strip at 50 m, with a calibration cube, five
 # rocks, a short pipe and a cable across the track. It answers one question the sparse
 # scenes could not: are the along-track ambiguity copies (10.3 m from each object, -47 dB on
-# a point) covered by the seabed's own return? One leg, 12 m altitude, 0.544 m per ping.
+# a point's peak, about -30 dB in energy, so a few dB over the bed beside a bright object: sonar-2djs) covered by the
+# seabed's own return? One leg, 12 m altitude, 0.544 m per ping.
 # Limits: the strip is small because every scatterer is synthesised (390,000 of them);
-# exact navigation; Lambert facets, no glints; no noise.
+# exact navigation; Lambert facets, no glints. Wenz receiver noise since sonar-2djs.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 12 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: sas_minsas_speckle
@@ -30,5 +31,10 @@ scene:
   - {type: rocks, label: rocks, x_range: [4.5, 9.0], y_range: [48.0, 52.0], depth: 40.0, count: 5, radius_range: [0.2, 0.5], density: 5000.0, mu_db: -15.0}
   - {type: cylinder, label: pipe, start: [9.2, 47.5, 39.85], end: [10.3, 48.6, 39.85], radius: 0.15, density: 5000.0, mu_db: -10.0}
 synthesis: {beam_floor_db: -40.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
+# through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
 seed: 73
