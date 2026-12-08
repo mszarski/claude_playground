@@ -37,13 +37,13 @@ regenerated; two small runs were made in scratch (section 6).
    of water bounces tens of times, so the multipath spread of about 250 m behind the ship
    (`docs/figures/flank_12km.png`, `docs/handoff/OUTPUTS.md` 1.8) and the "+14 dB over spherical spreading" margin are
    likely overstated [inferred].
-   **Done (sonar-h8wx, the owner 2026-12-08: "Add wind").** The override is gone from all 24; they take the site's wind
-   as `time_spread.surface` (D-351's default). Measured one way at each scene's first target (`tools/eigenray_wind_paths.py`,
-   `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the surface-touching arrivals falls by
-   0.15 to 9.98 dB (`flank_12km` 2.92 dB, `flank_12km_ocean_front` 9.98 dB), while all intensity with the incoherent tail
-   moves by -0.63 to +0.30 dB: the model spreads the surface energy behind each arrival rather than removing it, so the
-   "several dB a bounce" inferred above holds for the coherent part only. The 12 km margin through the chain and the
-   gallery are not re-measured (a GPU run is owed); the multipath spread is now longer, not shorter [inferred].
+   **Addressed additively (sonar-h8wx; the owner 2026-12-08: the 24 stay as they are, as controls).** Seven `_wind`
+   twins drop the override (`docs/SCENARIOS.md`, "Wind twins"). Measured one way at each scene's first target over all
+   24 (`tools/eigenray_wind_paths.py`, `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the
+   surface-touching arrivals falls by 0.15 to 9.98 dB (`flank_12km` 2.92 dB), while all intensity with the incoherent
+   tail moves by -0.63 to +0.30 dB: "several dB a bounce" holds for the coherent part, and the energy goes into a tail,
+   so the multipath spread grows [inferred]. The 12 km margin through the chain with wind is a GPU run
+   (`tools/flank_12km_study.py --wind`); not in this file yet.
 5. **The sparse SAS scenes show bright along-track ghosts that a real SAS picture would not** [seen]. In
    `docs/figures/sas_minsas_survey.png` and `docs/figures/sas_minsas_survey_leg1_full.png` the 18 m hull and the cable
    appear as two or three copies about 10 m apart along track, smeared, as bright as 15 to 25 dB over the image median;
@@ -194,7 +194,7 @@ Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs
 
 | physics | state |
 | --- | --- |
-| wind on the eigenray paths | off by stated override in 24 [read]; on in all 24 since sonar-h8wx |
+| wind on the eigenray paths | off by stated override in 24 [read] (kept as controls); on in seven `_wind` twins since sonar-h8wx |
 | boundary reverberation | none in 37 of 70 [read] |
 | 3-D relief reverberation, bistatic, multi-bounce reverberation | options exist (D-374); one scene uses `multi_bounce` [read] |
 | volume reverberation | one scene (`flank_sst_shallow`) [read] |
@@ -280,7 +280,7 @@ image-source tier (one speed) [seen]. `docs/figures/environment/environment_over
 | rank | change | moves a shipped result | rough cost |
 | --- | --- | --- | --- |
 | 1 | Teach `python/gpusonar/viz/trace.py` the `refracted` tier (profile, bottom, curved rays) and `paths: own` (own rays, own provenance); redraw the 13 refracted pages, the 35 eigenray pages and the 47 pictures with old names | no (pictures only) | 1 to 2 days of code and tests; one GPU page job |
-| 2 | Put the site's wind on the 24 long-range `eigenray` paths (drop the "so that the record does not change" overrides) | yes: owner decision, before -> after on `flank_12km` first | config only; one gallery GPU run. Done in config (sonar-h8wx); the GPU run is owed |
+| 2 | Put the site's wind on the 24 long-range `eigenray` paths (drop the "so that the record does not change" overrides) | yes: owner decision, before -> after on `flank_12km` first | config only; one gallery GPU run |
 | 3 | Give every SAS and FLS scene a noise floor (Wenz or a stated receiver noise) and fill shadows with it | yes | config; GPU rerun of the gallery and showcases |
 | 4 | Replace the sparse point seabeds with developed speckle (at least one scatterer per resolution cell, or `WorldTexture` K-clutter) in the survey, boulder, ripple, wreck and minefield scenes | yes | compute: about 0.4 M scatterers per small patch (`sas_minsas_speckle`), GPU |
 | 5 | Run the SAS and mesh FLS scenes with surface and bed multipath (`image_source`) instead of free field | yes | config; GPU; `sas_auv_multipath` already shows the cost (`docs/handoff/OUTPUTS.md` 1.4) |

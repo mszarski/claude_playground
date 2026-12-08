@@ -3885,9 +3885,8 @@ speed: the profiles carry speeds, not temperatures, and a speed 1.5 % off along 
 changes 1.7 dB of two-way absorption (2.6 km, 5 kHz) by 0.01 dB. The provider's rough-surface
 loss finds the surface grazing angle by Snell's law from the launch angle through the local
 profile, which does not hold where the speed changes along the ray; at grazing angles of a few
-degrees a 1 % change in speed is several degrees. The shipped scenarios therefore reflected the
-eigenrays from a flat surface until sonar-h8wx (the owner, 2026-12-08: "Add wind"); they take the site's wind now, with
-that approximation stated in their headers. Tiers without a profile (image source, free field) use the one
+degrees a 1 % change in speed is several degrees. The shipped scenarios therefore reflect the
+eigenrays from a flat surface. Tiers without a profile (image source, free field) use the one
 local speed everywhere and say, in a warning, that the change with range is not simulated.
 
 ### 27.2 Checks against closed forms
@@ -3986,8 +3985,7 @@ What can be said from this:
    model. The front changed whether it answered, not whether it was right: in this water it has
    no direct arrival to stand on.
 
-*Limits.* Illustrative profiles; flat seabed; flat surface for the eigenrays (as run; the scenes take the site's wind since
-sonar-h8wx, not rerun here); twelve arrivals
+*Limits.* Illustrative profiles; flat seabed; flat surface for the eigenrays; twelve arrivals
 kept per point, the weakest of them only 6 to 11 dB below the strongest, so later arrivals are
 left out in both waters; one target, one seed, four pings. The 2-D section is the same on every bearing
 and moves with the vehicle. No horizontal refraction (a ray crossing a front obliquely on a map

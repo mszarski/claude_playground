@@ -3,12 +3,14 @@
 
     tools/eigenray_wind_paths.py [SCENE ...] [--json docs/benchmarks/eigenray_wind_h8wx.json]
 
-For each scene (default: the 24 long-range `eigenray` scenes that reflected their eigenrays from a flat surface by a
-stated override until sonar-h8wx) the scene's own provider, built as `run_scenario` builds it (environment applied,
-`time_spread` wrapper), gives the one-way eigenrays from the platform to the first scene point twice:
+For each scene (default: the 24 long-range `eigenray` scenes that reflect their eigenrays from a flat surface by a
+stated override; they are kept so as controls, and seven have a `_wind` twin) the scene's own provider, built as
+`run_scenario` builds it (environment applied, `time_spread` wrapper), gives the one-way eigenrays from the platform to
+the first scene point twice:
 
-    before   the scene with `propagation.wind_speed: 0.0` and its `environment_overrides` entry put back (flat surface)
-    after    the scene as shipped (the site's wind: D-351's time_spread.surface, coherent part on the ray, rest in taps)
+    before   the scene as shipped (`propagation.wind_speed: 0.0` under `environment_overrides`: the flat surface)
+    after    the same with that override dropped, as in its `_wind` twin (the site's wind: D-351's time_spread.surface,
+             coherent part on the ray, rest in taps)
 
 Reported (dB, after - before; ours, simulated): the coherent intensity of the arrivals that touch the surface, the
 coherent intensity of all arrivals, all intensity including the incoherent taps, and the arrivals without a surface
@@ -35,14 +37,14 @@ SCENES = ("fjord_static_trial_2row", "fjord_static_trial_3row", "fjord_testauv_t
           "flank_env_summer_mud_60m", "flank_env_winter_sand_200m", "flank_far_mover", "flank_far_mover_doppler", "flank_patrol",
           "flank_patrol_doppler", "flank_patrol_doppler_tone", "flank_patrol_doppler_underway", "ssp_front_static_trial_2row",
           "ssp_front_testauv_trial_1row", "ssp_thermocline_static_trial_3row")
-FLAT_REASON = "tools/eigenray_wind_paths.py: the flat surface of before sonar-h8wx, for the comparison"
-
-
-def flat(cfg: dict) -> dict:
-    """The scene as it was before sonar-h8wx: eigenrays from a flat surface, stated."""
+def windy(cfg: dict) -> dict:
+    """The scene with its flat-surface override dropped, as its `_wind` twin: the surface takes the site's wind."""
     c = copy.deepcopy(cfg)
-    c.setdefault("propagation", {})["wind_speed"] = 0.0
-    c.setdefault("environment_overrides", {})["propagation.wind_speed"] = FLAT_REASON
+    (c.get("propagation") or {}).pop("wind_speed", None)
+    over = c.get("environment_overrides") or {}
+    over.pop("propagation.wind_speed", None)
+    if not over:
+        c.pop("environment_overrides", None)
     return c
 
 
@@ -83,7 +85,7 @@ def compare(name: str) -> dict:
     raw = load_scenario_config(name, expand=False)
     src, tgt = [float(v) for v in raw["platform"]["position"]], first_point(raw)
     out, k = {"source": src, "target": tgt}, None
-    for tag, cfg in (("before", flat(raw)), ("after", raw)):
+    for tag, cfg in (("before", raw), ("after", windy(raw))):
         t0 = time.time()
         p, full = provider_of(cfg)
         es = p.eigenrays(np.asarray(src), np.asarray([tgt]))
@@ -103,7 +105,7 @@ def compare(name: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("scenes", nargs="*", help="scenario names (default: the 24 of sonar-h8wx)")
+    ap.add_argument("scenes", nargs="*", help="scenario names (default: the 24 flat-surface eigenray scenes)")
     ap.add_argument("--json", help="write the results here")
     args = ap.parse_args(argv)
     res = {"what": "one-way eigenray intensities platform -> first scene point, after (site wind) - before (flat surface); ours, simulated",

@@ -7,10 +7,7 @@
 #   - from 300 m on: colder water mixed from top to bottom (1478 m/s at the surface, 0.017 /s): 22 m/s slower at the surface, 12 m/s at the bottom;
 #   - between 200 and 300 m the speed is linear in range between the two (Bellhop's 2-D field, `environment.profiles_by_range`).
 # Range is horizontal distance from the vehicle, the same on every bearing (the provider's section), so the water moves with the vehicle:
-# over the four pings (9 m of travel) the front stays 200 to 300 m from it. The seabed is flat.
-# The eigenrays take the site's wind at the surface (sonar-h8wx; D-351's split into a coherent and an
-# incoherent part); the surface grazing angle comes from the launch angle by Snell's law through the LOCAL profile, which is
-# approximate in water that changes with range (docs/CONFIGURATION.md, 'Rough-surface loss of the eigenrays').
+# over the four pings (9 m of travel) the front stays 200 to 300 m from it. The seabed is flat. The eigenrays reflect from a flat surface.
 # Every depth, the target and the water are placeholders for a trial site that is not chosen.
 name: ssp_front_testauv_trial_1row
 sonar: flank_testauv_1row_clocks
@@ -37,6 +34,7 @@ propagation:
   range_step: 5.0
   depth_step: 1.0
   max_arrivals: 12
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {position: [0, 0, 10.0], rpy: [0.0524, 0.0175, 0], velocity: [1.0, 0, 0], rates: [0.0349, 0, 0]}   # rolled 3 deg, rolling 2 deg/s
 pings: {count: 4, interval: 3.0}
 scene:
@@ -45,3 +43,5 @@ receiver:
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 21
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (the noise uses it): the provider's rough-surface loss takes its grazing angle from the local profile, which water that changes with range does not support"

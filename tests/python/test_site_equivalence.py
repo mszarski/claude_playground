@@ -351,45 +351,6 @@ def test_no_shipped_scenario_leaves_a_site_value_unused_without_a_word():
     assert not bad, bad
 
 
-# sonar-h8wx (the owner, 2026-12-08: "Add wind"): the 24 long-range eigenray scenes that reflected their eigenrays from a
-# flat surface by a stated override (`propagation.wind_speed: 0.0` + `environment_overrides`) take the site's wind on
-# their surface bounces as every other scene does (D-351's default: time_spread.surface at the site's wind).
-WIND_SCENES = ("fjord_static_trial_2row", "fjord_static_trial_3row", "fjord_testauv_trial_1row", "flank_12km", "flank_12km_2row",
-               "flank_12km_3row", "flank_12km_doppler", "flank_12km_large_submerged", "flank_12km_large_submerged_tone",
-               "flank_12km_ocean_front", "flank_12km_two_ships", "flank_env_deep_silt_1000m", "flank_env_gravel_30m",
-               "flank_env_summer_mud_60m", "flank_env_winter_sand_200m", "flank_far_mover", "flank_far_mover_doppler", "flank_patrol",
-               "flank_patrol_doppler", "flank_patrol_doppler_tone", "flank_patrol_doppler_underway", "ssp_front_static_trial_2row",
-               "ssp_front_testauv_trial_1row", "ssp_thermocline_static_trial_3row")
-
-
-@pytest.mark.parametrize("name", WIND_SCENES)
-def test_the_long_range_eigenray_scenes_take_the_sites_wind_on_their_surface_bounces(name):
-    S = _summary_tool()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        cfg = S.expanded(name)
-    wind = float(cfg["environment"]["wind_speed"])
-    assert cfg["fidelity"] == "eigenray" and wind > 0.0, name
-    assert "propagation.wind_speed" not in (cfg.get("environment_overrides") or {}), name     # no flat-surface override
-    assert cfg["propagation"]["wind_speed"] == wind, name                                     # the site's wind on the paths
-    assert cfg["time_spread"]["surface"] == {"wind_speed": wind}, name                         # split coherent / incoherent (D-351)
-
-
-def test_no_shipped_eigenray_scene_keeps_a_flat_surface_against_its_sites_wind():
-    S = _summary_tool()
-    with S.pure():
-        names = S.config.list_configs("scenarios")
-    flat = []
-    for name in names:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            cfg = S.expanded(name)
-        if (cfg.get("fidelity") in ("eigenray", "eigenray3d") and float(cfg["environment"].get("wind_speed") or 0.0) > 0.0
-                and not float((cfg.get("propagation") or {}).get("wind_speed") or 0.0) > 0.0):
-            flat.append(name)
-    assert flat == [], flat
-
-
 def test_the_catalogue_rule_finds_each_silent_drop_it_names():
     # The rule above against hand-made expanded scenarios with the warning list taken away: each finding is caught.
     cases = [({"name": "s", "fidelity": "image_source"}, _site(profile=PROFILE), "environment.profile"),

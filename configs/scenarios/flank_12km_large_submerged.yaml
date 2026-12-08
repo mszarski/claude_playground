@@ -19,7 +19,7 @@
 #   - oblique:    0 degrees, 12.0 km, 2 m/s at 75.5 degrees to the line of sight: 0.50 m/s closing over ground, range
 #               rate -0.50 m/s, ridge 0: 0.50 m/s from the ridge (flank_12km's ship is 0.40 m/s from its ridge).
 #   - crossing: +15 degrees, 12.0 km, 2 m/s across the line of sight: range rate -0.39 m/s ON its beam's ridge.
-# Like flank_12km: the eigenrays take the site's 5 m/s wind at the surface (sonar-h8wx); no Doppler spread of the sea
+# Like flank_12km: needs GPUSONAR_BELLHOP; the eigenrays reflect from a flat surface; no Doppler spread of the sea
 # surface (DOPPLER.md section 0 item 1).
 name: flank_12km_large_submerged
 sonar: flank_long_range
@@ -34,6 +34,7 @@ propagation:
   max_range: 13200.0
   range_step: 40.0
   depth_step: 2.0
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {position: [0, 0, 10.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
 pings: {count: 6, interval: 19.9}
 scene:
@@ -59,3 +60,5 @@ receiver:
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as in flank_12km"

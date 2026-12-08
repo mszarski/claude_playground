@@ -16,6 +16,7 @@ propagation:
   max_range: 4200.0
   range_step: 40.0
   depth_step: 1.0
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {position: [0, 0, 8.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
 pings: {count: 6, interval: 7.9}
 scene:
@@ -31,3 +32,5 @@ receiver:
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as before, so that the record does not change"

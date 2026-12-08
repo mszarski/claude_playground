@@ -2,14 +2,23 @@
 """The 12 km design point, measured through the chain on simulated pings: one, two and three rows on the face.
 
     tools/flank_12km_study.py [--quick]        # writes docs/design/flank_12km.json
+    tools/flank_12km_study.py --wind --out F   # opt-in (sonar-h8wx): the eigenray cases with the site's wind on the surface
+                                               # bounces (the scenes' `_wind` twins) in place of the shipped flat surface
 
 For each row count (sonars flank_long_range, flank_long_range_2row, flank_long_range_3row) the ship-sized mover of
 the `flank_12km` scenario is put at 12 km in
 
-    flank_12km (100 m of isovelocity water over sand)    with Bellhop, and with image-source paths (runs anywhere)
+    flank_12km_summer_profile, flank_12km_winter_profile  flank_12km's geometry over a depth-varying profile (own paths; sonar-h8wx)
+    each flank_env_* environment, the ship moved to 12 km (own paths)
+    flank_12km (100 m of isovelocity water over sand)    the constant-speed CONTROL, and with image-source paths (runs anywhere)
                                                            (--merge adds to the file; --no-envs leaves the environments out)
     the same without reverberation                         image-source: what reverberation costs at 12 km
-    each flank_env_* environment, the ship moved to 12 km with Bellhop (needs GPUSONAR_BELLHOP)
+
+Printed and written (`worst_first`) with the varying-profile cases first, worst first, then the control, then the
+image-source references. The cases labelled "Bellhop" (labels kept: they key the committed JSON) run the scenes' own eigenray paths: `paths: own`
+(our tracer) since D-361, so they need no Bellhop; only a case whose scene asks for `paths: bellhop` needs it, and is then
+listed under `not_run` when Bellhop is not found (sonar-h8wx; before, every eigenray case was skipped without Bellhop).
+The JSON field `bellhop` keeps its name and means: the eigenray cases were run (`eigenray_cases_run`, the same).
 
 With --classes (the target classes of configs/builds/targets and the depth planner's own depths; written under `class_cases`):
 
@@ -47,6 +56,10 @@ from gpusonar.sim.bellhop import find_bellhop  # noqa: E402
 SONAR = {1: "flank_long_range", 2: "flank_long_range_2row", 3: "flank_long_range_3row"}
 DEPLOY = {1: "flank_vehicle", 2: "flank_face_2row", 3: "flank_vehicle_elevation"}
 SCENARIO = {1: "flank_12km", 2: "flank_12km_2row", 3: "flank_12km_3row"}
+# sonar-h8wx (the owner, 2026-12-08: "make the 12km headline case a varying profile one too, i think site scenes are the
+# important ones"): flank_12km's geometry over depth-varying profiles; flank_12km (constant speed) is their control.
+PROFILE_SCENES = ("flank_12km_summer_profile", "flank_12km_winter_profile")
+CONTROL_LABEL = "flank_12km: 100 m isovelocity over sand, Bellhop"        # label kept: it keys the committed JSON
 
 
 def image_source(cfg: dict) -> dict:
@@ -72,6 +85,42 @@ def at_12km(env_name: str, rows: int) -> dict:
     for key in ("max_range", "range_step"):
         cfg["propagation"][key] = ref["propagation"][key]
     return cfg
+
+
+def with_rows(name: str, rows: int) -> dict:
+    """A flank_12km_*_profile scene with the array, platform and ship of the row count's flank_12km scenario (its own water)."""
+    cfg = load_scenario_config(name)
+    ref = load_scenario_config(SCENARIO[rows])
+    for key in ("sonar", "sonar_overrides", "platform", "scene", "pings"):
+        cfg[key] = copy.deepcopy(ref[key])
+    return cfg
+
+
+def role(label: str) -> str:
+    if label.split(":")[0] in PROFILE_SCENES or label.startswith("flank_env_"):
+        return "varying profile"
+    if label == CONTROL_LABEL:
+        return "constant speed (control)"
+    return "image-source paths (straight rays; reference)"
+
+
+def worst_first(cases: dict) -> list:
+    """One row per case and row count: the varying-profile cases first, worst first (fewest pings detected, then lowest median
+    SNR), then the constant-speed control, then the image-source references."""
+    order = {"varying profile": 0, "constant speed (control)": 1}
+    rows = [{"case": label, "rows": int(r), "role": role(label), "pings_detected": res.get("pings_detected"), "pings": res.get("pings"),
+             "median_snr_db": res.get("median_snr_db"), "track_confirmed_at_ping": res.get("track_confirmed_at_ping"), "error": res.get("error")}
+            for label, by in cases.items() for r, res in by.items()]
+    return sorted(rows, key=lambda x: (order.get(x["role"], 2), x["pings_detected"] if x["pings_detected"] is not None else -1,
+                                       x["median_snr_db"] if x["median_snr_db"] is not None else -1e9, x["case"], x["rows"]))
+
+
+def eigenray_runs(cfg: dict) -> bool:
+    """Whether an eigenray case can run here: its paths are our own tracer (`paths: own`, every shipped eigenray scene since
+    D-361 / D-379), or it asks for Bellhop (`paths: bellhop`) and Bellhop is found. Until sonar-h8wx the tool required
+    Bellhop for every eigenray case, so without it they were skipped silently (the owner, 2026-12-08)."""
+    paths = (cfg.get("propagation") or {}).get("paths") or "own"          # omitted: own (D-379, make_eigenray_provider)
+    return paths != "bellhop" or find_bellhop() is not None
 
 
 def water_depth(cfg: dict):
@@ -221,7 +270,7 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     return out
 
 
-def class_cases(args, have: bool, out_path: Path) -> int:
+def class_cases(args, out_path: Path) -> int:
     R = json.loads(out_path.read_text()) if out_path.exists() else {"cases": {}}
     depths = planned_depths()
     C = R.setdefault("class_cases", {})
@@ -235,7 +284,7 @@ def class_cases(args, have: bool, out_path: Path) -> int:
                  ("submerged mover at 6 km, non-ducting water, array at the depth that holds both", class_scenario(rows, "mover", 6000.0, depths["both"]))]
         if rows == 3:
             cases.append(("rigid cylinder 100 m x 10 m crossing broadside at 6 km, non-ducting water", class_scenario(rows, "cylinder", 6000.0, depths["both"])))
-            if have and not args.quick:
+            if not args.quick and eigenray_runs(class_scenario(rows, "mover", 12000.0, 30.0, bellhop=True)):
                 cases.append(("submerged mover (60 m deep) at 12 km, 100 m over sand, Bellhop, array at 30 m", class_scenario(rows, "mover", 12000.0, 30.0, bellhop=True)))
         elif rows == 2 and "bellhop, rows 1 and 2" not in " ".join(C["not_run"]):
             C["not_run"].append("the submerged mover in 100 m over sand with Bellhop, rows 1 and 2 (minutes each); the cylinder, rows 1 and 2")
@@ -263,46 +312,56 @@ def main(argv=None):
     ap.add_argument("--classes", action="store_true", help="only the target-class cases (ship at depth, submerged mover, cylinder): written under class_cases, the rest of the file kept")
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
-    ap.add_argument("--flat-surface", action="store_true", help="the eigenray scenes with the flat surface of before sonar-h8wx (propagation.wind_speed: 0), for a before -> after comparison")
+    ap.add_argument("--wind", action="store_true", help="opt-in (sonar-h8wx): the eigenray scenes with the site's wind on their surface bounces (as their _wind twins) "
+                    "in place of the shipped flat surface; with --out, so the committed JSON stays the flat-surface one")
     ap.add_argument("--out", help="the JSON to write (and, with --merge or --classes, to start from; default docs/design/flank_12km.json)")
     args = ap.parse_args(argv)
-    if args.flat_surface:
-        # sonar-h8wx: the scenes take the site's wind on their eigenrays; this puts back the flat surface of before, for a
-        # before -> after comparison on one tree
+    if args.wind:
+        # sonar-h8wx (opt-in; the owner, 2026-12-08: wind is additive): the eigenray scenes as their `_wind` twins, the
+        # flat-surface override dropped, so the surface bounces take the site's wind. The default keeps the shipped flat surface.
         global load_scenario_config
         _load = load_scenario_config
 
         def load_scenario_config(name, *a, **k):
             cfg = _load(name, *a, **k)
-            if cfg.get("fidelity") == "eigenray":
-                cfg.setdefault("propagation", {})["wind_speed"] = 0.0
-                cfg.setdefault("environment_overrides", {})["propagation.wind_speed"] = "flank_12km_study.py --flat-surface: the flat eigenray surface of before sonar-h8wx"
+            over = cfg.get("environment_overrides") or {}
+            if cfg.get("fidelity") == "eigenray" and "propagation.wind_speed" in over:
+                cfg["propagation"].pop("wind_speed", None)
+                over.pop("propagation.wind_speed")
+                if not over:
+                    cfg.pop("environment_overrides")
             return cfg
     global BACKEND, SIM_BACKEND
     BACKEND, SIM_BACKEND = args.backend, args.sim_backend
-    have = find_bellhop() is not None
     out_path = Path(args.out) if args.out else ROOT / "docs" / "design" / "flank_12km.json"
     if args.classes:
-        return class_cases(args, have, out_path)
-    R = {"bellhop": bool(have and not args.quick), "ship": "five points of +18 dB over 120 m at 4 m depth, crossing at 6 m/s (the flank_12km scenario's)", "cases": {}}
+        return class_cases(args, out_path)
+    # "bellhop" (the field name kept for the committed files and tools that read them): whether the eigenray cases were run,
+    # on our own tracer (`paths: own`) or on Bellhop as each scene says; not whether Bellhop was found (sonar-h8wx)
+    R = {"bellhop": not args.quick, "eigenray_cases_run": not args.quick, "surface": "site wind (--wind)" if args.wind else "flat (shipped)", "ship": "five points of +18 dB over 120 m at 4 m depth, crossing at 6 m/s (the flank_12km scenario's)", "cases": {}}
     if args.merge and out_path.exists():
         R["cases"] = json.loads(out_path.read_text())["cases"]
-        R["bellhop"] = bool(have)
     if out_path.exists() and "class_cases" in json.loads(out_path.read_text()):
         R["class_cases"] = json.loads(out_path.read_text())["class_cases"]          # the other half of the file (--classes): kept, as --classes keeps this half
     R["not_run"] = []
-    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_"))
+    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith("_wind"))
     if args.no_envs:
         R["not_run"].append(f"rows {args.rows}: the flank_env_* environments (left out with --no-envs)")
     for rows in (int(x) for x in args.rows.split(",")):
         base = load_scenario_config(SCENARIO[rows])
-        cases = [("flank_12km: 100 m isovelocity over sand, image-source paths", image_source(base))]
+        cases = []
         quiet = image_source(base)
         quiet.pop("reverberation", None)
-        cases.append(("the same without reverberation (noise only)", quiet))
-        if have and not args.quick:
-            cases.append(("flank_12km: 100 m isovelocity over sand, Bellhop", base))
-            cases += [(f"{n} at 12 km, Bellhop", at_12km(n, rows)) for n in envs]
+        if not args.quick:
+            # the varying-profile cases first (sonar-h8wx), then the flank_env_* sites, then the constant-speed control
+            more = [(f"{n}: 100 m over sand, depth-varying profile, own paths", with_rows(n, rows)) for n in PROFILE_SCENES]
+            more += [(f"{n} at 12 km, Bellhop", at_12km(n, rows)) for n in envs] + [(CONTROL_LABEL, base)]
+            for label, c in more:
+                if eigenray_runs(c):
+                    cases.append((label, c))
+                else:
+                    R["not_run"].append(f"rows {rows}: {label} (asks for paths: bellhop and Bellhop is not found)")
+        cases += [("flank_12km: 100 m isovelocity over sand, image-source paths", image_source(base)), ("the same without reverberation (noise only)", quiet)]
         for label, cfg in cases:
             t0 = time.time()
             try:
@@ -312,8 +371,12 @@ def main(argv=None):
             R["cases"].setdefault(label, {})[str(rows)] = res
             print(f"rows {rows}  {label:62s} " + (res.get("error") or f"detected on {res['pings_detected']}/{res['pings']} pings, SNR {res['median_snr_db']}, "
                   f"track at ping {res['track_confirmed_at_ping']}, on ship {[t['kind'] for t in res['track_on_ship']]}, kinds {res['track_kinds']}") + f"  ({time.time() - t0:.0f} s)", flush=True)
+            R["worst_first"] = worst_first(R["cases"])
             if not args.no_write:
                 out_path.write_text(json.dumps(R, indent=2, default=float) + "\n")
+    print("\nworst first (varying profiles, then the constant-speed control, then image-source references):")
+    for x in worst_first(R["cases"]):
+        print(f"  {x['role']:28s} rows {x['rows']}  {x['case']:62s} " + (x["error"] or f"detected {x['pings_detected']}/{x['pings']}, median SNR {x['median_snr_db']}"), flush=True)
     # say which row counts an environment was not run with (a --merge run of some rows leaves the others out)
     missing = {}
     for label, by in R["cases"].items():

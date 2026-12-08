@@ -559,7 +559,10 @@ def main(argv=None):
         backend = args.backend or ("cuda" if gs.cuda_available() else "host")
         cap_dir.mkdir(parents=True, exist_ok=True)
         for name in names:
-            if name.startswith("flank_") and find_bellhop() is None:
+            from gpusonar.config import load_scenario_config
+            sc = load_scenario_config(name)              # sonar-h8wx: only eigenray3d or `paths: bellhop` needs the program (D-361)
+            asks = sc.get("fidelity") == "eigenray3d" or (sc.get("fidelity") == "eigenray" and (sc.get("propagation") or {}).get("paths") == "bellhop")
+            if asks and find_bellhop() is None:
                 raise SystemExit(f"{name} needs Bellhop (GPUSONAR_BELLHOP)")
             for k in range(args.seeds):
                 path = cap_dir / f"{name}_k{k * args.seed_step}{'_quick' if args.quick else ''}.json"

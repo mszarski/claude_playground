@@ -56,7 +56,7 @@ def test_the_scene_loads_and_writes_its_numbers_as_numbers(name):
 def test_the_sweep_scene_is_flank_12km_with_the_targets_replaced():
     a, b = load_scenario_config(SWEEP, expand=False), load_scenario_config("flank_12km", expand=False)
     for c in (a, b):
-        c.pop("name"), c.pop("scene"), c.pop("environment_overrides", None)
+        c.pop("name"), c.pop("scene"), c.pop("environment_overrides")
     # D-256: flank_12km's sonar sends the 2 s hyperbolic sweep since; this scene (the bank's) keeps the 1 s linear sweep it was
     # made with, stated in it: that is the one other difference
     assert a["sonar_overrides"].pop("transmit") == {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}
@@ -71,7 +71,7 @@ def test_the_tone_scene_is_the_sweep_scene_with_a_tone_above_the_band():
     wave = a["sonar_overrides"].pop("transmit")["waveform"]
     b["sonar_overrides"].pop("transmit")              # D-256: the sweep scene states its 1 s linear sweep (the train keeps that sweep's energy)
     for c in (a, b):
-        c.pop("name"), c.pop("environment_overrides", None)
+        c.pop("name"), c.pop("environment_overrides")
     assert a == b
     flank = load_scenario_config("flank_patrol_doppler_tone", expand=False)["sonar_overrides"]["transmit"]["waveform"]
     above = flank["segments"][0]["frequency"] - flank["segments"][2]["f_stop"]

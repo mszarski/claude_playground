@@ -1021,6 +1021,19 @@ The table is the gallery of D-279 (the 2 s hyperbolic baseline under `exp_plus_i
   volume absorption (about 0.3 dB/km at 5 kHz), which the simulation adds separately.
 - All four are range-independent: one profile and a flat bottom everywhere.
 
+### Wind twins (sonar-h8wx)
+
+The long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override
+(`propagation.wind_speed: 0.0` under `environment_overrides`) although their sites have wind; the owner (2026-12-08)
+kept them so, as controls, and asked for wind as an addition. Seven have a twin `<base>_wind` that differs only by
+dropping that override, so its surface bounces take the site's wind (D-351's default `time_spread.surface`):
+`flank_12km_wind`, `flank_env_deep_silt_1000m_wind`, `flank_env_gravel_30m_wind`, `flank_env_summer_mud_60m_wind`,
+`flank_env_winter_sand_200m_wind`, `flank_patrol_wind` and `flank_12km_ocean_front_wind` (range-dependent water: the
+surface grazing angle is approximate there). A twin is about 30 times slower to simulate on a CPU than its base (one
+reduced ping of `flank_12km`: 552 s against 18.6 s). What the wind does to each path, all 24 scenes: `docs/RESULTS.md`,
+"The site's wind on the long-range eigenray scenes"; held by `tests/python/test_wind_twins.py`. The 12 km margin with
+wind: `tools/flank_12km_study.py --wind` (opt-in). Pages for the twins are not drawn yet.
+
 ## Flank array: `flank_trial_1000m`
 
 ![flank_trial_1000m](figures/flank_trial_1000m.png)
@@ -1324,8 +1337,8 @@ need Bellhop and keep twelve arrivals.
 ### Water that changes with range (D-110; `tools/ssp_range_study.py`)
 
 The profiles are **illustrative**; nobody measured them. Range is horizontal distance from
-the sonar, the same on every bearing. All run the `eigenray` tier, keep twelve arrivals and take the
-site's wind at the surface (since sonar-h8wx; the surface grazing angle from the local profile, approximate where the water changes with range).
+the sonar, the same on every bearing. All need Bellhop, keep twelve arrivals and reflect
+eigenrays from a flat surface.
 
 | Scenario | What it is | Views |
 | --- | --- | --- |

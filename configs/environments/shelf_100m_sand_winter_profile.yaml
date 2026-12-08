@@ -1,0 +1,14 @@
+# The 12 km design site (shelf_100m_sand_12c: 100 m over sand, 5 m/s wind) with a WINTER profile in place of the constant
+# speed: mixed, isothermal water in which the speed rises with depth by pressure alone (upward-refracting: a surface duct).
+# sonar-h8wx (the owner, 2026-12-08: "make the 12km headline case a varying profile one too").
+# The profile is ILLUSTRATIVE (ours): the gradient of winter_200m_sand_profile (configs/builds/environments/illustrative.yaml,
+# the flank_env_winter_sand_200m scenario's: 1480.0 to 1483.4 m/s over 200 m, 0.017 /s) over 100 m of water: 1480.0 to
+# 1481.7 m/s. Nothing here was measured; no open data were read for it.
+# temperature_c / salinity_psu give absorption only (as in the flank_env_* scenes); geometry uses the profile.
+name: shelf_100m_sand_winter_profile
+title: "100 m shelf over sand, winter mixed layer (illustrative), 5 m/s wind"
+base: shelf_100m_sand
+temperature_c: 12.0
+salinity_psu: 35.0
+shipping: 0.5
+profile: {depth_m: [0.0, 100.0], speed_m_s: [1480.0, 1481.7]}
