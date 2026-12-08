@@ -213,13 +213,19 @@ def test_spline_through_the_munk_knots_follows_the_analytic_munk_profile():
     assert worst["S"][0] < worst["C"][0]
 
 
-def test_pchip_is_still_refused_and_spline_collinear_knots_are_the_line():
-    """PCHIP ('P') is not built and is refused loudly; a natural spline through collinear knots is the line itself, so
-    its rays equal the c-linear rays (to the fine layers' rounding)."""
-    with pytest.raises(orr.OwnRaysError, match="PCHIP"):
-        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 25.0, 50.0], ssp_speed=[1500.0, 1495.0, 1490.0],
-                                       ssp_interpolation="P", bottom_speed=1700.0, bottom_density=1.8,
-                                       bottom_attenuation=0.5), 100.0)
+def test_pchip_is_monotone_and_spline_collinear_knots_are_the_line():
+    """PCHIP (Peterson and Porter, HLS-2021-01, Sec. IV; `own_rays.pchip_slopes`) keeps monotone data monotone (no
+    overshoot below or above the knots, unlike the spline) and passes through every knot; the analytic profile 'A' is
+    still refused loudly; a spline through collinear knots is the line itself, so its rays equal the c-linear rays (to
+    the fine layers' rounding)."""
+    z, c = [0.0, 15.0, 30.0, 60.0], [1522.0, 1520.0, 1492.0, 1490.0]
+    zq = np.linspace(0.0, 60.0, 601)
+    p = orr.profile_curve(z, c, "P", zq)
+    assert np.all(np.diff(p) <= 1e-12) and np.allclose(orr.profile_curve(z, c, "P", z), c, atol=1e-12)
+    assert orr.profile_curve(z, c, "S", zq).min() < 1489.0               # the spline dips below every knot here
+    with pytest.raises(ValueError, match="ssp_interpolation"):
+        bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="A",
+                            bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
     kw = dict(depth=100.0, ssp_depth=[0.0, 40.0, 100.0], ssp_speed=[1510.0, 1506.0, 1500.0], bottom_speed=1700.0,
               bottom_density=1.8, bottom_attenuation=0.5)
     rr = np.arange(250.0, 3001.0, 250.0)
@@ -229,6 +235,24 @@ def test_pchip_is_still_refused_and_spline_collinear_knots_are_the_line():
     assert np.allclose(a["alpha"], b["alpha"], atol=0.0, rtol=0.0)
     assert np.max(np.abs(a["cross"]["z"][h] - b["cross"]["z"][h])) < 1e-6
     assert np.max(np.abs(a["cross"]["tau"][h] - b["cross"]["tau"][h])) < 1e-9
+
+
+@needs_bellhop
+def test_pchip_against_bellhop():
+    """PCHIP against Bellhop's 'P' (black box), incoherent TL range-averaged over depth. Measured (ours, sonar-pygu):
+    on the two-layer profile (1510, 1505, 1490 m/s at 0, 30, 100 m; 2 kHz, source 30 m, to 4 km) median -0.012 dB, p90
+    0.12 dB (c-linear through the same knots: p90 1.49 dB against Bellhop's 'P'). NOT at parity on the summer-mud
+    profile (4 knots, 5 kHz, source 10 m): median -0.68 dB, p90 2.80 dB (c-linear 1.48 dB; scipy's Fritsch-Butland PCHIP
+    -0.07 / 1.22 dB): Bellhop's PCHIP there differs from the report's algorithm as we read it (our knot slopes -0.40 and
+    -0.20 s^-1 are the de Boor-Swartz caps); the cause is not found (its source is not read). Bounds (set after
+    measuring) on the two-layer case: median within 0.1 dB, p90 within 0.5 dB."""
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0],
+                              ssp_interpolation="P", bottom_speed=1500.0, bottom_density=1.5, bottom_attenuation=0.2)
+    rd, rr = np.arange(2.0, 100.0, 4.0), np.arange(200.0, 4001.0, 50.0)
+    o = orr.transmission_loss(env, 2000.0, 30.0, rd, rr, modes=("incoherent",))
+    d = ravg(o["incoherent"]) - ravg(bh.run_bellhop_tl(env, 2000.0, 30.0, rd, rr, "I"))
+    print("P median", np.median(d), "p90", np.percentile(np.abs(d), 90))
+    assert abs(np.median(d)) < 0.1 and np.percentile(np.abs(d), 90) < 0.5
 
 
 @needs_bellhop

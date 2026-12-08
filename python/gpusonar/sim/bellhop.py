@@ -235,6 +235,42 @@ def find_bellhop() -> str | None:
     return bhc_on_path("Bellhop", why)
 
 
+SURFACES = ("vacuum", "rigid", "halfspace", "table")
+BOTTOM_BOUNDARIES = ("halfspace", "rigid", "vacuum")
+ATTENUATION_UNITS = ("W", "N", "F", "M", "Q", "L")
+
+
+def attenuation_db_per_wavelength(value: float, units: str, speed: float, frequency: float | None = None) -> float:
+    """An attenuation in one of Bellhop's units (`doc/EnvironmentalFile.htm` TOPOPT(3:3): confirmed, documentation
+    read) as dB per wavelength at a medium speed `speed` (m/s): W itself; N Np/m times 20 log10(e) dB/Np times the
+    wavelength; M dB/m times the wavelength; F dB/(m kHz) (the documentation's 'dB/(kmHz)': dB per m per kHz, the
+    usual reading; unconfirmed beyond the label) times f / 1000 times the wavelength = value * speed / 1000, independent
+    of frequency; Q a quality factor: delta = 1 / (2 Q) and dB/wavelength = 40 pi log10(e) delta (the repo's confirmed
+    relation, J&R (2.6), docs/REFERENCES.md 12.4); L Bellhop's loss parameter, taken as delta (black box, below). The conversion is checked against
+    Bellhop given the raw letter as a black box (tests/python/test_own_rays_boundaries.py)."""
+    value = float(value)
+    if units == "W":
+        return value
+    db_per_np = 20.0 * np.log10(np.e)
+    if units == "F":
+        return value * float(speed) / 1000.0
+    if units in ("N", "M"):
+        if frequency is None:
+            raise ValueError(f"attenuation units {units!r} per metre need the frequency to become dB per wavelength: give "
+                             "attenuation_frequency (Hz)")
+        lam = float(speed) / float(frequency)
+        return value * (db_per_np if units == "N" else 1.0) * lam
+    k = 40.0 * np.pi * np.log10(np.e)
+    if units == "Q":
+        return k / (2.0 * value) if value > 0.0 else 0.0
+    if units == "L":
+        # Bellhop's 'L' "loss parameter (a.k.a. loss tangent)": against Bellhop as a black box the parameter acts as
+        # delta itself (dB/wavelength = 40 pi log10(e) value: 0.00002 dB off), not as a loss tangent eta = 2 delta
+        # (0.72 dB off) (sonar-pygu)
+        return k * value
+    raise ValueError(f"attenuation units {units!r}")
+
+
 @dataclass
 class OceanEnvironment:
     """An ocean for Bellhop: a sound-speed profile over a flat bottom, or over a bottom
@@ -293,16 +329,34 @@ class OceanEnvironment:
     ssp_interpolation: str = "C"                   # Bellhop TOPOPT(1:1): C c-linear, N n2-linear, P PCHIP, S cubic spline
     altimetry: list = None                         # [[range_m, height_m (positive DOWN)], ...]: <root>.ati, TOPOPT(5:5) '~'
     geoacoustics_by_range: list = None             # one half-space per bathymetry point: <root>.bty long format 'LL'
+    # Opt-in (sonar-pygu): Bellhop's other top and bottom options and attenuation units (doc/EnvironmentalFile.htm)
+    surface_halfspace: dict = None                 # surface 'halfspace': {speed, density, attenuation[, shear_speed, shear_attenuation]}
+    surface_table: list = None                     # surface 'table': [[grazing_deg, |R|, phase_deg], ...] (the .trc form)
+    bottom_boundary: str = "halfspace"             # halfspace (the bottom description) | rigid | vacuum
+    attenuation_units: str = "W"                   # the typed attenuations' unit: W N F M Q L (converted to W)
+    attenuation_frequency: float = None            # Hz: needed by the per-metre units N and M to become dB per wavelength
+    geoacoustics_rule: str = "left"                # geoacoustics_by_range between two points (own tracer): left (Bellhop's, black box) | linear
 
     def __post_init__(self):
-        if str(self.surface).lower() != "vacuum":
-            # write_env writes Bellhop's top option with a vacuum (pressure-release) surface whatever this field says;
-            # before sonar-1b94 another value was silently ignored. Refused instead (no shipped scene sets it).
-            raise ValueError(f"OceanEnvironment: surface {self.surface!r}: only 'vacuum' (a pressure-release sea surface) is "
-                             "written to Bellhop; another surface is not carried by the eigenray tier")
+        if str(self.surface).lower() not in SURFACES:
+            # Before sonar-1b94 another value was silently written as vacuum; refused since. Since sonar-pygu (opt-in) the
+            # top options of Bellhop's documentation (`doc/EnvironmentalFile.htm` TOPOPT(2:2)) are carried: 'R' rigid,
+            # 'A' an acousto-elastic half-space above (`surface_halfspace`), 'F' a top reflection table (`surface_table`).
+            raise ValueError(f"OceanEnvironment: surface {self.surface!r}: one of {list(SURFACES)} (vacuum: a pressure-release "
+                             "sea surface; rigid; halfspace with surface_halfspace; table with surface_table)")
+        surf = str(self.surface).lower()
+        if (surf == "halfspace") != (self.surface_halfspace is not None) or (surf == "table") != (self.surface_table is not None):
+            raise ValueError("OceanEnvironment: surface halfspace needs surface_halfspace {speed, density, attenuation}, surface "
+                             "table needs surface_table [[grazing_deg, |R|, phase_deg], ...]; neither is taken otherwise")
+        if self.bottom_boundary not in BOTTOM_BOUNDARIES:
+            raise ValueError(f"OceanEnvironment: bottom_boundary {self.bottom_boundary!r}: one of {list(BOTTOM_BOUNDARIES)}")
+        if self.attenuation_units not in ATTENUATION_UNITS:
+            raise ValueError(f"OceanEnvironment: attenuation_units {self.attenuation_units!r}: one of {list(ATTENUATION_UNITS)} "
+                             "(Bellhop's letters: W dB/wavelength, N Np/m, F dB/(m kHz), M dB/m, Q quality factor, L loss tangent)")
         if self.ssp_range is not None or self.ssp_speed_by_range is not None:
             self._check_sections()
-        typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
+        typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and f.name != "bottom_boundary"
+                 and getattr(self, f.name) is not None]
         if self.bottom is not None:
             if self.sediment is not None or typed:
                 raise ValueError("OceanEnvironment: give `bottom`, `sediment`, or the `bottom_*` numbers, not more than one")
@@ -363,8 +417,12 @@ class OceanEnvironment:
                 self.bottom = None
             else:
                 raise ValueError(f"OceanEnvironment: `bottom` must be a dict or sediment name, not {type(self.bottom).__name__}")
-            typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
-        if self.sediment is None:
+            typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and f.name != "bottom_boundary"
+                 and getattr(self, f.name) is not None]
+        if self.bottom_boundary != "halfspace":
+            if self.sediment is not None or typed or self.layers is not None or self.brc or self.geoacoustics_by_range is not None:
+                raise ValueError(f"OceanEnvironment: bottom_boundary {self.bottom_boundary!r} takes no bottom description")
+        elif self.sediment is None:
             # A bottom needs a description; none is assumed (D-104, as for image_source). Before: 1600 m/s,
             # 1.8 g/cm^3, 0.5 dB per wavelength, silently.
             missing = sorted({"bottom_speed", "bottom_density", "bottom_attenuation"} - set(typed))
@@ -393,6 +451,25 @@ class OceanEnvironment:
                 self.bottom_shear_speed, self.bottom_shear_attenuation = half["shear_speed"], half["shear_attenuation"]
             # The numbers now stand for the name, so that dataclasses.replace (along_profile) keeps them.
             self.sediment_name, self.sediment = self.sediment, None
+        if self.attenuation_units != "W":
+            # typed attenuations in another of Bellhop's units, held as dB per wavelength from here on (sonar-pygu)
+            self.attenuation_typed = {"units": self.attenuation_units}
+            if self.bottom_attenuation is not None:
+                self.attenuation_typed["bottom_attenuation"] = self.bottom_attenuation
+                self.bottom_attenuation = attenuation_db_per_wavelength(self.bottom_attenuation, self.attenuation_units, self.bottom_speed,
+                                                                         self.attenuation_frequency)
+            if self.bottom_shear_attenuation:
+                self.attenuation_typed["bottom_shear_attenuation"] = self.bottom_shear_attenuation
+                self.bottom_shear_attenuation = attenuation_db_per_wavelength(self.bottom_shear_attenuation, self.attenuation_units,
+                                                                             self.bottom_shear_speed, self.attenuation_frequency)
+            if self.surface_halfspace is not None:
+                h = dict(self.surface_halfspace)
+                h["attenuation"] = attenuation_db_per_wavelength(h.get("attenuation", 0.0), self.attenuation_units, h["speed"],
+                                                                 self.attenuation_frequency)
+                self.surface_halfspace = h
+            if self.layers is not None or self.geoacoustics_by_range is not None:
+                raise ValueError("OceanEnvironment: attenuation_units other than W apply to the half-space bottom and surface only")
+            self.attenuation_units = "W"
         if self.layers is not None:
             from . import bottom as bottom_mod
             bottom_mod._resolve_layers(self.layers, self.speed_at(self.depth))
@@ -534,7 +611,8 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
               receiver_depths, receiver_ranges, run_type: str = "A", n_beams: int = 0,
               angles=(-80.0, 80.0), title: str = "gpusonar") -> None:
     z, c = env.profile()
-    ssp_option = f"{env.ssp_interpolation}VW"
+    top_letter = {"vacuum": "V", "rigid": "R", "halfspace": "A", "table": "F"}[str(env.surface).lower()]
+    ssp_option = f"{env.ssp_interpolation}{top_letter}W"
     if env.ssp_range is not None:
         # Water that changes with range: Bellhop's 2-D field ('Q'). The `.env` keeps the local profile on the shared
         # depth grid (Bellhop takes the depths from it); the `.ssp` file holds one row per depth with one speed per
@@ -544,7 +622,7 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         env._check_sections()
         sr, z, cm = env.section()
         c = cm[0]
-        ssp_option = "QVW"
+        ssp_option = f"Q{top_letter}W"
         edge = max(1.05 * float(np.max(receiver_ranges)) + 100.0, sr[-1]) + 1000.0      # beyond the box
         cols = np.column_stack([cm[0], cm.T, cm[-1]])                                    # [n_depth, n_range + 2]
         with open(os.path.splitext(path)[0] + ".ssp", "w", encoding="ascii") as f:
@@ -559,8 +637,23 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         with open(os.path.splitext(path)[0] + ".ati", "w", encoding="ascii") as f:
             f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
         ssp_option = f"{ssp_option} ~"
-    lines = [f"'{title}'", f"{frequency:.6f}", "1", f"'{ssp_option}'", f"{len(z)}  0.0  {env.depth:.4f}"]
-    lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
+    lines = [f"'{title}'", f"{frequency:.6f}", "1", f"'{ssp_option}'"]
+    if str(env.surface).lower() == "halfspace":
+        # block (4a): ZT CPT CST RHOT APT AST (doc/EnvironmentalFile.htm)
+        h = env.surface_halfspace
+        lines.append(f" 0.0  {float(h['speed']):.4f} {float(h.get('shear_speed') or 0.0):.4f} {float(h['density']):.4f} "
+                     f"{float(h.get('attenuation') or 0.0):.4f} {float(h.get('shear_attenuation') or 0.0):.4f} /")
+    elif str(env.surface).lower() == "table":
+        t = np.asarray(env.surface_table, dtype=float)
+        with open(os.path.splitext(path)[0] + ".trc", "w", encoding="ascii") as f:
+            f.write(f"{len(t)}\n" + "".join(f"{a:.6f} {m:.8e} {ph:.6f}\n" for a, m, ph in t))
+    lines.append(f"{len(z)}  0.0  {env.depth:.4f}")
+    if str(env.surface).lower() == "halfspace":
+        # a '/' takes the rest of the line from the line before, which would be the top half-space's density and
+        # attenuation (seen in Bellhop's printout, sonar-pygu): the water's are written out (shear 0, density 1, no loss)
+        lines += [f"  {zi:.4f}  {ci:.4f}  0.0 1.0 0.0 0.0 /" for zi, ci in zip(z, c)]
+    else:
+        lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
     if env.bathymetry is not None:
         b = np.asarray(env.bathymetry, dtype=float)
         if b.ndim != 2 or b.shape[1] != 2 or np.any(np.diff(b[:, 0]) <= 0) or b[:, 1].max() > env.depth + 1e-6:
@@ -579,7 +672,10 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         else:
             with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
                 f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
-    if env.brc or env.layers is not None:
+    if env.bottom_boundary != "halfspace":
+        letter = "R" if env.bottom_boundary == "rigid" else "V"
+        lines += [f"'{letter}~' 0.0" if env.bathymetry is not None else f"'{letter}' 0.0", "1", f"{source_depth:.6f} /"]
+    elif env.brc or env.layers is not None:
         write_brc(os.path.splitext(path)[0] + ".brc", env, frequency)
         lines += ["'F~' 0.0" if env.bathymetry is not None else "'F' 0.0", "1", f"{source_depth:.6f} /"]
     else:
@@ -771,7 +867,7 @@ def read_shade_2d(path: str) -> np.ndarray:
 
 def run_bellhop_tl(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
                    run_type: str = "C", n_beams: int = 0, angles=(-80.0, 80.0), executable: str | None = None,
-                   source_pattern=None, timeout: float = 600.0) -> np.ndarray:
+                   source_pattern=None, timeout: float = 600.0, volume_attenuation: str = "", env_edit=None) -> np.ndarray:
     """Transmission loss (dB re 1 m) [n_rz, n_rr] of a Bellhop TL run (opt-in oracle, sonar-pygu): `run_type` is
     Bellhop's RunType ('C' coherent, 'I' incoherent, 'S' semicoherent; a second letter the beam: 'G' geometric hat,
     'B' geometric Gaussian; `doc/bellhop.htm`, read). `source_pattern` [[deg, dB], ...] is written as the `.sbp` file
@@ -785,6 +881,19 @@ def run_bellhop_tl(env: OceanEnvironment, frequency: float, source_depth: float,
     with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_tl_") as tmp:
         write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths, receiver_ranges, rt,
                   n_beams, angles)
+        if volume_attenuation:
+            # TOPOPT(4:4): 'T' Thorp, 'F' Francois-Garrison, 'B' biological (doc/EnvironmentalFile.htm); the top option is
+            # the env's fourth line, written as '<interp>VW' (or '<interp>VW ~' with altimetry)
+            path = os.path.join(tmp, "run.env")
+            lines = open(path).read().split("\n")
+            top = lines[3].strip("'")
+            lines[3] = "'" + top[:3] + str(volume_attenuation) + top[3:] + "'"
+            open(path, "w").write("\n".join(lines))
+        if env_edit is not None:
+            # a test's black-box variation of the written file (e.g. Bellhop's own attenuation letter): lines -> lines
+            path = os.path.join(tmp, "run.env")
+            lines = env_edit(open(path).read().split("\n"))
+            open(path, "w").write("\n".join(lines))
         if source_pattern is not None:
             p = np.asarray(source_pattern, dtype=float)
             with open(os.path.join(tmp, "run.sbp"), "w", encoding="ascii") as f:

@@ -5,6 +5,7 @@ depth). Opt-in: nothing in the simulator calls it.
 
     tools/own_rays_tl.py --scenario flank_12km [--modes coherent,incoherent] [--construction hat|gaussian]
                          [--max-range 13000] [--range-step 25] [--depth-step 1] [--line-depth 4]
+                         [--absorption none|site|thorp|francois_garrison|ainslie_mccolm]
                          [--out docs/figures/own_tracer/flank_12km_tl.png] [--json tl.json] [--bellhop]
 
 `--scenario` takes any `eigenray` scenario: its ocean (profile, bathymetry, bottom), its band centre and the platform
@@ -33,11 +34,20 @@ BEAM_LETTER = {"hat": "G", "gaussian": "B", "pair": "G"}
 def scenario_case(name: str):
     """(OceanEnvironment, frequency Hz, source depth m, target [range m, depth m] or None, angles) of a scenario."""
     from own_rays_vs_bellhop import build
-    prov, src, pt, _cfg = build(name, "own", "numpy")
+    prov, src, pt, cfg = build(name, "own", "numpy")
     target = None
     if pt is not None:
         target = (float(np.hypot(pt[0] - src[0], pt[1] - src[1])), float(pt[2]))
-    return prov.env, float(prov.frequency), float(src[2]), target, tuple(prov.angles)
+    return prov.env, float(prov.frequency), float(src[2]), target, tuple(prov.angles), cfg
+
+
+def absorption(cfg: dict, frequency: float, model: str) -> float:
+    """dB/m of the scenario's water at `frequency`: `none`, `site` (the scenario's absorption model), or a model name."""
+    if model == "none":
+        return 0.0
+    from gpusonar import environment as site
+    env = site.resolve(cfg.get("environment"), strict=True)
+    return float(site.absorption_db_per_m(env, frequency, None if model == "site" else model))
 
 
 def plot_tl(path, rd, rr, fields: dict, env, line_depth=None, title="", target=None, vmin=None, vmax=None):
@@ -84,7 +94,7 @@ def plot_tl(path, rd, rr, fields: dict, env, line_depth=None, title="", target=N
     axes[-1, 0].set_xlabel("range (km)")
     fig.tight_layout()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=80)
+    fig.savefig(path, dpi=64)
     plt.close(fig)
 
 
@@ -103,24 +113,28 @@ def main(argv=None):
     ap.add_argument("--engine", default="numpy", choices=["numpy", "cpp"])
     ap.add_argument("--out", help="PNG to write")
     ap.add_argument("--json", help="JSON summary to write (TL at the line depth per mode)")
+    ap.add_argument("--absorption", default="none", choices=["none", "site", "thorp", "francois_garrison", "ainslie_mccolm"],
+                    help="volume absorption added along each path (default none, as Bellhop's TL without 'T' / 'F'; site: the "
+                         "scenario's model and water)")
     ap.add_argument("--bellhop", action="store_true", help="also run Bellhop's TL (separate program) and compare")
     args = ap.parse_args(argv)
 
     from gpusonar.sim import own_rays as orr
-    env, f, zs, target, angles = scenario_case(args.scenario)
+    env, f, zs, target, angles, cfg = scenario_case(args.scenario)
     f = args.frequency or f
     zs = args.source_depth if args.source_depth is not None else zs
     r_max = args.max_range or (1.08 * target[0] if target else 10000.0)
     rr = np.arange(args.range_step, r_max + 1e-6, args.range_step)
     rd = np.arange(args.depth_step * 0.5, float(env.depth), args.depth_step)
     modes = tuple(m.strip() for m in args.modes.split(",") if m.strip())
+    alpha = absorption(cfg, f, args.absorption)
     t0 = time.perf_counter()
     out = orr.transmission_loss(env, f, zs, rd, rr, modes=modes, construction=args.construction, n_rays=args.rays,
-                                angles=angles, engine=args.engine)
+                                angles=angles, engine=args.engine, absorption_db_per_m=alpha)
     secs = time.perf_counter() - t0
     line = args.line_depth if args.line_depth is not None else (target[1] if target else zs)
     iz = int(np.argmin(np.abs(rd - line)))
-    summary = {"scenario": args.scenario, "frequency_hz": f, "source_depth_m": zs, "construction": args.construction,
+    summary = {"scenario": args.scenario, "frequency_hz": f, "source_depth_m": zs, "construction": args.construction, "absorption_db_per_km": round(1000.0 * alpha, 4),
                "line_depth_m": float(rd[iz]), "seconds": round(secs, 2), "target": target, "modes": {}}
     for m in modes:
         row = out[m][iz]
@@ -134,7 +148,11 @@ def main(argv=None):
     if args.bellhop:
         from gpusonar.sim import bellhop as bh
         for m in modes:
-            b = bh.run_bellhop_tl(env, f, zs, rd, rr, BELLHOP_LETTER[m] + BEAM_LETTER[args.construction], 0, angles)
+            vol = {"none": "", "thorp": "T"}.get(args.absorption)   # Bellhop's 'F' needs a water line not written here
+            if vol is None:
+                raise SystemExit(f"--bellhop with --absorption {args.absorption}: compared for none and thorp only")
+            b = bh.run_bellhop_tl(env, f, zs, rd, rr, BELLHOP_LETTER[m] + BEAM_LETTER[args.construction], 0, angles,
+                                  volume_attenuation=vol)
             ok = np.isfinite(out[m]) & np.isfinite(b)
             # range-averaged (intensity over the depths of the water at each range), then the median over ranges
             mean_o = -10 * np.log10(np.nanmean(np.where(ok, 10 ** (-out[m] / 10), np.nan), axis=0))

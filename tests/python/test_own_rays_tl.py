@@ -196,3 +196,39 @@ def test_tool_and_example_answer_help_and_the_tool_writes_a_figure(tmp_path):
     import json
     rec = json.loads(js.read_text())
     assert set(rec["modes"]) == {"coherent", "incoherent", "semicoherent"}
+
+
+def test_volume_absorption_is_alpha_times_the_path():
+    """`absorption_db_per_m` (opt-in): over the matched bottom (two paths only), the incoherent TL with absorption minus
+    without at a node equals alpha times the path, within the two paths' length difference: alpha times c_source times
+    the delay (ours). Bound: within 1e-6 dB of alpha R1 where the image path is 30 dB down (deep receivers far out are
+    not used); the two-path mean everywhere within alpha times the path difference."""
+    env = _matched()
+    f, zs, alpha = 1000.0, 20.0, 1.0e-3
+    rd, rr = np.array([100.0, 400.0]), np.array([500.0, 2000.0, 8000.0])
+    a = orr.transmission_loss(env, f, zs, rd, rr, modes=("incoherent",))
+    b = orr.transmission_loss(env, f, zs, rd, rr, modes=("incoherent",), absorption_db_per_m=alpha)
+    r1, r2 = np.hypot(rr[None, :], rd[:, None] - zs), np.hypot(rr[None, :], rd[:, None] + zs)
+    d = b["incoherent"] - a["incoherent"]
+    assert np.all(d >= alpha * r1 - 1e-6) and np.all(d <= alpha * r2 + 1e-6), (d, alpha * r1, alpha * r2)
+
+
+@needs_bellhop
+def test_volume_absorption_against_bellhop_thorp():
+    """Bellhop's added volume attenuation 'T' (Thorp; `doc/EnvironmentalFile.htm` TOPOPT(4:4)) as a black box against our
+    `absorption_db_per_m` with the suite's own two-term Thorp (`acoustics.absorption_thorp`, SST's form, dB/kyd), the
+    isovelocity waveguide at 5 kHz to 12 km, incoherent, range-averaged: the difference (with minus without) of each
+    code. Which Thorp form Bellhop uses is not documented; measured (ours, sonar-pygu) at 12 km ours 4.50 dB, Bellhop
+    4.65 dB (ratio 0.966 at every range). Bound (set after measuring): the two absorption losses within 15 % of each other at every range
+    beyond 2 km."""
+    from gpusonar import acoustics
+    env = _iso()
+    f, zs = 5000.0, 30.0
+    rd, rr = np.arange(5.0, 100.0, 10.0), np.arange(2000.0, 12001.0, 500.0)
+    alpha = float(acoustics.absorption_thorp(f))
+    a = orr.transmission_loss(env, f, zs, rd, rr, modes=("incoherent",))
+    b = orr.transmission_loss(env, f, zs, rd, rr, modes=("incoherent",), absorption_db_per_m=alpha)
+    ours = ravg(b["incoherent"]) - ravg(a["incoherent"])
+    theirs = ravg(bh.run_bellhop_tl(env, f, zs, rd, rr, "I", volume_attenuation="T")) - ravg(bh.run_bellhop_tl(env, f, zs, rd, rr, "I"))
+    print("absorption loss at 12 km: ours", ours[-1], "Bellhop 'T'", theirs[-1], "ratio", ours / theirs)
+    assert np.all(np.abs(ours / theirs - 1.0) < 0.15)
