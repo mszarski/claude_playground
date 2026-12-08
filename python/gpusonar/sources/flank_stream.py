@@ -1263,3 +1263,95 @@ class FlankBoardEmulator:
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
         return thread
+
+
+class CausalStreamFramer:
+    """Incremental, causal form of `FlankBoardEmulator` for a real-time tick host (RTSIM-3, sonar-eau0; opt-in, a
+    passive helper: nothing in the live path uses it). The host transmits at sample `tx_sample`, `hold`s the samples
+    from that transmit's window start, synthesises the window once the sim clock has passed its end, and `place`s it;
+    `advance(to_sample)` returns the whole-array blocks of the continuous 24-bit stream (zeros outside the windows)
+    up to `to_sample` but never into a held window, so no block leaves before its samples exist.
+
+    Blocks are `encode_block`'s, sized and stamped as `FlankBoardEmulator` stamps a stream whose transmit times it is
+    given (`ping_interval=None`): each block names the latest transmit at or before its last sample. A stream of the
+    same records therefore gives the same bytes (tests/python/test_realtime_sim_host.py) and `PingAssembler` cuts it
+    into the same pings. Samples run from 0 at the sim clock's zero; `start_ns` is the capture start."""
+
+    def __init__(self, n_channels: int, sample_rate: float, *, block_samples: int | None = None,
+                 sample_bytes: int = SAMPLE_BYTES, counts_per_volt: float | None = None, adc_full_scale: float = 1.0,
+                 start_ns: int = 0, gain_code: int = 0):
+        self.n_channels = int(n_channels)
+        self.sample_rate = float(sample_rate)
+        self.sample_bytes = int(sample_bytes)
+        self.full_counts = int(full_scale_counts(self.sample_bytes))
+        self.block_samples = int(block_samples) if block_samples else block_samples_for(self.n_channels, self.sample_bytes)
+        self.counts_per_volt = float(counts_per_volt) if counts_per_volt is not None else (
+            self.full_counts / (adc_full_scale if np.isfinite(adc_full_scale) else 1.0))
+        self.start_ns = int(start_ns)
+        self.gain_code = int(gain_code)
+        self.emitted = 0                     # samples [0, emitted) have left as blocks
+        self._tx: list = []                  # transmit sample of each ping index, increasing
+        self._holds: dict = {}               # ping index -> first held sample
+        self._pending: list = []             # (first sample, counts [n, ch] int32) not yet fully emitted
+
+    def transmit(self, tx_sample: int) -> int:
+        """Record a transmit at `tx_sample`; returns its ping index."""
+        tx = int(tx_sample)
+        if self._tx and tx <= self._tx[-1]:
+            raise ValueError("CausalStreamFramer: transmit samples must strictly increase")
+        if tx < self.emitted:
+            raise ValueError("CausalStreamFramer: a transmit inside a block already sent")
+        self._tx.append(tx)
+        return len(self._tx) - 1
+
+    def hold(self, ping_index: int, first_sample: int) -> None:
+        """No block may contain `first_sample` or later until `place` fills that ping's window."""
+        if int(first_sample) < self.emitted:
+            raise ValueError("CausalStreamFramer: a window that starts inside a block already sent")
+        self._holds[int(ping_index)] = int(first_sample)
+
+    def place(self, ping_index: int, record) -> None:
+        """Put a synthesised record's window (real passband volts, the record of ping `ping_index`) into the stream."""
+        s = record.samples
+        if s.kind != core.SampleKind.RealPassband or np.iscomplexobj(s.array):
+            raise ValueError("CausalStreamFramer: GSFB blocks carry real passband ADC counts (receive.kind: real)")
+        if s.n_channels != self.n_channels or abs(s.sample_rate - self.sample_rate) > 1e-6:
+            raise ValueError("CausalStreamFramer: record channel count or sample rate differs from the stream's")
+        first = self._tx[int(ping_index)] + int(round(s.start_time * self.sample_rate))
+        if first < self.emitted:
+            raise ValueError("CausalStreamFramer: the window starts inside a block already sent")
+        x = np.rint(np.asarray(s.array).T * self.counts_per_volt)
+        counts = np.clip(x, -self.full_counts, self.full_counts - 1).astype(np.int32)
+        self._pending.append((first, counts))
+        self._holds.pop(int(ping_index), None)
+
+    def limit(self) -> int | None:
+        """First sample no block may reach yet (the earliest held window), or None."""
+        return min(self._holds.values()) if self._holds else None
+
+    def _ping_at(self, sample_end: int) -> tuple[int, int]:
+        import bisect
+        idx = bisect.bisect_right(self._tx, sample_end - 1) - 1
+        return (-1, 0) if idx < 0 else (self._tx[idx], idx)
+
+    def advance(self, to_sample: int) -> list:
+        """Every whole block of the stream that ends at or before `to_sample` and before any held window."""
+        end = int(to_sample)
+        lim = self.limit()
+        if lim is not None:
+            end = min(end, lim)
+        n_blocks = (end - self.emitted) // self.block_samples
+        out = []
+        for _ in range(max(n_blocks, 0)):
+            a = self.emitted
+            b = a + self.block_samples
+            chunk = np.zeros((self.block_samples, self.n_channels), dtype=np.int32)
+            for first, counts in self._pending:
+                lo, hi = max(a, first), min(b, first + len(counts))
+                if lo < hi:
+                    chunk[lo - a:hi - a] = counts[lo - first:hi - first]
+            last_tx, ping = self._ping_at(b)
+            out.append(encode_block(chunk, a, last_tx, ping, self.gain_code, 0, self.start_ns, self.sample_bytes))
+            self.emitted = b
+            self._pending = [(f, c) for f, c in self._pending if f + len(c) > self.emitted]
+        return out
