@@ -466,7 +466,7 @@ def test_depth_in_refracting_water_from_bellhop_arrivals():
     cfg["fidelity"] = "eigenray"
     cfg["propagation"] = {"environment": {"depth": 1000.0, "ssp_depth": depth, "ssp_speed": speed, "bottom_speed": 1480.0, "bottom_density": 1.2,
                                           "bottom_attenuation": 1.0},
-                          "frequency": 5000.0, "max_range": 7000.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 8}
+                          "paths": "bellhop", "frequency": 5000.0, "max_range": 7000.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 8}
     prof = raytrace.Profile(depth, speed, 1000.0)
     tau = raytrace.surface_delay(prof, own, target, rng)
     assert tau is not None

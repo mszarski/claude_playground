@@ -17,7 +17,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
    `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-303`), completed
-   software & physics packages, all 9 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
+   software & physics packages, all 21 remaining non-wet-end open packages (`10` of `13` Bucket 3 acoustic/3-D items code-complete through `D-376`), and hardware/Metal/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
    work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
@@ -60,8 +60,8 @@ under `docs/` and check the decision that last moved it. Current counts and timi
   cited reference disagree in a way that changes results. New behaviour is opt-in unless the owner says
   otherwise; the defaults the owner chose are listed in `docs/HANDOFF.md` section 2.
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
-  into the core. As used now: Bellhop (GPL-3) is the `eigenray` tier's program and Bellhop3D (GPL-3) the
-  opt-in `eigenray3d` tier's (approved by the owner 2026-11-26), both run as separate processes;
+  into the core. As used now: our clean-room C++20/NumPy `own_rays` solver is the `eigenray` tier's default (`paths: own`, D-361, D-379), while Bellhop (GPL-3) is the opt-in `paths: bellhop` program and credibility oracle, and Bellhop3D (GPL-3) is the
+  opt-in `eigenray3d` tier's program (approved by the owner 2026-11-26), both run as separate processes;
   KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, `sparc.exe` (time-domain pulses; owner 2026-12-04), and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
   `tests/python` only. Record every open-source decision in `docs/OPEN_SOURCE.md`.
 - Unconfirmed hardware facts live in config, not code.
@@ -106,19 +106,19 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 - GPU: the full GPU suite runs through `tools/gpu_job.sh` in the GPU job (`docs/handoff/TESTS.md`; launch
   mechanics in `docs/HANDOFF.md` section 4) and is run before every merge. `bash tools/gpu_job.sh --help`
   lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion|tradestudy|bhprograms|simtiming|hfmreseed`).
-- Bellhop is part of the build (sonar-vuey): with `gfortran` and `make`, CMake option `SONAR_BUILD_BELLHOP` (default
+- Bellhop is part of the build (sonar-vuey): all 35 2-D `eigenray` scenarios and `make_eigenray_provider` run our clean-room `own_rays` solver natively without `gfortran` or Bellhop (D-361, D-379). With `gfortran` and `make`, CMake option `SONAR_BUILD_BELLHOP` (default
   ON) fetches the Acoustics Toolbox (GPL-3) at the revision `tools/build_oracles.sh` pins and builds `bellhop.exe` and
   `bellhop3d.exe` as separate programs (never linked) into `<build>/bin` and `python/gpusonar/_bin` (git-ignored, never
-  commit). The package finds them after the variables below and before PATH, so the Bellhop tests then run instead of
+  commit) for `eigenray3d` (Bellhop3D), `paths: bellhop` oracle tests, and stratified `depthplan.py`. The package finds them after the variables below and before PATH, so the Bellhop tests then run instead of
   skipping. Without `gfortran`, or offline, the build carries on with one loud warning
   (`-DSONAR_BELLHOP_SOURCE_DIR=<local checkout>` builds offline; `-DSONAR_BUILD_BELLHOP=OFF` switches it off).
-  bellhopcxx / bellhopcuda are not built by default (`tools/build_oracles.sh --bhc`). `docs/OPEN_SOURCE.md` 3.18.
+  bellhopcxx / bellhopcuda are not built by default (`tools/build_oracles.sh --bhc`). `docs/OPEN_SOURCE.md` 3.18, 3.20.
 - Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), `Scooter/scooter.exe` and `Scooter/sparc.exe` (needs `gfortran`) and
   prints the `export` line as its last line.
 
 | Variable | What it enables |
 | --- | --- |
-| `GPUSONAR_BELLHOP=<path>/bellhop.exe` | the `eigenray` tier and the Bellhop-dependent tests; unset: the built-in `python/gpusonar/_bin/bellhop.exe` of the CMake build, else PATH (else they skip) |
+| `GPUSONAR_BELLHOP=<path>/bellhop.exe` | Fortran Bellhop for `paths: bellhop` oracle checks and stratified `depthplan.py` (2-D `eigenray` runs natively via `own_rays` without it); unset: the built-in `python/gpusonar/_bin/bellhop.exe` of the CMake build, else PATH (else Bellhop oracle tests skip) |
 | `GPUSONAR_BELLHOP3D=<path>/bellhop3d.exe` | Bellhop3D: the `eigenray3d` tier and its tests (else `bellhop3d.exe` beside `GPUSONAR_BELLHOP`) |
 | `GPUSONAR_BELLHOP_NO_FALLBACK=1` | refuse a substitute Bellhop program (including `bellhopcxx`, `bellhopcuda`; on PATH in that order, after Fortran); without it a fallback warns once and is recorded on the provider as `program` (from the oracle audit-fix package, 2026-12-03) |
 | `GPUSONAR_BELLHOPCXX=<path>/bellhopcxx`, `GPUSONAR_BELLHOPCUDA=<path>/bellhopcuda` | the program comparison tests against Fortran (`test_bellhop_programs_equal.py`; `tools/build_oracles.sh --bhc` builds both, CUDA where a GPU is); not the simulator's program, which only `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` name. `GPUSONAR_REQUIRE_BHC=1` turns their skips into failures; `GPUSONAR_BHC_CORPUS=<dir>` the scene runs captured by `tools/bellhop_programs.py capture` (sonar-249n) |

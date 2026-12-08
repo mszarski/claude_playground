@@ -647,8 +647,7 @@ program without any environment variable. What does not change:
   every link line). The programs run as separate processes, as before.
 - **Never committed.** `python/gpusonar/_bin/` is git-ignored (`.gitignore`; held by a test). A `NOTICE.txt` written
   beside the programs names them, their licence and the revision.
-- **Offline, or without gfortran:** configure and build do not fail. One loud warning says the eigenray tiers will be
-  unavailable and how to fix it (`apt-get install gfortran make`; `brew install gcc` on macOS;
+- **Offline, or without gfortran:** configure and build do not fail. Since D-361 and D-379 all 35 2-D `eigenray` scenarios and `make_eigenray_provider` default to our clean-room `own_rays` solver (`paths: own`) and run natively without Bellhop; one loud warning says `eigenray3d` (Bellhop3D), `paths: bellhop` oracle checks, and stratified `depthplan` runs will skip or fail and how to fix it (`apt-get install gfortran make`; `brew install gcc` on macOS;
   `-DSONAR_BELLHOP_SOURCE_DIR=<local checkout>` for an offline machine; a git checkout must hold the pinned commit,
   whose files are taken with `git archive`; a plain directory is copied with a warning that its revision cannot be
   checked). `-DSONAR_BUILD_BELLHOP=OFF` switches it off silently.
@@ -667,13 +666,11 @@ program without any environment variable. What does not change:
   with `-DSONAR_BUILD_BELLHOP=OFF` (passed from `flake.nix`), so the sandbox neither fetches nor warns. The default
   package is the core joined by symlinks (`symlinkJoin`) with the toolbox's `bellhop.exe` and `bellhop3d.exe` in
   `gpusonar/_bin` and `bin/`; the default dev shell names them in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D`.
-  `packages.gpusonar-core` and `devShells.core` stay free of GPL-3 programs, for anyone who must pass the package
+  `packages.gpusonar-core` and `devShells.core` stay free of GPL-3 programs (and since D-361/D-379 run all `126` non-`eigenray3d` scenarios natively), for anyone who must pass the package
   on without them. Passing on the default package passes on the GPL-3 programs, with the obligations above.
-  Not evaluated or built: fetching nixpkgs was refused on the development machine (`docs/NIX.md`).
+  Two derivations (`acoustics-toolbox` and `gpusonar-core`) were built on the development machine in D-340 (`docs/NIX.md`).
 - **Who is affected:** a user with `GPUSONAR_BELLHOP` set sees no change; the variable still comes first. A
-  checkout that was built gains a Bellhop where it had none before. Scenes on the `eigenray` tiers then run instead of
-  failing, the Bellhop tests run instead of skipping, and `depthplan` or a tool that used to report "no Bellhop" now
-  runs it.
+  checkout built with `gfortran` gains `bellhop.exe` and `bellhop3d.exe` automatically: `eigenray3d` scenes run, the Bellhop oracle tests run instead of skipping, and stratified `depthplan` runs Bellhop.
 
 ### 3.19 SPARC, the toolbox's time-domain pulse code, as a test oracle, 2026-12-04 (sonar-1a0t)
 
@@ -709,12 +706,10 @@ separate process. Nothing changes in `libs/` or `python/gpusonar/`.
   case was therefore not run beyond the 30 m waveguide at 1 kHz.
 - **Licence:** as for the other toolbox programs (3.6, 3.18): a separate executable, never linked, never committed.
 
-### 3.20 Our own eigenray tracer beside Bellhop, 2026-12-05 (sonar-1b94)
+### 3.20 Our own eigenray tracer beside Bellhop, 2026-12-05 to 2026-12-07 (sonar-1b94, D-350, D-355, D-361, D-379)
 
-- **Decision:** `propagation.paths: own` (opt-in) makes the `eigenray` tier's arrivals with our own code
-  (`python/gpusonar/sim/own_rays.py`, `libs/sim/src/own_rays.cpp`), so that a scene can run with no GPL program. The
-  owner keeps Bellhop as the default and as the oracle ("Keep bellhop support though, for credibility"): nothing of
-  3.18 changes.
+- **Decision:** `propagation.paths: own` makes the `eigenray` tier's arrivals with our own clean-room code
+  (`python/gpusonar/sim/own_rays.py`, `libs/sim/src/own_rays.cpp`), so that 2-D `eigenray` scenes run with no GPL program. Introduced opt-in in D-350, brought to `35/35` Bellhop parity gates in D-355, promoted to the default across all `35` shipped `eigenray` scenarios in D-361 (owner approval) and to `make_eigenray_provider`'s code default in D-379 (`0 ULP` move on all 132 shipped scenarios). External Fortran Bellhop remains permanently supported via `propagation.paths: bellhop`, section 3.18's CMake build, and the parity/credibility oracles ("Keep bellhop support though, for credibility").
 - **Clean room:** written from the open literature (Jensen, Kuperman, Porter and Schmidt's ray chapter, Cerveny's
   dynamic ray tracing, Porter and Bucker 1987: via secondary; the interface and reflection jumps derived here,
   `docs/PHYSICS_NOTES.md` Sec. 51). No source of Bellhop, Bellhop3D, bellhopcxx or bellhopcuda was read, copied or

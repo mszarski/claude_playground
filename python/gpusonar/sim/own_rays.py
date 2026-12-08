@@ -1,12 +1,12 @@
-"""Our own 2-D eigenray tracer for the `eigenray` tier (`propagation.paths: own`; sonar-1b94). Opt-in.
+"""Our own 2-D eigenray tracer for the `eigenray` tier (`propagation.paths: own`, the default since D-361 / D-379; sonar-1b94).
 
 The owner, 2026-12-04: "An own curved-ray tracer that matches Bellhop, so the long-range simulation does not depend
-on a GPL program", and "Keep bellhop support though, for credibility": this is an ADDITIONAL path provider. The
-`eigenray` tier keeps Bellhop as its default program; `paths: own` swaps the program that makes the arrivals on the
-tier's range-depth grid for this module and keeps everything else of the tier as it is (the grid and its lookup, the
-arrival floor and cap, the wind-speed surface loss, the per-bearing sections of D-308, reverberation over relief).
-Bellhop stays the oracle: tools/own_rays_vs_bellhop.py and tests/python/test_own_rays_vs_bellhop.py compare the two on
-every `eigenray` scene and are permanent.
+on a GPL program", and "Keep bellhop support though, for credibility": since D-361 (all 35 shipped `eigenray`
+scenarios) and D-379 (`make_eigenray_provider`), `paths: own` is the `eigenray` tier's default provider, making the
+arrivals on the tier's range-depth grid in C++20 (`libs/sim/src/own_rays.cpp`) or NumPy and keeping everything else of
+the tier as it is (the grid and its lookup, the arrival floor and cap, the wind-speed surface loss, the per-bearing
+sections of D-308, reverberation over relief). `paths: bellhop` swaps in the external Fortran Bellhop program and stays
+the permanent credibility oracle (`tools/own_rays_vs_bellhop.py` and `tests/python/test_own_rays_vs_bellhop.py`).
 
 Clean room: written from the open literature only; no Bellhop, Bellhop3D or bellhopcxx source was read. Bellhop is
 run as a black box and its public file formats (the `.env` / `.arr` the tier already writes and reads) are the only
@@ -795,9 +795,9 @@ PATHS = ("bellhop", "own")
 
 
 def make_eigenray_provider(env: OceanEnvironment, options: dict, engine: str | None = None):
-    """The `eigenray` tier's provider: Bellhop's (default, `paths: bellhop`) or ours (`paths: own`, opt-in)."""
+    """The `eigenray` tier's provider: ours (`paths: own`, default since D-379) or Bellhop's (`paths: bellhop`, opt-in oracle)."""
     opts = dict(options)
-    paths = opts.pop("paths", "bellhop")
+    paths = opts.pop("paths", "own")
     if paths not in PATHS:
         import difflib
         near = difflib.get_close_matches(str(paths), PATHS, 1)

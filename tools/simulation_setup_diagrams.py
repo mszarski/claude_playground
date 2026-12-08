@@ -566,7 +566,7 @@ def example_rows(name: str) -> list:
             ("water", f"c = {float(env['sound_speed']):.1f} m/s at the sonar" + (f", profile {_fmt(env['profile']['depth'])} m" if env.get('profile') else ", isovelocity")
                       + (f", depth {_fmt(float(env['site_water_depth']))} m" if env.get('site_water_depth') is not None else ", no bed in the site")
                       + (f", wind {_fmt(float(env['wind_speed']))} m/s" if env.get('wind_speed') is not None else ""), f"environment {env.get('name', 'inline')}"),
-            ("tier", f"`{cfg['fidelity']}` ({S.PROGRAM[cfg['fidelity']]})", cfile),
+            ("tier", f"`{cfg['fidelity']}` ({'ours (paths: own)' if cfg['fidelity'] == 'eigenray' and (cfg.get('propagation') or {}).get('paths', 'own') == 'own' else S.PROGRAM[cfg['fidelity']]})", cfile),
             ("propagation", _fmt({k: v for k, v in (cfg.get('propagation') or {}).items() if k != 'environment'}) or "none", cfile + " (filled from the environment)")]
     if plat.get("legs"):
         rows.append(("platform", f"{len(plat['legs'])} legs at {_fmt(float(plat['speed']))} m/s: " + "; ".join(

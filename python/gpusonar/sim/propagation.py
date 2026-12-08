@@ -1271,8 +1271,9 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     - `image_source`: ImageSourceProvider (surface, bottom and walls; flat, or any planes);
     - `sediment`: SedimentProvider (one refracted ray into a fluid sediment; an unknown key is
       refused with the nearest known one);
-    - `eigenray`: sim.bellhop.BellhopProvider; `options["environment"]` is the
-      OceanEnvironment's keyword arguments and the rest go to the provider (`sound_speed`
+    - `eigenray`: sim.own_rays.OwnRaysProvider (`paths: "own"`, default since D-379; C++20 or NumPy) or
+      sim.bellhop.BellhopProvider (`paths: "bellhop"`, external Fortran oracle); `options["environment"]`
+      is the OceanEnvironment's keyword arguments and the rest go to the provider (`sound_speed`
       is not used: the environment's profile gives it);
     - `refracted` (opt-in; NumPy and C++ since D-332): sim.refraction.RefractedProvider, curved paths through the
       depth-only profile `options["profile"]` with the image-source tier's boundaries and bounce order;
@@ -1280,10 +1281,11 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
       `bathymetry`), the same `environment` and the provider's keywords; an unknown key is
       refused with the nearest known one.
 
-    `engine` ("cpp" or "numpy"): the engine of the free_field, image_source and sediment
-    providers, in place of an `engine` key of `options` (a-engarg: the caller's engine choice
-    reaches the providers the simulator builds for itself); None (the default) leaves it to
-    the options, else to sim/engine.py's default. Bellhop has one implementation: ignored.
+    `engine` ("cpp" or "numpy"): the engine of the free_field, image_source, sediment, refracted
+    and eigenray (`paths: "own"`) providers, in place of an `engine` key of `options` (a-engarg:
+    the caller's engine choice reaches the providers the simulator builds for itself); None (the
+    default) leaves it to the options, else to sim/engine.py's default. External Bellhop has one
+    implementation: ignored when `paths: "bellhop"`.
 
     Any other tier raises ValueError."""
     options = options or {}
@@ -1303,8 +1305,8 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         from .refraction import RefractedProvider
         return RefractedProvider(sound_speed, **dict(options, **({"engine": engine} if engine is not None else {})))
     if tier == "eigenray":
-        # `paths: bellhop` (the default) runs the Bellhop program; `paths: own` (opt-in, sonar-1b94) our own tracer,
-        # sim/own_rays.py, on the selected engine, with everything else of the tier unchanged.
+        # `paths: own` (the default since D-361/D-379, sonar-1b94) runs our clean-room tracer (sim/own_rays.py /
+        # libs/sim/src/own_rays.cpp) on the selected engine; `paths: bellhop` runs the external Fortran Bellhop oracle.
         from .bellhop import OceanEnvironment
         from .own_rays import make_eigenray_provider
         opts = dict(options)

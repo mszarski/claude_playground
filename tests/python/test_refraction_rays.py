@@ -107,7 +107,7 @@ def test_bellhop_ping_through_the_true_profile_and_through_none():
     cfg["fidelity"] = "eigenray"
     cfg["propagation"] = {"environment": {"depth": 1000.0, "ssp_depth": DEEP["depth"], "ssp_speed": DEEP["speed"], "bottom_speed": 1480.0, "bottom_density": 1.2,
                                           "bottom_attenuation": 1.0},
-                          "frequency": 5000.0, "max_range": 7000.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 8}
+                          "paths": "bellhop", "frequency": 5000.0, "max_range": 7000.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 8}
     rec, origin = T.prepared(cfg)
     slant = float(np.hypot(rng, target - own)) + 1.0
     opts = dict(mp.cpp_options({"water_depth": 1000.0}), rays=1)

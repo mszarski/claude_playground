@@ -173,7 +173,7 @@ def test_unsupported_features_are_refused():
                                            "frequency": 1000.0, "max_range": 400.0, "paths": "owm"})
     with pytest.raises(ValueError, match="own_rays"):
         make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
-                                           "frequency": 1000.0, "max_range": 400.0, "own_rays": 2000})
+                                           "frequency": 1000.0, "max_range": 400.0, "paths": "bellhop", "own_rays": 2000})
     with pytest.raises(orr.OwnRaysError, match="source depth"):
         orr.arrivals(_iso_env(), 1000.0, 120.0, [10.0], [100.0])
 
@@ -185,16 +185,25 @@ def _own_provider(engine="numpy", **kw):
     return make_provider("eigenray", 1500.0, opts, engine=engine)
 
 
-def test_the_provider_is_the_eigenray_tier_with_another_program():
-    """`paths: own` builds the tier's provider with our arrivals: the same grid, the same lookup, the record's engine
-    note says `own_numpy`; with no `paths`, or `paths: bellhop`, the provider is Bellhop's, unchanged."""
+def test_the_provider_is_the_eigenray_tier_with_another_program(monkeypatch):
+    """Since D-379, omitting `paths` (or setting `paths: own`) builds `OwnRaysProvider` — working even when no Bellhop
+    executable exists anywhere on disk — while `paths: bellhop` builds `BellhopProvider` unchanged."""
     from gpusonar.sim import engine as _engine
     prov = _own_provider()
     assert isinstance(prov, orr.OwnRaysProvider) and isinstance(prov, bh.BellhopProvider)
     assert prov.tier == "eigenray" and prov.program == "own"
-    base = make_provider("eigenray", 1500.0, {"environment": {"depth": 100.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
-                                              "frequency": 2000.0, "max_range": 3000.0})
-    assert type(base) is bh.BellhopProvider
+    default_prov = make_provider("eigenray", 1500.0, {"environment": {"depth": 100.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+                                                      "frequency": 2000.0, "max_range": 3000.0}, engine="numpy")
+    assert type(default_prov) is orr.OwnRaysProvider and default_prov.program == "own"
+    # Verify default `eigenray` traces end-to-end even when Bellhop is completely absent
+    monkeypatch.setenv("GPUSONAR_BELLHOP", "/nonexistent/bellhop.exe")
+    monkeypatch.setenv("GPUSONAR_BELLHOP_NO_FALLBACK", "1")
+    assert bh.find_bellhop() is None
+    es_no_bh = default_prov.eigenrays([0.0, 0.0, 30.0], [[500.0, 0.0, 40.0]])
+    assert es_no_bh.valid.sum() >= 1
+    bh_prov = make_provider("eigenray", 1500.0, {"environment": {"depth": 100.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+                                                 "frequency": 2000.0, "max_range": 3000.0, "paths": "bellhop"})
+    assert type(bh_prov) is bh.BellhopProvider
     token = _engine.begin_ping()
     try:
         es = prov.eigenrays([0.0, 0.0, 30.0], [[1000.0, 0.0, 40.0], [2500.0, 10.0, 70.0]])

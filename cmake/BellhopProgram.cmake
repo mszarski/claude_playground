@@ -13,11 +13,12 @@
 #                                         hold the pinned commit.
 #
 # Without gfortran, make, bash (or git, when fetching), or when the fetch or the build fails, neither configure nor
-# build fails: one loud message says the eigenray tiers will be unavailable and how to fix it. On macOS (gfortran from
-# Homebrew: brew install gcc) the toolbox is built with --portable flags; that path has not been run. Windows is out
-# of scope (the toolbox's Makefiles need a POSIX shell).
+# build fails: all 2-D `eigenray` scenarios still run natively via our C++20/NumPy `own_rays` solver (`paths: own`,
+# the default since D-361/D-379), while one loud message notes that `eigenray3d` (Bellhop3D) and `paths: bellhop`
+# oracle cross-checks will be unavailable. On macOS (gfortran from Homebrew: brew install gcc) the toolbox is built
+# with --portable flags; that path has not been run. Windows is out of scope (the toolbox's Makefiles need a POSIX shell).
 
-option(SONAR_BUILD_BELLHOP "Fetch (pinned) and build Fortran Bellhop/Bellhop3D (GPL-3) as separate programs for the eigenray tiers" ON)
+option(SONAR_BUILD_BELLHOP "Fetch (pinned) and build Fortran Bellhop/Bellhop3D (GPL-3) as separate programs for eigenray3d and Bellhop oracle checks" ON)
 set(SONAR_BELLHOP_SOURCE_DIR "" CACHE PATH "A local Acoustics Toolbox checkout to build Bellhop from instead of fetching it (offline builds)")
 
 function(_sonar_bellhop_unavailable why)
@@ -30,9 +31,10 @@ function(_sonar_bellhop_unavailable why)
   message(WARNING
     "\n"
     "************************************************************************************************\n"
-    "  Bellhop will NOT be built: ${why}.\n"
-    "  The `eigenray` and `eigenray3d` propagation tiers will be unavailable (scenes that use them fail,\n"
-    "  and the tests that need Bellhop skip) unless GPUSONAR_BELLHOP names a bellhop.exe.\n"
+    "  Bellhop/Bellhop3D will NOT be built: ${why}.\n"
+    "  All 2-D `eigenray` scenarios still run natively via `own_rays` (`paths: own`, default since D-361/D-379).\n"
+    "  Opt-in `eigenray3d` (Bellhop3D), `paths: bellhop` oracle checks, and SSP depthplan runs will skip or fail\n"
+    "  unless GPUSONAR_BELLHOP / GPUSONAR_BELLHOP3D names an installed executable.\n"
     "  Fix: install gfortran and make (Debian/Ubuntu: apt-get install gfortran make; macOS: brew install gcc)\n"
     "  and configure again; on an offline machine add -DSONAR_BELLHOP_SOURCE_DIR=<local Acoustics Toolbox checkout>.\n"
     "  -DSONAR_BUILD_BELLHOP=OFF silences this message.\n"

@@ -361,7 +361,9 @@ def test_the_page_of_each_family_builds(family, tmp_path):
     # draws), the densest scenes thinned; Bellhop families skip without it.
     name = catalogue.FAMILY_EXAMPLE[family]
     cfg = load_scenario_config(name, None, expand=False)
-    if cfg.get("fidelity") in ("eigenray", "eigenray3d"):
+    if cfg.get("fidelity") == "eigenray3d" or (
+        cfg.get("fidelity") == "eigenray" and (cfg.get("propagation") or {}).get("paths") == "bellhop"
+    ):
         _need_bellhop()
     plan = catalogue.view_plan(cfg, quick=True)
     over = deep_merge(plan["overrides"], QUICK_PAGE)

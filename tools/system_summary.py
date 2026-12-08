@@ -346,14 +346,14 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     # engines and backends
     wf_type = ((s.get("transmit") or {}).get("waveform") or {}).get("type")
-    own_paths = tier == "eigenray" and prop.get("paths") == "own"
+    own_paths = tier == "eigenray" and prop.get("paths", "own") == "own"
     if tier in ("eigenray", "eigenray3d") and not own_paths:
         engines = "paths: external program; pairing + reverb: NumPy or C++"
     else:
         engines = "NumPy or C++"
     engines += "; synthesis C++ kernel" if wf_type != "sampled" else "; synthesis C++ or NumPy"
     if "mesh" in kinds:
-        engines += "; mesh facets NumPy (shared)"
+        engines += "; mesh facets C++20 or NumPy"
     backends = "host, CUDA, Metal (never compiled)"
     if tier in ("eigenray", "eigenray3d"):
         backends = "paths on CPU; " + backends

@@ -193,11 +193,13 @@ def test_echo_at_the_eigenray_tier_matches_the_image_source_tier():
 
 
 def test_make_provider_builds_the_eigenray_tier():
-    if find_bellhop() is None:
-        pytest.skip("Bellhop not installed (GPUSONAR_BELLHOP)")
+    from gpusonar.sim.own_rays import OwnRaysProvider
     p = gs.sim.make_provider("eigenray", 1500.0, {"environment": PEKERIS, "frequency": 8000.0,
                                                   "max_range": 500.0})
-    assert isinstance(p, BellhopProvider) and p.tier == "eigenray"
+    assert isinstance(p, OwnRaysProvider) and isinstance(p, BellhopProvider) and p.tier == "eigenray"
+    p_bh = gs.sim.make_provider("eigenray", 1500.0, {"environment": PEKERIS, "frequency": 8000.0,
+                                                     "max_range": 500.0, "paths": "bellhop"})
+    assert type(p_bh) is BellhopProvider and p_bh.tier == "eigenray"
 
 
 
