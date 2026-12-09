@@ -52,7 +52,7 @@ everywhere now. Plainly:
   `Bellhop3DProvider.batched_eigenrays`, `D-374`, and when `eigenray` opts into `paths: bellhop`),
   Bellhop3D and Bellhop (GPL-3, Fortran, built by the CMake build, run as separate processes, never linked) compute
   the eigenrays (delays, amplitudes, angles, bounce counts) that the simulator then pairs and synthesises.
-  6 of the 132 scenarios use `eigenray3d` on Bellhop3D (35 + 6, all long-range: all 35 `eigenray` scenarios run
+  6 of the 172 scenarios use `eigenray3d` on Bellhop3D (66 + 6, all Flank: all 66 `eigenray` scenarios run
   `ours (paths: own)` with converged `n_beams` kept for `paths: bellhop`, and 6 `eigenray3d` scenarios run Bellhop3D;
   section 3; an own C++20 3-D horizontal-refraction ray tracer is tracked as `PROP-2` in `docs/FUTURE_WORK.md`).
   Bellhop also runs inside the depth planner when an environment has a sound-speed profile
