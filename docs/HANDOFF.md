@@ -90,6 +90,13 @@ Set by the owner since (each is in `docs/DECISIONS.md`):
   no single-ping range rate, range-Doppler coupling `f_stop T / B = 6 m` per m/s corrected from ownship nav +
   fitted track velocity by default (`range_doppler: full`). The scenes and tests made for the 1 s linear sweep
   (the three elevation scenes, the bank's scene `flank_12km_large_submerged`, the 0.1 s builds) state it.
+  The SAS seabed (the owner, 2026-12-09: "make the fast seabed the default for sas"; `sonar-lnnh`): in a SAS-mode
+  scenario a `type: seafloor` item without `synthesis` takes the convolution bed where it supports the scenario (free
+  field, a still Lambert bed, an analytic pulse, no beam plan, board clock errors, cross-ping echoes, INS pose table or
+  wake curtain) and the point bed otherwise, with one log line naming the bed and why; `synthesis: points` names the
+  point bed, the reference. Known limit: its raw element records differ from the point bed's by -58 to -67 dB of a
+  patch's energy off the transmit main lobe (-71 dB at broadside) while the SAS image agrees to -80 dB; use
+  `synthesis: points` for raw off-broadside records (`docs/tasks/SAS_IMAGE_QUALITY.md` section 9.4).
 - **Left opt-in on purpose** (each measured better on some scenes and worse on others):
   the per-axis outlier test `classify.outlier_alpha` (D-159), the classification rules from
   detections (D-152), planar-wall and short-delay bed multipath ghost classification (`classify.multipath.walls`, `bed_static`, `D-292`), the sub-grid Flank bearing (D-176), merging FLS detections before tracking (D-135), a board clock's

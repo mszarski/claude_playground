@@ -305,9 +305,9 @@ SONAR_HD inline bool conv_pair(const ConvScalars& s, const double* q, const Conv
   const double kappa = (p.kappa_tx - kappa_bin) - (v[0] * ux + v[1] * uy + v[2] * uz) / s.c;
   const double th1 = kConvTwoPi * s.f_mid * kappa * s.duration;
   if (s.ramp_order <= 0) {                         // sonar-43ov: first order, on the constant term only
-    const double mr = w[0], mi = w[1];
-    w[2] -= mi * th1;
-    w[3] += mr * th1;
+    const double mr = w[0], mi = w[1];             // w_1 += w_0 (-i th1)
+    w[2] += mi * th1;
+    w[3] -= mr * th1;
   } else {
     // w_j = sum_k c_k r_(j-k), r_0 = 1, r_1 = -i th1, r_2 = -i th2 - th1^2 / 2.
     const double th2 = kConvTwoPi * s.band * kappa * s.duration;
