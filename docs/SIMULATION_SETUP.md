@@ -233,7 +233,7 @@ our `own_rays` curved-ray paths (`paths: own`; the three-row face scenes are `fl
 | scene: cable `cable` | at None, -10 dB | `configs/scenarios/sas_minsas_survey.yaml` |
 | scene: rocks `rocks` | at x [3, 14], y [54, 61] m, -15 dB | `configs/scenarios/sas_minsas_survey.yaml` |
 | scene: box `calibration_cube` | at [31, 55, 39.5], -8 dB | `configs/scenarios/sas_minsas_survey.yaml` |
-| noise | white rms 0 | `configs/scenarios/sas_minsas_survey.yaml` |
+| noise | {'model': 'wenz', 'wind_speed': 5.0, 'shipping': 0.5} | `configs/scenarios/sas_minsas_survey.yaml` |
 
 #### long-range, 12 km: `flank_12km`
 
