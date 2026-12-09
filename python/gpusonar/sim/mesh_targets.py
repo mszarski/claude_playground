@@ -1337,6 +1337,7 @@ class MeshShape(Shape):
     sbr_subdivisions: int | None = None
     cast_shadow: bool = True
     roughness_rms_m: float = 0.0
+    roughness_bounces: str = "first"
     edge_diffraction: bool = False
     edge_min_dihedral_deg: float = 0.5
     edge_element_m: float | None = None
@@ -1347,6 +1348,10 @@ class MeshShape(Shape):
         self.roughness_rms_m = float(self.roughness_rms_m or 0.0)
         if self.roughness_rms_m < 0.0:
             raise ValueError("MeshShape: roughness_rms_m must be >= 0")
+        self.roughness_bounces = str(self.roughness_bounces or "first")
+        if self.roughness_bounces not in ("first", "all"):
+            raise ValueError("MeshShape: roughness_bounces must be 'first' (single-bounce facets only, the default) "
+                             "or 'all' (also every SBR bounce)")
         self.sbr_bounces = int(self.sbr_bounces)
         self.sbr_mesh = (_default_sbr_mesh(self.mesh, self.sbr_max_edge_m, self.sbr_subdivisions)
                          if self.sbr_bounces >= 2 else None)
@@ -1372,7 +1377,8 @@ class MeshShape(Shape):
         I_0 exp(-g), g = k^2 sigma^2 C^2 (Jafari et al. 2005, arXiv:physics/0504149, Eqs. 2 and 11, `confirmed`;
         after Ogilvy, Theory of Wave Scattering from Random Rough Surfaces, `via secondary`). Here
         k C = -k n.(s + r) with the facet normal and the unit vectors to projector and receiver (`ours`: per facet,
-        at its centroid). Monostatic at normal incidence: exp(-2 k^2 sigma^2). The energy taken from the facets is
+        at its centroid). Monostatic at normal incidence: exp(-2 k^2 sigma^2). With `roughness_bounces: all` the SBR
+        tubes take the same factor at every bounce (`_sbr_evaluate`, sonar-h5es). The energy taken from the facets is
         not put back: the diffuse part is the separate Lambert layer (`material` / `diffuse`), not energy-balanced."""
         if self.roughness_rms_m <= 0.0:
             return 1.0
@@ -1467,6 +1473,11 @@ class MeshShape(Shape):
         n_m = sm.n_faces
         if n_m == 0:
             return sm.centroids.copy(), np.zeros(0, dtype=np.complex128)
+        # Opt-in per-bounce roughness (`roughness_bounces: all`, sonar-h5es): each tube's amplitude takes
+        # exp(-sigma^2 sum_b (k n_b.(k_out,b - k_in,b))^2 / 2), the single-bounce facet factor of `_roughness_factor`
+        # (Jafari et al. 2005 eq. 2, `confirmed`) at every bounce's own geometry; the last bounce's out direction is the
+        # receiver's. Multiplying the bounces' coherent factors is `ours`.
+        sbr_sigma = self.roughness_rms_m if self.roughness_bounces == "all" else 0.0
         if _use_cpp_mesh(engine):
             return core.sim_mesh_sbr_evaluate(
                 self.mesh.bvh._get_cpp_bvh(),
@@ -1475,6 +1486,7 @@ class MeshShape(Shape):
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
                 float(k), int(self.sbr_bounces), bool(self.self_shadow), **_device_kw(),
+                **({"roughness_rms_m": sbr_sigma} if sbr_sigma > 0.0 else {}),
             )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)
@@ -1509,6 +1521,7 @@ class MeshShape(Shape):
         k_in = d1_vec / np.maximum(d1[:, None], 1e-30)
         k_dir = k_in - 2.0 * np.einsum("rc,rc->r", k_in, n1)[:, None] * n1
         rho = sm.reflection[active].copy()
+        rough_q2 = (2.0 * k * np.einsum("rc,rc->r", k_in, n1)) ** 2 if sbr_sigma > 0.0 else None
         internal_len = np.zeros(len(active), dtype=float)
         cur_face = np.full(len(active), -1, dtype=np.int64)
 
@@ -1555,6 +1568,8 @@ class MeshShape(Shape):
             p_first = p_first[sub]
             tube_slot = tube_slot[sub]
             rho = rho[sub] * self.mesh.reflection[cur_face]
+            if rough_q2 is not None:
+                rough_q2 = rough_q2[sub]
             k_out = kb_in - 2.0 * kb_dot_n[:, None] * nb
             k_dir = k_out
 
@@ -1597,6 +1612,9 @@ class MeshShape(Shape):
                     slots = tube_slot[ok]
                     out_pts[slots] = p_virt
                     out_amp[slots] = FLAT_PHASE * rho[ok] * (k / (2.0 * np.pi)) * obliq * integ * sp_scale
+                    if rough_q2 is not None:
+                        q2_ok = rough_q2[ok] + (2.0 * k * obliq) ** 2
+                        out_amp[slots] = out_amp[slots] * np.exp(-0.5 * sbr_sigma ** 2 * q2_ok)
 
             if bounce < self.sbr_bounces:
                 cont = np.nonzero(~exits)[0]
@@ -1609,6 +1627,8 @@ class MeshShape(Shape):
                 p_first = p_first[cont]
                 tube_slot = tube_slot[cont]
                 rho = rho[cont]
+                if rough_q2 is not None:
+                    rough_q2 = rough_q2[cont] + (2.0 * k * kb_dot_n[cont]) ** 2
                 k_dir = k_dir[cont]
                 w0, w1, w2 = w0[cont], w1[cont], w2[cont]
 
@@ -1688,8 +1708,8 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
 
 
 MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
-_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "edge_diffraction", "status",
-                  "note")
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "roughness_bounces",
+                  "edge_diffraction", "status", "note")
 
 
 def mesh_materials() -> dict:
@@ -1789,6 +1809,20 @@ def mesh_roughness(item: dict) -> float:
         if m is not None:
             return m
     return 0.0
+
+
+def mesh_roughness_bounces(item: dict) -> str:
+    """Which bounces of a mesh item take its facet roughness (sonar-h5es): `first` (the single-bounce PO facets only;
+    the default, the behaviour before) or `all` (also every bounce of the SBR ray tubes): its own `roughness_bounces`,
+    else its material's, else `first`."""
+    v = item.get("roughness_bounces")
+    if v is None:
+        mat = mesh_material(item)
+        v = mat.get("roughness_bounces") if mat is not None else None
+    v = "first" if v is None else str(v)
+    if v not in ("first", "all"):
+        raise ValueError(f"mesh item: roughness_bounces must be 'first' or 'all', not {v!r}")
+    return v
 
 
 def mesh_edge_diffraction(item: dict) -> bool:
