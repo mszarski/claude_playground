@@ -613,6 +613,11 @@ wreck (taken over non-bare pixels; fixed since). The remaining scenes and the se
 | `sas_minsas_speckle` (44) | convolution | 2.23-2.38 s | 0.31 s | 1.7 min | 14 s | convgpu6, convgpu8 |
 | `rail_objects` (151) | convolution | 1.25 s | 0.25 s | 3.1 min | 38 s | convgpu6, convgpu8 |
 
+With the static scatterers on the convolution path too (both SAS defaults, `convgpu16` at cc5c9dc, later-ping median):
+UHF wreck 10.7 s, MINSAS wreck 2.64 s, boulder field 1.42 s, rocky ripples 1.41 s, survey 1.30 s, minefield 0.356 s,
+wreck_sas 0.345 s, speckle 0.27 s, rail 0.226 s. The digests of `seafloor_objects_fls`, `fls_120k_mesh_shipwreck` and
+`flank_12km` are again identical to the base's (`convgpu16` against `convgpu8base`).
+
 The six trains cost about 1.6x the four-train bed on the device (survey bed 0.76 -> 1.21 s). The mesh wrecks'
 convolution pings are mostly not the bed: on `sas_uhf_mesh_shipwreck` 6.7 s is the point kernel for the hull's, mines'
 and trihedral's own scatterers (211,362 kept paths x 96 channels x 375 pulse samples, 0.88 ns an update), 3.2 s the
