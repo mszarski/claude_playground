@@ -195,7 +195,7 @@ water over sand, target 4 m deep at 12.03 km (the star). At the target node (3.5
 | --- | --- | --- | --- |
 | `flank_12km_gaussbeam` | `flank_12km` | `own_construction: gaussian` | -0.16 dB |
 | `flank_12km_txpattern` | `flank_12km` | `own_source_pattern` (illustrative) | -1.22 dB |
-| `flank_env_summer_mud_60m_spline` | `flank_env_summer_mud_60m` | `environment.ssp_interpolation: S` | -11.82 dB |
+| `flank_env_summer_mud_60m_spline` | `flank_env_summer_mud_60m` | `environment.ssp_interpolation: S` | -11.63 dB (-11.82 dB with the layers before sonar-nye6) |
 
 Held by `tests/python/test_own_rays_twins.py`. They are not in the Bellhop parity gate (a twin's option is judged by its
 own tests; `test_own_rays_vs_bellhop.py` `_new_physics_twin`).
