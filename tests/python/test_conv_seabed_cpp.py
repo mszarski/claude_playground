@@ -127,7 +127,8 @@ FLOAT_BOUND = 1e-4
 
 def test_the_metal_kernel_s_single_precision_pairs_on_the_host():
     # The Metal path's pairs in float with relative delays (libs/sim/include/sonar/sim/conv_seabed_float.hpp, the
-    # arithmetic of conv_seabed_metal.metal) against the double host path, run on the host: the record within
+    # arithmetic of conv_seabed_metal.metal, still with the sonar-43ov ramp: ramp_order 0 on both sides) against the
+    # double host path, run on the host: the record within
     # FLOAT_BOUND of its peak (ours: float rounding of the weights and of the small delay differences; printed).
     occ = [("sphere", np.array([2.0, 49.0, 39.5]), 0.5)]
     cfg = _cfg(200.0, pings=2, x_range=(-6.0, 10.0))
@@ -142,11 +143,21 @@ def test_the_metal_kernel_s_single_precision_pairs_on_the_host():
                   engine="cpp", backend=core.Backend.Host)
         prov = simulator.make_provider("free_field", 1500.0)
         sd, sf = {}, {}
-        a = fast_seabed.add_fast_beds(rec, scene, prov, stats=sd, **kw)
+
+        def legacy(*args, **kwargs):
+            sc, e, p = orig(*args, **kwargs)
+            sc["ramp_order"] = 0
+            return sc, e, p
+        fast_seabed.cpp_scalars = legacy
+        try:
+            a = fast_seabed.add_fast_beds(rec, scene, prov, stats=sd, **kw)
+        finally:
+            fast_seabed.cpp_scalars = orig
 
         def with_float(*args, **kwargs):
             sc, e, p = orig(*args, **kwargs)
             sc["float_pairs"] = 1
+            sc["ramp_order"] = 0          # the Metal arithmetic has the sonar-43ov ramp until it is ported
             return sc, e, p
         fast_seabed.cpp_scalars = with_float
         try:
@@ -181,5 +192,25 @@ def test_the_cpp_ping_is_the_numpy_ping_behind_a_mesh_occluder():
                          "reflection": 0.85, "max_edge_m": 0.18, "cast_shadow": True})
     scene = build_scene(copy.deepcopy(cfg["scene"]), np.random.default_rng(0))
     assert any(o[0] == "mesh" for o in scene.occluders)
-    pairs = _both(cfg, beam_floor_db=-30.0)
+    # sonar-lnnh: on the C++ engine the mesh is tested in C++ (conv_seabed_mesh_hidden), not by fast_seabed._visible.
+    calls = []
+    orig = fast_seabed._visible
+
+    def counted(scene_, sensor, pts):
+        calls.append(len(pts))
+        return orig(scene_, sensor, pts)
+    fast_seabed._visible = counted
+    try:
+        pairs = _both(cfg, beam_floor_db=-30.0)
+    finally:
+        fast_seabed._visible = orig
+    assert calls, "the NumPy engine tests the mesh in Python"
+    n_numpy = len(calls)
+    calls.clear()
+    fast_seabed._visible = counted
+    try:
+        _both(cfg, beam_floor_db=-30.0)
+    finally:
+        fast_seabed._visible = orig
+    assert len(calls) == n_numpy          # only the NumPy engine's calls: the C++ engine made none
     _check(pairs, "mesh occluder")

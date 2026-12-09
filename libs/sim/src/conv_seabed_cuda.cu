@@ -226,11 +226,11 @@ struct MaxKernel {
   __device__ void operator()(std::int64_t idx) const {
     const std::int64_t k = idx / M, m = idx % M;
     const long long i = list[k];
-    double w[2 * kConvMaxKnots], L[4];
+    double w[2 * kConvMaxTrains], L[4];
     std::int64_t first = 0;
     const double kb = static_cast<double>(bin[i]) * s.kappa_width;
     if (!conv_pair(s, pos + 3 * i, prep[i], kb, elements + 3 * m, pats[m], w, &first, L)) return;
-    const double v = dev_abs_max(w, 2 * s.n_knots);
+    const double v = dev_abs_max(w, 2 * conv_trains(s));
     if (v > 0.0) atomicMax(wmax_bits, static_cast<unsigned long long>(__double_as_longlong(v)));
   }
 };
@@ -249,7 +249,7 @@ struct PairKernel {
   __device__ void operator()(std::int64_t idx) const {
     const std::int64_t k = idx / M, m = idx % M;
     const long long i = list[base + k];
-    double w[2 * kConvMaxKnots], L[4];
+    double w[2 * kConvMaxTrains], L[4];
     std::int64_t first = 0;
     if (!conv_pair(s, pos + 3 * i, prep[i], kappa_bin, elements + 3 * m, pats[m], w, &first, L)) return;
     atomicAdd(&n_ok[m], 1ULL);
@@ -257,7 +257,7 @@ struct PairKernel {
     for (int t = 0; t < 4; ++t) {
       const std::int64_t j = first + t;
       if (j < 0 || j >= n_fft) continue;
-      for (int k = 0; k < s.n_knots; ++k) {
+      for (int k = 0; k < conv_trains(s); ++k) {
         unsigned long long* h = acc + 2 * ((k * M + m) * n_fft + j);
         atomicAdd(&h[0], static_cast<unsigned long long>(::llrint(w[2 * k] * L[t] * scale)));
         atomicAdd(&h[1], static_cast<unsigned long long>(::llrint(w[2 * k + 1] * L[t] * scale)));
@@ -282,10 +282,10 @@ struct TemplateKernel {
   double* tpl;                     // [n_knots pulses, n_fft, re/im]
   __device__ void operator()(std::int64_t x) const {
     const std::int64_t j = x - margin;
-    double v[2 * kConvMaxKnots];
+    double v[2 * kConvMaxTrains];
     conv_template_value(s, kappa_bin, j, v);
     const std::int64_t at = ((j % s.n_fft) + s.n_fft) % s.n_fft;
-    for (int k = 0; k < s.n_knots; ++k) {
+    for (int k = 0; k < conv_trains(s); ++k) {
       tpl[2 * (k * s.n_fft + at)] = v[2 * k];
       tpl[2 * (k * s.n_fft + at) + 1] = v[2 * k + 1];
     }
@@ -466,7 +466,7 @@ void conv_seabed_ping_cuda(ConvBedCuda& dev, const ConvPingInput& in, float* out
   static_assert(sizeof(double) == sizeof(unsigned long long), "64-bit doubles");
   std::memcpy(&wmax, &h_wmax[0], sizeof(double));
   // 4. Per bin: trains, their spectra, the products.
-  const std::int64_t K_knots = s.n_knots;
+  const std::int64_t K_knots = conv_trains(s);         // trains, not knots (sonar-lnnh)
   dev.ensure(M, n_fft, K_knots);
   dev.spec.zero();
   DeviceBuffer<unsigned long long> d_ok(static_cast<std::size_t>(M));

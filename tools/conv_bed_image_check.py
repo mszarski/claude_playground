@@ -59,6 +59,7 @@ def main(argv=None):
     ap.add_argument("--pixel", type=float, default=0.02)
     ap.add_argument("--box", default=None, help="x0,x1,y0,y1 of the image (m); default: the seafloor items' extent")
     ap.add_argument("--clear", type=float, default=1.0, help="bare bed: this far from every non-seafloor scatterer (m)")
+    ap.add_argument("--fov-factor", type=float, default=1.6, help="beamwidths of aperture a pixel takes (gallery: 1.6)")
     ap.add_argument("--density-scale", type=float, default=1.0, help="multiply the seafloor densities (a quick look)")
     ap.add_argument("--json", default=None)
     args = ap.parse_args(argv)
@@ -109,7 +110,7 @@ def main(argv=None):
         res = run_scenario(cfg, backend=backend)
         walls[method] = time.perf_counter() - t
         recon.prepare(res.records, window="hamming", backend=backend)
-        images[method] = np.asarray(recon.sas_image(res.records, grid, interp="linear", fov_factor=1.6, directivity_weight=True,
+        images[method] = np.asarray(recon.sas_image(res.records, grid, interp="linear", fov_factor=args.fov_factor, directivity_weight=True,
                                                     replica_window="hamming", backend=backend))
         scenes[method] = res.scene
         n_pings = len(res.records)
@@ -144,7 +145,7 @@ def main(argv=None):
                 if m.mean() > 0.9:
                     cells.append(float(p[i:i + n_cell, j:j + n_cell][m].mean()))
         cells = np.sort(np.asarray(cells))
-        sub = amp[i0:i1, j0:j1]
+        sub = np.where(bare[i0:i1, j0:j1], amp[i0:i1, j0:j1], ab.mean())   # objects and shadows out of the grain
         g = grain_cm(sub, args.pixel) if min(sub.shape) > 8 else [float("nan")] * 2
         objs = {}
         for label, mask in sc.label_masks().items():
@@ -160,7 +161,7 @@ def main(argv=None):
             "grain_hwhm_cm_x_y": g,
             "darkest_10pct_cells_over_mean_db": _db(float(cells[: max(len(cells) // 10, 1)].mean()) / mean) if len(cells) else None,
             "objects_over_bed_mean_db": objs, "bed_mean": mean}
-    va, vb = a[covered], b[covered]
+    va, vb = a[covered].astype(np.complex128), b[covered].astype(np.complex128)
     out["bed_mean_conv_over_point_db"] = _db(out["beds"]["convolution"]["bed_mean"] / out["beds"]["points"]["bed_mean"])
     out["complex_correlation"] = float(np.abs(np.vdot(va, vb)) / np.sqrt(np.vdot(va, va).real * np.vdot(vb, vb).real))
     out["difference_energy_db"] = _db(float(np.sum(np.abs(va - vb) ** 2) / np.sum(np.abs(va) ** 2)))
@@ -174,7 +175,7 @@ def main(argv=None):
           f"{out['complex_correlation']:.7f}, difference energy {out['difference_energy_db']:.1f} dB, wall point "
           f"{walls['points']:.1f} s, convolution {walls['convolution']:.1f} s, bare pixels {out['bare_pixels']}")
     if args.json:
-        Path(args.json).write_text(json.dumps(out, indent=1))
+        Path(args.json).write_text(json.dumps(out, indent=1, default=float))
     return 0
 
 

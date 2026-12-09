@@ -33,6 +33,9 @@ def _one_ping(scene, backend):
     cfg = copy.deepcopy(load_scenario_config(scene, expand=False))
     leg = dict(cfg["platform"]["legs"][0], pings=1)
     cfg["platform"]["legs"] = [leg]
+    for item in cfg["scene"]:                 # the point kernel's drift: the point bed, named (the SAS default is the
+        if item.get("type") == "seafloor":    # convolution bed since sonar-lnnh)
+            item["synthesis"] = "points"
     calls = []
     orig = simulator.core.synthesize_into
 
