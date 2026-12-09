@@ -180,12 +180,19 @@ def _copies(records, profile="keep"):
     return out
 
 
+LIVE_THERMO = {"depth": [0.0, 100.0, 200.0], "speed": [1520.0, 1470.0, 1468.0]}   # flank_live_thermocline's water
+
+
 @pytest.fixture(scope="module")
 def thermocline():
     """tests/python/data/scenes/flank_live_thermocline.yaml: a downward-refracting 200 m water, the target at the array's
-    60 m depth 800 m away; its records carry the profile (sonar-iiql)."""
+    60 m depth 800 m away. The scene says `profile_known: false` (its D-353 tests want records without a cast); here the
+    simulator writes the cast (the scenario's default since sonar-iiql)."""
+    from gpusonar.config import load_yaml
     from gpusonar.sim import run_scenario
-    return run_scenario(str(SCENES / "flank_live_thermocline.yaml")).records
+    cfg = load_yaml(SCENES / "flank_live_thermocline.yaml")
+    cfg["environment"] = {k: v for k, v in cfg["environment"].items() if k != "profile_known"}
+    return run_scenario(cfg).records
 
 
 def _chain(**kw):
@@ -202,7 +209,7 @@ def test_simulator_writes_the_profile_and_the_opt_out_writes_none(thermocline):
     assert list(e.profile_depth) == [0.0, 100.0, 200.0] and list(e.profile_speed) == [1520.0, 1470.0, 1468.0]
     assert not [i for i in core.validate(thermocline[0]).issues if i.field.startswith("environment.profile")]
     cfg = load_yaml(SCENES / "flank_live_thermocline.yaml")
-    cfg["environment"] = dict(cfg["environment"], profile_known=False)
+    assert cfg["environment"]["profile_known"] is False
     cfg["pings"] = {"count": 1, "interval": 2.0}
     rec = run_scenario(cfg).records[0]
     assert list(rec.environment.profile_depth) == [] and list(rec.environment.profile_speed) == []
