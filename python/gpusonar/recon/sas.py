@@ -856,6 +856,10 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     `max_widening` (1.2) x D/2: an array whose grating lobe sits inside its own transmit beam (`sas_auv`: element,
     pitch and projector all 4 cm) cannot be weighted without losing the resolution, so its images stay as they were.
     A dict sets {method, level_db, max_widening}. `stats["ambiguity_suppression"]` says what was applied and why.
+    `"adaptive"` (opt-in; not with `multipath_suppression`) images twice, with and without the weight, and keeps the
+    full image where the local energy of the band's edge looks over its centre is a scatterer's own and the weighted
+    image where a copy raises it (`window_m`, `margin_db`; docs/tasks/SAS_IMAGE_QUALITY.md section 10): for arrays the
+    guard refuses, it removes the copy (sas_auv: -16 to -32 dB) without widening the main lobe.
     """
     if multipath_suppression is None or multipath_suppression is False or (
         isinstance(multipath_suppression, str) and multipath_suppression.strip().lower() == "off"

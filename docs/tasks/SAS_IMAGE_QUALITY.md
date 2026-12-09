@@ -502,3 +502,81 @@ display-weighting test's 2.0 +- 0.2 cm -> 2.35 +- 0.15 cm (2.38 measured); the l
 0.2 m < -30 dB -> < -28.5 dB (-29.1 measured; < -30 still pinned with `none`), and the display test's near
 sidelobe < -32.5 dB -> < -29.0 dB (-29.9 measured). `tests/python/test_multigpu.py` spells out the weight in the
 tiled call that is held equal to `sas_image`.
+
+## 10. The `sas_auv` copies (`sonar-v6rn`, reopened 2026-12-09): measured, the sphere explained, an opt-in adaptive remedy
+
+The owner took the guard (`max_widening` 1.2, level -20 dB) and asked for the eight `sas_auv` scenes the guard
+refuses. Every number is `ours`, host backend, `minefield_sas` geometry (15 m altitude, 0.24 m per ping, 80 pings)
+with exact navigation, unless marked.
+
+**What is still not done, first.** Nothing moves by default on the `sas_auv` scenes: the remedy below is opt-in
+(`ambiguity_suppression: adaptive`), so their committed images keep copies at about -16 dB of their objects' energy
+until the owner switches it on. It is nonlinear (a per-pixel blend of two linear images), costs 2.4 times the imaging
+time, and is not combined with `multipath_suppression` (refused there). The full scenes were not run (GPU work).
+
+**(1) The copy, measured** (was only predicted at -16 dB): a point 42 m out leaves a copy 7.8 m up the track
+(predicted R tan(asin(lambda / pitch)) = 8.49 m with lambda / pitch = 0.187) at **-40.5 dB peak, -16.3 dB energy**; a
+2 m x 0.7 m cloud of 200 points at -25.3 dB peak, -16.4 dB energy (`recon.sas_image`'s defaults; with the gallery's
+`fov_factor: 1.6` and directivity weighting -44.6 / -17.2 and -22.8 / -17.2 dB). A 2 m box on a 5000-per-m^2 bed
+puts its copy region **+3.8 dB over the bed mean** (box +6.0 dB over the bed). MINSAS's copies were -31 dB.
+
+**(2) Why the sphere "vanished".** Not a fault in the weight: its pattern model is right for this array (the
+records' transmit and element FWHM 0.1658 and 0.1661 rad, 0.886 lambda / 4 cm; lambda / pitch 0.187 at 200 kHz and
+1496.8 m/s), and with the full 80-ping track the forced weight leaves every object in place: sphere 44.0 -> 44.5 dB
+peak over the median, cylinders 32.6 -> 33.4 and 44.8 -> 45.2, rocks 44.3 -> 43.6, shadow -3.9 -> -5.2 dB re bed
+(seabed thinned to 200 per m^2). The quick gallery run images 40 pings: its track ends at x = 9.4 m and the sphere
+sits at x = 13.5 m, 4.1 m past the end, where the 1.13-beamwidth band (half-width 3.9 m at that range) no longer
+reaches: the sphere was seen only through the band's edge looks, which are exactly the looks the weight removes.
+A quick-run track-end artefact, not lost resolution.
+
+**(3) Why the plain weight costs so much here, and what each remedy does.** The along-track sampling is complete
+but at D/2: 16 elements at 4 cm give phase centres 2 cm apart, and 0.24 m per ping is 12 of them, so successive
+pings land on the same 2 cm lattice (4 overlap): the displaced-phase-centre sampling is uniform and every element is
+summed coherently per ping (`group_sum` in `backproject_kernel.hpp`). But 2 cm is D/2 of the 4 cm transmitter and
+element, not D/4: the two-way pattern's main lobe spans +-lambda / D (sinc^2 nulls), wavenumber +-4 pi / D, and
+sampling at D/2 holds only +-2 pi / D. The processed band (`fov_factor` 1.13: +-0.5 lambda / D) just fits; the
+main lobe beyond it folds onto it at up to the signal's own level (a / s = 1 at the band's edge). This is a sampling
+ambiguity that no displaced-phase-centre arrangement of the same array removes (ours; the D/4 rule follows from the
+same Nyquist argument, the phase-centre approximation `confirmed` in Zhang & Yang 2021, section 9). For the same
+reason a Doppler (wavenumber) filter before backprojection cannot separate it: the aliased energy is in band once
+sampled. A lower fixed level trades on the same curve: -10 dB gives -23.5 dB copy energy at 2.55 cm (1.25 x D/2,
+just over the guard); -20 dB gives -30.7 dB at 3.42 cm (1.71 x D/2), PSLR -26.6 -> -22.0 dB.
+
+**The adaptive blend (opt-in; `recon.sas._adaptive_blend`, ours).** Both images are linear in the data: the weighted
+image W holds sum w(u) looks, the remainder E = full - W holds sum (1 - w(u)) looks, the band's edge looks, where a
+copy lives. A scatterer holds them in the ratio r0 its own pattern gives (`_edge_to_centre_ratio`); a copy is mostly
+edge looks. Per pixel, over a 0.3 m window, the local energy ratio <|E|^2> / <|W|^2> is compared with r0: the output is
+the full image up to 3 dB over r0, the weighted image from 9 dB over, linear in dB between (`window_m`, `margin_db`).
+Objects and bare bed keep the full band and resolution; only regions a copy dominates are imaged with the weighted band.
+
+| `sas_auv`, minefield geometry | none (today) | weight -10 dB (forced) | weight -20 dB (forced) | **adaptive, -20 dB** | adaptive, -30 dB |
+| --- | --- | --- | --- | --- | --- |
+| point copy peak / energy, dB | -40.5 / -16.3 | -47.7 / -23.5 | -46.4 / -30.7 | -49.3 / **-32.2** | -49.3 / -40.8 |
+| 2 m cloud copy peak / energy, dB | -25.3 / -16.4 | -30.4 / -23.3 | -29.9 / -30.4 | -32.1 / **-32.7** | -32.3 / -41.0 |
+| along-track width, cm (D/2 = 2.0) | 2.05 | 2.55 | 3.42 | **2.05** | 2.05 |
+| along-track PSLR, dB | -26.6 | -24.5 | -22.0 | **-26.6** | -26.6 |
+| box on dense bed: copy region over bed mean | +3.8 | | -0.1 | **-1.0** | -2.2 |
+| box over bed mean | +6.0 | | +6.3 | +6.4 | +6.4 |
+| shadow beside the box over bed mean | -14.1 | | -15.6 | -15.4 | -14.8 |
+| bare bed std/mean, mean/median dB (Rayleigh 1.0, 1.6) | 1.35, 2.58 | | 1.23, 2.22 | 1.32, 2.46 | 1.34, 2.49 |
+| pixels imaged with the weighted band | | | all | 12 % | 10 % |
+| minefield (200 per m^2 bed): sphere, cylinders, rocks peak over median | 44.0, 32.6, 44.8, 44.3 | 44.6, 33.2, 45.4, 44.7 | 44.5, 33.4, 45.2, 43.6 | 44.4, 33.0, 45.2, 44.7 | 44.3, 32.9, 45.1, 44.6 |
+| minefield shadow behind the sphere over bed | -3.9 | -4.5 | -5.2 | -4.6 | -4.3 |
+| time for a 750 x 70 grid | 1.2 s | | 1.2 s | 2.9 s | 2.8 s |
+
+No object was lost or weakened by more than 0.7 dB in any column. The adaptive blend at -20 dB removes the copy as
+deeply as the forced weight (-32 dB energy, the copy region under the bed mean) with no main-lobe widening and no PSLR
+change, and leaves the speckle statistics close to the image without. It is opt-in because it is nonlinear and new:
+making it the default for arrays the guard refuses (`sas_auv`'s eight scenes) is the owner's decision, and would need
+the GPU re-render of `wreck_sas` and `minefield_sas` (with motion estimation) and the six other scenes' before -> after.
+
+**What array change would remove the copies at today's resolution** (pattern model, `ours`, same processing): receive
+elements at half the pitch, 32 x 2 cm over the same 0.64 m (2 cm elements; the 0.24 m advance stays under half the
+array): lambda / pitch 0.374 (22 degrees), copy energy about -31 dB one side, width 1.90 cm; 24 x 2.67 cm: -32 dB, 1.92
+cm. A larger projector (6 or 8 cm) also gives -32 / -31 dB but at 2.9 / 3.8 cm (its own D/2). The element pitch and
+projector are unconfirmed hardware values in `configs/sonars/sas_auv.yaml`, left as they are: the owner's choice.
+
+**Keys** (new, opt-in): `ambiguity_suppression: adaptive`, or `{method: adaptive, level_db: -20.0, window_m: 0.3,
+margin_db: [3.0, 9.0]}`; the guard (`max_widening`) does not apply to it. **Test:** `tests/python/test_sas_ambiguity.py`
+`test_adaptive_blend_removes_the_sas_auv_copy_without_widening_the_main_lobe` (copy energy from -16.3 dB to at most
+-28 dB and 12 dB lower; width within 3 %).
