@@ -224,7 +224,7 @@ def _propagation_keys() -> tuple:
     from .sim.own_rays import OwnRaysProvider
     from .sim.refraction import RefractedProvider
     # surface_loss: taken out of the block by environment.py _surface_loss_mode before a provider is built
-    names = ["environment", "paths", "engine", "surface_loss"]
+    names = ["environment", "paths", "engine", "surface_loss", "kernel_speed"]   # kernel_speed: propagation.py _kernel_speed_option
     for cls in (prop.ImageSourceProvider, prop.SedimentProvider, RefractedProvider, BellhopProvider, OwnRaysProvider,
                 Bellhop3DProvider):
         for p in inspect.signature(cls.__init__).parameters.values():

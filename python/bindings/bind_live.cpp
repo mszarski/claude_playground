@@ -2199,6 +2199,7 @@ void bind_live(py::module_& m) {
         get("imaging_profile_water_depth_m", o.imaging_profile.water_depth);
         if (kw.contains("imaging_profile_anchor_local")) o.imaging_profile.anchor_local = kw["imaging_profile_anchor_local"].cast<bool>();
         get("imaging_profile_anchor_decay_m", o.imaging_profile.anchor_decay_m);
+        if (kw.contains("imaging_profile_record_profile")) o.imaging_profile.record_profile = kw["imaging_profile_record_profile"].cast<bool>();
         // sonar-iiql: echo time to range through the record's profile (range_map.hpp); said only when not the default.
         if (kw.contains("range_mapping")) {
           const auto mode = kw["range_mapping"].cast<std::string>();

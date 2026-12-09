@@ -803,7 +803,7 @@ Report LiveChain::process(PingRecord& record) {
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
   if (!imaging_static_) {
     imaging_.reset();
-    if (opt_.imaging_profile.mode == "scene" && opt_.beamformer == "backprojection" &&
+    if (opt_.imaging_profile.mode == "scene" && opt_.imaging_profile.record_profile && opt_.beamformer == "backprojection" &&
         opt_.doppler.mode == DopplerMode::Off) {
       const auto& pd = record.environment.profile_depth;
       const auto& ps = record.environment.profile_speed;

@@ -236,6 +236,10 @@ Bellhop3D): `make_provider` gives the eigenray tiers the record's speed and the 
 speeds agree (isovelocity water, a source at the reference depth) the source's own value is kept, so those scenes are
 bit for bit as before. After: the onset at +195.6 m (the nearest point's first eigenray +203.4 m; the approaching ship's
 HFM range-Doppler coupling accounts for a few metres). Tests: `tests/python/test_eigenray_kernel_speed.py`.
+**Since 2026-12-09 (the owner) this fix is OPT-IN, `propagation.kernel_speed: record`; the default `source` is the timing
+before it.** The live chain's ray depth takes record speed x time as arc length, and with the fix on the depth of a
+150 m target at 6 km went 148.5 -> 296.9 m (`docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md`). Every result in
+this document marked 9bacc68 was measured with the fix on, i.e. with `kernel_speed: record`.
 
 Scenes the fix moves (eigenray or eigenray3d tier, the array's speed and the record's apart): 24, the largest
 `flank_env_deep_silt_1000m_woa` (-4.5 m per km of range), `flank_12km_woa_boston_mass_bay_summer` (-4.3 m/km),

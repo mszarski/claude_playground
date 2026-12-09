@@ -19,7 +19,7 @@ ENV = {"depth": 80.0, "ssp_depth": [0.0, 10.0, 30.0, 80.0], "ssp_speed": [1510.0
 
 
 def _provider():
-    return make_provider("eigenray", C_RECORD, {"environment": dict(ENV), "frequency": 5000.0, "max_range": 3200.0,
+    return make_provider("eigenray", C_RECORD, {"kernel_speed": "record", "environment": dict(ENV), "frequency": 5000.0, "max_range": 3200.0,
                                                 "range_step": 20.0, "depth_step": 2.0})
 
 
@@ -55,7 +55,7 @@ def test_where_the_speeds_agree_nothing_changes_bit_for_bit():
     iso = dict(ENV, ssp_speed=[1496.82] * 4)
     opts = {"frequency": 5000.0, "max_range": 3200.0, "range_step": 20.0, "depth_step": 2.0}
     tx, pts = np.array([0.0, 0.0, 10.0]), np.array([[300.0, 2500.0, 4.0]])
-    with_k = make_provider("eigenray", 1496.82, {"environment": dict(iso), **opts})
+    with_k = make_provider("eigenray", 1496.82, {"kernel_speed": "record", "environment": dict(iso), **opts})
     without = make_eigenray_provider(OceanEnvironment(**iso), dict(opts))
     a, b = with_k.eigenrays(tx, pts), without.eigenrays(tx, pts)
     assert a.sound_speed == b.sound_speed

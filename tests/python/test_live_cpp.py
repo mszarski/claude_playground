@@ -2475,7 +2475,7 @@ def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tm
     w_cast.close()
     scene_flat = {k: v for k, v in live.program_options(_fls_chain()).items() if not k.startswith("imaging_profile")}
     out_sc = subprocess.run([str(EXE), "--replay", str(cast_path), "--report", str(tmp_path / "rep_sc.jsonl"),
-                             "--imaging-profile", "scene", "range_mapping=flat"] + [f"{k}={v}" for k, v in scene_flat.items()],
+                             "--imaging-profile", "scene", "imaging_profile_record_profile=true", "range_mapping=flat"] + [f"{k}={v}" for k, v in scene_flat.items()],
                             capture_output=True, text=True, timeout=600)
     assert out_sc.returncode == 0, out_sc.stderr
     got_sc = json.loads((tmp_path / "rep_sc.jsonl").read_text().splitlines()[0])

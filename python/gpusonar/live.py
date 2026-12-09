@@ -158,7 +158,11 @@ DEFAULTS = {
     # stage on, the map's range and bearing are reported (the elevation's bearing correction is not applied a second time).
     # libs/live ChainOptions::imaging_profile is the same rule (chain_imaging_profile); both build their tables with
     # core.LiveImagingProfile (libs/live imaging_profile.hpp).
-    "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0},
+    # record_profile (default false, wave-10 integration): scene mode images through the per-ping record profile only when
+    # true; off, a record-borne profile is used by range_mapping alone (the window-edge artefact of
+    # docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md). libs/live ImagingProfileOptions::record_profile the same.
+    "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0,
+                        "record_profile": False},
     # sonar-iiql (the owner, 2026-12-08: "flat only when no profile is present, otherwise use it"): echo time to horizontal
     # range. "auto": through the record's sound-speed profile (environment.profile_depth / profile_speed) when it carries one
     # of more than one speed: the first arrival's two-way time against horizontal range at the nominal target depth
@@ -811,6 +815,8 @@ def imaging_profile_choice(cfg: dict) -> dict | None:
     ssp = normalise_ssp(ip["ssp"]) if ip["ssp"] else None
     if not isinstance(ip["anchor_local"], (bool, np.bool_)):
         raise ValueError(f"chain.imaging_profile.anchor_local: {ip['anchor_local']!r} (true or false)")
+    if not isinstance(ip["record_profile"], (bool, np.bool_)):
+        raise ValueError(f"chain.imaging_profile.record_profile: {ip['record_profile']!r} (true or false)")
     ad = ip["anchor_decay_m"]
     if ad is None or not (np.isfinite(float(ad)) and float(ad) >= 0.0):
         raise ValueError(f"chain.imaging_profile.anchor_decay_m: {ad!r} (metres, 0 for a uniform shift, or more)")
@@ -919,6 +925,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
             o["imaging_profile_water_depth_m"] = float(ip["water_depth_m"])
         o["imaging_profile_anchor_local"] = bool(ip["anchor_local"])
         o["imaging_profile_anchor_decay_m"] = float(ip["anchor_decay_m"])
+        o["imaging_profile_record_profile"] = bool(ip["record_profile"])
     rm = range_mapping_options(cfg)
     if rm != DEFAULTS["range_mapping"]:                 # sonar-iiql: said only when not the default, so that every other line is as before
         o["range_mapping"] = rm["mode"]
@@ -1962,7 +1969,7 @@ class LiveChain:
             return
         self._imaging = None
         ip = {**DEFAULTS["imaging_profile"], **(self.cfg.get("imaging_profile") or {})}
-        if (ip["mode"] != "scene" or self.cfg.get("beamformer", DEFAULTS["beamformer"]) != "backprojection"
+        if (ip["mode"] != "scene" or not ip["record_profile"] or self.cfg.get("beamformer", DEFAULTS["beamformer"]) != "backprojection"
                 or doppler.on(self.cfg.get("doppler"))):
             return
         env = record.environment

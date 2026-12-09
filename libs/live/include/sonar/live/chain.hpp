@@ -131,6 +131,9 @@ struct ImagingProfileOptions {
   double water_depth = kNaN;                  ///< m: the bed for the tables (paths that touch it are not taken); NaN: none
   bool anchor_local = true;                   ///< the profile anchored to the record's speed at the array
   double anchor_decay_m = 0.0;                ///< m: the anchor's vertical Gaussian scale; 0: a uniform shift
+  /// scene mode: image through a record-borne profile (environment.profile_depth/speed). Off by default (wave-10
+  /// integration): the window-edge artefact of docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md.
+  bool record_profile = false;
 };
 
 struct ChainOptions {
