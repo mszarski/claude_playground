@@ -843,3 +843,66 @@ projector are unconfirmed hardware values in `configs/sonars/sas_auv.yaml`, left
 margin_db: [3.0, 9.0]}`; the guard (`max_widening`) does not apply to it. **Test:** `tests/python/test_sas_ambiguity.py`
 `test_adaptive_blend_removes_the_sas_auv_copy_without_widening_the_main_lobe` (copy energy from -16.3 dB to at most
 -28 dB and 12 dB lower; width within 3 %).
+
+## 15. The `sas_auv` scenes on the MINSAS 120 model (`sonar-v6rn`, the owner 2026-12-09)
+
+The owner, asked whether the real AUV array is 4 cm elements on a 4 cm pitch: "Model a kraken minsas120"; then "scenes
+moving is fine - make them render as minsas120". The eight scenes on the generic array (`stripmap_points`,
+`point_grid_sas_auv`, `wreck_sas`, `minefield_sas`, `sas_auv_multipath`, `sas_auv_mesh_multipath`,
+`sas_auv_thermocline`, `sas_auv_thermocline_iso`) and the three twins that inherit one by `base:`
+(`sas_auv_multipath_free`, `sas_auv_multipath_realenv`, `sas_auv_mesh_multipath_realenv`) take `sonar: sas_minsas120`
+(`configs/sonars/sas_minsas120.yaml`: what is Kraken's published sheet and what is our design is in its header and
+`docs/DESIGN.md`; nothing new is taken from the maker here). Names stay; each header says since when.
+`configs/sonars/sas_auv.yaml` stays, labelled a generic array for unit tests only: no shipped scenario uses it, and the
+tests that load it by name (`test_motion.py`, `test_mesh_targets.py`, `test_mesh_kirchhoff_sbr.py`,
+`test_hardcoded_defaults.py`, `test_sas_ambiguity.py`'s generic-array tests) keep it.
+
+**What changed with the sonar, per scene (ours unless marked):**
+
+| item | before (`sas_auv`) | after (`sas_minsas120`) | why |
+| --- | --- | --- | --- |
+| centre, band | 200 kHz, 180-220 kHz | 330 kHz, 310-350 kHz | the sonar |
+| receive array | 16 x 4 cm (0.64 m), element 4 cm, projector 4 cm | 48 x 2.27 cm (1.088 m), element 2.2 cm, projector 4.2 cm | the sonar |
+| pulse | 2 ms | 2.5 ms (override; the sonar's own 5 ms) | as the other MINSAS scenes; at 5 ms the LFM's range-Doppler coupling put a point 7 mm early along track at 2.72 m/s, at 2.5 ms 3 mm (measured on `stripmap_points`) |
+| advance per ping (0.2 s) | 0.32 m (half array) or 0.24 m (motion scenes) | 0.544 m (2.72 m/s, half array) or 0.408 m (2.04 m/s: 12 of 48 phase centres shared, as 4 of 16 before) | the phase-centre array stays filled and evenly spaced |
+| pings | 90 / 80 / 12 | 53 / 47 / 7 | the same track length (28.8, 19.2, 3.8 m) |
+| unknown motion (`wreck_sas`, `minefield_sas`) | `correlation_pings: 8` | 4.7 | the same 1.9 m along track; with 8 the motion barely blurred the shorter synthetic aperture (`minefield_sas` navigation-only sharpness 0.73 of the true-motion image, the test asks under 0.6) |
+| receiver noise | `noise_rms` computed for 200 kHz | `ambient_noise: {model: wenz}` through the sonar's design source level and sensitivity, as the other MINSAS scenes | the sonar's band |
+| `stripmap_points` record | real, 1 MHz, 16 channels | baseband, 100 kHz, 48 channels | 48 channels at 1.5 MHz real would be 285 MB a run |
+| `sas_auv_mesh_multipath` mine | `max_sagitta_m` 0.9 mm (lambda/8 at 200 kHz) | 0.56 mm (lambda/8 at 330 kHz) | the tessellation rule of `sonar-r6hk` |
+| gallery image (`wreck_sas`, `minefield_sas`) | 2.5 cm pixels | 1 cm pixels | half the 2.1 cm resolution |
+| absorption, seabed law, geometry, targets, seeds | unchanged | unchanged | the scenes' `absorption: none` and Lambert `mu` are the scenes' own; the 15 m altitude and 38-52 m window sit in the MINSAS elevation beam (15 degrees down, about 19 degrees wide) |
+
+**Before -> after, worst first** (host backend, one core; reduced where the full scene is GPU work):
+
+| scene | quantity | before | after |
+| --- | --- | --- | --- |
+| `stripmap_points` (full, 3 points on the bed) | along-track width with the default weight | 2.05-2.08 cm | 2.22-2.42 cm (the weight applies now: the guard refused the generic array) |
+| | along-track PSLR | -29.8 to -30.3 dB | -27.5 to -29.1 dB |
+| | peak over image median | 99.2-101.0 dB | 97.2-97.5 dB |
+| | grating-lobe copy energy | -16.4 to -16.5 dB | -32.6 to -32.7 dB |
+| | across-track width | 1.89-1.93 cm | 1.91-1.95 cm |
+| | simulation, imaging | 1.1 s, 5.6 s | 1.5 s, 5.1 s |
+| `wreck_sas` (gallery `--quick`: 40 pings, seabed thinned) | sway, heave error (rms, wavelengths) | 0.028, 0.044 (lambda 7.5 mm) | 0.024, 0.062 (lambda 4.5 mm) |
+| | sharpness: navigation only, estimated, true motion | 85.8, 503.6, 502.1 | 169.1, 591.3, 576.7 |
+| | seafloor, wreck over median | 30.9, 24.9 dB | 39.3, 33.4 dB |
+| | run time (quick) | 11.1 s | 32.1 s |
+| `minefield_sas` (quick) | sway, heave error (wavelengths) | 0.069, 0.042 | 0.042, 0.102 |
+| | sharpness: navigation, estimated, true | 119.9, 309.0, 307.6 | 198.9, 396.7, 392.9 |
+| | sphere over median | 3.1 dB (past the quick track's end, section 14) | 34.3 dB (the 0.408 m pings carry the quick track over it) |
+| | cylinders across, along; rocks; seafloor | 27.4, 24.4; 26.8; 29.6 dB | 29.8, 32.3; 35.5; 35.9 dB |
+| | run time (quick) | 16.6 s | 47.5 s |
+| `sas_auv_multipath` (full, image sources) | the 1 m and 3 m points' brightest copy over median | 82.1, 78.1 dB | 88.5, 86.9 dB |
+| | along-track width (bed-plane image) | 2.05, 2.08 cm | 2.36, 2.41 cm |
+| | the 8 m point (defocused on the bed plane by its height) | width 2.31 cm, PSLR -32.9 dB | 2.97 cm, -14.3 dB |
+| | grating-lobe copy energy, 1 m and 3 m points | -16.3, -15.5 dB | -29.6, -22.3 dB (the 3 m point's band holds its bed-bounce copies) |
+| | simulation | 51 s | 83 s |
+| `sas_auv_thermocline_iso` (full, refracted) | the 1 m and 3 m points over median | 82.6, 79.6 dB | 92.5, 90.0 dB |
+| | along-track width | 2.04, 2.05 cm | 2.36, 2.41 cm |
+| | copy energy | -16.5, -16.7 dB | -29.3, -30.7 dB |
+| | simulation | 17.6 s | 26.0 s |
+
+No object was lost. The coarser along-track width (1.1 to 1.2 x the MINSAS D/2 of 2.1 cm) is the default ambiguity
+weight, which the guard now lets act; the generic array's 2.05 cm had copies at -16 dB. Its PSLR is 1 to 2 dB higher.
+The quick-run levels over the median rise because the median of the thinned quick seabed is a sidelobe floor and the
+1 cm pixels sample the finer lobe; the full scenes, on a GPU, are the measure for the figures.
