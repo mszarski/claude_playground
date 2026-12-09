@@ -4,6 +4,10 @@ at the `eigenray` tier. A permanent acceptance harness (the owner, 2026-12-04: "
 credibility"): Bellhop is run as a separate program (GPL-3, a black box), never read.
 
     tools/own_rays_vs_bellhop.py [--scenarios a,b] [--engine numpy|cpp] [--out docs/own_rays_vs_bellhop.json]
+    tools/own_rays_vs_bellhop.py --constructions hat --own-delay both --engine cpp --out FILE.json
+
+`--own-delay full` (or `both`) runs the own tracer with the opt-in `propagation.own_delay: full` too (its rows keyed
+`<construction>_full`; sonar-pygu), for the owner's decision on that option.
 
 Each scenario's provider is built as sim/simulator.py builds it (`make_provider` on the resolved `propagation`), once
 with the Bellhop program and once with `paths: own`, and both make the arrivals for the platform's depth on the
@@ -200,7 +204,7 @@ def _worst(parts, key, fn=max):
     return fn(vals) if vals else None
 
 
-def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat")):
+def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"), own_delays=("normal",)):
     """One scene: Bellhop at its shipped beam count and at `ladder` multiples of it (its own convergence), and the
     own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
     ladder = ladder or LADDER_BY_SCENE.get(name, LADDER)
@@ -244,9 +248,10 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
     ref_prov, ref_grid = rungs[-1][1], rungs[-1][2]
     ref_target = bh["target_incoherent_db"][-1]
     rec["own"] = {}
-    for c in constructions:
+    for c, od in ((c, od) for c in constructions for od in own_delays):
         po, _, _, _ = build(name, "own", engine)
         po.own_construction = c
+        po.own_delay = od
         g, t_own = _grid(po, src)
         parts = []
         for (ao, _, bearing), (ab, w, _) in zip(g, ref_grid):
@@ -266,7 +271,7 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
                      "grid": (o["tl_incoherent_db_p90_abs"] or 0.0) <= GATE["grid_p90_db"],
                      "arrivals": (o["gate_share"] if o["gate_share"] is not None else 1.0) >= GATE["arrival_share"]}
         o["passes"] = all(o["gate"].values())
-        rec["own"][c] = o
+        rec["own"][c if od == "normal" else f"{c}_full"] = o
     rec["bellhop_program"] = pb.program
     return rec
 
@@ -276,14 +281,19 @@ def main(argv=None):
     ap.add_argument("--scenarios", default=None)
     ap.add_argument("--engine", default="numpy", choices=("numpy", "cpp"))
     ap.add_argument("--out", default=None)
+    ap.add_argument("--constructions", default="pair,hat", help="own constructions compared (default pair,hat)")
+    ap.add_argument("--own-delay", default="normal", choices=("normal", "full", "both"),
+                    help="the own tracer's propagation.own_delay (both: each; the full rows keyed <construction>_full)")
     args = ap.parse_args(argv)
+    cons = tuple(args.constructions.split(","))
+    delays = ("normal", "full") if args.own_delay == "both" else (args.own_delay,)
     names = args.scenarios.split(",") if args.scenarios else eigenray_scenarios()
     out = []
     for name in names:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                rec = run_scenario(name, args.engine)
+                rec = run_scenario(name, args.engine, constructions=cons, own_delays=delays)
             except Exception as exc:      # a refusal is a result: the scene cannot switch
                 rec = {"scenario": name, "error": f"{type(exc).__name__}: {exc}"}
         out.append(rec)

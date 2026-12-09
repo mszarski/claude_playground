@@ -814,8 +814,7 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
     node = iz.astype(np.int64) * len(rr) + jr
     order = np.argsort(node, kind="stable")
     counts = np.bincount(node[order], minlength=len(rd) * len(rr))
-    cuts = np.cumsum(counts)[:-1]
-    split = [np.split(v[order], cuts) for v in cols]
+    split = _split_nodes(counts, [v[order] for v in cols])
     out = Arrivals(float(frequency), rd, rr, source_depth=float(source_depth))
     for a_iz in range(len(rd)):
         lo, hi = a_iz * len(rr), (a_iz + 1) * len(rr)
@@ -882,11 +881,18 @@ def _assembly_options(construction, frequency, source_depth, reflection_phase, c
             "conjugate": reflection_phase == "legacy_d36"}
 
 
+def _split_nodes(counts, cols):
+    """Each column cut into its nodes' views (`counts` per node, the columns in node order): the views np.split makes,
+    by plain slicing (a third of np.split's time, which turns axes for every piece; measured, sonar-pygu)."""
+    edges = np.concatenate([[0], np.cumsum(counts)]).tolist()
+    lo, hi = edges[:-1], edges[1:]
+    return [[v[a:b] for a, b in zip(lo, hi)] for v in cols]
+
+
 def _unpack(frequency, source_depth, rd, rr, o) -> Arrivals:
     """Arrivals in the run_bellhop layout from the C++ assembly's packed columns (node by node, `counts` per node):
     the split of `_pack`, whose ordering the C++ did."""
-    cuts = np.cumsum(o["counts"])[:-1]
-    split = [np.split(o[k], cuts) for k in ("amplitude", "delay", "launch", "arrival", "n_surface", "n_bottom")]
+    split = _split_nodes(o["counts"], [o[k] for k in ("amplitude", "delay", "launch", "arrival", "n_surface", "n_bottom")])
     out = Arrivals(float(frequency), rd, rr, source_depth=float(source_depth))
     nr = len(rr)
     for a_iz in range(len(rd)):
@@ -1433,7 +1439,7 @@ def transmission_loss(env: OceanEnvironment, frequency: float, source_depth: flo
     """TL (dB re 1 m) of our own tracer on a range-depth receiver grid (opt-in tool, sonar-pygu; tools/own_rays_tl.py):
     {mode: [n_depth, n_range]} for each of `modes` (TL_MODES), from ONE trace of the fan, plus "arrivals" (the
     Arrivals) and "wet" (receivers in the water: between the surface and the bed at their range). Nodes outside the
-    water are NaN. `engine`: "numpy" or "cpp" for the trace (the arrivals are made in NumPy either way).
+    water are NaN. `engine`: "numpy" or "cpp" (the trace, and on "cpp" the arrival assembly too, `assembly_in_cpp`).
     `absorption_db_per_m` (opt-in, 0: none, as Bellhop's TL without a volume-attenuation letter): each arrival loses
     alpha times its path length, taken as c_source times its delay (ours; the path's speed varies by about 1 % in the
     shipped waters, so the loss by about 1 % of itself), as Bellhop's 'T' / 'F' options add a volume attenuation."""
