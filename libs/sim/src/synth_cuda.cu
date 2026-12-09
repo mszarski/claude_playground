@@ -196,6 +196,7 @@ __global__ void synth_accumulate_tiles_parallel_kernel(SynthParams params, const
   __shared__ std::int64_t s_kf[P];
   __shared__ int s_nsel;
   __shared__ std::int64_t s_next;
+  __shared__ std::int64_t s_span[2];
 
   for (std::int64_t i = tid; i < tile_floats; i += kParThreads) s_tile[i] = partial != nullptr ? 0.0F : dst[i];
   const std::int64_t cnt = active_count[ic_local];
@@ -242,17 +243,26 @@ __global__ void synth_accumulate_tiles_parallel_kernel(SynthParams params, const
       for (int w = tid; w < nsel * kWords; w += kParThreads) {
         words[w] = reinterpret_cast<const double*>(&chan_pairs[s_sel[w / kWords]])[w % kWords];
       }
-      for (std::int64_t i = tid; i < static_cast<std::int64_t>(nsel) * row; i += kParThreads) s_rows[i] = 0.0F;
       __syncthreads();
       if (tid == 0) {
         s_nb[0] = 0;
+        std::int64_t lo = tile_n1, hi = tile_n0;
         for (int j = 0; j < nsel; ++j) {
           const PreparedSynthPair& q = s_pairs[j];
           const std::int64_t ov_first = q.n_first > tile_n0 ? q.n_first : tile_n0;
           const std::int64_t ov_last = q.n_last < tile_n1 ? q.n_last : tile_n1;
           s_kf[j] = (ov_first - q.n_first) / block;
           s_nb[j + 1] = s_nb[j] + ((ov_last - q.n_first) / block - s_kf[j] + 1);
+          lo = ov_first < lo ? ov_first : lo;
+          hi = ov_last > hi ? ov_last : hi;
         }
+        s_span[0] = (lo - tile_n0) * stride;            // the samples this round's pairs reach (sonar-7n1z round 3):
+        s_span[1] = (hi - tile_n0 + 1) * stride;        // only they are zeroed and added, not the whole tile
+      }
+      __syncthreads();
+      const std::int64_t span_lo = s_span[0], span_n = s_span[1] - s_span[0];
+      for (std::int64_t i = tid; i < static_cast<std::int64_t>(nsel) * span_n; i += kParThreads) {
+        s_rows[(i / span_n) * row + span_lo + i % span_n] = 0.0F;
       }
       __syncthreads();
       const std::int64_t items = s_nb[nsel];
@@ -263,7 +273,7 @@ __global__ void synth_accumulate_tiles_parallel_kernel(SynthParams params, const
                                          u_flat_lo, u_flat_hi, s_rows + j * row);
       }
       __syncthreads();
-      for (std::int64_t i = tid; i < tile_floats; i += kParThreads) {
+      for (std::int64_t i = span_lo + tid; i < span_lo + span_n; i += kParThreads) {
         float v = s_tile[i];
         for (int j = 0; j < nsel; ++j) {
           const float c = s_rows[j * row + i];
@@ -473,12 +483,13 @@ void envelope_vmax(const SynthParams& params, double& vmax_flat, double& vmax_ba
   }
 }
 
-/// GPUSONAR_SYNTH_KERNEL: "ordered" (the one-pair-at-a-time kernel of before), "rows" (round 1: pairs at once into
-/// float rows) or, by default, "fixed" (round 2: fixed-point accumulation).
+/// GPUSONAR_SYNTH_KERNEL: "ordered" (the one-pair-at-a-time kernel of before), "fixed" (round 2: fixed-point
+/// accumulation; measured slower on the A10G: survey 22.4 s against 13.9 s a ping, mesh 7.0 s against 4.1 s) or, by
+/// default, "rows" (pairs at once into float rows; round 3: only the span the round's pairs reach is zeroed and added).
 std::string stage_b_kernel() {
   const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
   const std::string k = v == nullptr ? "" : std::string(v);
-  return (k == "ordered" || k == "rows") ? k : "fixed";
+  return (k == "ordered" || k == "fixed") ? k : "rows";
 }
 bool ordered_kernel_asked() { return stage_b_kernel() == "ordered"; }
 

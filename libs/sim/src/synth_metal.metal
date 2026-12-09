@@ -746,6 +746,7 @@ kernel void synth_accumulate_tiles_parallel_kernel(constant MetalSynthParams& pa
   threadgroup long s_kf[8];
   threadgroup int s_nsel;
   threadgroup long s_next;
+  threadgroup long s_span[2];
 
   for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) s_tile[i] = segmented ? 0.0f : dst[i];
   const long cnt = long(active_count[ic_local]);
@@ -789,16 +790,25 @@ kernel void synth_accumulate_tiles_parallel_kernel(constant MetalSynthParams& pa
     const int nsel = s_nsel;
     if (nsel > 0) {
       if (tid_i < nsel) s_pairs[tid_i] = chan_pairs[s_sel[tid_i]];
-      for (long i = long(tid_i); i < long(nsel) * row; i += long(kThreads)) s_rows[i] = 0.0f;
       threadgroup_barrier(mem_flags::mem_threadgroup);
       if (tid_i == 0) {
         s_nb[0] = 0;
+        long lo = tile_n1, hi = tile_n0;
         for (int j = 0; j < nsel; ++j) {
           const long ov_first = max(s_pairs[j].n_first, tile_n0);
           const long ov_last = min(s_pairs[j].n_last, tile_n1);
           s_kf[j] = (ov_first - s_pairs[j].n_first) / step_block;
           s_nb[j + 1] = s_nb[j] + ((ov_last - s_pairs[j].n_first) / step_block - s_kf[j] + 1);
+          lo = min(lo, ov_first);
+          hi = max(hi, ov_last);
         }
+        s_span[0] = (lo - tile_n0) * stride;      // round 3: only the span the round's pairs reach
+        s_span[1] = (hi - tile_n0 + 1) * stride;
+      }
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      const long span_lo = s_span[0], span_n = s_span[1] - s_span[0];
+      for (long i = long(tid_i); i < long(nsel) * span_n; i += long(kThreads)) {
+        s_rows[(i / span_n) * row + span_lo + i % span_n] = 0.0f;
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);
       const long items = s_nb[nsel];
@@ -814,7 +824,7 @@ kernel void synth_accumulate_tiles_parallel_kernel(constant MetalSynthParams& pa
         }
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);
-      for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) {
+      for (long i = span_lo + long(tid_i); i < span_lo + span_n; i += long(kThreads)) {
         float v = s_tile[i];
         for (int j = 0; j < nsel; ++j) {
           const float c = s_rows[long(j) * row + i];
