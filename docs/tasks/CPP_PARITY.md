@@ -142,8 +142,65 @@ indices across static, moving, Lambert, normals, exact-Doppler and target-sound-
 (the reference); the two engines agree to the pairing's own tolerance (`rtol` 1e-12). No record moves (identical
 rows in identical order into the same kernel).
 
-Timing (`per_path_two_way`, the ImageSource + TimeSpread + sphere + cylinder scene of `test_timespread.py`, one
-thread): see the table in section 3.2.
+Timing (`per_path_two_way` alone, the ImageSource + TimeSpread + sphere + cylinder scene of `test_timespread.py`, one
+thread, ours): the loop it replaces cost 0.22 s at image order 3 (35 rays, 1,225 pairs) and 1.6 s at order 10 (105
+rays, 6,135 pairing calls); on the shipped windy scene `flank_trial_sea_state_bubble` it was 0.16 s of a 274 s ping,
+so this is a parity step more than a speed step.
+
+### 3.2 `ComponentSum.add` in C++ (`sim/reverb_bistatic.py` -> `libs/sim/src/reverb_components.cpp`)
+
+The reverberation power over relief and over a flat boundary accumulates each cell's power into (component, time bin)
+tables with `ComponentSum.add`: 112,896 calls in one ping of `flank_target_1km_realenv`. On the C++ engine its sums are
+`sim_component_sum_add`: every `numpy.bincount` sum (each bin's weights added to 0.0 in input order, then that sum
+added to the table) is made the same way, so the tables are NumPy's to the bit (`tests/python/test_reverb_components_cpp.py`:
+with and without Doppler bins, growing tables, a Doppler variance, NaN, zero and negative powers, times outside the
+window; and a replay of 3,000 calls captured from the twin). The NumPy code stays the reference (`engine="numpy"`).
+The twin's record is unchanged: SHA-256 `f22c67c4...de823` before and after. Measured (one thread, shared machine):
+`add` 27.6 s -> 5.0 s a ping; the replayed calls 0.685 s -> 0.171 s (4.0x).
+
+### 3.3 Mesh physical optics and SBR on CUDA (`libs/sim/src/mesh_cuda.cu`)
+
+`MeshBvh::po_evaluate` and `sbr_evaluate` again for the device: one thread a facet or a ray tube, the LBVH traversal,
+Moller-Trumbore and the planar-triangle phase integral in the host's order of operations, double precision. Reached by
+`core.sim_mesh_po_evaluate` / `sim_mesh_sbr_evaluate(backend=core.Backend.Cuda)`; the simulator runs them on CUDA when
+the ping runs on CUDA (`mesh_targets.set_device_for_ping`; `GPUSONAR_MESH_BACKEND=host` keeps them on the host). Held
+to the host by `tests/python/test_mesh_cuda.py` (points 1e-9 m; amplitudes 1e-9 of the largest but for at most 0.1 %
+of facets, edge-grazing occlusion decisions; the coherent sum 1e-6 relative): passed on an A10G. No Metal version (the
+kernels need double precision): Metal pings keep the host kernels.
+
+### 3.4 The CUDA echo kernel fills the device (`libs/sim/src/synth_cuda.cu`; Metal mirrored in source)
+
+The owner, 2026-12-09: "make GPU as fast as possible (cuda and metal), by default. no need for bit for bit." The
+default Stage B runs up to 16 pairs of a (tile, channel) at once, each into its own row, and adds the rows into the tile
+sample by sample in path order; only pairs overlapping the tile are loaded; a channel's pairs are cut into path-order
+segments when tiles x channels blocks do not fill the device (8 a multiprocessor), each summed into a zeroed partial
+tile and added in segment order; pairs a batch come from a third of free device memory. Deterministic run to run (no
+atomics). With one segment the record is the ordered kernel's to the bit; with segments the float32 sums are regrouped.
+`GPUSONAR_SYNTH_KERNEL=ordered` keeps the one-pair-at-a-time kernel for checking. Metal: the same structure in
+`synth_metal.metal` / `synth_metal.mm` (8 passband or 4 baseband pairs at once in 32 KB of threadgroup memory; segments
+cut from the batch's path count): written, never compiled or run on Apple hardware (it passes the host C++14 syntax
+check only).
+
+Measured on an A10G (per-ping wall, ordered kernel -> new default, mean GPU utilisation; `tools/sim_stage_timing.py`
+in `GPUSONAR_JOB=simtiming`, ours):
+
+| scene | ordered kernel | new default |
+| --- | --- | --- |
+| `sas_minsas_speckle` (390 k points) | 12.5-16.8 s (61 %) | 4.2-4.3 s (46 %) |
+| `sas_minsas_survey` (6.2 M points, dense bed) | 62.6-64.0 s (51 %) | 40.6-41.6 s (27 %) |
+| `fls_120k_mesh_shipwreck` | 15.8-20.1 s (79 %) | 4.0-4.2 s (80 %) |
+| `flank_patrol` | 7.4-10.8 s (71 %) | 5.6-7.2 s (68 %) |
+| `fls_120k_transit` | 4.8-4.9 s (69 %) | 2.8-3.0 s (52 %) |
+
+Host against device on a dense bed (`tests/python/test_synth_device_drift.py`, A10G): both add float32 terms, in a
+different grouping. Bound (ours): a random walk of roundings, |device - host| <= 8 u sqrt(N) RMS_local (u = 2^-24, N the
+pairs that overlap a sample). Measured: `sas_minsas_speckle`, N = 26,396: 1.48e-5 of the local RMS (bound 7.75e-5),
+4.61e-6 of the peak; `sas_minsas_survey`, N = 109,490: 4.55e-5 (bound 1.58e-4), 5.79e-6 of the peak. The existing
+host-vs-CUDA bounds of the suite are unchanged and pass (`Synth|Paths` ctest, `test_sim.py`, `test_sim_cpp.py`,
+`test_refraction_device.py`, `test_sampled_engine.py`, `test_hfm_reseed.py` on the A10G).
+
+On the survey the kernel is no longer the wall: at 41 s a ping with the device 27 % busy, about three quarters of a
+ping is host work on 6.2 M static points (scene evaluation, shadow tests, beam floor, pairing, transfers).
 
 ## 4. What other agents of wave 10 owe in C++
 
