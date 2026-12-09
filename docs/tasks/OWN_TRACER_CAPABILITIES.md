@@ -204,6 +204,42 @@ Detection SNR on a reduced run (2 pings, one row, `tools/flank_12km_study.py`'s 
 sonar-pygu): `flank_12km` 26.53 dB median (27.03, 26.03), `flank_12km_gaussbeam` 26.42 dB (-0.11 dB), `flank_12km_txpattern`
 25.90 dB (-0.62 dB); all detected on 2 of 2 pings. Seven minutes a scene on one core.
 
+## own_delay: full (opt-in, for the owner's decision)
+
+`propagation.own_delay: full` adds to a hat beam's delay at a receiver off its axis the tangential second-order terms of
+the travel time's Hessian (`own_rays._tangential_second_order`; ours). The default `normal` is unchanged. With `full` the
+joining of beams into arrivals can change, so the two settings were compared node by node, never arrival by arrival
+(`tools/own_delay_full_compare.py`, the C++ engine, 2026-12-09; ours): coherent and incoherent TL per wet grid node,
+the first-arrival delay per node (the earliest arrival within 20 dB of the node's strongest), and the one-way level and
+first-arrival delay at each scene's target. 27 of the 41 `eigenray` scenes the harness lists do not change at all
+(no change on any node: the terms need a sound-speed gradient). The other 14, worst first by the 90th percentile of |coherent change|:
+
+| Scene | coherent TL p90 / median / max (dB) | incoherent p90 / max (dB) | first arrival median / max (s) | nodes whose arrival count changed | target incoherent / coherent (dB), first arrival (s) |
+| --- | --- | --- | --- | --- | --- |
+| `flank_env_summer_mud_60m_spline` | 6.77 / 1.29 / 30.5 | 0.079 / 1.38 | 6.4e-05 / 1.9e-02 | 1401 of 5077 | -0.0003 / -1.00, -1.2e-03 |
+| `fjord_static_trial_2row` | 0.59 / 0.085 / 4.76 | 0.0007 / 0.14 | 4.9e-08 / 1.8e-04 | 50 of 1846 | -0.000002 / -0.0003, -5e-12 |
+| `flank_deep_chen_millero` | 0.043 / 0.0043 / 2.82 | 0.0003 / 0.0025 | 1.9e-09 / 6.9e-08 | 3236 of 9519 | +0.00002 / -0.070, +2.5e-10 |
+| `ssp_thermocline_static_trial_3row` | 0.038 / 0.0017 / 0.86 | 0.0003 / 0.0087 | 6.6e-09 / 1.1e-02 | 20 of 2475 | -0.000004 / -0.024, -4.5e-10 |
+| `flank_env_summer_mud_60m` | 0.037 / 0.0014 / 2.64 | 0.0006 / 0.12 | 8.7e-10 / 7.1e-06 | 112 of 5077 | -0.0000 / +0.00001, +7e-12 |
+| `flank_12km_ocean_front` | 0.024 / 0.0004 / 1.14 | 0.000003 / 0.0049 | 7.9e-11 / 5.1e-06 | 18 of 5052 | -0.0000 / -0.0024, -1.7e-10 |
+| `flank_passive_moving_ships_realenv` | 0.019 / 0.0004 / 1.19 | 0.00003 / 0.022 | 2.7e-10 / 1.5e-02 | 254 of 8824 | (no target) |
+| `fjord_testauv_trial_1row` | 0.0054 / 0.0005 / 0.19 | 0.00002 / 0.0006 | 1.3e-10 / 5.1e-07 | 0 of 1786 | -0.00002 / -0.015, +5e-10 |
+| `ssp_front_static_trial_2row` | 0.0044 / 0.0013 / 0.059 | 0.00001 / 0.0003 | 2.7e-09 / 4.6e-08 | 1 of 2475 | -0.000005 / +0.0007, -6e-11 |
+| `asiaex_dahl_2004_realenv` | 0.0043 / 0.0004 / 0.32 | 0.000003 / 0.00003 | 2e-12 / 1.1e-08 | 3684 of 12458 | (no target) |
+| `flank_env_deep_silt_1000m` | 0.0035 / 0.0005 / 0.42 | 0.000001 / 0.0034 | 8.8e-10 / 4.3e-08 | 1415 of 13651 | +0.0000001 / +0.00003, -6e-10 |
+| `flank_env_winter_sand_200m` | 0.0012 / 0.0002 / 0.033 | 0.000001 / 0.000004 | 3.3e-11 / 2.8e-09 | 0 of 11273 | +0.0000006 / +0.0004, +5e-11 |
+| `fjord_static_trial_3row` | 0.0011 / 0.0001 / 0.015 | 0.0000002 / 0.000002 | 1.1e-10 / 7.3e-10 | 0 of 1592 | +0.000000001 / -0.00002, -3e-12 |
+| `ssp_front_testauv_trial_1row` | 0.0004 / 0.0001 / 0.014 | 0.000001 / 0.000002 | 8.5e-12 / 1.6e-09 | 0 of 725 | -0.000001 / -0.0005, -5e-12 |
+
+Reading it: the incoherent level moves by thousandths of a dB except on the spline twin (p90 0.08 dB); the coherent
+level moves where arrivals interfere (a node next to a null swings by tens of dB for a small phase change). The
+first-arrival changes of milliseconds (spline twin, thermocline, passing ships) are most likely a weak early arrival
+crossing the 20 dB floor on one setting and not the other rather than one arrival moving that far (the medians are 1e-12
+to 6e-05 s); this was not checked arrival by arrival.
+`flank_env_summer_mud_60m_spline` is the only scene where `full` matters: its 32 fine c-linear layers a knot interval
+carry the spline's curvature, which the tangential terms see. Bellhop parity with and without `full`
+(`tools/own_rays_vs_bellhop.py --constructions hat --own-delay both`): run on the GPU job box; the table is owed.
+
 ## Shared with own_rays3d
 
 Signatures kept stable for the 3-D tracer (`own_rays3d.py`, agent `rays3d`), all in `python/gpusonar/sim/own_rays.py`:
@@ -225,10 +261,40 @@ Signatures kept stable for the 3-D tracer (`own_rays3d.py`, agent `rays3d`), all
 
 The trace (all options, including the surface tables, range-dependent geoacoustics, the n2-linear / spline / PCHIP
 profiles as fine layers and the plane-wave p-q solution) runs on both engines, held equal to 1e-9 relative
-(`test_own_rays_boundaries.py::test_the_cpp_engine_equals_numpy_on_the_new_options`). The Gaussian-beam sums run in C++
-with OpenMP over ranges when the trace came from the C++ engine (`gauss_beams`), equal to NumPy to 1e-9. The default hat construction's sums also run in C++ (the same function, hat
-mode), the default on the C++ engine since the owner's decision of 2026-12-09 (bit for bit not required): equal to
-NumPy, the reference, to 5.6e-12 relative (held at 1e-9); `GPUSONAR_OWN_HAT_NUMPY=1` selects the NumPy sums. Still NumPy on both engines: the pair and paraxial
-(Cerveny) constructions, the image-beam set-up, `_pack`, the TL accumulation (vectorised with bincounts), the profile
-resampling and the table set-up. Not built: a batched entry point tracing many bearing sectors in one call. A CUDA version would pay only for
-the beam sums of very large grids; not built.
+(`test_own_rays_boundaries.py::test_the_cpp_engine_equals_numpy_on_the_new_options`). Since wave 10 (sonar-pygu, the owner, 2026-12-09: "make it all faster and equivalent between cpp and
+python") the whole arrival assembly of a C++ trace runs in C++ (`libs/sim/src/own_rays.cpp` `assemble`): the image beams
+at the surface and the bed, the hat, Gaussian and paraxial (Cerveny) sums with OpenMP over ranges, the pair
+construction, the opt-in `own_delay: full` term and `_pack`'s node ordering. NumPy stays the reference; held by
+`tests/python/test_own_rays_cpp_assembly.py` at 1e-9 relative in amplitude and 1e-10 s in delay, node by node and
+arrival by arrival (measured: hat and Gaussian 5.6e-12, paraxial 2.5e-11, pair bit for bit, 3.1e-16 with a source
+pattern). On the 41 `eigenray` scenes the tool list finds, the C++ assembly against the NumPy assembly of the same C++
+trace: the same arrival counts and bounce counts on every node, largest relative amplitude difference 2.23e-10
+(`flank_env_deep_silt_1000m`), largest delay difference 7.1e-15 s (the previous C++ hat sums: 2.2e-10 on the 35 scenes).
+`GPUSONAR_OWN_HAT_NUMPY=1` selects the NumPy assembly for every construction.
+
+One bearing sector is one C++ call (`sim_own_rays_sectors`: trace and assembly, `OwnRaysProvider.arrivals_for`), and many
+sectors are one call with OpenMP over the sectors (`own_rays.prefetch_arrivals`, `sector_arrivals_batch`; the loops
+inside a sector then run on its thread): the eigenray tier's sector loop over a 3-D bathymetry or ocean
+(`BellhopProvider.eigenrays` calls `prefetch_sectors` with every sector it needs) and reverberation over relief
+(`reverb_relief.directional_power`, `PREFETCH_SECTORS` = 8 bearings a call). Batched and one by one give the same
+arrivals, eigenrays and reverberation power bit for bit (the same code runs each sector alone; tests in the same file).
+Still NumPy: the medium and bottom tables (`Medium`, `BottomTable`), the profile resampling, the cut of the packed
+columns into the `Arrivals` lists (plain slicing, a third of `np.split`'s time) and the TL accumulation. A CUDA version
+would pay only for the beam sums of very large grids; not built.
+
+Timing, one ping, `tools/sim_stage_timing.py --pings 1 --engine cpp`, the host backend, before (the merge of the
+previous package with `pkg/w10-int`, bf343ed) and after on this shared 4-core machine (other agents running; ours,
+2026-12-09). The record of every scene is the same bit for bit before and after (the same SHA-256 of the samples).
+
+| Scene | threads | wall before -> after (s) | the tracer's part before -> after (s) |
+| --- | --- | --- | --- |
+| `flank_target_1km_realenv` (relief twin, 394 sectors) | 1 | 244.8 -> 179.6 | reverberation set-up 227.2 -> 162.3 (of which trace and assembly 120.6, the `Arrivals` cut 1.2) |
+| `flank_target_1km_realenv` | 4 | 144.5 -> 112.6 | 139.4 -> 107.2 (trace and assembly 60.1) |
+| `flank_seamount_3d_opening_nx2d` | 1 | 6.86 -> 6.18 | paths 4.17 -> 2.42 |
+| `flank_seamount_3d_opening_nx2d` | 4 | 6.60 -> 7.61 | paths 2.65 -> 2.18 (the wall rose in the receiver-noise stage, 3.39 -> 4.46 s, not touched here: machine load) |
+| `flank_12km` | 1 | 151.7 -> 143.5 | paths 5.04 -> 4.88 (the ping is echo synthesis, 138 -> 132 s, not the tracer) |
+| `flank_12km` | 4 | 80.7 -> 75.5 | paths 4.21 -> 3.87 |
+
+What remains in the relief twin's reverberation set-up after this (one core): the C++ traces themselves, 120.6 s
+(394 sectors, about 0.3 s each); `reverb_bistatic.ComponentSum.add` and the rest of the `directional_power` loop, about
+37 s (agent `cpp`'s); the eigenray lookups 3.0 s.

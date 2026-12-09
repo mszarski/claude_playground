@@ -168,3 +168,29 @@ def test_the_numpy_switch_still_selects_the_numpy_assembly(monkeypatch):
     _, provs = _sector_providers()
     assert orr.prefetch_arrivals(provs, [30.0]) == 0
     assert os.environ["GPUSONAR_OWN_HAT_NUMPY"] == "1"
+
+
+@pytest.mark.parametrize("separation", [0.0, 300.0])
+def test_reverberation_over_relief_batches_its_sectors_with_the_same_power(monkeypatch, separation):
+    """Reverberation over relief (`reverb_relief.directional_power`, the fan of sector providers) makes its sectors
+    PREFETCH_SECTORS bearings at a time in one C++ call: the power, directions and elevation bins are those of the
+    sectors made one by one (bit for bit), monostatic and bistatic (the transmitter's own bearing bins)."""
+    from gpusonar.sim import bathymetry, reverb_relief
+    prov = make_provider("eigenray", 1500.0, {
+        "environment": {"depth": 60.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+        "frequency": 2000.0, "max_range": 900.0, "range_step": 25.0, "depth_step": 2.0, "paths": "own", "own_rays": 301},
+        engine="cpp")
+    bed = bathymetry.plane(60.0, (0.02, -0.01))
+    rx, tx = np.array([0.0, 0.0, 20.0]), np.array([separation, 0.0, 25.0])
+    times = np.arange(0.05, 1.0, 0.01)
+    az = (np.arange(18) + 0.5) * 2.0 * np.pi / 18
+    calls = []
+    real = orr.prefetch_arrivals
+    monkeypatch.setattr(orr, "prefetch_arrivals", lambda p, d: calls.append(len(p)) or real(p, d))
+    batched = reverb_relief.directional_power(prov, tx, rx, bed, times, az, frequency=2000.0)
+    assert calls and max(calls) >= reverb_relief.PREFETCH_SECTORS
+    monkeypatch.setattr(orr.OwnRaysProvider, "prefetch_sectors", lambda self, p, d: 0)
+    single = reverb_relief.directional_power(prov, tx, rx, bed, times, az, frequency=2000.0)
+    assert batched["power"].sum() > 0.0
+    for key in ("power", "direction", "doppler", "elevation_bin"):
+        assert np.array_equal(batched[key], single[key]), key
