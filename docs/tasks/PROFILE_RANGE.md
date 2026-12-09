@@ -537,3 +537,21 @@ range (Boston summer -0.43 %: -35 m at 8 km), the receive window's sample count,
 range does not depend on the record's speed (the table maps the time with the speed it was measured with). Tests:
 `tests/python/test_record_speed_at_array.py`. Measured before -> after: the GPU job lines in the package report.
 
+Measured (A10G, ff7df39 against 9bacc68, the 12 km site study at 8 and 12 km, on-bearing strongest / in-gate, m):
+
+| case | km | mapping | before -> after (on-bearing) | in gate before -> after |
+| --- | --- | --- | --- | --- |
+| Boston summer | 12 / 8 | flat | +296 -> +243 / +203 -> +168 | 0 -> 0 |
+| Denmark Strait summer | 8 | flat | +206 -> +84 (the other family no longer strongest) | 0 -> 0 |
+| Denmark Strait summer | 12 | flat | +26 -> +34 | +23 -> +51 (3/6 -> 2/6) |
+| Boston winter | 12 / 8 | flat | -14 -> -2 / -13 -> -5 | 6/6 |
+| deep silt | 12 / 8 | flat | +300 -> +292 / +329 -> +324 | 0 -> 0 |
+| Denmark Strait winter, Iceland-Faroe winter, Gulf of Lion winter | 8, 12 | flat | -11...-7 -> -6...-4 | 6/6 |
+| Denmark Strait summer | 8 | mapped | +126 -> -2 (on-bearing family flip; in gate -3 -> -3) | 6/6 |
+| Levantine summer, Sydney summer, Iceland-Faroe summer, Denmark Strait summer | 12 | mapped | -8 -> -4, +2 -> +5, -8 -> -6, -23 -> -22 | 6/6 |
+| every other row (Boston summer mapped included) | 8, 12 | both | within 0.5 m | unchanged |
+
+The flat ranges moved by the speed ratio as predicted (Boston summer -35 m at 8 km, -53 m at 12 km); the mapped ranges
+stayed put to within 4 m (the record's speed cancels in the mapping), the one large mapped change being the on-bearing
+detection switching family at Denmark Strait 8 km (its in-gate detection unchanged at -3 m).
+
