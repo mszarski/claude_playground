@@ -130,7 +130,8 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "normal", "size", "leg_m", "leg", "height_m", "height", "angle_deg", "edge_m", "edge", "boresight", "apex", "radius_m",
     "n_azimuth", "axis", "radius_bottom_m", "radius_top_m", "length_m", "beam_m", "depth_m", "deckhouse", "cargo_hold",
     "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow",
-    "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position")   # sonar-r6hk
+    "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position",   # sonar-r6hk
+    "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg")           # opt-in edge diffraction (sonar-r6hk)
 SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")
 SCENE_RIPPLES = ("amplitude", "wavelength", "direction_deg")
@@ -165,6 +166,7 @@ WAVEFORM_SEGMENT = ("kind", "frequency", "frequencies", "f_start", "f_stop", "du
 RECEIVE = ("kind", "sample_rate", "adc_bits", "adc_full_scale", "board_size", "gain_db", "sensitivity_db",
            # refused by sonar.py with where the model is (NOT_SIMULATED_RECEIVE_KEYS): known here so that its message shows
            "highpass_corner_hz", "bandpass_hz")
+SELF_NOISE = ("noise_figure_db", "efficiency", "temperature_k", "level_db", "reference_source_level_db")   # sonar-lhd7
 RECEIVE_WINDOW = ("range",)
 RECEIVE_TVG = ("time", "gain_db")
 RECEIVE_GAIN_RAMP = ("model", "ramp_us", "start_db", "start_us")
@@ -196,7 +198,7 @@ def sonar_schema() -> dict:
                       beams=Delegated("transmit_beams.py validate: a beam's unknown keys are refused"),
                       schedule=Delegated("transmit_beams.py _coded_schedule: CODED_KEYS"),
                       direct_path=Delegated("sim/sources.py direct_path_config: unknown keys are refused")),
-        receive=keys(*RECEIVE, window=window, tvg=keys(*RECEIVE_TVG), gain_ramp=keys(*RECEIVE_GAIN_RAMP),
+        receive=keys(*RECEIVE, self_noise=keys(*SELF_NOISE), window=window, tvg=keys(*RECEIVE_TVG), gain_ramp=keys(*RECEIVE_GAIN_RAMP),
                      boards=Each(keys(*RECEIVE_BOARD)), mux=keys(groups=Each(keys("first", "count"))),
                      reference=keys(*RECEIVE_REFERENCE),
                      overload=Delegated("sim/receiver.py overload_config: OVERLOAD_KEYS, STAGE_KEYS, gain_switch"),
@@ -278,7 +280,7 @@ def scenario_schema() -> dict:
                       raster=keys("x", "y"), pose_ticks=tick),
         target_pose_ticks=MapOf(tick),
         pings=keys(*PINGS, cross_ping=Delegated("sonar.py check_cross_ping: CROSS_PING_KEYS")),
-        receiver=keys(*RECEIVER, ambient_noise=keys(*AMBIENT_NOISE, statistics=keys(*AMBIENT_STATISTICS))),
+        receiver=keys(*RECEIVER, self_noise=keys(*SELF_NOISE), ambient_noise=keys(*AMBIENT_NOISE, statistics=keys(*AMBIENT_STATISTICS))),
         synthesis=keys(*SYNTHESIS),
         truth=FREE,
     )
