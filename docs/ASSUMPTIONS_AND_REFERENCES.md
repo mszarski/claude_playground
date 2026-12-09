@@ -225,8 +225,10 @@ Anyone reading the reference books/papers alongside the code **must not "fix" th
   and ks copied but unused) and sets the facet rms to Rt50 x `roughness_rt50_to_rms` = 0.354 (a sinusoid's rms;
   `ours, unconfirmed`: the paper gives no rms and no relation; bracket 0.20-0.5). No shipped scene sets it. Coated or
   slimed hulls lose under 2.2 dB of glint below 750 kHz; medium or heavy calcareous fouling removes the coherent
-  return at 330 kHz and above. Roughness does not reach SBR multi-bounce returns, which carry the in-scene hull level
-  (`docs/tasks/SAS_IMAGE_QUALITY.md` section 12). The four other documents of 2026-12-09 (SERDP MR-2231, Urick and
+  return at 330 kHz and above. By default roughness does not reach SBR multi-bounce returns, which carry the in-scene
+  hull level; opt-in `roughness_bounces: all` applies the same factor at every bounce (the product over bounces is
+  `ours`; NumPy, C++, CUDA), and then heavy fouling leaves the hull to its unsourced diffuse layer
+  (`docs/tasks/SAS_IMAGE_QUALITY.md` sections 12 and 12.1). The four other documents of 2026-12-09 (SERDP MR-2231, Urick and
   Pryce 1956, Kim et al. 2010, the cover of Blondel 2009) give no roughness and no diffuse strength for a man-made
   surface: the diffuse placeholders stay `ours, unconfirmed` (`docs/references/`).
 - **Planning target classes (`configs/builds/targets/reference_classes.yaml`, `unconfirmed` / `ours`):** Every target strength, depth band, and speed range in `reference_classes.yaml` is explicitly marked `status: assumed` (`unconfirmed` placeholder awaiting owner question Q7):
