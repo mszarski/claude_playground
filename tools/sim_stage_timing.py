@@ -20,7 +20,7 @@ tools/doppler_tone_eval.py --set). `--json FILE` writes the timings, the per-pin
 settings. `--digest` prints a SHA-256 of each record's samples (to compare two trees' records bit for bit).
 `--check-off` simulates again with the timers off and says whether the records are bit for bit the same.
 `--leg-pings N` keeps a track scene's first leg, cut to N pings (SAS scenes: `--pings` does not cut a track).
-`--synth-kernel parallel|ordered` picks the CUDA echo kernel's Stage B (sonar-7n1z; GPUSONAR_SYNTH_KERNEL).
+`--synth-kernel rows|ordered|fixed|lanes` picks the CUDA echo kernel's Stage B (sonar-7n1z; GPUSONAR_SYNTH_KERNEL).
 """
 from __future__ import annotations
 
@@ -93,9 +93,10 @@ def main(argv=None) -> int:
     ap.add_argument("--check-off", action="store_true", help="simulate again with the timers off and compare the records")
     ap.add_argument("--leg-pings", type=int, help="a scene with platform legs (SAS tracks): keep the first leg only, cut "
                     "to this many pings (--pings does not cut a track)")
-    ap.add_argument("--synth-kernel", choices=["parallel", "ordered"],
-                    help="the CUDA echo kernel's Stage B (sonar-7n1z): parallel (the default) or ordered (the one-pair-"
-                    "at-a-time kernel of before, kept for checking); sets GPUSONAR_SYNTH_KERNEL")
+    ap.add_argument("--synth-kernel", choices=["rows", "ordered", "fixed", "lanes"],
+                    help="the CUDA echo kernel's Stage B (sonar-7n1z): rows (the default), ordered (one pair at a "
+                    "time, the kernel of before), fixed (fixed-point sums) or lanes (a partial tile per warp); sets "
+                    "GPUSONAR_SYNTH_KERNEL")
     args = ap.parse_args(argv)
     if args.synth_kernel:
         os.environ["GPUSONAR_SYNTH_KERNEL"] = args.synth_kernel
