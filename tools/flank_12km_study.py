@@ -143,7 +143,7 @@ def worst_first(cases: dict) -> list:
              "pings_on_bearing": res.get("pings_on_bearing"), "median_on_bearing_snr_db": res.get("median_on_bearing_snr_db"),
              "median_on_bearing_range_error_m": res.get("median_on_bearing_range_error_m")}
             for label, by in cases.items() for r, res in by.items()]
-    return sorted(rows, key=lambda x: (order.get(x["role"], 2), x["pings_detected"] if x["pings_detected"] is not None else -1,
+    return sorted(rows, key=lambda x: (order.get(x["role"], 4), x["pings_detected"] if x["pings_detected"] is not None else -1,
                                        x["median_snr_db"] if x["median_snr_db"] is not None else -1e9, x["case"], x["rows"]))
 
 
@@ -389,7 +389,7 @@ def main(argv=None):
     if out_path.exists() and "class_cases" in json.loads(out_path.read_text()):
         R["class_cases"] = json.loads(out_path.read_text())["class_cases"]          # the other half of the file (--classes): kept, as --classes keeps this half
     R["not_run"] = []
-    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith("_wind"))
+    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa")))
     if args.no_envs:
         R["not_run"].append(f"rows {args.rows}: the flank_env_* environments (left out with --no-envs)")
     for rows in (int(x) for x in args.rows.split(",")):
