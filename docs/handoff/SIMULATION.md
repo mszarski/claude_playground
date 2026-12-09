@@ -480,7 +480,7 @@ Keys a larger scenario adds (all read in `run_scenario`; an unknown scene item t
 | `pings: {count, interval, start_ns, transmit}` | `transmit: false` is a passive capture |
 | `platform: {legs \| raster \| motion \| rates, stop_and_go}` | survey legs, a stop-and-go raster, unknown motion, attitude rates during the ping |
 | `synthesis: {beam_floor_db}` | skip paths far down both beam patterns |
-| scene `seafloor` with `synthesis: convolution` | opt-in fast synthesis of the same seabed scatterers (free field only; section 7.2, sonar-43ov) |
+| scene `seafloor` with `synthesis: convolution` | fast synthesis of the same seabed scatterers; the default in SAS-mode scenarios where supported (free field only; section 7.2, sonar-43ov, sonar-lnnh) |
 | `truth`, `unconfirmed`, `description` | carried, not simulated |
 
 **Overrides.** There are three levels, and they compose:
@@ -735,7 +735,10 @@ same to -75 dB (complex correlation 0.9999998), with speckle, grain, shadow and 
 one CPU core for that scene (160.9 s -> 18.9 s), 39.5 s a survey ping on one core. Free field only; its limits and
 the measurements are in `docs/tasks/SAS_IMAGE_QUALITY.md` section 9. Tests: `tests/python/test_fast_seabed.py`,
 `tests/python/test_conv_seabed_cpp.py` (C++ against NumPy), `tests/python/test_conv_seabed_device.py` (CUDA against
-the host C++, GPU job). On an A10G the survey's bed takes 0.4 s a ping on the device and the survey's whole ping
-0.48 s against 14.3 s with the point bed (job log `convgpu2`; section 9.4 has every scene and the accuracy limit:
-a bed patch outside the transmit main lobe differs from the point kernel by about -37 dB of its own energy, -60 dB at
-broadside). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.
+the host C++, GPU job). Since `sonar-lnnh` it is the SAS default (the owner, 2026-12-09): a SAS scenario's seafloor item without
+`synthesis` takes it where the scenario allows (free field, a still Lambert bed, an analytic pulse, no beam plan, clock
+errors, cross-ping echoes, INS pose table or wake curtain), else the point bed with one log line why. Known limit: raw
+element records differ from the point bed's by -58 to -67 dB of a patch's energy off the transmit main lobe (-71 dB at
+broadside), the SAS image by -80 dB or less; set `synthesis: points` for raw off-broadside records. On an A10G the
+survey's ping takes 1.26 s against 14.3 s with the point bed (job logs `convgpu2`, `convgpu8`; section 9.4 of
+`docs/tasks/SAS_IMAGE_QUALITY.md` has every scene). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.

@@ -504,15 +504,33 @@ survey's point bed was 41 s a ping (1.8 h). The device kernel specified in the p
 atomic adds into the trains, batched FFTs; the static bed uploaded once, the cull and shadows on the device) is what
 brings a survey to minutes.
 
-### 9.4 The device kernel, the accuracy limit found and fixed, and the owner's table (`sonar-lnnh`)
+### 9.4 The SAS default, the device kernel, the accuracy limit found and fixed, and the owner's table (`sonar-lnnh`)
 
-Every number `ours`; A10G timings from the GPU job logs named (`convgpu2` at 75c1612, `convgpu4` and `convgpu6` at
-8c00499); record errors on one core of this machine with `tools/sas_synth_cost.py --compare` style runs
+Every number `ours`; A10G timings and images from the GPU job logs named (`convgpu2` at 75c1612; `convgpu4`, `convgpu5`,
+`convgpu6` at 8c00499; `convgpu8` and `convgpu8base` at 2ab0546 and a4dd4b9); record errors on one core of this machine
 (`tests/python/test_fast_seabed.py`).
 
-**Accuracy limit first.** The record error of the convolution bed against the point kernel depends on where a bed
-patch sits in the beam. Measured on the `sas_minsas_speckle` geometry, one ping at x = -5 m with the platform at
-2.176 m/s, a 50 per square metre bed in three patches (error energy over that patch's own record energy):
+**The known limit, first.** The convolution bed's raw element records are not the point bed's off the transmit main
+lobe: with the ramp of this package they differ by -58 to -67 dB of a bed patch's own record energy there (-71 dB at
+broadside); before it (4 knots, first-order ramp; what `convgpu5` imaged) by about -37 dB, and with the two knots of
+section 9.2 by -19 to -25 dB. The SAS image agrees to -80 dB or better either way (below). Anyone using raw
+off-broadside element records should set `synthesis: points`.
+
+**The default (the owner, 2026-12-09: "make the fast seabed the default for sas").** In a SAS-mode scenario (the
+sonar's `mode: sas`) a `type: seafloor` item without `synthesis` takes the convolution bed where the scenario allows it
+(`fast_seabed.unsupported_reason`: the `free_field` tier, no basin reverberation, a still Lambert bed, an analytic
+pulse, no transmit beam plan, no board clock errors, no cross-ping echoes, no INS pose table, no wake curtain) and the
+point bed otherwise, with one log line (`gpusonar.sim.fast_seabed`) naming the bed and why. `synthesis: points` and
+`synthesis: convolution` stay explicit; an explicit `convolution` the scenario cannot take refuses by name. Shipped SAS
+scenes on the convolution bed: `sas_minsas_survey`, `sas_minsas_speckle`, `sas_minsas_boulder_field`,
+`sas_minsas_rocky_ripples`, `sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `wreck_sas`, `minefield_sas`,
+`rail_objects`; on the point bed with the log line: `sas_auv_multipath` (image_source), `sas_auv_thermocline`,
+`sas_auv_thermocline_iso`, `sas_auv_multipath_realenv` (refracted), `buried_objects` (sediment). FLS and long-range
+scenes are untouched: record digests of `seafloor_objects_fls`, `fls_120k_mesh_shipwreck` and `flank_12km` (2 pings
+each, CUDA) are identical before and after (`convgpu8` against `convgpu8base`).
+
+**Record error by where a patch sits in the beam** (the `sas_minsas_speckle` geometry, one ping at x = -5 m, the
+platform at 2.176 m/s, a 50 per square metre bed; error energy over that patch's own record energy):
 
 | bed patch (x, m; broadside at x = -5) | 2 knots, first-order ramp on the constant term (`sonar-43ov`) | 4 knots, same ramp | 4 knots, second-order ramp on the whole polynomial, bins twice as wide (now) |
 | --- | --- | --- | --- |
@@ -521,45 +539,67 @@ patch sits in the beam. Measured on the `sas_minsas_speckle` geometry, one ping 
 | 4 to 8 | -22.7 dB | -36.9 dB | -60.9 dB |
 | 8 to 13 | -19.3 dB | not measured | -58.5 dB |
 
-What the -37 dB was (single scatterers, the point kernel against the exact two-way delay: the point kernel matches
-it; the convolution path's linear delay warp also matches it to 2e-4 rad): inside a time-compression bin the
-remainder of the compression, kappa less the bin's (up to half a bin plus the spread across the 1.07 m array, 2e-5),
-was applied to first order to the amplitude polynomial's constant term only. Two terms were missing: the rest of the
-polynomial (near a pattern null the amplitude changes fast across the band, so the x, x^2, x^3 coefficients are as
-large as the constant one) and the chirp's frequency change across the pulse (the phase of the remainder is
-2 pi kappa (u - T/2) f(u), not f_mid). Now `trains_numpy` and `conv_pair` multiply the whole polynomial by
-exp(-i (theta1 x + theta2 x^2)) to second order (theta1 = 2 pi f_mid kappa T, theta2 = 2 pi B kappa T), so the trains
-are BAND_KNOTS + RAMP_ORDER = 6 and the bins can be twice as wide (KAPPA_BIN_PHASE 0.15 -> 0.3). Single scatterers
-5 to 14 m off broadside, moving: -56.9 to -79.7 dB; the worst (-56.9 dB at 10 m) is the platform-still floor there
-(-57.3 dB: the point kernel's 16 linear knots against our cubic across the band near a null). Two knots still do not
-suffice off broadside (-15 to -29 dB with the new ramp), so the knots stay at four. Cost: 6 trains instead of 4 for
-half as many bins (fewer FFTs, 1.5x the pair atomics); measured on the A10G: owed (job line in the package report).
+What the -37 dB was (single scatterers; the point kernel against the exact two-way delay solved here matches it, and the
+convolution path's linear delay warp matches it to 2e-4 rad): inside a time-compression bin the remainder of the
+compression (kappa less the bin's: up to half a bin plus the spread across the 1.07 m array, 2e-5) was applied to
+first order to the amplitude polynomial's constant term only. Missing: the rest of the polynomial (near a pattern null
+the amplitude changes fast across the band, so the x, x^2 and x^3 coefficients are as large as the constant one) and
+the chirp's frequency change across the pulse (the remainder's phase is 2 pi kappa (u - T/2) f(u), not f_mid). Now the
+whole polynomial is multiplied by exp(-i (theta1 x + theta2 x^2)) to second order (theta1 = 2 pi f_mid kappa T, theta2
+= 2 pi B kappa T): BAND_KNOTS + RAMP_ORDER = 6 trains, bins twice as wide (KAPPA_BIN_PHASE 0.15 -> 0.3). Single
+scatterers 0 to 14 m off broadside, moving: -56.9 to -79.7 dB; the worst (-56.9 dB at 10 m) is the platform-still floor
+there (-57.3 dB). Two knots still fail off broadside (-15 to -29 dB with the new ramp), so the knots stay at four.
+The Metal kernel keeps the first-order ramp until it is ported (`ramp_order: 0` forced in the binding).
 
-**Timing per shipped dense SAS scene, A10G, later-ping wall** (point bed `rows`, the default and reference; convolution
-with 4 knots and the first-order ramp unless marked):
+**Why the image agrees when the record does not** (verified here): `sas_minsas_speckle` at 5 % density, 44 pings,
+host, the first-order ramp: image difference energy -81.7 dB with the gallery's 1.6 beamwidths of aperture and still
+-81.5 dB with 8 beamwidths, so it is not that the aperture leaves the sidelobe pings out. The off-lobe patches carry
+24 to 36 dB less record energy than the broadside one (the table's runs: 9e-5, 5e-6 and 7e-6 against 0.02), and the
+imaging's directivity weighting lowers them further, so their -20 to -37 dB error is -60 to -80 dB of the image's
+energy (`ours`, reasoning on these measurements).
 
-| scene | point bed | convolution | run, point | run, convolution | log |
-| --- | --- | --- | --- | --- | --- |
-| `sas_minsas_survey` (160 pings) | 14.29 s | 0.81 s (2 knots: 0.48 s) | 38 min | 2.2 min | convgpu2, convgpu6 |
-| `sas_minsas_speckle` (44 pings) | 2.23-2.38 s | 0.25 s | 1.7 min | 11 s | convgpu6 |
-| `sas_minsas_boulder_field` (64 pings) | 15.6 s | 0.88 s | 17 min | 56 s | convgpu6 |
-| `sas_minsas_rocky_ripples` (64 pings) | not measured | 0.52 s (2 knots) | | | convgpu2 |
-| `sas_minsas_mesh_shipwreck` (64 pings) | 14.7 s | 4.05 s | 16 min | 4.3 min | convgpu6 |
-| `sas_uhf_mesh_shipwreck` (64 pings) | 137 s | 16.9 s | 2.4 h | 18 min | convgpu6 |
-| `wreck_sas` (80 pings) | 5.9 s | 0.15 s (2 knots) | 7.9 min | 12 s | convgpu6, convgpu2 |
-| `minefield_sas` (80 pings) | not measured | 0.16 s (2 knots) | | | convgpu2 |
-| `rail_objects` (151 pings) | 1.25 s | 0.13 s (2 knots) | 3.1 min | 20 s | convgpu6, convgpu2 |
+**Image level, `tools/conv_bed_image_check.py` on CUDA (`convgpu5`, 4 knots and the first-order ramp)**, first leg in
+full, receiver noise off, the gallery's imaging, 2 cm pixels:
 
-The mesh wrecks' convolution pings are mostly not the bed: on `sas_uhf_mesh_shipwreck` 6.7 s is the point kernel for
-the hull's, mines' and trihedral's own scatterers (96 channels x 375 pulse samples), 3.0 s the mesh physical optics,
-3.2 s the mesh shadow test of the bed (Python cone test before `sonar-lnnh`; C++ since, timing owed) and 3.4 s the bed
-itself (96 elements).
+| quantity | `sas_minsas_survey` (80 pings) point / convolution | `sas_minsas_mesh_shipwreck` (64) | `sas_minsas_speckle` (44) |
+| --- | --- | --- | --- |
+| bare-bed intensity std / mean | 1.916 / 1.916 | 9.876 / 9.874 | 1.233 / 1.233 |
+| amplitude std / mean | 0.966 / 0.966 | 1.292 / 1.292 | 0.604 / 0.604 |
+| median over mean | -5.68 / -5.68 dB | -6.57 / -6.57 dB | -2.33 / -2.33 dB |
+| darkest 10 % of 0.5 m cells over the bed mean (shadows) | -34.05 / -34.05 dB | -41.93 / -41.93 dB | -1.85 / -1.85 dB |
+| objects over the bed mean | hull +12.02, deckhouse +5.49, mast -22.49, cable +29.02, rocks +19.74, cube +23.64 (both) | hull +15.61, mines +13.63 / +22.92, trihedral +47.10 (both) | cube +26.81, cable +18.61, rocks +21.49, pipe +24.23 (both) |
+| bed mean, convolution over point | +0.001 dB | +0.001 dB | +0.001 dB |
+| complex correlation | 0.9999999 | 0.9999999 | 1.0000002 (float32 sums; complex128 since) |
+| difference energy | -79.5 dB | -101.4 dB | -81.9 dB |
+| simulation wall, point / convolution | 1387 / 79 s | 1199 / 382 s | 112 / 12 s |
 
-No shipped scene refused the convolution bed. What it refuses: any tier but `free_field`; moving beds and beds with a
-`model`; analytic records; arbitrary or sampled pulses; element position errors and board clock errors; steered
-transmit lines; coded transmit; basin reverberation. What it does not model: the INS trajectory table, the
-rotation-rate lever-arm velocity, wake curtains and cross-ping echoes for the bed.
+The "bare bed" here is pixels more than 1 m from every non-seafloor scatterer; on the mesh wreck it holds hull
+shadows, hence the large std / mean (the same on both beds). The grain printed in `convgpu5` is wrong on the mesh
+wreck (taken over non-bare pixels; fixed since). The remaining scenes and the second-order ramp: GPU job `convgpu9`
+(owed).
 
-**Image level** (`tools/conv_bed_image_check.py`, the gallery's imaging, receiver noise off): owed from GPU job
-`convgpu5` (4 knots, first-order ramp) and a rerun with the second-order ramp.
+**Timing per shipped dense SAS scene, A10G, later-ping wall** (point bed `rows`; convolution as the default runs it now,
+6 trains, `convgpu8`; earlier forms in brackets):
 
+| scene | path now | point bed | convolution | run, point | run, convolution | log |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_uhf_mesh_shipwreck` (64 pings) | convolution | 137 s | 16.7 s | 2.4 h | 18 min | convgpu6, convgpu8 |
+| `sas_minsas_boulder_field` (64) | convolution | 15.6 s | 1.38 s (4 knots 0.88) | 17 min | 1.5 min | convgpu6, convgpu8 |
+| `sas_minsas_mesh_shipwreck` (64) | convolution | 14.7 s | 3.66 s (4.05) | 16 min | 3.9 min | convgpu6, convgpu8 |
+| `sas_minsas_survey` (160) | convolution | 14.29 s | 1.26 s (0.81; 2 knots 0.48) | 38 min | 3.4 min | convgpu2, convgpu8 |
+| `sas_minsas_rocky_ripples` (64) | convolution | 11.1 s | 1.37 s | 12 min | 1.5 min | convgpu8 |
+| `wreck_sas` (80) | convolution | 5.9 s | 0.33 s | 7.9 min | 27 s | convgpu6, convgpu8 |
+| `minefield_sas` (80) | convolution | 5.3 s | 0.36 s | 7.1 min | 29 s | convgpu8 |
+| `sas_minsas_speckle` (44) | convolution | 2.23-2.38 s | 0.31 s | 1.7 min | 14 s | convgpu6, convgpu8 |
+| `rail_objects` (151) | convolution | 1.25 s | 0.25 s | 3.1 min | 38 s | convgpu6, convgpu8 |
+
+The six trains cost about 1.6x the four-train bed on the device (survey bed 0.76 -> 1.21 s). The mesh wrecks'
+convolution pings are mostly not the bed: on `sas_uhf_mesh_shipwreck` 6.7 s is the point kernel for the hull's, mines'
+and trihedral's own scatterers (211,362 kept paths x 96 channels x 375 pulse samples, 0.88 ns an update), 3.2 s the
+mesh physical optics and 6.0 s the bed (96 elements); the mesh shadow test of the bed went 3.2 -> 0.008 s with the C++
+test (`conv_seabed_mesh_hidden`; minsas wreck 1.20 -> 0.009 s).
+
+What the convolution bed refuses when named: any tier but `free_field`; moving beds and beds with a `model`; analytic
+records; arbitrary or sampled pulses; element position errors and board clock errors; steered transmit lines; coded
+transmit; basin reverberation. What it does not model: the INS trajectory table, the rotation-rate lever-arm velocity,
+wake curtains and cross-ping echoes for the bed (the default falls back to the point bed for these).
