@@ -551,6 +551,12 @@ scatterers 0 to 14 m off broadside, moving: -56.9 to -79.7 dB; the worst (-56.9 
 there (-57.3 dB). Two knots still fail off broadside (-15 to -29 dB with the new ramp), so the knots stay at four.
 The Metal kernel keeps the first-order ramp until it is ported (`ramp_order: 0` forced in the binding).
 
+**Whole records, the default against the point bed** (`tools/sas_synth_cost.py --compare`, CUDA, receiver noise off,
+the scene's first pings; error energy over the point bed's record energy, per ping; `convgpu10` at 876d33c):
+`sas_uhf_mesh_shipwreck` -65.6 dB; `sas_minsas_boulder_field` -70.3, -70.6; `sas_minsas_rocky_ripples` -70.3, -70.5;
+`sas_minsas_mesh_shipwreck` -72.1, -70.6; `sas_minsas_survey` -73.6, -74.3; `sas_minsas_speckle` -78.8, -76.2 dB.
+`wreck_sas`, `minefield_sas`, `rail_objects`: owed (the tool assumed platform legs; fixed).
+
 **Why the image agrees when the record does not** (verified here): `sas_minsas_speckle` at 5 % density, 44 pings,
 host, the first-order ramp: image difference energy -81.7 dB with the gallery's 1.6 beamwidths of aperture and still
 -81.5 dB with 8 beamwidths, so it is not that the aperture leaves the sidelobe pings out. The off-lobe patches carry
@@ -603,3 +609,27 @@ What the convolution bed refuses when named: any tier but `free_field`; moving b
 records; arbitrary or sampled pulses; element position errors and board clock errors; steered transmit lines; coded
 transmit; basin reverberation. What it does not model: the INS trajectory table, the rotation-rate lever-arm velocity,
 wake curtains and cross-ping echoes for the bed (the default falls back to the point bed for these).
+
+### 9.5 Opt-in: the static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`)
+
+The owner, 2026-12-09: "build both as opt-in, bring results back to me". `synthesis.static_scatterers: convolution`
+(default `points`) sends the still, monostatic kept paths of the point list (mesh physical-optics points and diffuse
+layer, Lambert boxes, spheres, cylinders, trihedral SBR points) through the seabed's convolution synthesizer
+(`fast_seabed.add_static_paths`; C++ raw mode: the simulator's final amplitudes, no cull, no Lambert factor; host and
+CUDA). Moving or bistatic paths stay on the point kernel (one log line naming the items); a ping the synthesizer
+cannot take (any tier but `free_field`, basin reverberation, coded transmit, accelerating or pose-table targets,
+analytic records, sampled pulses, steered transmit lines, element position or board clock errors) keeps every
+scatterer on the point kernel (one log line). Nothing is a default.
+
+Record error against the point kernel per item class (`tests/python/test_static_scatterers_conv.py`, the
+`sas_minsas_speckle` sonar, platform moving, one CPU core): box -77.8 dB at broadside, -72.1 dB 6.2 m off broadside;
+sphere -78.4 / -69.8; mesh mine (physical optics, a diffuse layer, two-bounce SBR) -74.8 / -69.5; trihedral (three
+SBR bounces) -79.4 / -74.4 dB. Bounds -70 / -64 dB. The two engines' static synthesis agree to 1.6e-16 of the peak.
+The SBR points are synthesised as the point kernel does (one equivalent point each, its path length), so no class is
+refused for SBR; aspect-dependent amplitudes are evaluated once a ping by both paths.
+
+Wreck timings (A10G) and the image check (`tools/conv_bed_image_check.py --static`): owed from GPU jobs `convgpu13`
+and `convgpu14`. Predicted (`ours`, from the counts): `sas_uhf_mesh_shipwreck` 16.7 s -> about 10 s a ping (its
+point kernel takes 211,362 kept hull, mine and trihedral paths x 96 channels x 375 pulse samples, 6.7 s), the MINSAS
+wreck 3.66 s -> about 2.4 s.
+
