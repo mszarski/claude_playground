@@ -49,6 +49,7 @@ as `image_source` applies them, at the grazing angle of the curved ray where it 
 
 from __future__ import annotations
 
+import contextlib
 import math
 import warnings
 
@@ -767,10 +768,12 @@ class RefractedProvider(EigenrayProvider):
                  arrival_floor_db: float | None = None, max_order_cap: int | None = None,
                  reflection_phase: str = "exp_plus_iwt", frequency: float | None = None, max_turns: int = 2,
                  caustic_clip: float = 10.0, caustic_correction: bool = True, absorption: dict | None = None,
-                 temperature_profile: dict | None = None, walls=None, bottom_slope=None, wall_order=None):
+                 temperature_profile: dict | None = None, walls=None, bottom_slope=None, wall_order=None,
+                 bathymetry=None, bathymetry_step: float = 2.0, bathymetry_tolerance: float = 1.0e-3):
         if walls or bottom_slope is not None or wall_order is not None:
             raise ValueError("refracted: walls and bottom_slope are not carried over to curved paths in phase 1 (sonar-xp9i; "
-                             "docs/tasks/FLS_REFRACTION.md): use image_source for them")
+                             "docs/tasks/FLS_REFRACTION.md): use image_source for them, or `bathymetry` (a plane or any "
+                             "sim/bathymetry.py bed, sonar-mrjd) for a bed that is not level")
         if surface_z not in (0, 0.0, None):
             raise ValueError("refracted: the surface is z = 0 (the profile starts there)")
         if profile is None or "depth" not in profile or "speed" not in profile:
@@ -778,6 +781,7 @@ class RefractedProvider(EigenrayProvider):
         self.engine = engine
         self.sound_speed = float(sound_speed)
         self.profile = LayeredProfile(profile["depth"], profile["speed"], bottom_z)
+        self._profile_spec = {"depth": profile["depth"], "speed": profile["speed"]}
         self.surface_z = None if surface_z is None else 0.0
         self.bottom_z = None if bottom_z is None else float(bottom_z)
         self.max_turns = int(max_turns)
@@ -795,6 +799,7 @@ class RefractedProvider(EigenrayProvider):
         self.order_used = self.max_order
         self.frequency = self._image.frequency
         self._absorption = None
+        self._absorption_inputs = None
         if absorption is not None:
             from .. import acoustics
             model = absorption.get("model", "francois_garrison")
@@ -807,6 +812,26 @@ class RefractedProvider(EigenrayProvider):
                                   for tl, zl in zip(temp, mid)])
             kernel = float(acoustics.absorption(fc, water[0], water[1], water[2], water[3], model))
             self._absorption = (per_layer, kernel)
+            self._absorption_inputs = (model, water, fc, temperature_profile)
+        # A bed that is not level (sonar-mrjd, refraction_bed.py): N x 2-D over each bearing's section. A level bed at the
+        # water depth is the flat tier itself (the code above, unchanged).
+        self.bed = None
+        self.bed_plane = False
+        self.bathymetry_step = float(bathymetry_step)
+        self.bathymetry_tolerance = float(bathymetry_tolerance)
+        self._bed_bounces = True
+        self._profiles = {}
+        if bathymetry is not None:
+            from .bathymetry import make_bathymetry
+            if bottom_z is None:
+                raise ValueError("refracted: `bathymetry` needs the water depth at the sonar (bottom_z, the environment's)")
+            if not (self.bathymetry_step > 0.0 and np.isfinite(self.bathymetry_step)) or not (self.bathymetry_tolerance >= 0.0):
+                raise ValueError("refracted: bathymetry_step must be > 0 and bathymetry_tolerance >= 0")
+            bed = make_bathymetry(bathymetry)
+            level = bed.flat_depth is not None and abs(float(bed.flat_depth) - float(bottom_z)) <= 1e-6
+            if not level:
+                self.bed = bed
+                self.bed_plane = isinstance(bathymetry, dict) and "plane" in bathymetry
         self._warned_clamp = False
         self._recent = []
         self.last = None                     # the solver's output of the last call (for tests and the measurement)
@@ -844,7 +869,7 @@ class RefractedProvider(EigenrayProvider):
         points = np.atleast_2d(np.asarray(points, dtype=float))
         # The simulator asks for the same (source, points) several times a ping (the pairing, the curved shadows):
         # the last few answers are kept (keyed on the exact numbers).
-        key = (source.tobytes(), points.shape, hash(points.tobytes()))
+        key = (source.tobytes(), points.shape, hash(points.tobytes()), self._bed_bounces)
         for k, es, sol in self._recent:
             if k == key:
                 self.last = sol
@@ -856,6 +881,8 @@ class RefractedProvider(EigenrayProvider):
     def _eigenrays(self, source, points) -> EigenraySet:
         if points.ndim != 2 or points.shape[1] != 3:
             raise ValueError(f"refracted: field points [S, 3] (or one point [3]) are needed, not shape {points.shape}")
+        if self.bed is not None:
+            return self._eigenrays_bed(source, points)
         prof = self.profile
         zs = float(np.clip(source[2], 0.0, prof.bottom))
         zt = points[:, 2]
@@ -938,6 +965,164 @@ class RefractedProvider(EigenrayProvider):
         out.path_length[pt, slot] = sol["l"]
         return out
 
+    # --- a bed that is not level (sonar-mrjd) ---------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def bed_bounces(self, on: bool):
+        """Within the block, a bed that is not level gives only the paths that touch no bed (`on=False`): the
+        reverberation over relief, which leaves bottom-bounce paths out by default (reverb_relief.py), asks for no
+        more, and the bed-bounce paths are the costly ones. No effect on a level bed."""
+        before = self._bed_bounces
+        self._bed_bounces = bool(on)
+        try:
+            yield self
+        finally:
+            self._bed_bounces = before
+
+    def _profile_for(self, deepest: float) -> LayeredProfile:
+        """The profile extended to the deepest bed of a call (the last gradient continued, as LayeredProfile does)."""
+        key = float(deepest)
+        if key not in self._profiles:
+            prof = self.profile if key <= self.profile.bottom else None
+            if prof is None:
+                raw = self._profile_spec
+                prof = LayeredProfile(raw["depth"], raw["speed"], key)
+            per_layer = None
+            if self._absorption_inputs is not None:
+                per_layer = self._layer_absorption(prof)
+            self._profiles = dict(list(self._profiles.items())[-7:])
+            self._profiles[key] = (prof, per_layer)
+        return self._profiles[key]
+
+    def _layer_absorption(self, prof: LayeredProfile) -> np.ndarray:
+        if prof is self.profile:
+            return self._absorption[0]
+        from .. import acoustics
+        model, water, fc, temperature_profile = self._absorption_inputs
+        mid = 0.5 * (prof.depth[:-1] + prof.depth[1:])
+        temp = (np.interp(mid, temperature_profile["depth"], temperature_profile["temperature"])
+                if temperature_profile is not None else np.full(mid.shape, water[0]))
+        return np.array([float(acoustics.absorption(fc, float(tl), water[1], float(zl), water[3], model))
+                         for tl, zl in zip(temp, mid)])
+
+    def _bed_setup(self, source, points):
+        """(sections, section of each point, range, unit bearing, profile, per-layer absorption, zs, zt) of a call."""
+        from . import refraction_bed as rb
+        horiz = points[:, :2] - source[:2]
+        rng = np.linalg.norm(horiz, axis=1)
+        unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(points), 1)), where=rng[:, None] > 0)
+        az = np.round(np.arctan2(unit[:, 1], unit[:, 0]), 9)
+        uniq, inv = np.unique(az, return_inverse=True)
+        reach = np.zeros(len(uniq))
+        np.maximum.at(reach, inv, rng)
+        secs = rb.make_sections(self.bed, source[:2], uniq, reach, self.bed_plane, self.bathymetry_step,
+                                self.bathymetry_tolerance)
+        deepest = max(float(self.bottom_z), secs.hmax, float(np.max(points[:, 2], initial=0.0)))
+        prof, per_layer = self._profile_for(deepest)
+        local = secs.depth(inv, rng)
+        zs = float(np.clip(source[2], 0.0, min(prof.bottom, float(secs.h[0]) if secs.n else prof.bottom)))
+        zt = points[:, 2]
+        outside = (zt < -0.01) | (zt > local + 0.01)
+        if outside.any() and not self._warned_clamp:
+            self._warned_clamp = True
+            warnings.warn(f"refracted: {int(outside.sum())} field point(s) lie more than 1 cm outside the water (above "
+                          "the surface or below the bed's section); they are moved onto the nearest boundary",
+                          RuntimeWarning, stacklevel=3)
+        # on the bed itself: 1 um above it, so that the path that ends there is not taken for one that meets the bed
+        zt = np.clip(zt, 0.0, local - 1e-6)
+        return secs, inv, rng, unit, prof, per_layer, zs, zt
+
+    def _eigenrays_bed(self, source, points) -> EigenraySet:
+        from . import refraction_bed as rb
+        s = len(points)
+        empty = EigenraySet(delay=np.zeros((s, 1)), amplitude=np.zeros((s, 1), dtype=complex),
+                            launch=np.zeros((s, 1, 3)), arrival=np.zeros((s, 1, 3)),
+                            n_surface=np.zeros((s, 1), dtype=int), n_bottom=np.zeros((s, 1), dtype=int),
+                            valid=np.zeros((s, 1), dtype=bool), sound_speed=self.sound_speed)
+        if s == 0:
+            self.last = None
+            return empty
+        secs, sec, rng, unit, prof, per_layer, zs, zt = self._bed_setup(source, points)
+        self._last_zt = zt
+        order = self._image._order_for(source, points)
+        self.order_used = order
+        freq = self.frequency if self.caustic_correction else None
+        sol = rb.solve_bed(self._engine_name(), prof, zs, zt, rng, sec, secs, order, self.max_turns, self.caustic_clip,
+                           per_layer, frequency=freq, bed_bounces=self._bed_bounces)
+        if sol is not None:
+            sol["_bed"] = (secs, prof, zs, zt, rng)
+        self.last = sol
+        if sol is None or len(sol["point"]) == 0:
+            return empty
+        pt = sol["point"]
+        k = int(np.bincount(pt, minlength=s).max())
+        slot = np.zeros(len(pt), dtype=int)
+        by = np.lexsort((sol["t"], pt))
+        pt_sorted = pt[by]
+        start = np.searchsorted(pt_sorted, pt_sorted, side="left")
+        slot[by] = np.arange(len(pt)) - start
+        cos_a, sin_a = np.cos(sol["a"]), np.sin(sol["a"])
+        sin_r = sol["sin_arrival"]
+        cos_r = np.sqrt(np.maximum(1.0 - sin_r ** 2, 0.0))
+        amp = sol["amplitude"].astype(complex)
+        if self._absorption is not None:
+            amp *= 10.0 ** (-(sol["att"] - self._absorption[1] * self.sound_speed * sol["t"]) / 20.0)
+        sign = 1j if self.reflection_phase == "exp_plus_iwt" else -1j
+        caustic_idx = sol["n_caustic"] if self.caustic_correction else sol["kmah"]
+        amp *= sign ** (caustic_idx % 4)
+        c_surface = float(prof.c(0.0))
+        p_surf = np.where(np.isnan(sol["p_surface"]), sol["p"], sol["p_surface"])
+        g_surf = np.arccos(np.clip(p_surf * c_surface, 0.0, 1.0))
+        coef = np.asarray(self._image.surface_coefficient, dtype=complex) ** sol["n_surface"]
+        nb = sol["n_bottom"]
+        bg = sol["bed_grazing"]
+        if np.any(nb > 0):
+            for col in range(bg.shape[1]):
+                use = col < nb
+                if use.any():
+                    gcol = np.where(use, bg[:, col], 0.5 * np.pi)
+                    coef = coef * np.where(use, self._bottom_coefficient(np.clip(gcol, 0.0, 0.5 * np.pi)), 1.0)
+        amp *= coef
+        out = EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
+                          launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
+                          n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
+                          valid=np.zeros((s, k), dtype=bool), sound_speed=self.sound_speed)
+        out.delay[pt, slot] = sol["t"]
+        out.amplitude[pt, slot] = amp
+        out.launch[pt, slot, :2] = cos_a[:, None] * unit[pt]
+        out.launch[pt, slot, 2] = sin_a
+        out.arrival[pt, slot, :2] = cos_r[:, None] * unit[pt]
+        out.arrival[pt, slot, 2] = sin_r
+        out.n_surface[pt, slot] = sol["n_surface"]
+        out.n_bottom[pt, slot] = nb
+        out.valid[pt, slot] = True
+        grazing_s = np.full((s, k), np.nan)
+        grazing_b = np.full((s, k), np.nan)
+        grazing_s[pt, slot] = np.where(sol["n_surface"] > 0, g_surf, np.nan)
+        # the first bed contact's local grazing angle (each contact's own enters the coefficient above)
+        first_bed = bg[:, 0] if bg.shape[1] else np.full(len(pt), np.nan)
+        grazing_b[pt, slot] = np.where(nb > 0, first_bed, np.nan)
+        out.surface_grazing, out.bottom_grazing = grazing_s, grazing_b
+        out.turns = np.zeros((s, k), dtype=int)
+        out.turns[pt, slot] = sol["turns"]
+        out.n_caustic = np.zeros((s, k), dtype=int)
+        out.n_caustic[pt, slot] = caustic_idx
+        out.caustic = np.zeros((s, k), dtype=bool)
+        out.caustic[pt, slot] = sol["caustic"]
+        out.path_length = np.zeros((s, k))
+        out.path_length[pt, slot] = sol["l"]
+        return out
+
+    def bed_ray_points(self, sol, rows=None, n: int = 16) -> np.ndarray:
+        """[R, n + 1, 2] (horizontal distance, depth) along rows `rows` (all: None) of a solution over a bed that is not
+        level (`self.last` of the same call), over each ray's own section (refraction_bed.ray_points)."""
+        from . import refraction_bed as rb
+        secs, prof, zs, zt, rng = sol["_bed"]
+        rows = np.arange(len(sol["point"])) if rows is None else np.asarray(rows)
+        pt = sol["point"][rows]
+        return rb.ray_points(prof, zs, np.abs(sol["a"][rows]), sol["family_d0"][rows], sol["family_m"][rows], zt[pt],
+                             rng[pt], sol["sec"][rows], secs, n)
+
     def earliest_paths(self, source, points, n: int = 16):
         """[S, n + 1, 3] points along the earliest eigenray to each field point (None rows: NaN, no path), for walking
         a curved path through occluders; and [S] bool, whether a path exists."""
@@ -963,8 +1148,11 @@ class RefractedProvider(EigenrayProvider):
         horiz = points[rows, :2] - source[:2]
         rng = np.linalg.norm(horiz, axis=1)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(rows), 1)), where=rng[:, None] > 0)
-        rz = ray_points_on(self._engine_name(), prof, zs, np.abs(sol["a"][idx]), sol["family_d0"][idx], sol["family_m"][idx],
-                           zt, rng, n)
+        if "_bed" in sol:
+            rz = self.bed_ray_points(sol, idx, n)
+        else:
+            rz = ray_points_on(self._engine_name(), prof, zs, np.abs(sol["a"][idx]), sol["family_d0"][idx],
+                               sol["family_m"][idx], zt, rng, n)
         out[rows, :, :2] = source[:2] + rz[..., 0:1] * unit[:, None, :]
         out[rows, :, 2] = rz[..., 1]
         out[rows, 0] = source
