@@ -1,6 +1,6 @@
 // A bed that is not level under the `refracted` tier's curved paths (sonar-mrjd): python/gpusonar/sim/refraction_bed.py
 // `trace`, ported one to one for one ray (the NumPy code is the same arithmetic vectorised over rays, in the same
-// order; compiled with -ffp-contract=off as refraction.cpp is). docs/PHYSICS_NOTES.md Sec. 47.8 has the formulas.
+// order; compiled with -ffp-contract=off as refraction.cpp is). docs/PHYSICS_NOTES.md Sec. 47.11 has the formulas.
 #include <algorithm>
 #include <cmath>
 #include <limits>

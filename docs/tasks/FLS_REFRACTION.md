@@ -578,8 +578,8 @@ bit). No refracted scene shipped before wave 10 has `bathymetry`, so none moves.
 | slope 1e-300 through the bed solver | the flat tier | delay 1e-11 s, amplitude 1e-9 rel. | 1.0e-12 s, 1.4e-11 |
 | isovelocity over a plane slope (+4 %, -5 %), b / sb / bs | wedge images (mirror in the sloping plane), computed in the test | delay 1e-12 s, sine 1e-12, amplitude 1e-8 rel. | 1.8e-15 s, 1.4e-15, 6.6e-11 |
 | thermocline over a 3 % slope | `own_rays` (the eigenray tier's tracer), same section | delay 1e-7 s; no-bed paths 1 dB | 3.7e-8 s; 0.46 dB |
-| the same | Bellhop, black box (oracle gate) | delay 1e-6 s; no-bed paths 1.5 dB | not run here (job line owed) |
-| reciprocity over a plane slope | source and point exchanged | delay 1e-11 s, amplitude 1e-6 rel. | see the test |
-| slope 1e-6 | flat tier | delay 2e-9 s, amplitude 1e-4 rel. | see the test |
-| point through a bed vertex (+-1e-6 m) | itself | delay 1e-9 s, amplitude 1e-5 rel. | see the test |
+| the same | Bellhop, black box (oracle gate) | delay 3e-6 s; no-bed paths 2 dB | 1.5e-6 s; 1.37 dB (direct at 300 m), others 0.04 dB |
+| reciprocity over a plane slope (thermocline, 2 %) | source and point exchanged; amplitude ratio^2 = p_fwd / p_back (N x 2-D is reciprocal in the plane only: the cylindrical spreading across is about the source) | delay 1e-11 s, ratio 1e-6 | 2e-13 s, 1e-10 |
+| slope 1e-6 and 1e-8 | flat tier; the change linear in the slope | 2e-7 s at 1e-6; 1.02 % of it at 1e-8 | 1.1e-7 s |
+| point moved 2e-6 m through a bed vertex | itself (a straight move changes a delay by at most 1.34e-9 s) | delay 1.4e-9 s, amplitude 1e-5 rel. | 1.32e-9 s, 1.3e-7 |
 | NumPy against C++ trace (20000 rays, plane and ridge) | each other | x 1e-9 m, t 1e-13 s, sine 1e-8 | 5.4e-11 m, 3.6e-14 s, 1.6e-9 |

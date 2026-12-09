@@ -559,6 +559,22 @@ def _brackets(engine, prof, zs, a0, d0, m, zr, r, sec, secs):
         todo[j[stuck]] = False
         keep = ~change & ~stuck
         prev_a[j[keep]], prev_f[j[keep]] = ak[keep], fk[keep]
+    # where the widening met an angle outside the family (or the limits) first: the sign change on the relief fan
+    # (`FAN`) nearest the seed
+    miss = np.flatnonzero(~np.isfinite(lo))
+    if len(miss):
+        nf = len(FAN)
+        rows = np.repeat(miss, nf)
+        aa = np.tile(FAN, len(miss))
+        ff = (_x_of(engine, prof, zs, aa, d0[rows], m[rows], zr[rows], sec[rows], secs)[0] - r[rows]).reshape(len(miss), nf)
+        fin = np.isfinite(ff)
+        chg = fin[:, :-1] & fin[:, 1:] & ((ff[:, :-1] > 0.0) != (ff[:, 1:] > 0.0))
+        dist = np.where(chg, np.abs(0.5 * (FAN[:-1] + FAN[1:])[None, :] - a0[miss][:, None]), np.inf)
+        best = np.argmin(dist, axis=1)
+        got = np.isfinite(dist[np.arange(len(miss)), best])
+        g, b = miss[got], best[got]
+        lo[g], hi[g] = FAN[b], FAN[b + 1]
+        f_lo[g], f_hi[g] = ff[got, b], ff[got, b + 1]
     return lo, hi, f_lo, f_hi
 
 
@@ -667,8 +683,9 @@ def _wave_caustics(out, prof, zs, zt_direct, zt, rng, freq, caustic_clip):
     pts, a_out, t_out, amp = out["point"], out["a"], out["t"], out["amplitude"]
     sin_out, ns_out, nb_out, nc_out = out["sin_arrival"], out["n_surface"], out["n_bottom"], out["n_caustic"]
     caust, fm_out, abs_a, q_go = out["caustic"], out["family_m"], out["_abs_a"], out["_q_go"]
-    bed_sin = np.sin(np.nanmax(np.where(np.isnan(out["bed_grazing"]), -np.inf, out["bed_grazing"]), axis=1)
-                     if out["bed_grazing"].shape[1] else np.zeros(len(pts)))
+    bg = out["bed_grazing"]
+    bed_max = np.max(np.where(np.isnan(bg), 0.0, bg), axis=1) if bg.shape[1] else np.zeros(len(pts))
+    bed_sin = np.sin(bed_max)
     n_out = len(pts)
     in_multiplet = np.zeros(n_out, dtype=bool)
     p0 = 0

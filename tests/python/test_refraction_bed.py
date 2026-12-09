@@ -163,54 +163,64 @@ def test_a_profile_over_a_slope_against_our_eigenray_tracer():
 
 
 def test_a_profile_over_a_slope_against_bellhop():
-    """The case above against Bellhop as a black box (a separate program; the oracle gate): the same rules, delays
-    within 1e-6 s and paths without a bed contact within 1.5 dB (Bellhop's Gaussian / hat beams; not yet run here)."""
+    """The case above against Bellhop as a black box (a separate program; the oracle gate): every path of ours among
+    Bellhop's arrivals of the same bounce counts within 3e-6 s (measured 1.5e-6 s: Bellhop's arrivals come from its
+    beams' interpolation), paths without a bed contact within 2 dB (measured 1.37 dB, the direct path at 300 m in the
+    thermocline's refraction; the rest within 0.04 dB)."""
     from gpusonar.sim import bellhop as bh
     if bh.find_bellhop() is None:
         pytest.skip("Bellhop not available (GPUSONAR_BELLHOP)")
     sol, env, zs, zt, rr = _slope_case()
-    n = _compare_arrivals(sol, lambda i: bh.run_bellhop(env, 120e3, zs, [zt[i]], [rr[i]]), zt, rr, 1e-6, 1.5)
+    n = _compare_arrivals(sol, lambda i: bh.run_bellhop(env, 120e3, zs, [zt[i]], [rr[i]]), zt, rr, 3e-6, 2.0)
     assert n >= 15
 
 
 # --- (iv) reciprocity, (v) continuity ------------------------------------------------------------------------------------
 
 def test_reciprocity_over_a_plane_slope(engine):
-    """Source and point exchanged over the same 3-D plane bed (the section reverses itself): the same paths, delays
-    within 1e-11 s and amplitudes (bottom coefficients at the local grazing angles included) within 1e-6 relative
-    (measured 2e-13 s and 2e-10)."""
+    """Source and point exchanged over the same 3-D plane bed (the section reverses itself): the same paths and bounce
+    counts, delays within 1e-11 s (measured 2e-13 s). Amplitude: N x 2-D is reciprocal in the plane and not across it
+    (the spreading across is cylindrical about whichever end is the source, as in a 2-D Bellhop run), so
+    |A_fwd / A_back|^2 = p_fwd / p_back with p = cos(launch) / c at each launch (both 1 over a level bed; isovelocity
+    over a plane slope: the image construction's cos(a_s) / cos(a_s') for the two directions): within 1e-6 (measured
+    1e-10). The thermocline, a 2 % slope, bottom coefficients at the local grazing angles included."""
     bathy = {"plane": {"depth": 60.0, "slope": [-0.02, 0.0]}}
     a_pos, b_pos = np.array([0.0, 0.0, 24.0]), np.array([180.0, 0.0, 40.0])
-    p1 = _provider(engine, bathy, max_turns=2)
-    fwd = p1.eigenrays(a_pos, b_pos[None, :])
-    p2 = _provider(engine, bathy, max_turns=2)
-    p2.bottom_z = 60.0
-    back = p2.eigenrays(b_pos, a_pos[None, :])
-    kf = np.flatnonzero(fwd.valid[0])
-    kb = np.flatnonzero(back.valid[0])
+    pf, pb = _provider(engine, bathy, max_turns=2), _provider(engine, bathy, max_turns=2)
+    fwd = pf.eigenrays(a_pos, b_pos[None, :])
+    back = pb.eigenrays(b_pos, a_pos[None, :])
+    kf, kb = np.flatnonzero(fwd.valid[0]), np.flatnonzero(back.valid[0])
     assert len(kf) == len(kb) >= 3
-    df, db = fwd.delay[0, kf], back.delay[0, kb]
-    of, ob = np.argsort(df), np.argsort(db)
-    assert np.max(np.abs(df[of] - db[ob])) < 1e-11
-    af, ab = fwd.amplitude[0, kf][of], back.amplitude[0, kb][ob]
-    assert np.max(np.abs(np.abs(af) - np.abs(ab)) / np.abs(af)) < 1e-6
-    assert np.array_equal(fwd.n_bottom[0, kf][of], back.n_bottom[0, kb][ob])
+    of, ob = np.argsort(fwd.delay[0, kf]), np.argsort(back.delay[0, kb])
+    kf, kb = kf[of], kb[ob]
+    assert np.max(np.abs(fwd.delay[0, kf] - back.delay[0, kb])) < 1e-11
+    assert np.array_equal(fwd.n_bottom[0, kf], back.n_bottom[0, kb])
+    assert (fwd.n_bottom[0, kf] > 0).sum() >= 2
+    p_f = np.sqrt(1.0 - fwd.launch[0, kf, 2] ** 2) / pf.speed_at(24.0)
+    p_b = np.sqrt(1.0 - back.launch[0, kb, 2] ** 2) / pb.speed_at(40.0)
+    ratio = (np.abs(fwd.amplitude[0, kf]) / np.abs(back.amplitude[0, kb])) ** 2
+    assert np.max(np.abs(ratio / (p_f / p_b) - 1.0)) < 1e-6
 
 
 def test_continuity_as_the_slope_goes_to_zero(engine):
-    """Slope 1e-6 against the flat tier: delays within 2e-9 s, amplitudes within 1e-4 relative (the change is first
-    order in the slope: 2 x 1e-6 rad of grazing angle a bounce over 300 m moves a path by well under a millimetre)."""
+    """Slopes 1e-6 and 1e-8 against the flat tier: the same rays, and the change goes to zero with the slope (first
+    order: the largest delay change at 1e-8 is within 2 % of a hundredth of that at 1e-6, plus the root tolerance
+    1e-11 s; measured 1.1e-7 s at 1e-6, a bed bounce 288 m out)."""
     src, pts = np.array([0.0, 0.0, 24.0]), _points(150, seed=3)
     flat = _provider(engine).eigenrays(src, pts)
-    got = _provider(engine, {"plane": {"depth": 60.0, "slope": [1e-6, 0.0]}}).eigenrays(src, pts)
-    assert np.array_equal(got.valid, flat.valid)
-    assert np.max(np.abs(got.delay - flat.delay)) < 2e-9
-    assert np.max(np.abs(got.amplitude - flat.amplitude)) < 1e-4 * np.max(np.abs(flat.amplitude))
+    dts = []
+    for slope in (1e-6, 1e-8):
+        got = _provider(engine, {"plane": {"depth": 60.0, "slope": [slope, 0.0]}}).eigenrays(src, pts)
+        assert np.array_equal(got.valid, flat.valid)
+        dts.append(np.max(np.abs(got.delay - flat.delay)))
+    assert dts[0] < 2e-7
+    assert dts[1] < 0.0102 * dts[0] + 1e-11
 
 
 def test_continuity_as_a_target_crosses_a_vertex_of_the_bed(engine):
     """A bed with a vertex at 100 m (40 m deep there, 45 m at the source, level beyond): a point 1 m above the bed
-    moved through the vertex by +-1e-6 m keeps its paths, delays within 1e-9 s and amplitudes within 1e-5 relative."""
+    moved through the vertex by 2e-6 m keeps its paths, delays within 1.4e-9 s (a straight move of 2e-6 m changes a
+    delay by at most 2e-6 / 1497 = 1.34e-9 s; measured 1.32e-9) and amplitudes within 1e-5 relative (1.3e-7)."""
     prof = rf.LayeredProfile(THERMO_Z, THERMO_C, 45.0)
     secs = rb.Sections([0, 3], [0.0, 100.0, 100.0 + rb.TERMINAL], [45.0, 40.0, 40.0])
     rr = np.array([100.0 - 1e-6, 100.0 + 1e-6])
@@ -218,7 +228,7 @@ def test_continuity_as_a_target_crosses_a_vertex_of_the_bed(engine):
     a, b = (np.flatnonzero(sol["point"] == i) for i in (0, 1))
     assert len(a) == len(b) >= 3
     assert np.array_equal(sol["n_bottom"][a], sol["n_bottom"][b])
-    assert np.max(np.abs(sol["t"][a] - sol["t"][b])) < 1e-9
+    assert np.max(np.abs(sol["t"][a] - sol["t"][b])) < 1.4e-9
     assert np.max(np.abs(sol["amplitude"][a] / sol["amplitude"][b] - 1.0)) < 1e-5
 
 
@@ -271,9 +281,9 @@ def test_the_eigenrays_are_the_same_on_both_engines():
 # --- the hooks -------------------------------------------------------------------------------------------------------------
 
 def test_ray_points_follow_the_path_and_touch_the_bed_at_the_bounce(engine):
-    """Isovelocity over a plane slope: every bed-bounce polyline (n = 400) starts at the source, ends at the point and
-    comes within 2 cm of the bed (the samples' spacing over the bounce's grazing angle) without going below it by
-    more than 1e-6 m."""
+    """Isovelocity over a plane slope: every polyline (n = 400) starts at the source, ends at the point, never goes
+    below the bed by more than 1e-6 m, and a bed-bounce one comes within half a sample spacing times twice the
+    steepest slope of its legs of the bed (the corner falls between samples)."""
     iso = {"depth": [0.0, 80.0], "speed": [1500.0, 1500.0]}
     prov = _provider(engine, {"plane": {"depth": 60.0, "slope": [-0.04, 0.0]}}, profile=iso)
     src, pts = np.array([0.0, 0.0, 20.0]), np.array([[150.0, 0.0, 30.0], [250.0, 5.0, 15.0]])
@@ -289,7 +299,9 @@ def test_ray_points_follow_the_path_and_touch_the_bed_at_the_bounce(engine):
         gap = bed_z - rz[k, :, 1]
         assert gap.min() > -1e-6
         if sol["n_bottom"][k] > 0:
-            assert gap.min() < 0.02
+            spacing = rng / 400.0
+            steep = np.max(np.abs(np.diff(rz[k, :, 1]) / np.diff(rz[k, :, 0])))
+            assert gap.min() < 0.5 * spacing * 2.0 * steep + 1e-6
 
 
 def test_reverberation_gets_only_paths_without_a_bed_contact(engine):

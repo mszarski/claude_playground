@@ -92,7 +92,9 @@ return j) per scatterer.
   elastic $W_{pp}/W_{ps}$ shear `D-300`, and `penetration: rough`).
 - **`refracted`** (ours, opt-in, `RefractedProvider`, `libs/sim/src/refraction.cpp`): curved paths through the
   environment's depth-only profile, closed form per linear layer, with arbitrary-count `KMAH` turning-point phase and
-  smooth Airy/Fock $A_3/A_2$ near-grazing duct regularisation (`D-366`, `0` `SPARC` `xfail`s); each pair of first-order
+  smooth Airy/Fock $A_3/A_2$ near-grazing duct regularisation (`D-366`, `0` `SPARC` `xfail`s); a level bed, or with
+  the scenario's `bathymetry` a bed that is not level, N x 2-D over each bearing's section (`sonar-mrjd`,
+  `python/gpusonar/sim/refraction_bed.py`, `libs/sim/src/refraction_bed.cpp`); each pair of first-order
   legs sets a rigid target's aspect along its own Snell-refracted arrival and each leg its own shadow test (default
   since `sonar-rwcl`; `synthesis.per_path_refracted: false`: the curved earliest path for every pair, as before).
 
