@@ -240,6 +240,33 @@ bit for bit identical records. Re-pinned: two `test_reverb_bistatic.py` tests (e
 wired: the `ReverbPower` builder (`sim_build_reverb_power`), still the Python power setup. Pre-existing finding: the
 D-378 parity test fails on the base checkout for `dahl_1999_bistatic` (2.0e-11 against its 1e-12).
 
+### 3.9 The convolution seabed: whole ping in C++, on CUDA, Metal in source (`sonar-lnnh`)
+
+The opt-in `synthesis: convolution` seabed (`python/gpusonar/sim/fast_seabed.py`) was NumPy around a C++ trains call
+(cull, cone-limited shadow test and FFTs in NumPy on one core). Now, on the C++ engine, the whole ping is one call
+(`core.SimConvSeabed.ping`, `libs/sim/src/conv_seabed.cpp`; the shared per-point and per-pair arithmetic is
+`libs/sim/include/sonar/sim/conv_seabed.hpp`):
+
+- host: OpenMP over points (cull, preparation), bins (pulse spectra) and elements (trains, pocketfft, decimation);
+  against the NumPy engine 2.3e-16 to 5.4e-16 of the peak on five cases, 2.9e-13 behind a mesh occluder (bound 1e-6;
+  `tests/python/test_conv_seabed_cpp.py`), the same points kept and pairs counted;
+- CUDA (`libs/sim/src/conv_seabed_cuda.cu`): the bed uploaded once a run and kept on the device; the cull, the shadow
+  tests of spheres, boxes and capsules, the preparation, a counting sort by time-compression bin, the pairs (one thread
+  a pair, 64-bit fixed-point atomic sums: exact and order-free, so a record is the same run to run), the pulse
+  spectra and batched cuFFT double-precision transforms (cuFFT: part of the CUDA toolkit, already linked by `libs/dsp`;
+  `libs/sim` now links `CUDA::cufft` too; no new dependency). Against the host path on an A10G (job log `convgpu1`, at
+  75c1612, two knots): small bed with occluders 1.07e-9 of the peak, `sas_minsas_speckle` bed 9.14e-9, `sas_minsas_survey`
+  bed (6.16 M points, 1.9 M kept, 91 M pairs) 1.67e-8 (bound 1e-5, `tests/python/test_conv_seabed_device.py`), two
+  CUDA runs bit-identical; the survey bed 0.41-0.42 s a ping on the device against 3.4-3.6 s on the box's 48 host cores
+  (1 CPU core here: 16.7 s on 2 threads);
+- Metal (`libs/sim/src/conv_seabed_metal.metal`, `.mm`): the pairs on the device in float with relative delays and float
+  atomics; the cull, the spectra and the FFTs on the host (double precision; a float vDSP FFT would lose the 1e-6
+  agreement). Never compiled or run on Apple hardware; its arithmetic (`libs/sim/include/sonar/sim/conv_seabed_float.hpp`)
+  runs on the host as a test hook and agrees with the double path to 3.1e-6 of the peak (bound 1e-4);
+- mesh occluders stay Python (their LBVH test, `sim/mesh_targets.py`) on the points the C++ beam floor keeps, passed in
+  as a mask; `GPUSONAR_CONVBED_BACKEND=host` keeps the host C++ path on a CUDA or Metal ping;
+- the earlier trains-only binding `sim_seabed_trains` is removed (the NumPy engine keeps `trains_numpy`, the reference).
+
 ## 4. What other agents of wave 10 owe in C++
 
 | agent | what | Python file | C++ status |

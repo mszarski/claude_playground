@@ -726,10 +726,16 @@ on an A10G with the kernel as it was at the start of wave 10). `sas_minsas_surve
 48 elements, 150 pulse samples) took 83 s a ping on the A10G, 3.7 h a run. `tools/sas_synth_cost.py` prints the stage
 table, the paths reaching the kernel and the kernel's ns per update for any scene.
 
-`synthesis: convolution` on a `type: seafloor` item (opt-in; `python/gpusonar/sim/fast_seabed.py`, C++ trains
-`sim_seabed_trains` in `python/bindings/bind_seabed.cpp`) keeps the same scatterers and replaces the per-pair pulse by
+`synthesis: convolution` on a `type: seafloor` item (opt-in; `python/gpusonar/sim/fast_seabed.py`; on the C++ engine the
+whole ping is `core.SimConvSeabed` in `libs/sim/src/conv_seabed.cpp`, on CUDA `libs/sim/src/conv_seabed_cuda.cu` with
+the bed kept on the device, sonar-lnnh) keeps the same scatterers and replaces the per-pair pulse by
 four fine-grid weights per (scatterer, element) and one FFT convolution per element and time-compression bin. Against
 the point kernel: -59 dB record error energy on a moving sparse bed; on a 100,000-point dense bed the SAS image is the
 same to -75 dB (complex correlation 0.9999998), with speckle, grain, shadow and level unchanged; 8.5 times faster on
 one CPU core for that scene (160.9 s -> 18.9 s), 39.5 s a survey ping on one core. Free field only; its limits and
-the measurements are in `docs/tasks/SAS_IMAGE_QUALITY.md` section 9. Tests: `tests/python/test_fast_seabed.py`.
+the measurements are in `docs/tasks/SAS_IMAGE_QUALITY.md` section 9. Tests: `tests/python/test_fast_seabed.py`,
+`tests/python/test_conv_seabed_cpp.py` (C++ against NumPy), `tests/python/test_conv_seabed_device.py` (CUDA against
+the host C++, GPU job). On an A10G the survey's bed takes 0.4 s a ping on the device and the survey's whole ping
+0.48 s against 14.3 s with the point bed (job log `convgpu2`; section 9.4 has every scene and the accuracy limit:
+a bed patch outside the transmit main lobe differs from the point kernel by about -37 dB of its own energy, -60 dB at
+broadside). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.

@@ -16,10 +16,12 @@ synthetic aperture). Only HOW their echoes are put into the record changes:
   The cost per pair is O(1) instead of O(T fs).
 
 What the fast path approximates (stated limits, measured in docs/tasks/SAS_IMAGE_QUALITY.md section 9):
-- one delay per pair: the arrival of the middle of the pulse, minus T/2 (the platform's motion during the pulse
-  shifts the echo; the time compression within one pulse, 2 v_r / c, is left out: 1e-6 of T at 1 m/s radial);
-- one amplitude per pair, at the middle of the band: the transmit and element patterns and the absorption at
-  (f_start + f_stop) / 2, not across the band;
+- one delay per pair: the arrival of the middle of the pulse, minus T/2; the time compression within the pulse by
+  bins of kappa (each bin its own compressed pulse) and the remainder to first order on train 1;
+- the amplitude across the band through BAND_KNOTS (4) knots, a cubic in time along the pulse (the transmit and
+  element patterns and the absorption at each knot's instantaneous frequency; sonar-lnnh; two knots before): off the
+  main lobe the record still differs from the point kernel's by about -37 dB of that patch's own energy (measured in
+  docs/tasks/SAS_IMAGE_QUALITY.md section 9.4; near broadside -60 dB);
 - straight paths only (the `free_field` tier): any other provider raises;
 - shadows: straight-line visibility from the projector and from the array centre against the scene's occluders
   (as the point bed without the per-path treatment); no wake curtain, no cross-ping echoes, no INS trajectory
