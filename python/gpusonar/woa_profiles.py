@@ -598,6 +598,7 @@ propagation:
   max_range: 13200.0
   range_step: 40.0
   depth_step: {depth_step:.1f}
+  max_arrivals_cap: 128   # converged: at the 64 default up to 9 % of the ship's arrival energy was cut at some sites (sonar-h8wx)
   wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
 platform: {{position: [0, 0, 10.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}}
 pings: {{count: 6, interval: 19.9}}

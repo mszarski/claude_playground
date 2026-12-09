@@ -31,7 +31,7 @@ def test_a_profile_scene_is_the_control_with_another_environment(name):
     assert b["propagation"]["n_beams"] == {"flank_12km_summer_profile": 26402, "flank_12km_winter_profile": 13201}[name]   # converged (L4 ladder)
     assert set(a["environment_overrides"]) == set(b["environment_overrides"]) == {"propagation.wind_speed"}   # reasons differ in words
     for c in (a, b):
-        c.pop("name"), c["environment"].pop("base"), c.pop("environment_overrides"), c["propagation"].pop("n_beams", None)
+        c.pop("name"), c["environment"].pop("base"), c.pop("environment_overrides"), c["propagation"].pop("n_beams", None), c["propagation"].pop("max_arrivals_cap", None)
     assert a == b
 
 

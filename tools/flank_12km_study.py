@@ -8,7 +8,8 @@
 For each row count (sonars flank_long_range, flank_long_range_2row, flank_long_range_3row) the ship-sized mover of
 the `flank_12km` scenario is put at 12 km in
 
-    flank_12km_summer_profile, flank_12km_winter_profile  flank_12km's geometry over a depth-varying profile (own paths; sonar-h8wx)
+    flank_12km_woa_<site>_<season>                       flank_12km's geometry at 6 real places, WOA23 summer and winter water (--group real_sites)
+    flank_12km_summer_profile, flank_12km_winter_profile  flank_12km's geometry over an illustrative profile (own paths; sonar-h8wx)
     each flank_env_* environment, the ship moved to 12 km (own paths)
     flank_12km (100 m of isovelocity water over sand)    the constant-speed CONTROL, and with image-source paths (runs anywhere)
                                                            (--merge adds to the file; --no-envs leaves the environments out)
@@ -59,6 +60,11 @@ SCENARIO = {1: "flank_12km", 2: "flank_12km_2row", 3: "flank_12km_3row"}
 # sonar-h8wx (the owner, 2026-12-08: "make the 12km headline case a varying profile one too, i think site scenes are the
 # important ones"): flank_12km's geometry over depth-varying profiles; flank_12km (constant speed) is their control.
 PROFILE_SCENES = ("flank_12km_summer_profile", "flank_12km_winter_profile")
+# The owner (2026-12-08): the 12 km question at real places, World Ocean Atlas 2023 climatological water (configs/sites.yaml,
+# tools/woa_site_profile.py; sonar-pavk). Water depth and bottom are ours (illustrative); the wind is the environments' 5 m/s.
+REAL_SITES = tuple(f"flank_12km_woa_{s}_{season}" for s in ("boston_mass_bay", "sydney_shelf", "giuk_denmark_strait", "giuk_iceland_faroe",
+                                                            "med_west_gulf_of_lion", "med_east_levantine") for season in ("summer", "winter"))
+GROUPS = ("all", "real_sites", "profiles", "sites", "control")
 CONTROL_LABEL = "flank_12km: 100 m isovelocity over sand, own paths (constant-speed control)"
 # sonar-h8wx: the eigenray cases were labelled "Bellhop" although they run `paths: own` since D-361; files written before
 # carry the old labels (docs/design/flank_12km.json), which --merge renames on reading
@@ -117,8 +123,12 @@ def with_rows(name: str, rows: int) -> dict:
 
 
 def role(label: str) -> str:
-    if label.split(":")[0] in PROFILE_SCENES or label.startswith("flank_env_"):
-        return "varying profile"
+    if label.split(":")[0] in REAL_SITES:
+        return "real site (WOA23)"
+    if label.split(":")[0] in PROFILE_SCENES:
+        return "varying profile (illustrative)"
+    if label.startswith("flank_env_"):
+        return "varying profile (shipped site scene)"
     if label.startswith(CONTROL_LABEL.split(" (")[0]):
         return "constant speed (control)"
     return "image-source paths (straight rays; reference)"
@@ -127,7 +137,7 @@ def role(label: str) -> str:
 def worst_first(cases: dict) -> list:
     """One row per case and row count: the varying-profile cases first, worst first (fewest pings detected, then lowest median
     SNR), then the constant-speed control, then the image-source references."""
-    order = {"varying profile": 0, "constant speed (control)": 1}
+    order = {"real site (WOA23)": 0, "varying profile (illustrative)": 1, "varying profile (shipped site scene)": 2, "constant speed (control)": 3}
     rows = [{"case": label, "rows": int(r), "role": role(label), "pings_detected": res.get("pings_detected"), "pings": res.get("pings"),
              "median_snr_db": res.get("median_snr_db"), "track_confirmed_at_ping": res.get("track_confirmed_at_ping"), "error": res.get("error"),
              "pings_on_bearing": res.get("pings_on_bearing"), "median_on_bearing_snr_db": res.get("median_on_bearing_snr_db"),
@@ -345,6 +355,8 @@ def main(argv=None):
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
     ap.add_argument("--range", type=float, help="opt-in (sonar-h8wx): every case with the ship moved to this range (m), window and grid with it; for where an undetected case is detected (use with --out)")
+    ap.add_argument("--group", choices=GROUPS, default="all", help="which cases (sonar-h8wx): all (default; real sites first, then the illustrative profiles, the "
+                    "flank_env_* sites, the control and the image-source references), or one group alone")
     ap.add_argument("--wind", action="store_true", help="opt-in (sonar-h8wx): the eigenray scenes with the site's wind on their surface bounces (as their _wind twins) "
                     "in place of the shipped flat surface; with --out, so the committed JSON stays the flat-surface one")
     ap.add_argument("--out", help="the JSON to write (and, with --merge or --classes, to start from; default docs/design/flank_12km.json)")
@@ -387,14 +399,18 @@ def main(argv=None):
         quiet.pop("reverberation", None)
         if not args.quick:
             # the varying-profile cases first (sonar-h8wx), then the flank_env_* sites, then the constant-speed control
-            more = [(f"{n}: 100 m over sand, depth-varying profile, own paths", with_rows(n, rows)) for n in PROFILE_SCENES]
-            more += [(f"{n} at 12 km, own paths", at_12km(n, rows)) for n in envs] + [(CONTROL_LABEL, base)]
+            g = args.group
+            more = [(f"{n}: WOA23 site, own paths", with_rows(n, rows)) for n in REAL_SITES] if g in ("all", "real_sites") else []
+            more += [(f"{n}: 100 m over sand, depth-varying profile, own paths", with_rows(n, rows)) for n in PROFILE_SCENES] if g in ("all", "profiles") else []
+            more += [(f"{n} at 12 km, own paths", at_12km(n, rows)) for n in envs] if g in ("all", "sites") else []
+            more += [(CONTROL_LABEL, base)] if g in ("all", "control") else []
             for label, c in more:
                 if eigenray_runs(c):
                     cases.append((label, c))
                 else:
                     R["not_run"].append(f"rows {rows}: {label} (asks for paths: bellhop and Bellhop is not found)")
-        cases += [("flank_12km: 100 m isovelocity over sand, image-source paths", image_source(base)), ("the same without reverberation (noise only)", quiet)]
+        if args.group == "all":
+            cases += [("flank_12km: 100 m isovelocity over sand, image-source paths", image_source(base)), ("the same without reverberation (noise only)", quiet)]
         if args.range:
             cases = [(label.replace(" at 12 km", "") + f" (ship at {args.range / 1e3:g} km)", moved(c, args.range)) for label, c in cases]
         for label, cfg in cases:
@@ -410,7 +426,7 @@ def main(argv=None):
             R["worst_first"] = worst_first(R["cases"])
             if not args.no_write:
                 out_path.write_text(json.dumps(R, indent=2, default=float) + "\n")
-    print("\nworst first (varying profiles, then the constant-speed control, then image-source references):")
+    print("\nworst first (real sites, then illustrative profiles, then shipped site scenes, then the constant-speed control, then image-source references):")
     for x in worst_first(R["cases"]):
         print(f"  {x['role']:28s} rows {x['rows']}  {x['case']:62s} " + (x["error"] or f"detected {x['pings_detected']}/{x['pings']}, median SNR {x['median_snr_db']}; on its bearing {x['pings_on_bearing']}, "
                                                          f"SNR {x['median_on_bearing_snr_db']}, range error {x['median_on_bearing_range_error_m']} m"), flush=True)

@@ -103,7 +103,8 @@ def test_the_12km_study_runs_its_eigenray_cases_without_bellhop(monkeypatch):
     mod, seen = _study(monkeypatch)
     assert mod.main(["--rows", "1", "--no-write"]) == 0
     eig = [c for c in seen if c.get("fidelity") == "eigenray"]
-    assert [c["name"] for c in eig] == ["flank_12km_summer_profile", "flank_12km_winter_profile",            # varying profiles first
+    assert [c["name"] for c in eig][:12] == list(mod.REAL_SITES)                                             # the real sites lead
+    assert [c["name"] for c in eig][12:] == ["flank_12km_summer_profile", "flank_12km_winter_profile",       # then illustrative profiles
                                        "flank_env_deep_silt_1000m", "flank_env_gravel_30m", "flank_env_summer_mud_60m",
                                        "flank_env_winter_sand_200m",                                         # no `_wind` twin among the sites
                                        "flank_12km"]                                                         # the constant-speed control
@@ -116,7 +117,7 @@ def test_the_12km_study_puts_the_sites_wind_on_its_eigenray_cases_only_with_wind
     mod, seen = _study(monkeypatch)
     assert mod.main(["--rows", "1", "--no-write", "--wind"]) == 0
     eig = [c for c in seen if c.get("fidelity") == "eigenray"]
-    assert len(eig) == 7
+    assert len(eig) == 19
     for c in eig:
         assert "wind_speed" not in c["propagation"] and "propagation.wind_speed" not in (c.get("environment_overrides") or {}), c["name"]
     from gpusonar import environment
@@ -136,7 +137,15 @@ def test_the_12km_study_lists_varying_profiles_first_worst_first_and_the_control
     cases = {mod.CONTROL_LABEL: {"1": res(6, 27.0)}, "flank_12km: 100 m isovelocity over sand, image-source paths": {"1": res(6, 20.0)},
              "flank_12km_summer_profile: 100 m over sand, depth-varying profile, own paths": {"1": res(2, 9.0)},
              "flank_12km_winter_profile: 100 m over sand, depth-varying profile, own paths": {"1": res(6, 30.0)},
-             "flank_env_summer_mud_60m at 12 km, Bellhop": {"1": res(0, None)}}
+             "flank_env_summer_mud_60m at 12 km, Bellhop": {"1": res(0, None)},
+             "flank_12km_woa_boston_mass_bay_summer: WOA23 site, own paths": {"1": res(6, 31.0)}}
     rows = mod.worst_first(cases)
-    assert [r["role"] for r in rows] == ["varying profile"] * 3 + ["constant speed (control)", "image-source paths (straight rays; reference)"]
-    assert [r["case"].split(" ")[0] for r in rows[:3]] == ["flank_env_summer_mud_60m", "flank_12km_summer_profile:", "flank_12km_winter_profile:"]
+    assert [r["role"] for r in rows] == ["real site (WOA23)", "varying profile (illustrative)", "varying profile (illustrative)",
+                                         "varying profile (shipped site scene)", "constant speed (control)", "image-source paths (straight rays; reference)"]
+    assert [r["case"].split(" ")[0] for r in rows[1:3]] == ["flank_12km_summer_profile:", "flank_12km_winter_profile:"]   # worst first
+
+
+def test_the_12km_study_runs_one_group_alone(monkeypatch):
+    mod, seen = _study(monkeypatch)
+    assert mod.main(["--rows", "1", "--no-write", "--group", "real_sites"]) == 0
+    assert [c["name"] for c in seen] == list(mod.REAL_SITES)                       # no control, no image-source reference
