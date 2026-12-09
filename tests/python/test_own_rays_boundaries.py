@@ -66,8 +66,10 @@ def test_boundary_options_against_bellhop(case):
     table of the same half-space's coefficient), and bottom options 'R' and 'V' (doc/EnvironmentalFile.htm), the
     isovelocity waveguide at 1 kHz, incoherent TL range-averaged. Measured (ours, sonar-pygu): rigid / half-space / table
     tops median +0.000 / +0.001 / +0.000 dB, p90 0.070 / 0.066 / 0.067 dB (as the vacuum top's own 0.070 dB); rigid and
-    vacuum bottoms -0.24 dB median, p90 0.45 dB (ours louder: every angle is trapped, so the steep many-bounce paths count;
-    cause of the difference not traced). Bounds (set after measuring): tops median 0.1, p90 0.3 dB; bottoms median 0.4,
+    vacuum bottoms -0.24 dB median, p90 0.45 dB: ours louder, and traced against the exact image sum
+    (`test_rigid_and_vacuum_bottoms_against_the_image_sum`): with every angle trapped both codes lose the paths beyond
+    the fan; at a +-89 deg fan ours is within 0.03 dB (coherent) of the exact field, Bellhop 0.48 to 0.85 dB too quiet:
+    Bellhop is the one off. Bounds (set after measuring): tops median 0.1, p90 0.3 dB; bottoms median 0.4,
     p90 0.8 dB. Writing Bellhop's half-space top, a '/' in the profile lines took the half-space's density and attenuation
     into the water (seen in its printout): the profile lines are written out in full there (bellhop.write_env)."""
     kw = dict(BASE)
@@ -257,15 +259,16 @@ def test_cpp_gaussian_beams_equal_numpy():
 
 @pytest.mark.skipif(not _have_cpp_options(), reason="the extension module has no sim_own_rays_gauss_beams (older than the sources)")
 def test_cpp_hat_assembly_equals_numpy(monkeypatch):
-    """The default hat construction's sums in C++ (opt-in GPUSONAR_OWN_HAT_CPP=1 until the owner approves it as the
-    default) against NumPy on one trace, with image beams near the surface and the bed: the same arrivals node by node,
-    delays to 1e-10 s and amplitudes to 1e-9 relative (measured about 1e-12: not bit for bit, which is why it is opt-in)."""
+    """The default hat construction's sums in C++ (the default on the C++ engine since the owner's decision of
+    2026-12-09; GPUSONAR_OWN_HAT_NUMPY=1 selects NumPy) against NumPy, the reference, on one trace, with image beams
+    near the surface and the bed: the same arrivals node by node, delays to 1e-10 s and amplitudes to 1e-9 relative
+    (measured 5.6e-12: not bit for bit)."""
     env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
     rd, rr = np.arange(1.0, 100.0, 7.0), np.arange(250.0, 3001.0, 250.0)
     tr = dict(orr.trace(env, 1000.0, 30.0, rr, n_rays=401), engine="cpp")
-    monkeypatch.setenv("GPUSONAR_OWN_HAT_CPP", "0")
+    monkeypatch.setenv("GPUSONAR_OWN_HAT_NUMPY", "1")
     a = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=tr)
-    monkeypatch.setenv("GPUSONAR_OWN_HAT_CPP", "1")
+    monkeypatch.delenv("GPUSONAR_OWN_HAT_NUMPY")
     b = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=tr)
     worst = 0.0
     for iz in range(len(rd)):
@@ -276,3 +279,53 @@ def test_cpp_hat_assembly_equals_numpy(monkeypatch):
             if len(a.amplitude[iz][ir]):
                 worst = max(worst, float(np.max(np.abs(a.amplitude[iz][ir] - b.amplitude[iz][ir]) / np.abs(a.amplitude[iz][ir]))))
     print("worst relative amplitude difference", worst)
+
+
+def test_a_ray_standing_just_outside_its_layer_no_longer_stalls():
+    """The stall found on a spline's knot (sonar-pygu), constructed on a plain c-linear profile: a ray 1e-8 m below its
+    layer's lower edge, moving up along it (zeta -1e-12 s/m). The landing step cannot bracket it (h comes back 0: before
+    the fix the ray repeated that zero step to the 400000-iteration cap); `_unstall` puts it on the edge, and the next
+    step moves it. Only a zero step acts, so no ray that moved before moves differently."""
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
+    med = orr.Medium(env, 5000.0)
+    j = np.array([0])                                          # the layer 0 to 30 m
+    k = med.range_cell(np.array([1000.0]))
+    c = float(med.c_at(1000.0, 30.0))
+    s0 = {"r": np.array([1000.0]), "z": np.array([30.0 + 1e-8]), "xi": np.array([np.sqrt(1.0 / c ** 2 - 1e-24)]),
+          "zeta": np.array([-1e-12]), "tau": np.zeros(1), "q": np.ones(1), "p": np.zeros(1)}
+    h = orr._step_limit(med, s0, k, j, 50.0)
+    s1, h = orr._land(med, s0, k, j, h, 1e-9)
+    assert h[0] == 0.0                                         # the old code's stall
+    orr._unstall(med, s1, h, j)
+    assert s1["z"][0] == 30.0
+    h2 = orr._step_limit(med, s1, k, j, 50.0)
+    s2, h2 = orr._land(med, s1, k, j, h2, 1e-9)
+    assert h2[0] > 0.0 and s2["r"][0] > 1000.0
+
+
+@pytest.mark.parametrize("kind,coef", [("rigid", 1.0), ("vacuum", -1.0)])
+def test_rigid_and_vacuum_bottoms_against_the_image_sum(kind, coef):
+    """A rigid (+1) or pressure-release (-1) bottom under a pressure-release surface, 100 m isovelocity, 1 kHz, source
+    30 m: the exact field is the image sum (every image, coefficient (-1)^ns coef^nb; JKPS ch. 2: via secondary). Every
+    angle is trapped, so the fan must reach near 90 deg. Measured (ours, sonar-pygu), range-averaged coherent / incoherent
+    median off the exact sum: +-80 deg fan 0.82 / 0.45 dB (rigid), 0.29 / 0.45 dB (vacuum); +-89 deg 0.012 / 0.145 and
+    0.025 / 0.145 dB. Bellhop at +-89 deg: coherent 0.85 / 0.48 dB, incoherent 0.63 dB. Bounds (set after measuring), +-89
+    deg: coherent median 0.1 dB, incoherent 0.3 dB."""
+    from test_own_rays import _counts
+    f, zs = 1000.0, 30.0
+    k = 2.0 * np.pi * f / 1500.0
+    p = np.zeros((len(RD), len(RR)), complex)
+    inten = np.zeros((len(RD), len(RR)))
+    for m in range(-400, 401):
+        for zi in (2 * m * 100.0 + zs, 2 * m * 100.0 - zs):
+            for iz, z in enumerate(RD):
+                ns, nb = _counts(zi, z, 100.0)
+                big_r = np.hypot(RR, z - zi)
+                p[iz] += (-1.0) ** ns * coef ** nb / big_r * np.exp(-1j * k * big_r)
+                inten[iz] += 1.0 / big_r ** 2
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_boundary=kind)
+    o = orr.transmission_loss(env, f, zs, RD, RR, modes=("coherent", "incoherent"), angles=(-89.0, 89.0))
+    dc = np.median(ravg(o["coherent"]) - ravg(-20.0 * np.log10(np.abs(p))))
+    di = np.median(ravg(o["incoherent"]) - ravg(-10.0 * np.log10(inten)))
+    print(kind, dc, di)
+    assert abs(dc) < 0.1 and abs(di) < 0.3

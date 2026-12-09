@@ -474,6 +474,7 @@ def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, 
         ki, ji = k[idx], j[idx]
         h = _step_limit(med, s0, ki, ji, h_max)
         s1, h = _land(med, s0, ki, ji, h, tol)
+        _unstall(med, s1, h, ji)
         # receiver crossings inside the step (no event inside a step: they end it)
         extra += _record(out, ranges, idx, s0, s1, h, med, ki, ji, ns, nb, nc, refl, last)
         q_old = s0["q"]
@@ -520,6 +521,7 @@ def trace_polylines(env: OceanEnvironment, frequency: float, source_depth: float
         ki, ji = k[idx], j[idx]
         h = _step_limit(med, s0, ki, ji, h_max)
         s1, h = _land(med, s0, ki, ji, h, tol)
+        _unstall(med, s1, h, ji)
         for loc, gi in enumerate(idx):
             pts[int(gi)].append((float(s1["r"][loc]), float(s1["z"][loc])))
         for key in st:
@@ -634,6 +636,19 @@ def _q1_at_zero(s0, s1):
     return (1.0 - u) * s0["q1"] + u * s1["q1"]
 
 
+def _unstall(med, s1, h, j):
+    """A ray whose step came back with length 0 stands outside its depth layer by more than the landing tolerance,
+    moving along the layer's edge (it turned within about 1e-8 m of it): no step can land it and no crossing moves it,
+    and before sonar-pygu it repeated the same zero step to the iteration cap (a stall found on a spline's knot; the
+    same can happen on any c-linear layer edge). Its depth is put back on the layer's edge (a move of at most 1e-6 m).
+    Only a zero step acts, so every ray that moved before moves as before (both engines)."""
+    stuck = h == 0.0
+    if stuck.any():
+        zc = np.clip(s1["z"], med.zg[j], med.zg[j + 1])
+        fix = stuck & (np.abs(zc - s1["z"]) <= 1e-6)
+        s1["z"] = np.where(fix, zc, s1["z"])
+
+
 def _record(out, ranges, idx, s0, s1, h, med, k, j, ns, nb, nc, refl, last):
     """Each receiver range crossed forward inside the step: the state there by cubic Hermite in r (z and tau, with
     their r-derivatives at both ends) and linear (the rest). Returns how many crossings were not the ray's first at
@@ -698,13 +713,6 @@ def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficien
     boundary coefficient falls below `min_coefficient`."""
     s = {key: v[idx] for key, v in st.items()}
     ki, ji = k[idx].copy(), j[idx].copy()
-    if med.resampled:
-        # sonar-pygu: a ray that turns within 1e-8 m of a fine layer's edge (a spline's knot) can stand just outside its
-        # layer moving along the edge, where no step can land it and no crossing moves it (it stalled to the iteration
-        # cap): its depth is put back on the layer's edge (a move of at most 1e-8 m). Only for the S / N / P profiles'
-        # fine layers, so the default c-linear path is as before (where the same stall is possible; a follow-up).
-        zc = np.clip(s["z"], med.zg[ji], med.zg[ji + 1])
-        s["z"] = np.where(np.abs(zc - s["z"]) <= 1e-6, zc, s["z"])
     d = _distances(med, s, ki, ji)
     edge = d <= 10.0 * tol
     c, cr, cz, crz = med.eval(s["r"], s["z"], ki, ji)
@@ -821,12 +829,14 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
 
 
 def hat_assembly_in_cpp() -> bool:
-    """Whether the hat construction's sums run in C++ on the C++ engine: opt-in (GPUSONAR_OWN_HAT_CPP=1, sonar-pygu) until
-    the owner approves the default (the arrivals then differ from NumPy's at rounding, about 1e-12 relative: a shipped
-    record would move by that much), and only with a module that has `sim_own_rays_gauss_beams`."""
+    """Whether the hat construction's sums run in C++ when the trace came from the C++ engine: the default since the
+    owner's decision of 2026-12-09 (sonar-pygu: "make it all faster and equivalent between cpp and python"; bit for bit
+    not required): equal to the NumPy reference to about 6e-12 relative, held at 1e-9 by
+    test_own_rays_boundaries.py::test_cpp_hat_assembly_equals_numpy. GPUSONAR_OWN_HAT_NUMPY=1 selects the NumPy sums
+    for comparison. Needs a module with `sim_own_rays_gauss_beams`."""
     import os
     from . import engine as _engine
-    return os.environ.get("GPUSONAR_OWN_HAT_CPP", "") == "1" and hasattr(_engine.core, "sim_own_rays_gauss_beams")
+    return os.environ.get("GPUSONAR_OWN_HAT_NUMPY", "") != "1" and hasattr(_engine.core, "sim_own_rays_gauss_beams")
 
 
 def _beam_half_widths(g, da_minus, da_plus):
@@ -1681,8 +1691,6 @@ def _medium_tables(med: Medium, bottom: BottomTable) -> dict:
               "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
               "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
               "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
-    if med.resampled:
-        tables["reseat"] = 1                     # sonar-pygu: see `_events`
     if bottom.pt_r is not None or bottom.top is not None:
         # sonar-pygu: range-dependent geoacoustics (one table a bathymetry point) and a surface table; absent: as before
         tables.update({"n_bt": int(len(bottom.pt_r)) if bottom.pt_r is not None else 1,

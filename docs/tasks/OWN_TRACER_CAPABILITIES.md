@@ -32,7 +32,7 @@ re-check of the 2011 manual was done for the sections named in the rows (4.1, 5,
 | PCHIP ('P') | built (HLS-2021-01 Sec. IV, confirmed), NOT at parity on a sharp 4-knot profile, and it warns when selected | -0.01 dB / 0.12 dB p90 against Bellhop 'P' on a 3-knot profile, but -0.68 dB / 2.80 dB on the summer-mud profile (scipy's Fritsch-Butland PCHIP: -0.07 / 1.22 dB); cause not found |
 | Geometric Gaussian beams | built; 0.19 dB below the exact waveguide (Bellhop 'CB' 0.22 dB) | the stent (Porter 2019's lower width limit) is ours: the Fresnel zone sqrt(lambda r / pi), with the energy conserved when it acts |
 | Paraxial (Cerveny) beams | built from Porter and Bucker (1987); Bellhop's paraxial run ('CR' with the manual example's 'MS' line) is 0.56 dB off the exact image sum, ours 0.03 dB | the meaning of Bellhop's 'MS', epmult and Rloop is not documented, so the Bellhop comparison is loose (1 dB) |
-| Rigid / vacuum bottom | built; -0.24 dB median (p90 0.45 dB) against Bellhop | ours louder: every angle is trapped; cause not traced |
+| Rigid / vacuum bottom | built; -0.24 dB median (p90 0.45 dB) against Bellhop at the default +-80 deg fan | traced against the exact image sum: every angle is trapped, both codes lose the paths beyond the fan; at +-89 deg ours is within 0.03 dB (coherent median) of the exact field, Bellhop 0.48 to 0.85 dB too quiet: Bellhop is the one off |
 | Volume attenuation ('T' Thorp) | built in the TL tool (`absorption_db_per_m`, `--absorption`); the simulator's kernel applies the run's absorption to paths as before | with the suite's two-term Thorp ours is 0.966 of Bellhop's 'T' loss at every range (its Thorp form is not documented); 'F' Francois-Garrison is not compared (Bellhop wants a water line we do not write); 'B' biological layers not built |
 | Found against Bellhop as a black box (the documentation is silent) | the semicoherent factor 2 sin^2(k z_s sin a); the spline's not-a-knot ends; range-dependent geoacoustics take the left point's half-space; the loss parameter 'L' acts as delta; the line source's K = 16 pi | each with its evidence in the rows below |
 
@@ -103,7 +103,7 @@ the record, so `flank_12km_txpattern` applies its (illustrative) pattern once.
 | --- | --- | --- | --- | --- |
 | Top 'V' vacuum | yes (the only one) | `_events` (coefficient -1) | Lloyd mirror | `test_lloyd_mirror_at_shallow_receivers_with_hat_beams` |
 | Top 'R' rigid, 'A' acousto-elastic half-space, 'F' `.trc` table | **yes (new)**: `surface: rigid / halfspace / table` with `surface_halfspace`, `surface_table` | `TopTable`; C++ `top_at` | the +1 image (rigid); Bellhop 'R', 'A', 'F' | rigid image p90 < 0.05 dB; Bellhop median +0.000 / +0.001 / +0.000 dB, p90 0.070 / 0.066 / 0.067 dB. Found: Bellhop's '/' in a profile line takes the half-space's density and attenuation into the water, so under an 'A' top `write_env` writes the profile lines in full |
-| Bottom 'V' vacuum, 'R' rigid | **yes (new)**: `bottom_boundary: vacuum / rigid` | `BottomTable` | Bellhop 'V', 'R' | -0.24 dB median, p90 0.45 dB (ours louder; not traced) |
+| Bottom 'V' vacuum, 'R' rigid | **yes (new)**: `bottom_boundary: vacuum / rigid` | `BottomTable` | exact image sum; Bellhop 'V', 'R' | at +-89 deg ours 0.012 / 0.025 dB (coherent median) off the exact sum, Bellhop 0.85 / 0.48 dB; at +-80 deg ours -0.24 dB against Bellhop |
 | Bottom 'A' acousto-elastic half-space (fluid or with shear) | yes | `BottomTable` (`rayleigh_reflection`) | image method; Bellhop | `test_own_rays.py`; `flank_elastic_layered_bottom` meets the gate |
 | Bottom 'F' `.brc` reflection-coefficient file | different mechanism: `layers` / `brc` tabulate `layered_reflection` into the same table | `BottomTable` | Bellhop with the `.brc` the tier writes | the parity gate |
 | Bottom 'P' precalculated internal coefficient | not built (KRAKENC / SCOOTER only per the documentation) | | | |
@@ -227,8 +227,8 @@ The trace (all options, including the surface tables, range-dependent geoacousti
 profiles as fine layers and the plane-wave p-q solution) runs on both engines, held equal to 1e-9 relative
 (`test_own_rays_boundaries.py::test_the_cpp_engine_equals_numpy_on_the_new_options`). The Gaussian-beam sums run in C++
 with OpenMP over ranges when the trace came from the C++ engine (`gauss_beams`), equal to NumPy to 1e-9. The default hat construction's sums also run in C++ (the same function, hat
-mode) but only opt-in, `GPUSONAR_OWN_HAT_CPP=1`: they equal NumPy to about 1e-12 relative, not bit for bit, so a shipped
-record would move by rounding; the default waits on the owner. Still NumPy on both engines: the pair and paraxial
+mode), the default on the C++ engine since the owner's decision of 2026-12-09 (bit for bit not required): equal to
+NumPy, the reference, to 5.6e-12 relative (held at 1e-9); `GPUSONAR_OWN_HAT_NUMPY=1` selects the NumPy sums. Still NumPy on both engines: the pair and paraxial
 (Cerveny) constructions, the image-beam set-up, `_pack`, the TL accumulation (vectorised with bincounts), the profile
 resampling and the table set-up. Not built: a batched entry point tracing many bearing sectors in one call. A CUDA version would pay only for
 the beam sums of very large grids; not built.

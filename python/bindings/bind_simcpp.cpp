@@ -807,7 +807,6 @@ void bind_simcpp(py::module_& m) {
     m.bt_g = vec("bt_g");
     m.bt_mag = vec("bt_mag");
     m.bt_phase = vec("bt_phase");
-    if (med.contains("reseat")) m.reseat = med["reseat"].cast<int>() != 0;
     if (med.contains("n_bt")) {  // sonar-pygu: range-dependent geoacoustics and a surface table (absent: as before)
       m.n_bt = med["n_bt"].cast<int>();
       m.bt_rule = med["bt_rule"].cast<int>();

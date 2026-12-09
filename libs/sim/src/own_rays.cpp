@@ -351,7 +351,11 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
     for (int it = 0; it < 400000; ++it) {
       const State s0 = st;
       double h = step_limit(med, s0, k, j, h_max);
-      const State s1 = land(med, s0, k, j, h, tol);
+      State s1 = land(med, s0, k, j, h, tol);
+      if (h == 0.0) {  // a zero step: put the ray back on its layer's edge (own_rays.py `_unstall`, sonar-pygu)
+        const double zc = std::min(std::max(s1.z, med.zg[j]), med.zg[j + 1]);
+        if (std::abs(zc - s1.z) <= 1e-6) s1.z = zc;
+      }
       // receiver crossings inside the step
       if (s1.r > s0.r) {
         const auto a = std::upper_bound(ranges.begin(), ranges.end(), s0.r) - ranges.begin();
@@ -405,11 +409,6 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
         if (q1_at_zero(s0, s1) < 0.0) ++nbr;
       }
       st = s1;
-      // a ray standing just outside its layer (the fine layers of S / N / P profiles; sonar-pygu): back onto its edge
-      if (med.reseat) {
-        const double zc = std::min(std::max(st.z, med.zg[j]), med.zg[j + 1]);
-        if (std::abs(zc - st.z) <= 1e-6) st.z = zc;
-      }
       // events at the end of the step
       const auto d = distances(med, st, k, j);
       std::array<bool, 6> edge{};
