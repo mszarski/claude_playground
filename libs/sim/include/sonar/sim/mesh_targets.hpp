@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "sonar/core/vec.hpp"
+#include "sonar/sim/mesh_float.hpp"
 
 namespace sonar::sim {
 
@@ -175,5 +176,51 @@ void mesh_po_evaluate_cuda(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx,
 void mesh_sbr_evaluate_cuda(const MeshBvh& bvh, const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
                             double k, int sbr_bounces, bool self_shadow, double* out_points,
                             std::complex<double>* out_amp, int device = 0, double rough_sigma = 0.0);
+
+/// sonar-jc0k: a MeshBvh in the Metal kernels' numbers (mesh_float.hpp): a local frame about the root box's centre,
+/// float arrays, boxes rounded outwards, each facet's vertices relative to its centroid. libs/sim/src/mesh_float.cpp.
+struct MeshFloatPack {
+  double origin[3] = {0.0, 0.0, 0.0};
+  float t_eps = 0.0f;
+  std::vector<std::int32_t> order;
+  std::vector<float> leaf_v0, leaf_e1, leaf_e2, leaf_edge_prod, bmin, bmax, normals, centroids, rel, areas, reflection;
+  MeshFloatBvh view() const;
+};
+MeshFloatPack mesh_float_pack(const MeshBvh& bvh);
+
+/// The SBR source facets in the same frame (`p1_world`: the tube's first point in double, for the host's finish).
+struct MeshFloatSbrPack {
+  std::vector<float> p1, rel, normals, reflection;
+  std::vector<double> p1_world;
+  MeshFloatSbrFacets view() const;
+};
+MeshFloatSbrPack mesh_float_sbr_pack(const MeshFacetView& sm, const MeshFloatPack& frame);
+
+/// The scalars of one evaluation in the local frame (lift: the double kernel's, raised to t_eps).
+MeshFloatParams mesh_float_params(const MeshBvh& bvh, const MeshFloatPack& frame, const Vec3d& tx, const Vec3d& rx,
+                                  double k, bool self_shadow, std::int64_t n_items, int sbr_bounces, bool s_two_sided);
+
+/// The host's double-precision finish of a tube the device (or its emulation) left: the virtual bounce point and the
+/// spreading factor (mesh_cuda.cu virtual_bounce), the amplitude scaled by it.
+void mesh_float_sbr_finish(const MeshFloatPack& frame, const MeshFloatSbrPack& sp, const MeshFacetView& sm,
+                           const Vec3d& tx, const Vec3d& rx, const MeshSbrOut* outs, double* out_points,
+                           std::complex<double>* out_amp);
+
+/// The Metal kernels' arithmetic on the host (OpenMP over facets / tubes): how the Metal path's numbers are checked
+/// without Apple hardware (tests/python/test_metal_emulation.py).
+void mesh_po_evaluate_float_host(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k, bool self_shadow,
+                                 double* out_points, std::complex<double>* out_amp);
+void mesh_sbr_evaluate_float_host(const MeshBvh& bvh, const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
+                                  double k, int sbr_bounces, bool self_shadow, double* out_points,
+                                  std::complex<double>* out_amp);
+
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+/// The same on the Apple GPU (mesh_metal.mm; written, never compiled or run).
+void mesh_po_evaluate_metal(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k, bool self_shadow,
+                            double* out_points, std::complex<double>* out_amp, int device = 0);
+void mesh_sbr_evaluate_metal(const MeshBvh& bvh, const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
+                             double k, int sbr_bounces, bool self_shadow, double* out_points,
+                             std::complex<double>* out_amp, int device = 0);
+#endif
 
 }  // namespace sonar::sim

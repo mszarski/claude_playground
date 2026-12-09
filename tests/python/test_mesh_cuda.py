@@ -108,6 +108,6 @@ def test_cuda_mesh_kernels_are_refused_without_cuda_not_run_on_the_host():
     with pytest.raises(RuntimeError):
         core.sim_mesh_po_evaluate(shape.mesh.bvh._get_cpp_bvh(), (-6.0, 3.0, -2.0), (-5.8, 3.1, -2.0), K, True,
                                   backend=core.Backend.Cuda)
-    with pytest.raises(RuntimeError, match="no Metal version"):
+    with pytest.raises(RuntimeError, match="without the Metal backend"):   # sonar-jc0k: a Metal version exists now
         core.sim_mesh_po_evaluate(shape.mesh.bvh._get_cpp_bvh(), (-6.0, 3.0, -2.0), (-5.8, 3.1, -2.0), K, True,
                                   backend=core.Backend.Metal)

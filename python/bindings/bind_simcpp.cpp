@@ -1678,33 +1678,46 @@ void bind_simcpp(py::module_& m) {
       py::arg("ignore_face") = py::none(),
       "Batched closest LBVH ray intersection in C++ + OpenMP: (hit [N], t [N], face [N], points [N, 3]).");
 
-  // sonar-7n1z: the mesh kernels on CUDA (libs/sim/src/mesh_cuda.cu). True for CUDA; Host is false; anything else, or
-  // CUDA on a build without it, is refused with a message (no silent fallback, as the synthesis).
-  const auto mesh_device = [](Backend backend, const char* what) {
-    if (backend == Backend::Host) return false;
+  // sonar-7n1z: the mesh kernels on CUDA (libs/sim/src/mesh_cuda.cu); sonar-jc0k: on Metal (libs/sim/src/mesh_metal.mm).
+  // 0 host, 1 CUDA, 2 Metal, 3 the Metal kernels' arithmetic on the host (metal_arithmetic, a test hook); a backend
+  // this build lacks is refused with a message (no silent fallback, as the synthesis).
+  const auto mesh_device = [](Backend backend, bool metal_arithmetic, const char* what) {
+    if (metal_arithmetic) return 3;
+    if (backend == Backend::Host) return 0;
     if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
-      return true;
+      return 1;
 #else
       throw std::runtime_error(std::string(what) + ": built without the CUDA backend");
 #endif
     }
-    throw std::runtime_error(std::string(what) + ": the mesh kernels run on the host or CUDA only (no Metal version)");
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    return 2;
+#else
+    throw std::runtime_error(std::string(what) + ": built without the Metal backend");
+#endif
   };
   m.def(
       "sim_mesh_po_evaluate",
       [mesh_device](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
-         bool self_shadow, Backend backend, int device) {
+         bool self_shadow, Backend backend, int device, bool metal_arithmetic) {
         const py::ssize_t f = bvh.n_faces();
         std::vector<double> pts(static_cast<std::size_t>(3 * f), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(f), cd{0.0, 0.0});
-        const bool on_cuda = mesh_device(backend, "sim_mesh_po_evaluate");
+        const int where = mesh_device(backend, metal_arithmetic, "sim_mesh_po_evaluate");
+        (void)device;
         if (f > 0) {
           py::gil_scoped_release release;
-          if (on_cuda) {
+          if (where == 1) {
 #if SONAR_HAVE_CUDA
             sim::mesh_po_evaluate_cuda(bvh, tx, rx, k, self_shadow, pts.data(), amp.data(), device);
 #endif
+          } else if (where == 2) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+            sim::mesh_po_evaluate_metal(bvh, tx, rx, k, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else if (where == 3) {
+            sim::mesh_po_evaluate_float_host(bvh, tx, rx, k, self_shadow, pts.data(), amp.data());
           } else {
             bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
           }
@@ -1714,15 +1727,17 @@ void bind_simcpp(py::module_& m) {
       },
       py::arg("bvh"), py::arg("tx"), py::arg("rx"), py::arg("k"),
       py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
-      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, "
-      "sonar-7n1z: equal to the host to a float tolerance): (points [F, 3], amp [F]).");
+      py::arg("metal_arithmetic") = false,
+      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP (backend Host), CUDA (backend Cuda, "
+      "sonar-7n1z) or Metal (backend Metal, sonar-jc0k, float in a local frame); metal_arithmetic: the Metal kernel's "
+      "arithmetic on the host (test hook): (points [F, 3], amp [F]).");
 
   m.def(
       "sim_mesh_sbr_evaluate",
       [mesh_device](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
          const ArrD& sbr_normals, const ArrD& sbr_centroids, const ArrC& sbr_reflection,
          bool sbr_two_sided, const Vec3d& tx, const Vec3d& rx, double k, int sbr_bounces,
-         bool self_shadow, Backend backend, int device, double roughness_rms_m) {
+         bool self_shadow, Backend backend, int device, double roughness_rms_m, bool metal_arithmetic) {
         require_points(sbr_v0, "sbr_v0");
         require_points(sbr_v1, "sbr_v1");
         require_points(sbr_v2, "sbr_v2");
@@ -1746,14 +1761,29 @@ void bind_simcpp(py::module_& m) {
 
         std::vector<double> pts(static_cast<std::size_t>(3 * m_faces), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(m_faces), cd{0.0, 0.0});
-        const bool on_cuda = mesh_device(backend, "sim_mesh_sbr_evaluate");
+        const int where = mesh_device(backend, metal_arithmetic, "sim_mesh_sbr_evaluate");
+        (void)device;
         if (m_faces > 0) {
           py::gil_scoped_release release;
-          if (on_cuda) {
+          if (where == 1) {
 #if SONAR_HAVE_CUDA
             sim::mesh_sbr_evaluate_cuda(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device,
                                         roughness_rms_m);
 #endif
+          } else if (where == 2) {
+            if (roughness_rms_m > 0.0) {
+              throw std::runtime_error(
+                  "sim_mesh_sbr_evaluate: roughness_rms_m > 0 is not implemented on Backend::Metal yet; use Host or Cuda");
+            }
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+            sim::mesh_sbr_evaluate_metal(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else if (where == 3) {
+            if (roughness_rms_m > 0.0) {
+              throw std::runtime_error(
+                  "sim_mesh_sbr_evaluate: roughness_rms_m > 0 is not implemented in metal_arithmetic host emulation yet");
+            }
+            sim::mesh_sbr_evaluate_float_host(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
           } else {
             bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), roughness_rms_m);
           }
@@ -1765,10 +1795,11 @@ void bind_simcpp(py::module_& m) {
       py::arg("sbr_normals"), py::arg("sbr_centroids"), py::arg("sbr_reflection"),
       py::arg("sbr_two_sided"), py::arg("tx"), py::arg("rx"), py::arg("k"),
       py::arg("sbr_bounces"), py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
-      py::arg("roughness_rms_m") = 0.0,
-      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, sonar-7n1z): "
-      "(points [M, 3], amp [M]). roughness_rms_m > 0 (opt-in, sonar-h5es): each tube takes the facet roughness factor "
-      "at every bounce.");
+      py::arg("roughness_rms_m") = 0.0, py::arg("metal_arithmetic") = false,
+      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP (backend Host), CUDA (backend Cuda, sonar-7n1z) or Metal "
+      "(backend Metal, sonar-jc0k); metal_arithmetic: the Metal kernel's arithmetic on the host (test hook); "
+      "roughness_rms_m > 0 (opt-in, sonar-h5es, Host/Cuda): each tube takes the facet roughness factor at every bounce: "
+      "(points [M, 3], amp [M]).");
   m.attr("SIM_MESH_TARGETS") = true;
 
   // --- C++20 coarse seafloor, sea-surface, time-spread acoustic laws & ReverbPower builder (RTSIM-5 / sonar-wn94) ---

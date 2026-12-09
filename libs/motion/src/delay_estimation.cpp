@@ -1,5 +1,7 @@
 #include "sonar/motion/delay_estimation.hpp"
 
+#include <cstdio>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -56,6 +58,14 @@ std::vector<DelayEstimate> estimate_delays(const std::complex<float>* a, const s
       throw std::runtime_error("estimate_delays: built without the CUDA backend");
 #endif
     } else {
+      if (backend == Backend::Metal) {
+        // sonar-jc0k: no Metal version of the delay kernels (delay_cuda.cu has CUDA only): say so once, loudly, and
+        // run the host's (the same numbers as Backend::Host).
+        static std::once_flag warned;
+        std::call_once(warned, [] {
+          std::fprintf(stderr, "gpusonar: estimate_delays has no Metal version; the motion delays run on the host CPU\n");
+        });
+      }
       std::vector<double> corr(static_cast<std::size_t>(2 * n_tasks * n_lags));
       std::vector<double> energy(static_cast<std::size_t>(n_tasks * n_lags));
       const auto n_centres = static_cast<std::int64_t>(centres.size());

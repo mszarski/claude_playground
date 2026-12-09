@@ -8,6 +8,7 @@
 
 #include "pocketfft_hdronly.h"
 #include "sonar/core/directivity.hpp"
+#include "sonar/core/parallel.hpp"
 #include "sonar/sim/synth.hpp"
 
 namespace sonar::sim {
@@ -209,21 +210,38 @@ PassiveDeviceJob device_job_base(const PingRecord& record, const std::vector<Syn
 
 void run_device_job(const PassiveDeviceJob& job, const PassiveStreamOptions& options, double* out_real,
                     std::complex<double>* out_complex) {
+  if (options.metal_arithmetic) {
+    passive_run_float_host(job, out_real, out_complex);
+    return;
+  }
+  if (options.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    passive_run_metal(job, out_real, out_complex, options.device);
+    return;
+#else
+    throw std::runtime_error("passive sources: built without the Metal backend");
+#endif
+  }
 #if SONAR_HAVE_CUDA
   passive_run_cuda(job, out_real, out_complex, options.device);
 #else
   (void)job;
-  (void)options;
   (void)out_real;
   (void)out_complex;
   throw std::runtime_error("passive sources: built without the CUDA backend");
 #endif
 }
 
+/// The device job path: CUDA, Metal (sonar-jc0k) or the Metal arithmetic on the host (test hook).
+bool use_device_job(const PassiveStreamOptions& options) {
+  return options.metal_arithmetic || options.backend == Backend::Cuda || options.backend == Backend::Metal;
+}
+
 void check_backend(const PassiveStreamOptions& options) {
-  if (options.backend == Backend::Metal) {
-    throw std::runtime_error("passive sources: no Metal version (the per-sample phase needs double precision)");
-  }
+  if (options.metal_arithmetic) return;
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+  if (options.backend == Backend::Metal) throw std::runtime_error("passive sources: built without the Metal backend");
+#endif
 #if !SONAR_HAVE_CUDA
   if (options.backend == Backend::Cuda) throw std::runtime_error("passive sources: built without the CUDA backend");
 #endif
@@ -271,7 +289,7 @@ PassiveStreamResult synthesize_passive_tones(const PingRecord& record,
   const auto n_ch = static_cast<std::int64_t>(rx.size());
   const auto n_knots = static_cast<std::int64_t>(plan.knots.size());
 
-  if (options.backend == Backend::Cuda) {
+  if (use_device_job(options)) {
     // sonar-7n1z: the knot tables here, the per-sample sums on the device (passive_cuda.cu).
     PassiveDeviceJob job = device_job_base(record, rx, plan, static_cast<std::int64_t>(paths.size()));
     job.tones = true;
@@ -509,7 +527,7 @@ PassiveStreamResult synthesize_passive_stream(const PingRecord& record,
     return win * sinc;
   };
 
-  if (options.backend == Backend::Cuda) {
+  if (use_device_job(options)) {
     // sonar-7n1z: each ray's knot tables and shaped series here, the per-sample interpolation on the device.
     PassiveDeviceJob job = device_job_base(record, rx, plan, static_cast<std::int64_t>(paths.size()));
     job.tones = false;
@@ -647,6 +665,109 @@ PassiveStreamResult synthesize_passive_stream(const PingRecord& record,
     }
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// sonar-jc0k: the Metal kernel's numbers and its arithmetic on the host.
+
+namespace {
+
+/// Whether a tone job carries one gain table a tone (passive_cuda.cu's test, repeated).
+bool job_directional(const PassiveDeviceJob& job) {
+  return job.tones && static_cast<std::int64_t>(job.gain.size()) == job.n_paths * job.n_ch * job.n_tones * job.n_knots &&
+         job.n_tones > 1;
+}
+
+std::vector<ds_float> to_ds(const std::vector<double>& v) {
+  std::vector<ds_float> out;
+  out.reserve(std::max<std::size_t>(v.size(), 1));
+  for (const double d : v) out.push_back(ds_from_double(d));
+  if (out.empty()) out.push_back(ds_float{0.0f, 0.0f});
+  return out;
+}
+
+std::vector<float> to_f(const std::vector<double>& v) {
+  std::vector<float> out(v.begin(), v.end());
+  if (out.empty()) out.push_back(0.0f);
+  return out;
+}
+
+}  // namespace
+
+PassiveFloatJob passive_float_pack(const PassiveDeviceJob& job) {
+  PassiveFloatJob f;
+  const bool directional = job_directional(job);
+  PassiveFloatParams& p = f.p;
+  p.n = job.n;
+  p.n_ch = job.n_ch;
+  p.n_knots = job.n_knots;
+  p.n_paths = job.n_paths;
+  p.n_tones = job.n_tones;
+  p.series_len = job.series_len;
+  p.n_gain_tones = directional ? job.n_tones : 1;
+  p.tones = job.tones ? 1 : 0;
+  p.baseband = job.baseband ? 1 : 0;
+  p.analytic_tones = job.analytic_tones ? 1 : 0;
+  p.series_is_complex = job.series_is_complex ? 1 : 0;
+  p.kaiser = job.kaiser ? 1 : 0;
+  p.directional = directional ? 1 : 0;
+  p.taps = job.taps;
+  p.kaiser_max_idx = job.kaiser_table.empty() ? 0 : static_cast<std::int32_t>(job.kaiser_table.size()) - 2;
+  p.start = ds_from_double(job.start);
+  p.inv_fs = ds_from_double(1.0 / job.fs);
+  p.fc = ds_from_double(job.fc);
+  p.time_zero = ds_from_double(job.time_zero);
+  p.series_first = ds_from_double(job.series_first);
+  p.series_rate = ds_from_double(job.series_rate);
+  p.series_carrier = ds_from_double(job.series_carrier);
+  f.knots = to_ds(job.knots);
+  f.clock_offset = to_ds(job.clock_offset);
+  f.inv_rate = to_ds(job.inv_rate);
+  f.delay = to_ds(job.delay);
+  f.tone_freq = to_ds(job.tone_freq);
+  f.gain = to_f(job.gain);
+  f.tone_scale = to_f(job.tone_scale);
+  // The tone's phase as cycles in [0, 1), reduced in double (phi / 2 pi can be any size).
+  for (const double ph : job.tone_phase) {
+    const double cyc = ph / (2.0 * kPi);
+    f.tone_phase_cycles.push_back(static_cast<float>(cyc - std::floor(cyc)));
+  }
+  if (f.tone_phase_cycles.empty()) f.tone_phase_cycles.push_back(0.0f);
+  for (const Cd& a : job.amplitude) {
+    f.amp.push_back(static_cast<float>(a.real()));
+    f.amp.push_back(static_cast<float>(a.imag()));
+  }
+  if (f.amp.empty()) f.amp.assign(2, 0.0f);
+  f.series.reserve(2 * job.series.size());
+  for (const Cd& s : job.series) {
+    f.series.push_back(static_cast<float>(s.real()));
+    f.series.push_back(static_cast<float>(s.imag()));
+  }
+  if (f.series.empty()) f.series.assign(2, 0.0f);
+  f.kaiser = to_f(job.kaiser_table);
+  if (f.kaiser.size() < 2) f.kaiser.assign(2, 0.0f);
+  return f;
+}
+
+void passive_run_float_host(const PassiveDeviceJob& job, double* out_real, std::complex<double>* out_complex) {
+  if (job.n <= 0 || job.n_ch <= 0 || job.n_paths <= 0) return;
+  const PassiveFloatJob f = passive_float_pack(job);
+  double* out = job.baseband ? reinterpret_cast<double*>(out_complex) : out_real;
+  parallel_for_host(job.n_ch, [&](std::int64_t ch) {
+    for (std::int64_t i = 0; i < job.n; ++i) {
+      const std::int64_t idx = ch * job.n + i;
+      float re = 0.0f, im = 0.0f;
+      passive_float_sample(f.p, idx, f.knots.data(), f.clock_offset.data(), f.inv_rate.data(), f.delay.data(),
+                           f.gain.data(), f.tone_scale.data(), f.tone_freq.data(), f.tone_phase_cycles.data(),
+                           f.amp.data(), f.series.data(), f.kaiser.data(), re, im);
+      if (job.baseband) {
+        out[2 * idx] += static_cast<double>(re);
+        out[2 * idx + 1] += static_cast<double>(im);
+      } else {
+        out[idx] += static_cast<double>(re);
+      }
+    }
+  });
 }
 
 }  // namespace sonar::sim

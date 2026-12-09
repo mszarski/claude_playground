@@ -331,7 +331,12 @@ id<MTLComputePipelineState> metal_get_pipeline(int device, const char* library_k
       opts.languageVersion = MTLLanguageVersion3_0;
 #if defined(__MAC_15_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
       if (@available(macOS 15.0, *)) {
+        // sonar-jc0k: mathMode alone leaves the FP32 functions (sin, cos, exp, log) on their fast variants (default
+        // fast: MSL Specification 4.1 section 1.6.3, `-fmetal-math-fp32-functions`; fast cos/sin: absolute error
+        // <= 2^-13 on [-pi, pi], Table 8.2). The host emulation tests assume the precise variants (<= 4 ulp, Table 8.1),
+        // which fastMathEnabled = NO also selected. Apple API: MTLCompileOptions.mathFloatingPointFunctions (macOS 15).
         opts.mathMode = MTLMathModeSafe;
+        opts.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
       } else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"

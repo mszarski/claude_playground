@@ -77,7 +77,7 @@ edited here.
 | Per-path target aspect | `sim/perpath.py`: `pair_amplitudes` (at most 16 class pairs a target) | the target models (below) | - | - | - | `test_per_path_targets.py` | 0.02 s | (a) bounded per ping |
 | Per-path shadows | `sim/perpath.py`: `unfolded_legs`, `_end_on_points`, `leg_visible`; `sim/scene.py`: `visible`, `visible_along` | mesh occluders: C++ BVH (`sim_mesh_bvh_occluded`) | OpenMP | - | - | `test_per_path_targets.py`, `test_mesh_targets.py` | 0.2 s at order 10 | (b) low cost |
 | Point targets, highlights, glints, shapes | `sim/scene.py`: `Scene.evaluate`; `sim/targets.py`: `HighlightTarget.evaluate`, `SphereGlint`, `CylinderGlint`, `PlateGlint`, `DiscGlint` | none | - | - | - | - | 6-9 % of a SAS ping | (b) |
-| Mesh targets: Kirchhoff PO, SBR, BVH | `sim/mesh_targets.py`: `MeshShape._po_evaluate_smooth`, `_sbr_evaluate`, `MeshBVH` | `libs/sim/src/mesh_targets.cpp` | OpenMP | - | - | `test_mesh_targets.py` (< 1e-12) | 1.5-1.8 % of a mesh FLS ping | both; (c) for a device |
+| Mesh targets: Kirchhoff PO, SBR, BVH | `sim/mesh_targets.py`: `MeshShape._po_evaluate_smooth`, `_sbr_evaluate`, `MeshBVH` | `libs/sim/src/mesh_targets.cpp` | OpenMP | `libs/sim/src/mesh_cuda.cu` | `libs/sim/src/mesh_metal.metal` (`sonar-jc0k`, float local frame; host-emulated) | `test_mesh_targets.py` (< 1e-12) | 1.5-1.8 % of a mesh FLS ping | both; (c) for a device |
 | Mesh roughness factor | `sim/mesh_targets.py`: `MeshShape._roughness_factor` | none | - | - | - | - | per facet, vectorised | (b) low cost |
 | Mesh tessellation, OBJ, hull builders, diffuse points | `sim/mesh_targets.py`: `subdivide`, `_refine_tensor_grid`, `ship_hull`, `from_obj`, `mesh_surface_points`, `mesh_material` | none | - | - | - | - | scene build 0.6 s once | (a) once per scene |
 | Ship wakes (plume, curtain) | `sim/wakes.py`: `ShipWake.evaluate`, `apply_wake_curtain` | none | - | - | - | - | not in the five scenes | (b) |
@@ -90,7 +90,7 @@ edited here.
 | Reverberation draws (random numbers) | `sim/parallel_normal.py` (NumPy generator on threads) | - | threads | - | - | `test_parallel_normal.py` | 0.4-0.8 s a ping | (a) by design: the NumPy generator's stream is the record's; a C++ draw would move every record |
 | Reverberation sum into channels, finish | `sim/reverb.py` (NumPy reference) | `libs/sim/src/reverb.cpp` | OpenMP | `libs/sim/src/reverb_cuda.cu` | `libs/sim/src/reverb_metal.metal` | `test_sim_cpp.py::test_reverberation_matches_sample_for_sample`, `test_cuda_reverberation_matches_the_host` | 4-14 % | both |
 | Basin late reverberation | `sim/basin.py`: `BasinReverberation.after_echoes`, `one_way` | none (the pulse through `synthesize_into`) | - | - | - | `test_basin.py` | not in the five scenes | (b) |
-| Passive sources: tones, noise, ship signature, files | `sim/sources.py`: `_stream` (NumPy reference) | `libs/sim/src/passive_stream.cpp`: `synthesize_passive_tones`, `synthesize_passive_stream` | OpenMP over channels | - | - | `test_oneway_sources.py`, `test_passive_ship_signature.py` | 97-99 % of a passive ping | both; (c) device port (section 5) |
+| Passive sources: tones, noise, ship signature, files | `sim/sources.py`: `_stream` (NumPy reference) | `libs/sim/src/passive_stream.cpp`: `synthesize_passive_tones`, `synthesize_passive_stream` | OpenMP over channels | `libs/sim/src/passive_cuda.cu` | `libs/sim/src/passive_metal.metal` (`sonar-jc0k`, `ds_float` phases; host-emulated) | `test_oneway_sources.py`, `test_passive_ship_signature.py` | 97-99 % of a passive ping | both; (c) device port (section 5) |
 | Passive series generation | `sim/sources.py`: `_ship_cavitation_series`, `_noise_series`, `propeller_demon_envelope` | none | - | - | - | - | 0.1 s a ping | (a) per ping but small; random stream is NumPy's |
 | One-way pulses, the projector heard directly | `sim/sources.py`: `_pulse`, `direct_arrival` | the synthesis kernel | yes | yes | yes | `test_sources.py` | not in the five scenes | both |
 | Ambient noise (Wenz, isotropic / surface coherence, K, alpha-stable) | `sim/noise.py`: `gaussian_noise`, `baseband_gaussian_noise`, `k_noise`, `alpha_stable_noise`, `surface_noise_coherence` | none | - | - | - | `test_noise.py`, `test_noise_statistics.py` | 0.4-5 % | (b) low cost; the random stream is NumPy's, so a port must keep the draws in NumPy |
@@ -166,7 +166,7 @@ Moller-Trumbore and the planar-triangle phase integral in the host's order of op
 the ping runs on CUDA (`mesh_targets.set_device_for_ping`; `GPUSONAR_MESH_BACKEND=host` keeps them on the host). Held
 to the host by `tests/python/test_mesh_cuda.py` (points 1e-9 m; amplitudes 1e-9 of the largest but for at most 0.1 %
 of facets, edge-grazing occlusion decisions; the coherent sum 1e-6 relative): passed on an A10G. No Metal version (the
-kernels need double precision): Metal pings keep the host kernels.
+kernels need double precision): Metal pings keep the host kernels. *Superseded by `sonar-jc0k` (section 3.10).*
 
 ### 3.4 The CUDA echo kernel fills the device (`libs/sim/src/synth_cuda.cu`; Metal mirrored in source)
 
@@ -228,6 +228,7 @@ the rays. On by default on a CUDA ping (`GPUSONAR_PASSIVE_BACKEND=host` keeps th
 its peak of the host kernels' (`tests/python/test_passive_cuda.py`, bound 1e-6); `flank_passive_moving_ships`
 4.58-4.61 s (host) -> 1.61-1.86 s a ping (CUDA), the device 18 % busy: the rest is host work (series generation,
 per-ray FFT shaping, array sums, ambient noise; about 1 s on one CPU thread). No Metal version (double-precision phase).
+*Superseded by `sonar-jc0k` (section 3.10): the phase is carried in double-single on Metal.*
 
 ### 3.8 The D-378 C++ laws as the C++ engine's reverberation laws (`sim/laws_cpp.py`)
 
@@ -274,6 +275,19 @@ The opt-in `synthesis: convolution` seabed (`python/gpusonar/sim/fast_seabed.py`
   the first-order ramp (`ramp_order` 0, forced in the binding) until it is ported: its port needs n_knots + 2 trains
   and the ramp r_1 = -i theta1, r_2 = -i theta2 - theta1^2 / 2 on every coefficient (`conv_pair`).
 
+### 3.10 Metal versions of the passive, mesh and convolution-FFT paths (`sonar-jc0k`)
+
+Every CUDA device path is listed against Metal in `docs/METAL.md`, section "Device path inventory". This package wrote
+the Metal kernels a default `backend: metal` ping needed and ran on the host before: the passive tones and series
+(`libs/sim/src/passive_metal.metal`; the phases and times in double-single, `libs/sim/include/sonar/sim/passive_float.hpp`)
+and the mesh PO and SBR (`libs/sim/src/mesh_metal.metal`; float in a local frame, `libs/sim/include/sonar/sim/mesh_float.hpp`),
+plus the convolution bed's FFTs and per-bin products (`libs/sim/include/sonar/sim/conv_fft_float.hpp`). Each kernel's
+arithmetic is one header compiled both as MSL and as host C++; the host runs it (`metal_arithmetic=True`,
+`GPUSONAR_PASSIVE_BACKEND=metal_emulation`, `GPUSONAR_MESH_BACKEND=metal_emulation`) and
+`tests/python/test_metal_emulation.py` holds it against the double kernels. Never compiled or run on Apple hardware.
+No host or CUDA result moves (the host and CUDA code paths are unchanged; the float host emulation of the convolution
+bed, a test hook, now also emulates the float FFTs).
+
 ## 4. What other agents of wave 10 owe in C++
 
 | agent | what | Python file | C++ status |
@@ -303,4 +317,4 @@ The opt-in `synthesis: convolution` seabed (`python/gpusonar/sim/fast_seabed.py`
 3. **Point-target evaluation in C++** (`Scene.evaluate`, `targets.py` shapes): 6-9 % of a SAS ping.
 4. **Wire the D-378 C++ laws and `ReverbPower` builder** into the simulator behind the engine choice (parity, about
    0.5 % of an FLS ping).
-5. **Mesh PO/SBR on the device**: 1.8 % of a mesh FLS ping on the host; worth it only once synthesis is on a device.
+5. **Mesh PO/SBR on the device**: 1.8 % of a mesh FLS ping on the host; worth it only once synthesis is on a device. Done on CUDA (section 3.3) and written for Metal (section 3.10).
