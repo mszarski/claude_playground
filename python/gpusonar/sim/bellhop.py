@@ -44,10 +44,11 @@ from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
 
 # The most arrivals kept per field point when `max_arrivals` is not stated (D-105's energy rule: those within
-# `arrival_floor_db` of the strongest, up to this cap). 64 from D-105; 128 since the owner's decision of 2026-12-09
-# (sonar-emsw). One constant for every eigenray provider: BellhopProvider (`paths: bellhop`), OwnRaysProvider
+# `arrival_floor_db` of the strongest, up to this cap). 64 since D-105; 128 was tried and measured in sonar-emsw (the
+# gravel ship +0.74 dB one-way, 12 km +0.05 dB, for 1.4 to 3.5 times the GPU run time) and the owner kept 64
+# (2026-12-09: "lets just set 64 everywhere"). One constant for every eigenray provider: BellhopProvider (`paths: bellhop`), OwnRaysProvider
 # (`paths: own`, both engines: the cap is applied here, in Python, after either engine's tracer) and Bellhop3DProvider.
-DEFAULT_MAX_ARRIVALS_CAP = 128
+DEFAULT_MAX_ARRIVALS_CAP = 64
 
 
 class BellhopError(RuntimeError):
@@ -808,6 +809,14 @@ class BellhopProvider(EigenrayProvider):
         self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray: reflection_phase")
         self.arrival_floor_db = float(arrival_floor_db)
         self.max_arrivals_cap = int(max_arrivals_cap)
+        # A per-surface-bounce intensity factor of the grazing angle (rad) that a wrapper applies after this lookup
+        # (the time-spread surface's bubble absorption, sim/timespread.py): the floor and the cap rank by it too
+        # (sonar-emsw); it does not change the amplitudes returned. None: no such loss.
+        self.selection_surface_intensity = None
+        # Opt-in until measured on every wind scene (sonar-emsw, paused): True ranks the floor and the cap by the amplitude
+        # each arrival carries after the wind's surface loss (and `selection_surface_intensity`); False (the default) is
+        # the rule before: the count by the flat-surface amplitudes, the order by the amplitudes after the wind's loss.
+        self.rank_after_loss = False
         self.arrivals_used = None
         self.dropped_energy = 0.0
         self.truncation = None
@@ -1006,6 +1015,24 @@ class BellhopProvider(EigenrayProvider):
         other.sound_speed = other.env.speed_at(0.0)
         return other
 
+    def _carried(self, arr, jz, jr, c_src, c_surface):
+        """A grid node's arrivals as the run carries them: (amplitudes with the wind's coherent surface loss on each
+        surface bounce, the magnitudes the floor and the cap rank by: those, times a wrapper's per-bounce absorption,
+        `selection_surface_intensity`). With neither, the arrivals as Bellhop or the tracer gave them (sonar-emsw)."""
+        amp = arr.amplitude[jz][jr]
+        extra = self.selection_surface_intensity if self.rank_after_loss else None
+        if len(amp) == 0 or (self.wind_speed <= 0.0 and extra is None):
+            return amp, np.abs(amp)
+        # Grazing angle at the surface from the launch angle by Snell's law.
+        grazing = np.arccos(np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0))
+        if self.wind_speed > 0.0:
+            loss = acoustics.surface_coherent_reflection(grazing, self.wind_speed, self.frequency, c_surface)
+            amp = amp * loss ** arr.n_surface[jz][jr]
+        mag = np.abs(amp)
+        if extra is not None:
+            mag = mag * np.sqrt(np.asarray(extra(grazing), dtype=float)) ** arr.n_surface[jz][jr]
+        return amp, mag
+
     def _eigenray_label(self) -> str:
         """What the record's `engine.eigenrays` says ran: "bellhop" (sim/own_rays.py's provider says "own_numpy" or
         "own_cpp")."""
@@ -1094,12 +1121,15 @@ class BellhopProvider(EigenrayProvider):
         iz = np.clip(np.rint((points[:, 2] - self.depths[0]) / (self.depths[1] - self.depths[0])).astype(int),
                      0, len(self.depths) - 1)
         s, k = len(points), self.max_arrivals
+        carried = {}
         if k is None:
-            # The energy criterion, on the grid nodes these points use (flat-surface amplitudes: a rough-surface
-            # loss only lowers the later ones further).
+            # The energy criterion, on the grid nodes these points use, by the amplitudes the run will carry: with the
+            # wind's surface loss (and a wrapper's bubble absorption) on each surface bounce (sonar-emsw; before, by the
+            # flat-surface amplitudes, which kept arrivals the wind then emptied and could drop ones it left strongest).
             floor, need, over = 10.0 ** (-self.arrival_floor_db / 20.0), 1, 0.0
             for a_iz, a_ir in {(int(a), int(b)) for a, b in zip(iz, ir)}:
-                mag = np.sort(np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
+                carried[(a_iz, a_ir)] = self._carried(arr, a_iz, a_ir, c_src, c_surface)
+                mag = np.sort(carried[(a_iz, a_ir)][1] if self.rank_after_loss else np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
                 if len(mag) == 0:
                     continue
                 n = int(np.sum(mag >= floor * mag[0]))
@@ -1144,19 +1174,13 @@ class BellhopProvider(EigenrayProvider):
         bounds = np.flatnonzero(np.diff(node[by_node])) + 1
         for g in np.split(by_node, bounds) if s > 0 else ():
             jz, jr = iz[g[0]], ir[g[0]]
-            amp = arr.amplitude[jz][jr]
+            amp, mag = carried.get((int(jz), int(jr))) or self._carried(arr, jz, jr, c_src, c_surface)
             if len(amp) == 0:
                 continue
-            if self.wind_speed > 0.0:
-                # Grazing angle at the surface from the launch angle by Snell's law.
-                cos_s = np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0)
-                loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed,
-                                                             self.frequency, c_surface)
-                amp = amp * loss ** arr.n_surface[jz][jr]
-            ranked = np.argsort(-np.abs(amp))
+            ranked = np.argsort(-mag)
             order = ranked[:k]
             if len(ranked) > k:
-                self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
+                self.dropped_energy = max(self.dropped_energy, float(np.sum(mag[ranked[k:]] ** 2) / max(np.sum(mag ** 2), 1e-300)))
             n = len(order)
             la, aa = arr.launch_angle[jz][jr][order], arr.arrival_angle[jz][jr][order]
             cos_la, sin_la, cos_aa, sin_aa = np.cos(la), np.sin(la), np.cos(aa), np.sin(aa)
