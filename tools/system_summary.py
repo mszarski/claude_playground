@@ -425,7 +425,7 @@ EVIDENCE = {
     "E9": ("python/gpusonar/sim/refraction.py", r"walls and bottom_slope are not carried over to curved paths", "present"),
     "E10": ("python/gpusonar/environment.py", r'site.take\(prop, "wind_speed", wind, "propagation.wind_speed"', "present"),
     "E11": ("python/gpusonar/sim/bellhop.py", r"loss = acoustics.surface_coherent_reflection", "present"),
-    "E12": ("python/gpusonar/sim/bellhop3d.py", r"surface_coherent_reflection\(np.arccos\(cos_s\), self.wind_speed", "present"),
+    "E12": ("python/gpusonar/sim/bellhop3d.py", r"surface_coherent_reflection\(grazing, self.wind_speed", "present"),
     "E13": ("python/gpusonar/sim/propagation.py", r"self.wind_speed = 0.0 if wind_speed is None else float\(wind_speed\)", "present"),
     "E14": ("python/gpusonar/sim/refraction.py", r"wind", "absent"),
     "E15": ("python/gpusonar/sim/simulator.py", r"bubble_model", "absent"),

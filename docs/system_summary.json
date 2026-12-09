@@ -315,7 +315,7 @@
   "E12": {
    "file": "python/gpusonar/sim/bellhop3d.py",
    "kind": "present",
-   "pattern": "surface_coherent_reflection\\(np.arccos\\(cos_s\\), self.wind_speed"
+   "pattern": "surface_coherent_reflection\\(grazing, self.wind_speed"
   },
   "E13": {
    "file": "python/gpusonar/sim/propagation.py",
