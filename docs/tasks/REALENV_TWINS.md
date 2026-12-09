@@ -14,9 +14,11 @@ each differs from its base only in the water, the bed, and the tier that can car
   its 1521 to 1528 m/s span is Dahl (2004) Fig. 3a's, read from the figure (via the reading note
   `docs/references/surface_forward_scatter_dahl_1996_2004.md`); its shape between those ends is ours, and that the fast
   end is at the surface is inferred, not read.
-- **On the `refracted` tier the relief does not reach the paths to targets**: that tier has a flat bed (D-332), so the
-  four FLS and SAS twins carry the relief only under the bottom reverberation (`geometry: bistatic`, the form that takes
-  `bathymetry`) or the scatterer seabed. Their echoes from targets still bounce from a flat bed.
+- **On the `refracted` tier the relief is N x 2-D** (since sonar-mrjd; before, that tier had a flat bed, D-332, and the
+  relief reached only the bottom reverberation and the scatterer seabed): the curved paths to targets reflect from each
+  bearing's section of the bed (`sim/refraction_bed.py`, `docs/tasks/FLS_REFRACTION.md` "A sloping bed and real
+  bathymetry"); the out-of-plane turn of a cross-slope reflection is not carried, and the bistatic bottom reverberation
+  takes the tier's paths that touch no bed (its default). `sas_auv_mesh_multipath_realenv` has no relief.
 - **On the `eigenray` tier the relief is N x 2-D** (one depth profile per bearing, `propagation.bathymetry`): no ray
   leaves its bearing's plane (`docs/tasks/PROPAGATION_3D.md`).
 - `sas_auv_mesh_multipath_realenv` and `asiaex_dahl_2004_realenv` have no relief: the first has nothing in its scene for

@@ -909,6 +909,75 @@ void bind_simcpp(py::module_& m) {
       "LayeredProfile, built in Python) from depth zs to (zt, horizontal_range); a dict of flat arrays, or None "
       "when no root is bracketed. `angle_grid` is refraction.ANGLE_GRID; `frequency` (> 0 Hz) regularises caustics.");
   m.def(
+      "sim_refracted_bed_trace",
+      [make_profile](const ArrD& depth, const ArrD& speed, double zs, const ArrD& a,
+                     const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& d0,
+                     const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& fam_m, const ArrD& zt,
+                     const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& sec,
+                     const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& off, const ArrD& r,
+                     const ArrD& h, const ArrD& hmin, const py::object& absorption, int n_bed) {
+        const sim::refraction::Profile prof = make_profile(depth, speed, true);
+        const auto n = static_cast<std::size_t>(a.size());
+        if (static_cast<std::size_t>(d0.size()) != n || static_cast<std::size_t>(fam_m.size()) != n ||
+            static_cast<std::size_t>(zt.size()) != n || static_cast<std::size_t>(sec.size()) != n || n_bed < 0) {
+          throw std::invalid_argument("sim_refracted_bed_trace: a, d0, m, zt and sec need one entry per ray");
+        }
+        std::vector<double> att;
+        if (!absorption.is_none()) {
+          const auto av = absorption.cast<ArrD>();
+          att.assign(av.data(), av.data() + av.size());
+          if (static_cast<int>(att.size()) != prof.n_layers) throw std::invalid_argument("absorption: one value per layer");
+        }
+        const std::int64_t n_sec = static_cast<std::int64_t>(off.size()) - 1;
+        for (std::size_t i = 0; i < n; ++i) {
+          if (sec.data()[i] < 0 || sec.data()[i] >= n_sec) throw std::invalid_argument("sim_refracted_bed_trace: sec out of range");
+        }
+        const sim::refraction::BedSections secs{off.data(), r.data(), h.data(), hmin.data()};
+        std::vector<sim::refraction::BedTrace> res(n);
+        std::vector<double> bg(n * static_cast<std::size_t>(n_bed));
+        {
+          py::gil_scoped_release release;
+          sim::refraction::bed_trace_batch(prof, zs, n, a.data(), d0.data(), fam_m.data(), zt.data(), sec.data(), secs,
+                                           absorption.is_none() ? nullptr : att.data(), n_bed, res.data(), bg.data());
+        }
+        std::vector<double> x(n), t(n), l(n), at(n), sa(n), p(n), ps(n);
+        std::vector<std::int64_t> ns(n), nb(n), nt(n);
+        std::vector<std::uint8_t> valid(n);
+        for (std::size_t i = 0; i < n; ++i) {
+          const auto& o = res[i];
+          x[i] = o.x;
+          t[i] = o.t;
+          l[i] = o.l;
+          at[i] = o.att;
+          sa[i] = o.sin_arrival;
+          p[i] = o.p;
+          ps[i] = o.p_surface;
+          ns[i] = o.n_surface;
+          nb[i] = o.n_bottom;
+          nt[i] = o.turns;
+          valid[i] = o.valid ? 1 : 0;
+        }
+        const auto nn = static_cast<py::ssize_t>(n);
+        py::dict dct;
+        dct["x"] = to_array(std::move(x), {nn});
+        dct["t"] = to_array(std::move(t), {nn});
+        dct["l"] = to_array(std::move(l), {nn});
+        if (!absorption.is_none()) dct["att"] = to_array(std::move(at), {nn});
+        dct["valid"] = to_array<std::uint8_t, bool>(std::move(valid), {nn});
+        dct["n_surface"] = to_array(std::move(ns), {nn});
+        dct["n_bottom"] = to_array(std::move(nb), {nn});
+        dct["turns"] = to_array(std::move(nt), {nn});
+        dct["sin_arrival"] = to_array(std::move(sa), {nn});
+        dct["p"] = to_array(std::move(p), {nn});
+        dct["p_surface"] = to_array(std::move(ps), {nn});
+        dct["bed_grazing"] = to_array(std::move(bg), {nn, static_cast<py::ssize_t>(n_bed)});
+        return dct;
+      },
+      py::arg("depth"), py::arg("speed"), py::arg("zs"), py::arg("a"), py::arg("d0"), py::arg("m"), py::arg("zt"),
+      py::arg("sec"), py::arg("off"), py::arg("r"), py::arg("h"), py::arg("hmin"), py::arg("absorption"),
+      py::arg("n_bed"),
+      "refraction_bed.py `trace` in C++ (sonar-mrjd): each ray's family over its section of a bed that is not level.");
+  m.def(
       "sim_refracted_ray_points",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& a, const ArrD& d0,
                      const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& fam_m, const ArrD& zt,
