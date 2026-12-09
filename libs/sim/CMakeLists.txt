@@ -1,6 +1,6 @@
 set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp src/occluders.cpp)
 if(SONAR_HAVE_CUDA)
-  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu)
+  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu src/passive_cuda.cu)
 endif()
 if(SONAR_HAVE_METAL)
   sonar_embed_metal_shader(kSynthMetalSource "${CMAKE_CURRENT_BINARY_DIR}/synth_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/synth_metal.metal")
