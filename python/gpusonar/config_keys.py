@@ -131,7 +131,8 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "n_azimuth", "axis", "radius_bottom_m", "radius_top_m", "length_m", "beam_m", "depth_m", "deckhouse", "cargo_hold",
     "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow",
     "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position",   # sonar-r6hk
-    "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg")           # opt-in edge diffraction (sonar-r6hk)
+    "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg",           # opt-in edge diffraction (sonar-r6hk)
+    "roughness")                     # a named hull roughness condition (Schultz 2007 Table I; sonar-h5es)
 SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")
 SCENE_RIPPLES = ("amplitude", "wavelength", "direction_deg")

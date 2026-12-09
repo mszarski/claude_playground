@@ -1651,7 +1651,8 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
 
 
 MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
-_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "edge_diffraction", "status", "note")
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "edge_diffraction", "status",
+                  "note")
 
 
 def mesh_materials() -> dict:
@@ -1711,13 +1712,45 @@ def mesh_diffuse_settings(item: dict) -> dict | None:
     return out
 
 
+def hull_roughness_rms(condition: str) -> float:
+    """Facet rms roughness (m) of a named hull condition (sonar-h5es): the table `roughness_conditions` of
+    `configs/materials/mesh_materials.yaml` gives Schultz (2007) Table I (Biofouling 23 (5), p. 336, `confirmed`):
+    the average hull roughness Rt50 (maximum peak-to-trough height over a 50 mm sampling length, um), with the
+    equivalent sand roughness ks and the NSTM fouling rating beside it. The rms height the facet model needs is
+    Rt50 x `roughness_rt50_to_rms` (the table's factor; `ours`: Schultz gives no rms and no relation between the
+    measures; see the table's comments and `docs/references/hull_roughness_schultz_2007.md`). ks is not used."""
+    table = mesh_materials()
+    conds = table.get("roughness_conditions") or {}
+    if condition not in conds:
+        raise ValueError(f"hull roughness condition {condition!r} is not in {MESH_MATERIALS_FILE} "
+                         f"(known: {sorted(conds)})")
+    factor = float(table["roughness_rt50_to_rms"])
+    return float(conds[condition]["rt50_um"]) * 1.0e-6 * factor
+
+
+def _own_roughness(d: dict, where: str) -> float | None:
+    """`roughness_rms_m` (m) or `roughness` (a named condition) of one mapping; both at once is an error."""
+    rms, cond = d.get("roughness_rms_m"), d.get("roughness")
+    if rms is not None and cond is not None:
+        raise ValueError(f"{where}: give `roughness_rms_m` or `roughness`, not both")
+    if rms is not None:
+        return float(rms)
+    if cond is not None:
+        return hull_roughness_rms(str(cond))
+    return None
+
+
 def mesh_roughness(item: dict) -> float:
-    """Facet rms roughness (m) of a mesh item: its own `roughness_rms_m`, else its material's, else 0 (smooth)."""
-    if item.get("roughness_rms_m") is not None:
-        return float(item["roughness_rms_m"])
+    """Facet rms roughness (m) of a mesh item: its own `roughness_rms_m` or named `roughness` condition, else its
+    material's, else 0 (smooth). Opt-in: no shipped scene or material sets either (sonar-r6hk, sonar-h5es)."""
+    own = _own_roughness(item, "mesh item")
+    if own is not None:
+        return own
     mat = mesh_material(item)
-    if mat is not None and mat.get("roughness_rms_m") is not None:
-        return float(mat["roughness_rms_m"])
+    if mat is not None:
+        m = _own_roughness(mat, "mesh material")
+        if m is not None:
+            return m
     return 0.0
 
 

@@ -1,6 +1,6 @@
 """Mesh quality (sonar-r6hk): watertight shipped meshes, the T-junction repair of `subdivide`, curvature-driven
 tessellation (`max_sagitta_m`), mesh materials (`material:` gives the diffuse layer), facet roughness
-(`roughness_rms_m`), and distinct hulls in the shipped scenes. Geometry checks only, plus one-ping evaluations;
+(`roughness_rms_m`, or a named hull condition `roughness` from Schultz 2007 Table I, sonar-h5es), and distinct hulls in the shipped scenes. Geometry checks only, plus one-ping evaluations;
 no records are synthesised."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from gpusonar.config import load_scenario_config
-from gpusonar.sim.mesh_targets import (MeshShape, TriangleMesh, _refine_tensor_grid, have_cpp_mesh,
+from gpusonar.sim.mesh_targets import (MeshShape, TriangleMesh, _refine_tensor_grid, have_cpp_mesh, hull_roughness_rms,
                                        mesh_diffuse_settings, mesh_from_config, mesh_materials, mesh_roughness)
 from gpusonar.sim.scene import build_scene
 
@@ -177,3 +177,67 @@ def test_facet_roughness_scales_the_specular_return(engine):
     r1 = MeshShape(plate, self_shadow=False).evaluate(tilted, tilted, k, engine=engine)[1]
     cos_t = 40.0 / 50.0
     assert np.allclose(r0, r1 * np.exp(-2.0 * (k * 1.0e-3 * cos_t) ** 2), rtol=2e-2)   # per-facet centroids
+
+
+# Schultz, M. P. (2007), Biofouling 23 (5), 331-341, Table I, p. 336 (read on the page, sonar-h5es):
+# condition -> (NSTM rating, ks in um, Rt50 in um), as printed.
+SCHULTZ_2007_TABLE_I = {
+    "hydraulically_smooth": ("0", 0.0, 0.0),
+    "as_applied_af_coating": ("0", 30.0, 150.0),
+    "deteriorated_coating_or_light_slime": ("10-20", 100.0, 300.0),
+    "heavy_slime": ("30", 300.0, 600.0),
+    "small_calcareous_fouling_or_weed": ("40-60", 1000.0, 1000.0),
+    "medium_calcareous_fouling": ("70-80", 3000.0, 3000.0),
+    "heavy_calcareous_fouling": ("90-100", 10000.0, 10000.0),
+}
+
+
+def test_hull_roughness_conditions_are_schultz_2007_table_1():
+    table = mesh_materials()
+    conds = table["roughness_conditions"]
+    assert set(conds) == set(SCHULTZ_2007_TABLE_I)
+    for name, (nstm, ks, rt50) in SCHULTZ_2007_TABLE_I.items():
+        row = conds[name]
+        assert (row["nstm_rating"], float(row["ks_um"]), float(row["rt50_um"])) == (nstm, ks, rt50), name
+    # Rt50 -> rms: ours (a sinusoid's 1 / (2 sqrt 2)), inside the hard bound rms <= Rt / 2
+    assert table["roughness_rt50_to_rms"] == pytest.approx(1.0 / (2.0 * np.sqrt(2.0)), abs=1e-3)
+    assert 0.0 < table["roughness_rt50_to_rms"] <= 0.5
+
+
+def test_a_named_hull_condition_sets_the_facet_rms():
+    factor = mesh_materials()["roughness_rt50_to_rms"]
+    item = {"type": "mesh", "shape": "plate", "lx": 1.0, "ly": 1.0}
+    assert mesh_roughness(item) == 0.0                                   # opt-in: smooth without it
+    for name, (_, _, rt50) in SCHULTZ_2007_TABLE_I.items():
+        want = rt50 * 1.0e-6 * factor
+        assert hull_roughness_rms(name) == pytest.approx(want)
+        assert mesh_roughness(dict(item, roughness=name)) == pytest.approx(want)
+        assert mesh_roughness(dict(item, material={"roughness": name})) == pytest.approx(want)
+    # the item's own value wins over its material's; the explicit rms still works
+    assert mesh_roughness(dict(item, roughness="heavy_slime", material={"roughness": "heavy_calcareous_fouling"})) \
+        == pytest.approx(600.0e-6 * factor)
+    assert mesh_roughness(dict(item, roughness_rms_m=1.0e-3, material={"roughness": "heavy_slime"})) == 1.0e-3
+    with pytest.raises(ValueError, match="not both"):
+        mesh_roughness(dict(item, roughness="heavy_slime", roughness_rms_m=1.0e-3))
+    with pytest.raises(ValueError, match="not in"):
+        mesh_roughness(dict(item, roughness="barnacle_reef"))
+    # and it reaches the model: the MeshShape a scene item builds carries that rms
+    from gpusonar.sim.targets import shapes_from_config
+    shape = shapes_from_config({"shape": "mesh", "primitive": "plate", "lx": 1.0, "ly": 1.0,
+                                "roughness": "small_calcareous_fouling_or_weed"})[0]
+    assert shape.roughness_rms_m == pytest.approx(1000.0e-6 * factor)
+    k = 2.0 * np.pi * 330.0e3 / 1500.0
+    tx = np.array([0.0, 0.0, -40.0])
+    plate = TriangleMesh.plate(0.5, 0.5, normal=(0.0, 0.0, -1.0))
+    smooth = abs(MeshShape(plate, self_shadow=False).evaluate(tx, tx, k, engine="numpy")[1].sum())
+    rough = abs(MeshShape(plate, self_shadow=False, roughness_rms_m=shape.roughness_rms_m)
+                .evaluate(tx, tx, k, engine="numpy")[1].sum())
+    assert rough / smooth == pytest.approx(np.exp(-2.0 * (k * shape.roughness_rms_m) ** 2), rel=1e-4)
+
+
+def test_no_shipped_scene_or_material_sets_a_roughness():
+    """Opt-in only (sonar-h5es): a default roughness on the shipped hulls waits on the owner."""
+    for scene, item in ITEMS:
+        assert item.get("roughness") is None and item.get("roughness_rms_m") is None, scene
+    for name, mat in mesh_materials()["materials"].items():
+        assert mat.get("roughness") is None and mat.get("roughness_rms_m") is None, name
