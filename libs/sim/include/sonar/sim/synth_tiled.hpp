@@ -144,10 +144,23 @@ SONAR_HD inline bool prepare_synth_pair(const SynthParams& params, const SynthEl
 
 /// Stage B helper: evaluate one recurrence block `k = k_first + b_idx` of `p` inside sample
 /// tile `[tile_n0, tile_n1]`, writing disjoint sample indices into `tile_out` without atomics.
-SONAR_HD inline void accumulate_synth_tile_pair_block(
+/// The float tile of the ordered and row kernels: each value rounded to float and added (the bits of before).
+struct FloatTileSink {
+  float* tile;
+  SONAR_HD void real(std::int64_t off, double v) const { tile[off] += static_cast<float>(v); }
+  SONAR_HD void complex(std::int64_t off, double re, double im) const {
+    tile[2 * off] += static_cast<float>(re);
+    tile[2 * off + 1] += static_cast<float>(im);
+  }
+};
+
+/// `accumulate_synth_tile_pair_block` with its sample values handed to `sink` (real(off, v) or complex(off, re, im),
+/// off from tile_n0) instead of added to a float tile: the fixed-point CUDA Stage B (sonar-7n1z) takes them as doubles.
+template <typename Sink>
+SONAR_HD inline void accumulate_synth_tile_pair_block_to(
     const SynthParams& params, const PreparedSynthPair& p, std::int64_t tile_n0,
     std::int64_t tile_n1, std::int64_t b_idx, std::int64_t k_first, std::int64_t block,
-    double u_flat_lo, double u_flat_hi, float* tile_out) {
+    double u_flat_lo, double u_flat_hi, const Sink& sink) {
   const double pi2 = 6.283185307179586476925;
   const WaveformParams& w = params.waveform;
   const double T = w.duration;
@@ -213,10 +226,9 @@ SONAR_HD inline void accumulate_synth_tile_pair_block(
           const double b_im = p.a_re * e_im + p.a_im * e_re;
           const std::int64_t off = n - tile_n0;
           if (baseband) {
-            tile_out[2 * off] += static_cast<float>(b_re * z_re - b_im * z_im);
-            tile_out[2 * off + 1] += static_cast<float>(b_re * z_im + b_im * z_re);
+            sink.complex(off, b_re * z_re - b_im * z_im, b_re * z_im + b_im * z_re);
           } else {
-            tile_out[off] += static_cast<float>(b_re * z_re - b_im * z_im);
+            sink.real(off, b_re * z_re - b_im * z_im);
           }
         }
       }
@@ -259,10 +271,9 @@ SONAR_HD inline void accumulate_synth_tile_pair_block(
         if (amp != 0.0) {
           const std::int64_t off = n - tile_n0;
           if (baseband) {
-            tile_out[2 * off] += static_cast<float>(amp * (p.a_re * z_re - p.a_im * z_im));
-            tile_out[2 * off + 1] += static_cast<float>(amp * (p.a_re * z_im + p.a_im * z_re));
+            sink.complex(off, amp * (p.a_re * z_re - p.a_im * z_im), amp * (p.a_re * z_im + p.a_im * z_re));
           } else {
-            tile_out[off] += static_cast<float>(amp * (p.a_re * z_re - p.a_im * z_im));
+            sink.real(off, amp * (p.a_re * z_re - p.a_im * z_im));
           }
         }
       }
@@ -274,6 +285,16 @@ SONAR_HD inline void accumulate_synth_tile_pair_block(
     r_im = r_re * q_im + r_im * q_re;
     r_re = nr_re;
   }
+}
+
+/// Stage B helper: evaluate one recurrence block `k = k_first + b_idx` of `p` inside sample
+/// tile `[tile_n0, tile_n1]`, writing disjoint sample indices into `tile_out` without atomics.
+SONAR_HD inline void accumulate_synth_tile_pair_block(
+    const SynthParams& params, const PreparedSynthPair& p, std::int64_t tile_n0,
+    std::int64_t tile_n1, std::int64_t b_idx, std::int64_t k_first, std::int64_t block,
+    double u_flat_lo, double u_flat_hi, float* tile_out) {
+  accumulate_synth_tile_pair_block_to(params, p, tile_n0, tile_n1, b_idx, k_first, block, u_flat_lo, u_flat_hi,
+                                      FloatTileSink{tile_out});
 }
 
 /// Host reference execution of the exact 2-stage tiled synthesis pipeline (for CPU parity tests).
@@ -372,6 +393,107 @@ inline void synthesize_tiled_host_reference(const SynthParams& params,
         }
 
         for (std::int64_t i = 0; i < tile_floats; ++i) dst[i] = s_tile[i];
+      }
+    }
+  }
+}
+
+/// The fixed-point accumulation of the CUDA default Stage B (synth_cuda.cu, round 2 of sonar-7n1z): an integer sink.
+struct FixedTileSinkHost {
+  std::int64_t* acc;
+  double scale;
+  void real(std::int64_t off, double v) const { acc[off] += std::llrint(v * scale); }
+  void complex(std::int64_t off, double re, double im) const {
+    acc[2 * off] += std::llrint(re * scale);
+    acc[2 * off + 1] += std::llrint(im * scale);
+  }
+};
+
+/// Host emulation of synth_cuda.cu's fixed-point Stage B, for CPU tests of its bound, scale and rounding: per batch
+/// and channel the scale 2^k <= 2^60 / (sum over the active pairs of 2 |a| max knot), every sample value rounded to
+/// an integer at that scale and summed exactly, the sum divided by the scale and added to the float record. The
+/// result does not depend on the order of the pairs (integer sums), which `n_seg` lets a test confirm.
+inline void synthesize_tiled_fixed_host_reference(const SynthParams& params, const std::vector<SynthElement>& rx,
+                                                  const std::vector<SynthPath>& paths, float* out,
+                                                  std::int64_t max_pairs_per_batch, std::int64_t n_seg = 1) {
+  if (params.n_samples <= 0 || rx.empty() || paths.empty()) return;
+  SynthParams resolved = params;
+  if (resolved.hfm_reseed_interval == 0) resolved.hfm_reseed_interval = hfm_reseed_default(Backend::Cuda);
+  const auto n_channels = static_cast<std::int64_t>(rx.size());
+  const auto n_paths = static_cast<std::int64_t>(paths.size());
+  const std::int64_t stride = resolved.complex_baseband ? 2 : 1;
+  const std::int64_t block = resolved.waveform.type == 4 ? static_cast<std::int64_t>(resolved.hfm_reseed_interval) : 16;
+  double u_flat_lo = 1.0, u_flat_hi = -1.0;
+  if (resolved.waveform.type != 2 && resolved.waveform.type != 3) {
+    if (resolved.waveform.window_alpha <= 0.0) {
+      u_flat_lo = 0.0;
+      u_flat_hi = resolved.waveform.duration;
+    } else if (resolved.waveform.window_alpha < 1.0) {
+      const double T = resolved.waveform.duration;
+      u_flat_lo = (0.5 * resolved.waveform.window_alpha * T) * (1.0 + 1e-11);
+      u_flat_hi = ((1.0 - 0.5 * resolved.waveform.window_alpha) * T) * (1.0 - 1e-11);
+    }
+  }
+  double vmax_flat = 0.0, vmax_band = 0.0;
+  if (resolved.waveform.type == 3 && resolved.envelope.data != nullptr) {
+    const std::int64_t cols = resolved.envelope.n_bands + 1;
+    for (std::int64_t m = 0; m < resolved.envelope.n_fine; ++m) {
+      for (std::int64_t i = 0; i < cols; ++i) {
+        const double* v = resolved.envelope.data + 2 * (m * cols + i);
+        const double a = std::hypot(v[0], v[1]);
+        if (i == resolved.envelope.n_bands) vmax_flat = std::max(vmax_flat, a); else vmax_band = std::max(vmax_band, a);
+      }
+    }
+  }
+  std::int64_t chunk_paths = std::max<std::int64_t>(1, std::min(n_paths, max_pairs_per_batch / n_channels));
+  const std::int64_t n_tiles = (resolved.n_samples + kSynthTileSamples - 1) / kSynthTileSamples;
+  std::vector<std::int64_t> acc(static_cast<std::size_t>(resolved.n_samples * stride));
+  std::vector<PreparedSynthPair> prepared(static_cast<std::size_t>(chunk_paths));
+  for (std::int64_t path_off = 0; path_off < n_paths; path_off += chunk_paths) {
+    const std::int64_t batch_paths = std::min(chunk_paths, n_paths - path_off);
+    for (std::int64_t ic = 0; ic < n_channels; ++ic) {
+      std::vector<std::int64_t> active;
+      double bound = 0.0;
+      for (std::int64_t ip = 0; ip < batch_paths; ++ip) {
+        auto& q = prepared[static_cast<std::size_t>(ip)];
+        if (!prepare_synth_pair(resolved, rx[static_cast<std::size_t>(ic)], paths[static_cast<std::size_t>(path_off + ip)], q)) continue;
+        active.push_back(ip);
+        double m = 0.0;
+        if (resolved.waveform.type == 3) {
+          if (q.aux != 0) m = std::fabs(q.knot[0]) * vmax_flat;
+          else for (int i = 0; i < resolved.envelope.n_bands; ++i) m += std::fabs(q.knot[i]) * vmax_band;
+        } else {
+          for (int i = 0; i <= q.aux && i < kMaxEnvelopeBands; ++i) m = std::fmax(m, std::fabs(q.knot[i]));
+        }
+        bound += 2.0 * std::hypot(q.a_re, q.a_im) * m;
+      }
+      if (!(bound > 0.0) || !std::isfinite(bound)) continue;
+      int e = 0;
+      std::frexp(1.152921504606846976e18 / bound, &e);
+      const double sc = std::ldexp(1.0, e - 1);
+      std::fill(acc.begin(), acc.end(), 0);
+      const auto cnt = static_cast<std::int64_t>(active.size());
+      const std::int64_t seg_len = (cnt + n_seg - 1) / n_seg;
+      for (std::int64_t seg = n_seg - 1; seg >= 0; --seg) {            // segments in reverse: the order must not matter
+        for (std::int64_t a = std::min(cnt, (seg + 1) * seg_len) - 1; a >= seg * seg_len; --a) {
+          const auto& q = prepared[static_cast<std::size_t>(active[static_cast<std::size_t>(a)])];
+          for (std::int64_t t = 0; t < n_tiles; ++t) {
+            const std::int64_t tile_n0 = t * kSynthTileSamples;
+            const std::int64_t tile_n1 = std::min(tile_n0 + kSynthTileSamples - 1, resolved.n_samples - 1);
+            if (q.n_last < tile_n0 || q.n_first > tile_n1) continue;
+            const std::int64_t ov_first = std::max(q.n_first, tile_n0), ov_last = std::min(q.n_last, tile_n1);
+            const std::int64_t kf = (ov_first - q.n_first) / block;
+            const std::int64_t nb = (ov_last - q.n_first) / block - kf + 1;
+            const FixedTileSinkHost sink{acc.data() + tile_n0 * stride, sc};
+            for (std::int64_t b = 0; b < nb; ++b) {
+              accumulate_synth_tile_pair_block_to(resolved, q, tile_n0, tile_n1, b, kf, block, u_flat_lo, u_flat_hi, sink);
+            }
+          }
+        }
+      }
+      float* dst = out + ic * resolved.n_samples * stride;
+      for (std::size_t i = 0; i < acc.size(); ++i) {
+        if (acc[i] != 0) dst[i] += static_cast<float>(static_cast<double>(acc[i]) / sc);
       }
     }
   }

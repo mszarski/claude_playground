@@ -333,10 +333,154 @@ struct StageClock {
   }
 };
 
-bool ordered_kernel_asked() {
-  const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
-  return v != nullptr && std::string(v) == "ordered";
+// --- sonar-7n1z, round 2: the default Stage B, fixed-point accumulation ------------------------------------------------
+// The row kernel above spends most of a round zeroing and re-adding 16 tile-wide rows and scanning for pairs, while a
+// dense seabed pair covers a third of a tile. Here each thread takes its own pairs (the active ones overlapping the
+// block's tile, strided over the block) and adds every sample value, rounded to a 64-bit integer at a power-of-two
+// scale, into the tile with shared-memory integer atomics. Integer sums are exact, so the record does not depend on
+// the order of the additions, the thread timing or the number of segments: deterministic run to run. The scale is set
+// per channel from a bound on any sample's sum (the sum over the batch's pairs of |amplitude| x the largest knot,
+// times 2 for the envelope and interpolation weights), as 2^k <= 2^60 / bound: every partial sum fits in 63 bits and
+// the quantum is 2^-60 of the bound (a float32 sum rounds at 2^-24 of its size). Values are not rounded to float before
+// they are summed (the ordered kernel rounds each), so the device is nearer the exact sum than either float32 kernel.
+constexpr int kFixedThreads = 256;
+
+struct FixedTileSink {
+  unsigned long long* acc;
+  double scale;
+  __device__ void real(std::int64_t off, double v) const {
+    atomicAdd(&acc[off], static_cast<unsigned long long>(llrint(v * scale)));
+  }
+  __device__ void complex(std::int64_t off, double re, double im) const {
+    atomicAdd(&acc[2 * off], static_cast<unsigned long long>(llrint(re * scale)));
+    atomicAdd(&acc[2 * off + 1], static_cast<unsigned long long>(llrint(im * scale)));
+  }
+};
+
+/// Per channel: the bound on any sample's sum and the power-of-two scale from it (0: nothing to add). One block a
+/// channel; each thread sums its strided pairs in order, then a fixed tree: deterministic.
+__global__ void synth_fixed_scale_kernel(SynthParams params, const PreparedSynthPair* prepared,
+                                         const std::int32_t* active_idx, const std::int32_t* active_count,
+                                         std::int64_t batch_paths, double vmax_flat, double vmax_band, double* scale) {
+  const auto ic = static_cast<std::int64_t>(blockIdx.x);
+  const int tid = static_cast<int>(threadIdx.x);
+  __shared__ double s_sum[kFixedThreads];
+  double sum = 0.0;
+  const std::int64_t cnt = active_count[ic];
+  for (std::int64_t a = tid; a < cnt; a += kFixedThreads) {
+    const PreparedSynthPair& q = prepared[ic * batch_paths + active_idx[ic * batch_paths + a]];
+    double m = 0.0;
+    if (params.waveform.type == 3) {
+      if (q.aux != 0) {
+        m = ::fabs(q.knot[0]) * vmax_flat;
+      } else {
+        for (int i = 0; i < params.envelope.n_bands; ++i) m += ::fabs(q.knot[i]) * vmax_band;
+      }
+    } else {
+      for (int i = 0; i <= q.aux && i < kMaxEnvelopeBands; ++i) m = ::fmax(m, ::fabs(q.knot[i]));
+    }
+    sum += 2.0 * ::hypot(q.a_re, q.a_im) * m;
+  }
+  s_sum[tid] = sum;
+  __syncthreads();
+  for (int half = kFixedThreads / 2; half > 0; half >>= 1) {
+    if (tid < half) s_sum[tid] += s_sum[tid + half];
+    __syncthreads();
+  }
+  if (tid == 0) {
+    const double bound = s_sum[0];
+    double sc = 0.0;
+    if (bound > 0.0 && ::isfinite(bound)) {
+      int e = 0;
+      ::frexp(1.152921504606846976e18 / bound, &e);       // 2^60 / bound = f 2^e, f in [0.5, 1)
+      sc = ::ldexp(1.0, e - 1);                           // the largest power of two <= 2^60 / bound
+    }
+    scale[ic] = sc;
+  }
 }
+
+__global__ void synth_accumulate_tiles_fixed_kernel(SynthParams params, const PreparedSynthPair* prepared,
+                                                    const std::int32_t* active_idx, const std::int32_t* active_count,
+                                                    std::int64_t batch_paths, std::int64_t block, double u_flat_lo,
+                                                    double u_flat_hi, std::int64_t seg_len, const double* scale,
+                                                    unsigned long long* acc_out) {
+  const auto tile_idx = static_cast<std::int64_t>(blockIdx.x);
+  const auto ic = static_cast<std::int64_t>(blockIdx.y);
+  const auto seg = static_cast<std::int64_t>(blockIdx.z);
+  const int tid = static_cast<int>(threadIdx.x);
+  const std::int64_t stride = params.complex_baseband ? 2 : 1;
+  const std::int64_t tile_n0 = tile_idx * kSynthTileSamples;
+  if (tile_n0 >= params.n_samples) return;
+  const std::int64_t tile_n1 =
+      tile_n0 + kSynthTileSamples - 1 < params.n_samples - 1 ? tile_n0 + kSynthTileSamples - 1 : params.n_samples - 1;
+  const std::int64_t tile_floats = (tile_n1 - tile_n0 + 1) * stride;
+  const double sc = scale[ic];
+  const std::int64_t cnt = active_count[ic];
+  const std::int64_t a0 = seg * seg_len;
+  const std::int64_t a1 = a0 + seg_len < cnt ? a0 + seg_len : cnt;
+  if (sc == 0.0 || a0 >= a1) return;
+  __shared__ unsigned long long s_acc[2 * kSynthTileSamples];
+  for (std::int64_t i = tid; i < tile_floats; i += kFixedThreads) s_acc[i] = 0ULL;
+  __syncthreads();
+  const PreparedSynthPair* chan_pairs = prepared + ic * batch_paths;
+  const std::int32_t* chan_idx = active_idx + ic * batch_paths;
+  const FixedTileSink sink{s_acc, sc};
+  for (std::int64_t a = a0 + tid; a < a1; a += kFixedThreads) {
+    const PreparedSynthPair& q = chan_pairs[chan_idx[a]];
+    if (q.n_last < tile_n0 || q.n_first > tile_n1) continue;
+    const std::int64_t ov_first = q.n_first > tile_n0 ? q.n_first : tile_n0;
+    const std::int64_t ov_last = q.n_last < tile_n1 ? q.n_last : tile_n1;
+    const std::int64_t kf = (ov_first - q.n_first) / block;
+    const std::int64_t nb = (ov_last - q.n_first) / block - kf + 1;
+    for (std::int64_t b = 0; b < nb; ++b) {
+      accumulate_synth_tile_pair_block_to(params, q, tile_n0, tile_n1, b, kf, block, u_flat_lo, u_flat_hi, sink);
+    }
+  }
+  __syncthreads();
+  unsigned long long* dst = acc_out + (ic * params.n_samples + tile_n0) * stride;
+  for (std::int64_t i = tid; i < tile_floats; i += kFixedThreads) {
+    if (s_acc[i] != 0ULL) atomicAdd(&dst[i], s_acc[i]);
+  }
+}
+
+/// out[slab] += float(acc / scale[channel]); acc reset to zero.
+__global__ void synth_fixed_finish_kernel(unsigned long long* acc, const double* scale, std::int64_t per_channel,
+                                          std::int64_t total, std::int64_t out_offset, float* out) {
+  const std::int64_t i = static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (i >= total) return;
+  const unsigned long long v = acc[i];
+  if (v == 0ULL) return;
+  acc[i] = 0ULL;
+  const double sc = scale[i / per_channel];
+  out[out_offset + i] += static_cast<float>(static_cast<double>(static_cast<long long>(v)) / sc);
+}
+
+/// The largest |envelope table value| of a sampled pulse: (the flat column, the band columns).
+void envelope_vmax(const SynthParams& params, double& vmax_flat, double& vmax_band) {
+  vmax_flat = vmax_band = 0.0;
+  if (params.waveform.type != 3 || params.envelope.data == nullptr) return;
+  const std::int64_t cols = params.envelope.n_bands + 1;
+  for (std::int64_t m = 0; m < params.envelope.n_fine; ++m) {
+    for (std::int64_t i = 0; i < cols; ++i) {
+      const double* v = params.envelope.data + 2 * (m * cols + i);
+      const double a = std::hypot(v[0], v[1]);
+      if (i == params.envelope.n_bands) {
+        vmax_flat = std::max(vmax_flat, a);
+      } else {
+        vmax_band = std::max(vmax_band, a);
+      }
+    }
+  }
+}
+
+/// GPUSONAR_SYNTH_KERNEL: "ordered" (the one-pair-at-a-time kernel of before), "rows" (round 1: pairs at once into
+/// float rows) or, by default, "fixed" (round 2: fixed-point accumulation).
+std::string stage_b_kernel() {
+  const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
+  const std::string k = v == nullptr ? "" : std::string(v);
+  return (k == "ordered" || k == "rows") ? k : "fixed";
+}
+bool ordered_kernel_asked() { return stage_b_kernel() == "ordered"; }
 
 }  // namespace
 
@@ -386,6 +530,9 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
   const std::int64_t n_tiles = (device_params.n_samples + kSynthTileSamples - 1) / kSynthTileSamples;
   const std::int64_t max_chan_slab = std::min(n_channels, kMaxChannelSlab);
   const bool ordered = ordered_kernel_asked();
+  const bool fixed = stage_b_kernel() == "fixed";
+  double vmax_flat = 0.0, vmax_band = 0.0;
+  if (fixed) envelope_vmax(params, vmax_flat, vmax_band);
   // Pairs a batch: from the device's free memory (a third of it for the prepared pairs and their flags), not fewer
   // than the fixed 262,144 of before (sonar-7n1z; batch size does not change the result: pairs stay in path order).
   std::int64_t pairs_budget = kSynthMaxPairsPerBatch;
@@ -419,6 +566,8 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
   DeviceBuffer<std::int32_t> d_active_idx(max_slab_pairs);
   DeviceBuffer<std::int32_t> d_active_count(static_cast<std::size_t>(max_chan_slab));
   DeviceBuffer<float> d_partial;
+  DeviceBuffer<unsigned long long> d_acc;
+  DeviceBuffer<double> d_scale(static_cast<std::size_t>(max_chan_slab));
 
   StageClock clock;
   clock.lap(4);
@@ -464,10 +613,34 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
         n_seg = (8 * static_cast<std::int64_t>(n_sm) + base_blocks - 1) / base_blocks;
         n_seg = std::min(n_seg, (max_cnt + 127) / 128);
         n_seg = std::min<std::int64_t>(n_seg, 64);
-        n_seg = std::min<std::int64_t>(n_seg, std::max<std::int64_t>(1, (std::int64_t{512} << 20) / (4 * per_seg)));
+        if (!fixed) n_seg = std::min<std::int64_t>(n_seg, std::max<std::int64_t>(1, (std::int64_t{512} << 20) / (4 * per_seg)));
         n_seg = std::max<std::int64_t>(n_seg, 1);
       }
       const std::int64_t seg_len = (max_cnt + n_seg - 1) / n_seg;
+      if (fixed) {
+        // Round 2 (sonar-7n1z): fixed-point accumulation, exact integer sums whatever the order.
+        if (d_acc.size() < static_cast<std::size_t>(per_seg)) {
+          d_acc = DeviceBuffer<unsigned long long>(static_cast<std::size_t>(per_seg));
+          d_acc.zero();
+        }
+        synth_fixed_scale_kernel<<<static_cast<unsigned>(batch_chans), kFixedThreads>>>(
+            device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, vmax_flat,
+            vmax_band, d_scale.data());
+        cuda_check(cudaGetLastError(), "synth_fixed_scale_kernel launch");
+        const dim3 grid_f(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), static_cast<unsigned>(n_seg));
+        synth_accumulate_tiles_fixed_kernel<<<grid_f, kFixedThreads>>>(
+            device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, block, u_flat_lo,
+            u_flat_hi, seg_len, d_scale.data(), d_acc.data());
+        cuda_check(cudaGetLastError(), "synth_accumulate_tiles_fixed_kernel launch");
+        clock.lap(2);
+        clock.segments = n_seg;
+        synth_fixed_finish_kernel<<<static_cast<unsigned>((per_seg + 255) / 256), 256>>>(
+            d_acc.data(), d_scale.data(), device_params.n_samples * static_cast<std::int64_t>(stride), per_seg,
+            chan_off * device_params.n_samples * static_cast<std::int64_t>(stride), d_out.data());
+        cuda_check(cudaGetLastError(), "synth_fixed_finish_kernel launch");
+        clock.lap(3);
+        continue;
+      }
       float* partial = nullptr;
       if (n_seg > 1) {
         if (d_partial.size() < static_cast<std::size_t>(n_seg * per_seg)) {

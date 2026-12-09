@@ -483,6 +483,16 @@ TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
         }
         EXPECT_LT(worst3, 1e-7 * peak) << "type " << type << " baseband " << baseband << " at_once " << at_once;
       }
+      // Round 2 (sonar-7n1z): the fixed-point Stage B, emulated. Within the same bound of the host kernel, and the
+      // same record whatever the segments and the order the pairs are added in (exact integer sums).
+      std::vector<float> fx1(n_out), fx7(n_out);
+      for (std::size_t i = 0; i < n_out; ++i) fx1[i] = fx7[i] = 1.0e-5F * static_cast<float>(static_cast<int>(i % 13) - 6);
+      sim::synthesize_tiled_fixed_host_reference(p, rx, paths, fx1.data(), 17, 1);
+      sim::synthesize_tiled_fixed_host_reference(p, rx, paths, fx7.data(), 17, 7);
+      EXPECT_EQ(fx1, fx7) << "type " << type << " baseband " << baseband;
+      double worst_fx = 0.0;
+      for (std::size_t i = 0; i < n_out; ++i) worst_fx = std::max(worst_fx, static_cast<double>(std::abs(ref[i] - fx1[i])));
+      EXPECT_LT(worst_fx, 1e-7 * peak) << "type " << type << " baseband " << baseband << " worst=" << worst_fx;
     }
   }
 }
