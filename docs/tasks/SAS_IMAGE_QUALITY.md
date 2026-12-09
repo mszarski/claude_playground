@@ -190,8 +190,8 @@ surface is curved, the cracked mine closed, and some variety of hulls. What got 
   terms) found no measured diffuse or Lambert backscatter strength of corroded steel, concrete or mine casings at 100
   to 750 kHz. The table `configs/materials/mesh_materials.yaml` holds the owner's placeholders, `ours, unconfirmed`:
   `corroded_steel` and `concrete` -20 dB, `smooth_casing` -25 dB.
-- **No edge-diffraction term.** No readable source was found for a first-order wedge diffraction coefficient in
-  time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
+- **No edge-diffraction term by default.** (Since added opt-in, section 9, from a source the owner supplied.) No
+  readable source was found at first for a first-order wedge diffraction coefficient in time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
   the mesh's real edges (where facets end, not between neighbours); the fringe (PTD/GTD) correction is not modelled.
 - **Facet roughness is opt-in only.** The coherent loss is sourced (below) but no roughness of these surfaces is:
   at 330 kHz 1 mm rms takes 33 dB from a normal-incidence glint, 0.3 mm takes 3 dB (`ours`, from the formula).

@@ -76,7 +76,9 @@ for thick plates (Fig. 7).
   rR = 0.25 m, thetaR = 300 degrees; R2 at 196 degrees, 1 degree into the shadow zone), c = 344 m/s, edge extending
   +-5 m. The new model and BTM (Biot-Tolstoy-Medwin, their ref. 3) agree within 0.001 dB (p. 2338, `confirmed`); the
   transfer functions themselves are figures (Fig. 6: figure, not transcribed). Ours: our secondary-source sum
-  against our eq. (1), the same geometry (an implementation check: eq. (35) is derived from eq. (1)).
+  against our eq. (1), the same geometry (an implementation check: eq. (35) is derived from eq. (1)): within
+  0.0002 to 0.0084 dB and 0.012 degrees at 0.2, 2 and 10 kHz for the thin plate (R1, R2) and a 90-degree solid
+  corner (`ours`, `tests/python/test_edge_diffraction.py`).
 - **Rigid circular disc on axis (Sec. III.B, Table I, p. 2339):** closed form eq. (47),
   h_diffr = -(a + l) / (2 l^2) delta(tau - 2l / c), l = (a^2 + d^2)^(1/2), normalized to the specular reflection
   1 / (2d) and compared with T-matrix results (their ref. 11, `via secondary`):
@@ -92,7 +94,9 @@ for thick plates (Fig. 7).
   Disc radius 1 m. As printed: the eq. (47) value at 1.1 m and the WA value at 1.5 m carry no minus sign; eq. (47)
   gives -d(a + l)/l^2 = -1.2377 at 1.1 m (ours), so the printed "1.238" is a lost sign (probable misprint). "The
   results ... differ at most by 2.3 %, or 0.20 dB, from the reference T-matrix results" (p. 2339). Table II (soft
-  disc) and Table III (second order) are transcribed only as far as used: not used.
+  disc) and Table III (second order) are not used here. Ours (720-gon disc, the open boundary as edges, elements of
+  at most 5 mm): -1.2377, -1.2936, -1.2487, -1.1729, -1.0940 at the five heights, equal to eq. (47) to 4 digits and
+  -1.37, -1.62, -0.46, -0.85, -0.10 % from the T-matrix values, the paper's own eq. (47) errors.
 - **Rectangular plate (Sec. III.C, Fig. 12):** 0.302 x 1.92 x 0.010 m at 2012 Hz against Cox and Lam's boundary
   element results (their ref. 19): figure only, no printed numbers; not reproducible as a citable value here.
 
