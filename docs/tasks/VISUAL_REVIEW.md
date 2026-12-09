@@ -37,6 +37,13 @@ regenerated; two small runs were made in scratch (section 6).
    of water bounces tens of times, so the multipath spread of about 250 m behind the ship
    (`docs/figures/flank_12km.png`, `docs/handoff/OUTPUTS.md` 1.8) and the "+14 dB over spherical spreading" margin are
    likely overstated [inferred].
+   **Addressed additively (sonar-h8wx; the owner 2026-12-08: the 24 stay as they are, as controls).** Seven `_wind`
+   twins drop the override (`docs/SCENARIOS.md`, "Wind twins"). Measured one way at each scene's first target over all
+   24 (`tools/eigenray_wind_paths.py`, `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the
+   surface-touching arrivals falls by 0.15 to 9.98 dB (`flank_12km` 2.92 dB), while all intensity with the incoherent
+   tail moves by -0.63 to +0.30 dB: "several dB a bounce" holds for the coherent part, and the energy goes into a tail,
+   so the multipath spread grows [inferred]. The 12 km margin through the chain with wind is a GPU run
+   (`tools/flank_12km_study.py --wind`); not in this file yet.
 5. **The sparse SAS scenes show bright along-track ghosts that a real SAS picture would not** [seen]. In
    `docs/figures/sas_minsas_survey.png` and `docs/figures/sas_minsas_survey_leg1_full.png` the 18 m hull and the cable
    appear as two or three copies about 10 m apart along track, smeared, as bright as 15 to 25 dB over the image median;
@@ -187,7 +194,7 @@ Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs
 
 | physics | state |
 | --- | --- |
-| wind on the eigenray paths | off by stated override in 24 [read] |
+| wind on the eigenray paths | off by stated override in 24 [read] (kept as controls); on in seven `_wind` twins since sonar-h8wx |
 | boundary reverberation | none in 37 of 70 [read] |
 | 3-D relief reverberation, bistatic, multi-bounce reverberation | options exist (D-374); one scene uses `multi_bounce` [read] |
 | volume reverberation | one scene (`flank_sst_shallow`) [read] |

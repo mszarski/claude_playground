@@ -1,0 +1,44 @@
+# flank_12km with a depth-varying profile: a summer thermocline (1522 m/s above 15 m, 1492 m/s at 30 m, 1490 m/s at the bed): downward-refracting,
+# the hard case for a hull array near the surface. sonar-h8wx (the owner, 2026-12-08: "make the 12km headline
+# case a varying profile one too"). Same array, platform, ship, range, window, bed, reverberation, noise and seed as
+# flank_12km, which stays as the constant-speed CONTROL; the only change is the environment
+# (configs/environments/shelf_100m_sand_summer_profile.yaml, ILLUSTRATIVE, ours). Eigenrays from our own tracer
+# (paths: own); n_beams is for paths: bellhop only (own_rays ignores it). Flat surface by the same stated override as
+# flank_12km (the family's default; tools/flank_12km_study.py --wind puts the site's wind on).
+# 12 km in 100 m of water over sand: the range the long-range design is sized for.
+# Flank long-range array (32 hydrophones, 4-6 kHz, 197 dB) under way at 1.5 m/s; a
+# ship-sized mover (+25 dB) at 12 km crossing at 6 m/s. Bellhop multipath (needs
+# GPUSONAR_BELLHOP), bottom and surface reverberation, ambient noise. Six pings.
+# Bottom parameters are typical textbook values for the sediment type, not measurements;
+# the Lambert strength for it is a placeholder.
+name: flank_12km_summer_profile
+sonar: flank_long_range
+fidelity: eigenray
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [11300.0, 12700.0]}}
+environment: {base: shelf_100m_sand_summer_profile, absorption: ainslie_mccolm, water_depth_known: false}
+propagation:
+  paths: own
+  n_beams: 26402             # paths: bellhop only; converged by D-355's ladder rule (tools/bellhop_nbeams_study.py, L4, sonar-h8wx)
+  max_range: 13200.0
+  range_step: 40.0
+  depth_step: 2.0
+  max_arrivals_cap: 128   # converged: at the 64 default up to 9 % of the ship's arrival energy was cut at some sites (sonar-h8wx)
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
+platform: {position: [0, 0, 10.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
+pings: {count: 6, interval: 19.9}
+scene:
+  - type: points
+    label: ship
+    positions: [[740.0, 12000.0, 4.0], [770.0, 12000.0, 4.0], [800.0, 12000.0, 4.0], [830.0, 12000.0, 4.0], [860.0, 12000.0, 4.0]]
+    target_strength_db: 18.0
+    velocity: [-6.0, 0.0, 0.0]
+reverberation:
+  - {mu_db: -27.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # wind and shipping: the environment's
+seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as flank_12km, the control"

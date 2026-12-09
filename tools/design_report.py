@@ -288,7 +288,7 @@ def requirements(D: dict) -> list:
         out[-1]["evidence"] = rp.flk3_evidence(X)
     if met_text:
         out[-1]["met_text"] = met_text
-    envs = sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_"))
+    envs = sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa")))   # sonar-h8wx: the wind and WOA twins are not sites
     seen = set()
     for n in envs:
         e = load_scenario_config(n)["propagation"]["environment"]

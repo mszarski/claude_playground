@@ -1,0 +1,48 @@
+# Northern North Sea: WOA23 climatological water, winter (WOA field 13, Jan-Mar).
+# Written by tools/woa_site_profile.py (sonar-pavk); do not edit by hand: rerun the tool.
+# SOURCE (status: confirmed, read from the service): World Ocean Atlas 2023 (WOA23), NOAA NCEI; fields t_an (in situ temperature, deg C), s_an (practical salinity): objectively analysed means.
+#   grid 0.25 degree, averaging period decav, WOA time index 13 (Jan-Mar).
+#   titles: WOA23 1/4 degree WINTER temperature Climatological mean | WOA23 1/4 degree WINTER salinity Climatological mean
+#   cell centre 58.6250, 0.8750 (15.7 km from the asked point 58.5, 1).
+#   access csv on 2026-12-08; URL pattern https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/woa23_{period}_{v}{tt:02d}an{gg}.csv.gz
+#   (this field: https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/csv/decav/0.25/woa23_decav_t13an04.csv.gz).
+#   Citation: Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533.
+#   Terms: public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): "These data are openly available to the public. Please acknowledge the use of these data with the text given in the acknowledgment attribute." (no such attribute was found in the file header read; the WOA page's citation is used).
+#   Acknowledgment: Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information (NCEI Accession 0270533); cited as NCEI asks on the WOA page.
+# Sound speed: TEOS-10 75-term polynomial (Roquet et al. 2015, via secondary through GSW; envbuild.sound_speed -> environment_feeds.seawater_sound_speed) (ours: the conversion). The deepest knot is a WOA standard level.
+# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu
+# below are WOA's at 10 m and give absorption only; geometry uses the profile. WOA has no bottom type.
+# depth_m, temperature_c, salinity_psu, speed_m_s (WOA T and S, confirmed; speed ours):
+#       0.0    7.290   35.233   1480.04
+#       5.0    7.302   35.235   1480.17
+#      10.0    7.287   35.233   1480.19
+#      15.0    7.275   35.231   1480.22
+#      20.0    7.231   35.223   1480.13
+#      25.0    7.190   35.216   1480.04
+#      30.0    7.157   35.210   1479.99
+#      35.0    7.133   35.205   1479.97
+#      40.0    7.113   35.202   1479.97
+#      45.0    7.102   35.200   1480.01
+#      50.0    7.091   35.198   1480.05
+#      55.0    7.076   35.195   1480.07
+#      60.0    7.071   35.194   1480.13
+#      65.0    7.065   35.193   1480.18
+#      70.0    7.055   35.194   1480.23
+#      75.0    7.047   35.193   1480.28
+#      80.0    7.037   35.191   1480.32
+#      85.0    7.031   35.190   1480.38
+#      90.0    7.029   35.191   1480.45
+#      95.0    7.027   35.192   1480.53
+#     100.0    7.021   35.192   1480.58
+name: woa_northern_north_sea_winter
+title: "Northern North Sea, WOA23 winter (Jan-Mar)"
+water_depth_m: 100.0
+bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}      # sand (illustrative, ours)
+bottom_scattering: {model: lambert, mu_db: -27.0}      # illustrative, ours
+profile: {depth_m: [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0], speed_m_s: [1480.04, 1480.17, 1480.19, 1480.22, 1480.13, 1480.04, 1479.99, 1479.97, 1479.97, 1480.01, 1480.05, 1480.07, 1480.13, 1480.18, 1480.23, 1480.28, 1480.32, 1480.38, 1480.45, 1480.53, 1480.58]}
+temperature_c: 7.29
+salinity_psu: 35.23
+wind_speed_m_s: 5.0
+shipping: 0.5
+illustrative: true
+note: "water column: WOA23 0.25 deg decav field 13, cell 58.6250 0.8750, read 2026-12-08 (confirmed); depth and bottom ours"

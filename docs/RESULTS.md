@@ -357,6 +357,40 @@ The other fixes moved no shipped record: no shipped scene has an environment bub
 (`tests/python/test_site_equivalence.py` holds both). Warnings now said on loading, moving nothing: seven free_field scenes
 with a site bed (`docs/SYSTEM_SUMMARY.md` section 2).
 
+## The site's wind on the long-range eigenray scenes (sonar-h8wx, 2026-12-08)
+
+The 24 long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override
+(`propagation.wind_speed: 0.0` under `environment_overrides`) although their sites have wind. The owner (2026-12-08)
+kept them unchanged, as controls, and asked for wind as an addition: seven `_wind` twins (`docs/SCENARIOS.md`, "Wind
+twins") drop the override, so their surface bounces take the site's wind (D-351's default `time_spread.surface`: the
+coherent part exp(-Gamma^2) of the intensity stays on the ray, the rest arrives as taps spread after it). No shipped
+record, figure or pin moved. Source: `tools/eigenray_wind_paths.py` → `docs/benchmarks/eigenray_wind_h8wx.json` (ours,
+simulated; host; one way, platform to the scene's first point, incoherent sums of |amplitude|^2; before = the scene as
+shipped, after = the same without the override, which is what its twin is).
+
+**What the wind costs, worst first.** The coherent intensity of the arrivals that touch the surface falls, one way, by:
+`flank_12km_ocean_front` -9.98 dB (all 20 of its arrivals touch the surface), `ssp_thermocline_static_trial_3row`
+-8.36, `flank_patrol_doppler_tone` -6.14, `flank_patrol` and its two other Doppler variants -5.98, `flank_env_gravel_30m`
+-5.03, `flank_far_mover` (and `_doppler`) -4.74, `ssp_front_testauv_trial_1row` -4.18, `flank_env_deep_silt_1000m`
+-3.24, `flank_12km_large_submerged_tone` -3.05, `flank_12km` (and `_2row`, `_3row`, `_doppler`, `_two_ships`) -2.92,
+`flank_12km_large_submerged` -2.90, `ssp_front_static_trial_2row` -2.31, `flank_env_winter_sand_200m` -2.30, the three
+`fjord_*` scenes (1.9 m/s) -0.97 / -0.53 / -0.39, `flank_env_summer_mud_60m` -0.15. The coherent sum of all arrivals
+falls by 0.02 to 9.98 dB (`flank_12km` 2.63 dB). Simulation time: one reduced ping of `flank_12km` (two hydrophones,
+the ship only, no reverberation or noise, window -100 to +400 m about it) took 552 s on one core with the wind against
+18.6 s with the flat surface; the same reduced ping of `flank_patrol` with the wind did not finish in 15 minutes.
+
+**What does not move.** All intensity including the incoherent taps moves by -0.63 to +0.30 dB (`flank_12km` -0.07 dB):
+the model moves the surface paths' energy into a tail behind each arrival rather than removing it (TR 0702's split,
+`confirmed` in D-351; no bubble loss at these sites). Arrivals without a surface bounce do not move (0.00 dB). On the
+reduced `flank_12km` ping above the record's echo energy is -0.52 dB and its strongest sample -2.76 dB with the wind.
+So the "14 dB more each way than spherical spreading" of `docs/handoff/OUTPUTS.md` 1.8 (Bellhop's incoherent loss under a
+flat surface, `docs/design/flank_range_study.json`) holds in energy within a dB; what the wind changes is how much of
+it arrives coherently, on the delays the matched filter and detector see.
+
+**The 12 km margin with wind.** `tools/flank_12km_study.py --wind` (opt-in) runs the study's eigenray cases as their
+twins; the default and `docs/design/flank_12km.json` keep the flat surface. One ping did not finish in 11.5 minutes on
+one core here; the before -> after through the chain is a GPU run (sonar-h8wx) and is not in this file yet.
+
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
 Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),
