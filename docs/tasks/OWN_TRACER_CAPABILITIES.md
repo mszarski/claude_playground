@@ -284,27 +284,9 @@ Still off: the arrival share (0.80 and 0.79 against the gate's 0.95) and the coh
 10x beams, which at STEP 0.5 m still moves its target 0.53 dB and grid 0.81 dB (p90) from 4x, so the reference is not
 converged by the harness's own rule. The harness now runs these rows to 40x (`LADDER_BY_SCENE`); that run is a GPU job.
 
-## The arrival share in refracting scenes: Bellhop's automatic step (sonar-nye6)
+## The arrival share in refracting scenes
 
-`flank_12km_summer_profile` (clusters 0.215), `flank_12km_ocean_front_wind` (0.743), `flank_12km_ocean_front` (0.742)
-and `flank_env_deep_silt_1000m` (0.751) met the target and grid gates but not the 95 % arrival share. Cause, measured
-(this machine, 2026-12-09; 40 random wet nodes; the exact reference is the closed form of the water, sim/refraction.py
-`solve`, via tests/python/test_own_rays_vs_bellhop.py `_closed_form_cluster_share`): Bellhop's arrival DELAYS with its
-automatic step are tens of microseconds off (own minus Bellhop median 35 us, p95 57 us on the summer profile) while
-its levels agree (p50 0.05 dB); the gate's delay tolerance is a tenth of a period, 20 us at 5 kHz. Not the matching
-rule and not our tracer: ours matches the exact arrivals as well as Bellhop at a fixed step does.
-
-| Scene (Bellhop beams) | ours vs exact | Bellhop automatic vs exact | Bellhop fixed STEP vs exact | own vs Bellhop clusters, automatic -> fixed |
-| --- | --- | --- | --- | --- |
-| `flank_12km_summer_profile` (26402) | 98.6 % | 27.1 % | 98.8 % (2 m; 0.5 m: 98.6 %) | 0.215 -> 0.989 (delay p50 34.7 -> 1.0 us) |
-| `flank_env_deep_silt_1000m` (automatic count) | 100.0 % | 75.4 % | 100.0 % (5 m) | 0.751 -> 0.998 |
-| `flank_12km_ocean_front_wind` (8040), the four bearing sections | 99.3 % (local water) | 99.1 % (local water) | 99.3 % | 0 and 90 deg 0.744 / 0.745 -> 0.997 / 0.997; 180 and 270 deg 0.983 / 0.992 -> 0.994 / 0.996 |
-
-The fix is in the reference settings, not in the gate: `tools/own_rays_vs_bellhop.py` `BELLHOP_STEP_BY_SCENE` gives
-Bellhop a fixed STEP on these scenes (2 m; 5 m for the 1000 m deep silt), applied by `build` to every Bellhop provider
-of the scene, so the gate test (`test_gate_against_converged_bellhop`) uses it too. The gate's definition is unchanged.
-The committed table (`docs/own_rays_vs_bellhop.json`) still holds the automatic-step rows until the harness is run
-again (a GPU job).
+Under investigation (sonar-nye6, stopped part way): `docs/tasks/HANDOFF_sonar-nye6.md`.
 
 ## Shared with own_rays3d
 
