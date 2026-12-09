@@ -91,3 +91,17 @@ def test_the_python_laws_range_warnings_are_given_on_both_engines(engine, monkey
     said = [str(w.message) for w in caught]
     assert any("dahl_1997" in m and "26.5-70 kHz" in m for m in said), said
     assert any("bubble_layer_surface_db" in m for m in said), said
+
+
+@pytest.mark.parametrize("opt", [{"roughness_model": "mourad_jackson_1989"}, {"volume_model": "mourad_jackson_1989"}])
+def test_an_option_the_cpp_laws_do_not_know_keeps_the_python_law(opt, monkeypatch):
+    """Mourad and Jackson (1989) is a Python-only opt-in term: on the C++ engine its item keeps the Python law (it raised
+    `unknown roughness_model` in the C++ law before; test_reverberation.py's MJ89 test, wave-10 integration)."""
+    item = dict({"model": "fluid_sediment", "boundary_z": 20.0, "sediment": "medium_sand"}, **opt)
+    assert laws_cpp._bottom_kw(item) is None
+    py = _law(item, 30.0e+3, monkeypatch, "numpy")
+    cpp = _law(item, 30.0e+3, monkeypatch, "cpp")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        g = np.radians([10.0, 30.0])
+        assert np.array_equal(np.asarray(cpp(g, g)), np.asarray(py(g, g)))

@@ -41,8 +41,21 @@ def _surface_kw(item: dict) -> dict | None:
     return None
 
 
+# The option values libs/sim/src/acoustic_laws.cpp knows (D-378): an item naming another (the Python-only Mourad and
+# Jackson 1989 roughness or volume term, opt-in) keeps its Python law on the C++ engine instead of failing there.
+_CPP_BOTTOM_OPTIONS = {
+    "roughness_model": ("none", "lambert", "perturbation", "kirchhoff", "small_slope", "composite", "combined",
+                        "williams_jackson_1998"),
+    "volume_model": ("none", "stockhausen", "williams_jackson_1998", "spectral_3d"),
+    "slope_average": ("isotropic_2d", "book_1d"),
+    "shadowing": ("wagner", "none"),
+}
+
+
 def _bottom_kw(item: dict) -> dict | None:
     if item.get("model") != "fluid_sediment":
+        return None
+    if any(item.get(k) is not None and item[k] not in known for k, known in _CPP_BOTTOM_OPTIONS.items()):
         return None
     from . import bottom as bottom_model
     spectral = bottom_model.item_volume_spectral(item)
