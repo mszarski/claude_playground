@@ -142,6 +142,7 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
         # 10 kHz and above.
         from . import bottom as bottom_model
         item = dict(item, mu_db=bottom_model.default_lambert_mu_db(fc))
+    strength = __import__("gpusonar.sim.laws_cpp", fromlist=["x"]).strength_on_engine(item, fc, env["sound_speed"], strength)   # sonar-7n1z: the C++ laws on the C++ engine
     # `offset_db` moves the boundary's strength up or down whatever its model: what
     # calibration against a real log adjusts (gpusonar/simcal.py).
     offset = float(item.get("offset_db", 0.0))
@@ -373,6 +374,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
     # it until the next ping sets its own, as sim/engine.py's collection).
     _reseed_token = _reseed._ping.set(hfm_reseed_interval)
+    __import__("gpusonar.sim.mesh_targets", fromlist=["x"]).set_device_for_ping(backend)   # sonar-7n1z: mesh PO/SBR on the ping's device
     _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
     ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
     if ownship_pose_buffer is not None:
@@ -568,6 +570,23 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
+    if transmit and getattr(scene, "fast_beds", None):
+        # `synthesis: convolution` seabeds (sim/fast_seabed.py, sonar-43ov): impulse trains and one convolution per element.
+        from . import fast_seabed
+        if coded is not None or (getattr(provider, "basin", None) is not None):
+            raise ValueError("seafloor synthesis: convolution: coded transmit and basin reverberation are not supported")
+        bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
+                                        rx_reference=record.rx_positions().mean(axis=0),
+                                        absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
+                                        beam_floor_db=beam_floor_db)
+        if bed is not None:
+            pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
+            if pending is not None:
+                pending.append(lambda bed=bed: bed)
+            else:
+                _overlap.add_series(record, bed)
+        _engine.ran("synthesis", "numpy")
+        _timer.lap("fast_seabed")
     from .. import taps
     taps.sim_tap(record, "echoes")
     if transmit and getattr(provider, "basin", None) is not None:      # `basin_reverberation` (sim/basin.py): the echoes' late tail

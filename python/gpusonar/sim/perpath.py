@@ -41,6 +41,7 @@ import dataclasses
 
 import numpy as np
 
+from . import engine as _engine
 from .propagation import EigenraySet, pair_eigenrays
 
 PER_PATH_TIERS = ("image_source", "eigenray", "eigenray3d", "sediment")
@@ -324,6 +325,13 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
         return (*res, kept_pairs(out, back, amp3[:, 0, 0], lambert, normals), out, back)
     valid_o = out.valid & (out.amplitude != 0.0)
     valid_b = back.valid & (back.amplitude != 0.0)
+    if _engine.resolve(engine) == "cpp":
+        # sonar-7n1z: the loop below in one C++ call (paths.cpp `two_way_paths_by_pair`): the same pairs, the same
+        # arithmetic, rows in the loop's order, so the result is the loop's to the bit (tests/python/test_perpath_cpp.py).
+        run = (valid_o[:, :, None] & valid_b[:, None, :] & (amp3 != 0.0)).any(axis=0)
+        if run.any():
+            return _pairs_by_pair_cpp(out, back, tx, rx, amp3, run, velocities, lambert, normals, with_rows,
+                                      exact_ray_doppler=bool(exact_ray_doppler), target_sound_speed=target_sound_speed)
     b_cols = [_only(back, jb) if valid_b[:, jb].any() else None for jb in range(kb)]
     for jo in range(ko):
         if not valid_o[:, jo].any():
@@ -360,6 +368,39 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
         return q, p_, a, vq, vp
     pt, jo_, jb_ = (np.concatenate([r[i] for r in rows]) for i in range(3))
     return q, p_, a, vq, vp, (pt, jo_, jb_), out, back
+
+
+def _pairs_by_pair_cpp(out: EigenraySet, back: EigenraySet, tx, rx, amp3, run, velocities, lambert, normals, with_rows,
+                       *, exact_ray_doppler: bool, target_sound_speed):
+    """`per_path_two_way`'s loop over (outbound ray, return ray) pairs in one call of the C++ engine (sonar-7n1z). Each
+    pair is what `pair_eigenrays(_only(out, jo), _only(back, jb), ...)` on the C++ engine gives, with the same choices
+    per pair (a velocity at each end when either ray column has a range rate or exact ray Doppler with moving
+    scatterers; else the scatterer's velocity when they move; else none) and the rows of all pairs in the loop's order
+    (jo, then jb, then the point). Before, the loop made one pairing call per pair: up to Ko x Kb calls a ping."""
+    from .propagation import _source3
+    _engine.ran("pairing", "cpp")
+    moving = velocities is not None and bool(np.any(velocities))
+    weighted = lambert is not None and bool(np.any(lambert))
+    cols = [None if e.range_rate is None else np.any(e.range_rate, axis=0) for e in (out, back)]
+    extra = {}
+    if exact_ray_doppler:
+        extra = dict(out_n_surface=np.asarray(out.n_surface, dtype=np.int64), out_n_bottom=np.asarray(out.n_bottom, dtype=np.int64),
+                     back_n_surface=np.asarray(back.n_surface, dtype=np.int64), back_n_bottom=np.asarray(back.n_bottom, dtype=np.int64))
+        if target_sound_speed is not None:
+            extra["target_sound_speed"] = np.broadcast_to(np.asarray(target_sound_speed, dtype=float), (out.delay.shape[0],)).copy()
+    q, p, a, vq, vp, pt, jo, jb = _engine.call(
+        "sim_two_way_paths_by_pair",
+        out.delay, out.amplitude, out.launch, out.arrival, out.valid, float(out.sound_speed),
+        back.delay, back.amplitude, back.launch, back.arrival, back.valid, float(back.sound_speed),
+        _source3(tx), _source3(rx), np.ascontiguousarray(amp3, dtype=complex), np.ascontiguousarray(run, dtype=bool),
+        velocities=np.asarray(velocities, dtype=float) if moving else None,
+        lambert=np.asarray(lambert, dtype=bool) if weighted else None,
+        normals=np.asarray(normals, dtype=float) if weighted and normals is not None else None,
+        out_range_rate=None if cols[0] is None else out.range_rate, back_range_rate=None if cols[1] is None else back.range_rate,
+        out_rate_cols=cols[0], back_rate_cols=cols[1], exact_ray_doppler=bool(exact_ray_doppler), **extra)
+    if not with_rows:
+        return q, p, a, vq, vp
+    return q, p, a, vq, vp, (pt.astype(np.intp), jo.astype(np.intp), jb.astype(np.intp)), out, back
 
 
 def _only(es: EigenraySet, j: int) -> EigenraySet:

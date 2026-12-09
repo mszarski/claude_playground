@@ -18,6 +18,8 @@
 #include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
 #include "sonar/sim/reverb_batched.hpp"
+#include "sonar/sim/reverb_components.hpp"
+#include "sonar/sim/occluders.hpp"
 #include "vec_caster.hpp"
 
 namespace py = pybind11;
@@ -564,6 +566,207 @@ void bind_simcpp(py::module_& m) {
       "Kernel paths for every (outbound, return) eigenray pair: (q [P, 3], p [P, 3], amplitude [P], velocity [P, 3] or None).\n"
       "With `out_range_rate` / `back_range_rate` or `exact_ray_doppler=True`, returns (q, p, amplitude, q_velocity, p_velocity).");
   m.attr("SIM_PATHS_RANGE_RATE") = true;
+
+  m.def(
+      "sim_scene_visible",
+      [](const Vec3d& sensor, const ArrD& points, const py::array_t<std::int32_t, py::array::c_style | py::array::forcecast>& kinds,
+         const ArrD& values, double t_end, py::array_t<std::uint8_t, py::array::c_style> visible) {
+        if (points.ndim() != 2 || points.shape(1) != 3) throw std::invalid_argument("sim_scene_visible: points [n, 3]");
+        const py::ssize_t n = points.shape(0), k = kinds.size();
+        if (values.size() != 7 * k) throw std::invalid_argument("sim_scene_visible: values [occluders, 7]");
+        if (visible.size() != n) throw std::invalid_argument("sim_scene_visible: visible [n]");
+        std::vector<sim::Occluder> occ(static_cast<std::size_t>(k));
+        for (py::ssize_t j = 0; j < k; ++j) {
+          const int kind = kinds.data()[j];
+          if (kind < 0 || kind > 2) throw std::invalid_argument("sim_scene_visible: kind is 0 sphere, 1 box, 2 capsule");
+          occ[static_cast<std::size_t>(j)].kind = static_cast<sim::OccluderKind>(kind);
+          for (int x = 0; x < 7; ++x) occ[static_cast<std::size_t>(j)].v[x] = values.data()[7 * j + x];
+        }
+        const double s[3] = {sensor.x, sensor.y, sensor.z};
+        auto* vis = visible.mutable_data();
+        py::gil_scoped_release release;
+        sim::occluders_visible(s, points.data(), n, occ.data(), k, t_end, vis);
+      },
+      py::arg("sensor"), py::arg("points"), py::arg("kinds"), py::arg("values"), py::arg("t_end"), py::arg("visible"),
+      "Scene.visible's sphere / box / capsule tests in C++ + OpenMP (sonar-7n1z), in place on `visible` [n] (uint8): "
+      "NumPy's arithmetic in its order.");
+
+  m.def(
+      "sim_component_sum_add",
+      [](py::array_t<double, py::array::c_style> power, py::array_t<double, py::array::c_style> weight,
+         py::array_t<double, py::array::c_style> moment, py::array_t<double, py::array::c_style> variance_table,
+         py::array_t<double, py::array::c_style> cell_sum, py::array_t<std::uint8_t, py::array::c_style> cell_mark,
+         py::array_t<double, py::array::c_style> comp_sum, py::array_t<std::uint8_t, py::array::c_style> comp_mark,
+         std::int64_t n_t, const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& comp,
+         const ArrD& time_position, const ArrD& power_in, const ArrD& direction, const ArrD& shift,
+         const py::object& variance) {
+        const py::ssize_t cap = weight.size();
+        if (n_t < 1 || power.size() != cap * n_t || moment.size() != 4 * cap || variance_table.size() != cap ||
+            cell_sum.size() != cap * n_t || cell_mark.size() != cap * n_t || comp_sum.size() != 5 * cap ||
+            comp_mark.size() != cap) {
+          throw std::invalid_argument("sim_component_sum_add: tables of inconsistent sizes");
+        }
+        const py::ssize_t n = comp.size();
+        if (time_position.size() != n || power_in.size() != n || shift.size() != n || direction.size() != 3 * n) {
+          throw std::invalid_argument("sim_component_sum_add: contributions of inconsistent sizes");
+        }
+        ArrD var;
+        if (!variance.is_none()) {
+          var = ArrD::ensure(variance);
+          if (!var || var.size() != n) throw std::invalid_argument("sim_component_sum_add: variance must have one value a contribution");
+        }
+        sim::ComponentTables t;
+        t.capacity = cap;
+        t.n_t = n_t;
+        t.power = power.mutable_data();
+        t.weight = weight.mutable_data();
+        t.moment = moment.mutable_data();
+        t.variance = variance_table.mutable_data();
+        t.cell_sum = cell_sum.mutable_data();
+        t.cell_mark = cell_mark.mutable_data();
+        t.comp_sum = comp_sum.mutable_data();
+        t.comp_mark = comp_mark.mutable_data();
+        py::gil_scoped_release release;
+        sim::component_sum_add(t, n, comp.data(), time_position.data(), power_in.data(), direction.data(), shift.data(),
+                               variance.is_none() ? nullptr : var.data());
+      },
+      py::arg("power"), py::arg("weight"), py::arg("moment"), py::arg("variance_table"), py::arg("cell_sum"),
+      py::arg("cell_mark"), py::arg("comp_sum"), py::arg("comp_mark"), py::arg("n_t"), py::arg("comp"),
+      py::arg("time_position"), py::arg("power_in"), py::arg("direction"), py::arg("shift"),
+      py::arg("variance") = py::none(),
+      "reverb_bistatic.ComponentSum.add's accumulation in C++ (sonar-7n1z), in place on the tables, bit for bit NumPy's "
+      "bincount sums. The scratch arrays are zero on entry and left zero.");
+
+  m.def(
+      "sim_two_way_paths_by_pair",
+      [](const ArrD& out_delay, const ArrC& out_amplitude, const ArrD& out_launch, const ArrD& out_arrival,
+         const ArrB& out_valid, double out_sound_speed, const ArrD& back_delay, const ArrC& back_amplitude,
+         const ArrD& back_launch, const ArrD& back_arrival, const ArrB& back_valid, double back_sound_speed,
+         const Vec3d& tx_position, const Vec3d& rx_reference, const ArrC& pair_amplitudes, const ArrB& run,
+         const py::object& velocities, const py::object& lambert, const py::object& normals,
+         const py::object& out_range_rate, const py::object& back_range_rate, const py::object& out_rate_cols,
+         const py::object& back_rate_cols, bool exact_ray_doppler, const py::object& out_n_surface,
+         const py::object& out_n_bottom, const py::object& back_n_surface, const py::object& back_n_bottom,
+         const py::object& target_sound_speed) -> py::tuple {
+        sim::EigenrayView out = set_view(out_delay, out_amplitude, out_launch, out_arrival, out_valid, out_sound_speed);
+        sim::EigenrayView back =
+            set_view(back_delay, back_amplitude, back_launch, back_arrival, back_valid, back_sound_speed);
+        const py::ssize_t s = out.n_points, ko = out.n_rays, kb = back.n_rays;
+        if (back.n_points != s) throw std::invalid_argument("the two eigenray sets must cover the same points");
+        if (pair_amplitudes.ndim() != 3 || pair_amplitudes.shape(0) != s || pair_amplitudes.shape(1) != ko ||
+            pair_amplitudes.shape(2) != kb) {
+          throw std::invalid_argument("pair_amplitudes must have shape [points, rays out, rays back]");
+        }
+        if (run.ndim() != 2 || run.shape(0) != ko || run.shape(1) != kb) {
+          throw std::invalid_argument("run must have shape [rays out, rays back]");
+        }
+        const auto ints = [](const py::object& a, py::ssize_t rows, py::ssize_t cols, const char* what, ArrI& keep) -> const std::int64_t* {
+          if (a.is_none()) return nullptr;
+          keep = ArrI::ensure(a);
+          if (!keep || keep.ndim() != 2 || keep.shape(0) != rows || keep.shape(1) != cols) {
+            throw std::invalid_argument(std::string(what) + " must have the shape of its set's delay");
+          }
+          return keep.data();
+        };
+        ArrI ons, onb, bns, bnb;
+        out.n_surface = ints(out_n_surface, s, ko, "out_n_surface", ons);
+        out.n_bottom = ints(out_n_bottom, s, ko, "out_n_bottom", onb);
+        back.n_surface = ints(back_n_surface, s, kb, "back_n_surface", bns);
+        back.n_bottom = ints(back_n_bottom, s, kb, "back_n_bottom", bnb);
+        ArrD vel, nrm, c_tgt, rate_out, rate_back;
+        ArrB lam, cols_out, cols_back;
+        if (!velocities.is_none()) {
+          vel = ArrD::ensure(velocities);
+          if (!vel || vel.ndim() != 2 || vel.shape(0) != s || vel.shape(1) != 3) throw std::invalid_argument("velocities must have shape [points, 3]");
+        }
+        if (!lambert.is_none()) {
+          lam = ArrB::ensure(lambert);
+          if (!lam || lam.ndim() != 1 || lam.shape(0) != s) throw std::invalid_argument("lambert must have shape [points]");
+        }
+        if (!normals.is_none()) {
+          nrm = ArrD::ensure(normals);
+          if (!nrm || nrm.ndim() != 2 || nrm.shape(0) != s || nrm.shape(1) != 3) throw std::invalid_argument("normals must have shape [points, 3]");
+        }
+        const double* c_tgt_ptr = nullptr;
+        if (!target_sound_speed.is_none()) {
+          c_tgt = ArrD::ensure(target_sound_speed);
+          if (!c_tgt || c_tgt.ndim() != 1 || c_tgt.shape(0) != s) throw std::invalid_argument("target_sound_speed must have shape [points]");
+          c_tgt_ptr = c_tgt.data();
+        }
+        sim::RangeRates rates;
+        const std::uint8_t* oc = nullptr;
+        const std::uint8_t* bc = nullptr;
+        if (!out_range_rate.is_none()) {
+          rate_out = ArrD::ensure(out_range_rate);
+          cols_out = ArrB::ensure(out_rate_cols);
+          if (!rate_out || rate_out.ndim() != 2 || rate_out.shape(0) != s || rate_out.shape(1) != ko || !cols_out ||
+              cols_out.ndim() != 1 || cols_out.shape(0) != ko) {
+            throw std::invalid_argument("out_range_rate [points, rays out] needs out_rate_cols [rays out]");
+          }
+          rates.out = rate_out.data();
+          oc = reinterpret_cast<const std::uint8_t*>(cols_out.data());
+        }
+        if (!back_range_rate.is_none()) {
+          rate_back = ArrD::ensure(back_range_rate);
+          cols_back = ArrB::ensure(back_rate_cols);
+          if (!rate_back || rate_back.ndim() != 2 || rate_back.shape(0) != s || rate_back.shape(1) != kb || !cols_back ||
+              cols_back.ndim() != 1 || cols_back.shape(0) != kb) {
+            throw std::invalid_argument("back_range_rate [points, rays back] needs back_rate_cols [rays back]");
+          }
+          rates.back = rate_back.data();
+          bc = reinterpret_cast<const std::uint8_t*>(cols_back.data());
+        }
+        const double* v_in = velocities.is_none() ? nullptr : vel.data();
+        const bool moving = sim::any_moving(v_in, s);
+        // Does any pair that runs carry a velocity (the Python loop's result had one then; else None)?
+        const auto* run_ptr = reinterpret_cast<const std::uint8_t*>(run.data());
+        bool with_velocity = false;
+        for (py::ssize_t jo = 0; jo < ko && !with_velocity; ++jo) {
+          for (py::ssize_t jb = 0; jb < kb && !with_velocity; ++jb) {
+            if (run_ptr[jo * kb + jb] == 0) continue;
+            with_velocity = moving || (exact_ray_doppler && moving) || (oc != nullptr && oc[jo] != 0) ||
+                            (bc != nullptr && bc[jb] != 0);
+          }
+        }
+        py::ssize_t room = 0;
+        for (py::ssize_t k = 0; k < ko * kb; ++k) room += run_ptr[k] != 0 ? s : 0;
+        py::array_t<double> q({room, py::ssize_t{3}}), p({room, py::ssize_t{3}});
+        py::array_t<cd> amp(room);
+        py::array_t<double> vq({with_velocity ? room : py::ssize_t{0}, py::ssize_t{3}});
+        py::array_t<double> vp({with_velocity ? room : py::ssize_t{0}, py::ssize_t{3}});
+        py::array_t<std::int64_t> pt(room), jo_out(room), jb_out(room);
+        py::ssize_t n = 0;
+        {
+          py::gil_scoped_release release;
+          n = sim::two_way_paths_by_pair(
+              out, back, tx_position, rx_reference, pair_amplitudes.data(), run_ptr, moving ? v_in : nullptr,
+              lambert.is_none() ? nullptr : reinterpret_cast<const std::uint8_t*>(lam.data()),
+              normals.is_none() ? nullptr : nrm.data(), rates, oc, bc, exact_ray_doppler, c_tgt_ptr, q.mutable_data(),
+              p.mutable_data(), amp.mutable_data(), with_velocity ? vq.mutable_data() : nullptr,
+              with_velocity ? vp.mutable_data() : nullptr, pt.mutable_data(), jo_out.mutable_data(),
+              jb_out.mutable_data());
+        }
+        py::object v_q = py::none(), v_p = py::none();
+        if (with_velocity) {
+          v_q = first_rows(vq, n, 3);
+          v_p = first_rows(vp, n, 3);
+        }
+        return py::make_tuple(first_rows(q, n, 3), first_rows(p, n, 3), first_rows(amp, n, 0), v_q, v_p,
+                              first_rows(pt, n, 0), first_rows(jo_out, n, 0), first_rows(jb_out, n, 0));
+      },
+      py::arg("out_delay"), py::arg("out_amplitude"), py::arg("out_launch"), py::arg("out_arrival"), py::arg("out_valid"),
+      py::arg("out_sound_speed"), py::arg("back_delay"), py::arg("back_amplitude"), py::arg("back_launch"),
+      py::arg("back_arrival"), py::arg("back_valid"), py::arg("back_sound_speed"), py::arg("tx_position"),
+      py::arg("rx_reference"), py::arg("pair_amplitudes"), py::arg("run"), py::arg("velocities") = py::none(),
+      py::arg("lambert") = py::none(), py::arg("normals") = py::none(), py::arg("out_range_rate") = py::none(),
+      py::arg("back_range_rate") = py::none(), py::arg("out_rate_cols") = py::none(),
+      py::arg("back_rate_cols") = py::none(), py::arg("exact_ray_doppler") = false,
+      py::arg("out_n_surface") = py::none(), py::arg("out_n_bottom") = py::none(),
+      py::arg("back_n_surface") = py::none(), py::arg("back_n_bottom") = py::none(),
+      py::arg("target_sound_speed") = py::none(),
+      "perpath.per_path_two_way's pairing loop in one call (sonar-7n1z): every (outbound ray, return ray) pair with "
+      "run[jo, jb] set, each with its own scatterer amplitudes pair_amplitudes[:, jo, jb], rows in the loop's order "
+      "(jo, jb, point). Returns (q, p, amplitude, q_velocity or None, p_velocity or None, point, out_ray, back_ray).");
 
   const auto reverb_params = [](double sample_rate, std::int64_t n_samples, double start_time, double time0,
                                 double center_frequency, double sound_speed, std::int64_t n_azimuth,
@@ -1350,30 +1553,51 @@ void bind_simcpp(py::module_& m) {
       py::arg("ignore_face") = py::none(),
       "Batched closest LBVH ray intersection in C++ + OpenMP: (hit [N], t [N], face [N], points [N, 3]).");
 
+  // sonar-7n1z: the mesh kernels on CUDA (libs/sim/src/mesh_cuda.cu). True for CUDA; Host is false; anything else, or
+  // CUDA on a build without it, is refused with a message (no silent fallback, as the synthesis).
+  const auto mesh_device = [](Backend backend, const char* what) {
+    if (backend == Backend::Host) return false;
+    if (backend == Backend::Cuda) {
+#if SONAR_HAVE_CUDA
+      return true;
+#else
+      throw std::runtime_error(std::string(what) + ": built without the CUDA backend");
+#endif
+    }
+    throw std::runtime_error(std::string(what) + ": the mesh kernels run on the host or CUDA only (no Metal version)");
+  };
   m.def(
       "sim_mesh_po_evaluate",
-      [](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
-         bool self_shadow) {
+      [mesh_device](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
+         bool self_shadow, Backend backend, int device) {
         const py::ssize_t f = bvh.n_faces();
         std::vector<double> pts(static_cast<std::size_t>(3 * f), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(f), cd{0.0, 0.0});
+        const bool on_cuda = mesh_device(backend, "sim_mesh_po_evaluate");
         if (f > 0) {
           py::gil_scoped_release release;
-          bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
+          if (on_cuda) {
+#if SONAR_HAVE_CUDA
+            sim::mesh_po_evaluate_cuda(bvh, tx, rx, k, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else {
+            bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
+          }
         }
         return py::make_tuple(to_array(std::move(pts), {f, 3}),
                               to_array(std::move(amp), {f}));
       },
       py::arg("bvh"), py::arg("tx"), py::arg("rx"), py::arg("k"),
-      py::arg("self_shadow") = true,
-      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP: (points [F, 3], amp [F]).");
+      py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, "
+      "sonar-7n1z: equal to the host to a float tolerance): (points [F, 3], amp [F]).");
 
   m.def(
       "sim_mesh_sbr_evaluate",
-      [](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
+      [mesh_device](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
          const ArrD& sbr_normals, const ArrD& sbr_centroids, const ArrC& sbr_reflection,
          bool sbr_two_sided, const Vec3d& tx, const Vec3d& rx, double k, int sbr_bounces,
-         bool self_shadow) {
+         bool self_shadow, Backend backend, int device) {
         require_points(sbr_v0, "sbr_v0");
         require_points(sbr_v1, "sbr_v1");
         require_points(sbr_v2, "sbr_v2");
@@ -1397,9 +1621,16 @@ void bind_simcpp(py::module_& m) {
 
         std::vector<double> pts(static_cast<std::size_t>(3 * m_faces), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(m_faces), cd{0.0, 0.0});
+        const bool on_cuda = mesh_device(backend, "sim_mesh_sbr_evaluate");
         if (m_faces > 0) {
           py::gil_scoped_release release;
-          bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+          if (on_cuda) {
+#if SONAR_HAVE_CUDA
+            sim::mesh_sbr_evaluate_cuda(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else {
+            bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+          }
         }
         return py::make_tuple(to_array(std::move(pts), {m_faces, 3}),
                               to_array(std::move(amp), {m_faces}));
@@ -1407,8 +1638,9 @@ void bind_simcpp(py::module_& m) {
       py::arg("bvh"), py::arg("sbr_v0"), py::arg("sbr_v1"), py::arg("sbr_v2"),
       py::arg("sbr_normals"), py::arg("sbr_centroids"), py::arg("sbr_reflection"),
       py::arg("sbr_two_sided"), py::arg("tx"), py::arg("rx"), py::arg("k"),
-      py::arg("sbr_bounces"), py::arg("self_shadow") = true,
-      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP: (points [M, 3], amp [M]).");
+      py::arg("sbr_bounces"), py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, sonar-7n1z): "
+      "(points [M, 3], amp [M]).");
   m.attr("SIM_MESH_TARGETS") = true;
 
   // --- C++20 coarse seafloor, sea-surface, time-spread acoustic laws & ReverbPower builder (RTSIM-5 / sonar-wn94) ---
