@@ -480,6 +480,7 @@ Keys a larger scenario adds (all read in `run_scenario`; an unknown scene item t
 | `pings: {count, interval, start_ns, transmit}` | `transmit: false` is a passive capture |
 | `platform: {legs \| raster \| motion \| rates, stop_and_go}` | survey legs, a stop-and-go raster, unknown motion, attitude rates during the ping |
 | `synthesis: {beam_floor_db}` | skip paths far down both beam patterns |
+| scene `seafloor` with `synthesis: convolution` | opt-in fast synthesis of the same seabed scatterers (free field only; section 7.2, sonar-43ov) |
 | `truth`, `unconfirmed`, `description` | carried, not simulated |
 
 **Overrides.** There are three levels, and they compose:
@@ -716,3 +717,19 @@ or `simulate_ping(..., hfm_reseed_interval=4)`, or `core.synthesize_into(..., hf
   are in the sonar-7gmg report. `face3x40_deep12_eval_job1.json` records a superseded projector position and
   is kept as it is. The timings quoted at 4 (e.g. EXAMPLES.md 5b, `18 min 21 s` on four CPU threads) are of the old
   interval.
+
+### 7.2 Dense SAS seabeds: the cost and the opt-in convolution seabed (sonar-43ov)
+
+A point seabed costs, every ping, host NumPy work per point (scene evaluation with shadows, pairing, beam floor: about
+4.9 us a point) and kernel work per kept path x element x pulse sample (30.5 ns an update on one CPU core, 2.6 to 5.6 ns
+on an A10G with the kernel as it was at the start of wave 10). `sas_minsas_survey` (6.16 M points, 2.77 M kept a ping,
+48 elements, 150 pulse samples) took 83 s a ping on the A10G, 3.7 h a run. `tools/sas_synth_cost.py` prints the stage
+table, the paths reaching the kernel and the kernel's ns per update for any scene.
+
+`synthesis: convolution` on a `type: seafloor` item (opt-in; `python/gpusonar/sim/fast_seabed.py`, C++ trains
+`sim_seabed_trains` in `python/bindings/bind_seabed.cpp`) keeps the same scatterers and replaces the per-pair pulse by
+four fine-grid weights per (scatterer, element) and one FFT convolution per element and time-compression bin. Against
+the point kernel: -59 dB record error energy on a moving sparse bed; on a 100,000-point dense bed the SAS image is the
+same to -75 dB (complex correlation 0.9999998), with speckle, grain, shadow and level unchanged; 8.5 times faster on
+one CPU core for that scene (160.9 s -> 18.9 s), 39.5 s a survey ping on one core. Free field only; its limits and
+the measurements are in `docs/tasks/SAS_IMAGE_QUALITY.md` section 9. Tests: `tests/python/test_fast_seabed.py`.
