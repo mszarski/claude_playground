@@ -41,7 +41,9 @@ METHODS = ("points", "convolution")
 # Fine grid: at least this many fine samples per cycle of the highest baseband frequency of the pulse (ours: cubic
 # Lagrange interpolation error at 1/16 of the fine rate is below -80 dB; measured in tests/python/test_fast_seabed.py).
 SAMPLES_PER_CYCLE = 16.0
-CHANNEL_CHUNK = 8
+# Doppler bins (ours): a bin's compressed pulse is exact at its centre; the remainder's phase at the pulse's ends is
+# at most this (rad), and its first-order term is carried by the second train (second-order error below -50 dB).
+KAPPA_BIN_PHASE = 0.15
 ARRIVAL_PASSES = 3
 
 
@@ -194,6 +196,51 @@ def add_fast_beds(record, scene, provider, *, tx_position, rx_reference, absorpt
     return add
 
 
+def _analytic(w, u):
+    """env(u) exp(2 pi i phase(u)) of an analytic waveform at emission times u (s), zero outside [0, T]: the formulas
+    of sim/reverb.py `baseband_pulse` (core/waveform.hpp) before the demodulation."""
+    t, f0, f1 = float(w.duration), float(w.f_start), float(w.f_stop)
+    x = u / t
+    env = np.where((x >= 0.0) & (x <= 1.0), 1.0, 0.0)
+    alpha = float(w.window_alpha)
+    if alpha > 0 and w.type != core.WaveformType.Gaussian:
+        edge = 0.5 * alpha
+        env = env * np.where(x < edge, 0.5 * (1 - np.cos(np.pi * x / edge)),
+                             np.where(x > 1 - edge, 0.5 * (1 - np.cos(np.pi * (1 - x) / edge)), 1.0))
+    if w.type == core.WaveformType.Cw:
+        phase = f0 * u
+    elif w.type == core.WaveformType.Lfm:
+        phase = (f0 + 0.5 * (f1 - f0) / t * u) * u
+    elif w.type == core.WaveformType.Hfm:
+        k = (1.0 / f1 - 1.0 / f0) / t
+        xk = k * f0 * u
+        with np.errstate(invalid="ignore", divide="ignore"):
+            phase = np.where(np.abs(xk) < 1e-12, f0 * u * (1.0 - 0.5 * xk), np.log1p(np.maximum(xk, -0.999999)) / k)
+    elif w.type == core.WaveformType.Gaussian:
+        sigma = np.sqrt(2 * np.log(2)) / (np.pi * (f1 - f0))
+        env = env * np.exp(-0.5 * ((u - 0.5 * t) / sigma) ** 2)
+        phase = 0.5 * (f0 + f1) * (u - 0.5 * t)
+    else:
+        raise ValueError("seafloor synthesis: convolution: unsupported waveform")
+    return env * np.exp(2j * np.pi * phase)
+
+
+def _templates(w, fc, fu, kappa, n_fft):
+    """Spectra (n_fft) of the received baseband pulse of a scatterer whose echo is compressed by 1 + kappa about the
+    pulse's middle, p_k(u') = A s((T/2) + (u' - T/2) / (1 + kappa)) exp(-2 pi i fc u'), on the fine grid u' = j / fu
+    (negative times wrapped to the end of the buffer), and of p_k(u') (u' / T - 1/2): the second train's pulse."""
+    T = float(w.duration)
+    margin = int(np.ceil(abs(kappa) * T * fu)) + 4
+    j = np.arange(-margin, int(np.floor(T * fu)) + 1 + margin)
+    up = j / fu
+    pk = float(w.amplitude) * _analytic(w, 0.5 * T + (up - 0.5 * T) / (1.0 + kappa)) * np.exp(-2j * np.pi * fc * up)
+    b0 = np.zeros(n_fft, dtype=complex)
+    b1 = np.zeros(n_fft, dtype=complex)
+    b0[j % n_fft] = pk
+    b1[j % n_fft] = pk * (up / T - 0.5)
+    return np.fft.fft(b0), np.fft.fft(b1)
+
+
 def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     from .reverb import baseband_pulse
     s = record.samples
@@ -204,11 +251,10 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     c = float(record.environment.sound_speed)
     U = oversampling(record)
     fu = fs * U
-    pulse = baseband_pulse(w, fu, fc) * float(w.amplitude)                  # p(j / fu), j = 0 .. floor(T fu)
-    u_rel = np.arange(len(pulse)) / fu / T - 0.5                          # u / T - 1/2 over the pulse
+    pulse = baseband_pulse(w, fu, fc)                                     # p(j / fu), j = 0 .. floor(T fu)
     n_fine = n * U
-    off = len(pulse) + 2                                                  # room for pulses that start before sample 0
-    n_fft = 1 << int(np.ceil(np.log2(off + n_fine + len(pulse) + 4)))
+    off = len(pulse) + 8                                                  # room for pulses that start before sample 0
+    n_fft = 1 << int(np.ceil(np.log2(off + n_fine + len(pulse) + 16)))
     # The amplitude across the pulse: linear in u between its values at the frequencies of the pulse's start and end
     # (the kernel interpolates 16 knots; two are enough across 12 % of band, `ours`): a0 + (a1 - a0) u / T =
     # a_mid + (a1 - a0) (u / T - 1/2), two impulse trains, the second convolved with p(u) (u / T - 1/2).
@@ -217,8 +263,6 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
         f_ends = (float(w.f_start), float(w.f_stop) if swept else float(w.f_start))
     else:
         f_ends = (0.5 * (float(w.f_start) + float(w.f_stop)),) * 2
-    P = np.fft.fft(pulse, n_fft)
-    P1 = np.fft.fft(pulse * u_rel, n_fft)
     f_mid = 0.5 * (f_ends[0] + f_ends[1])
     ratios = [f / fc if fc > 0 else 1.0 for f in f_ends]
     f_lo, f_hi, table = absorption
@@ -249,26 +293,41 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     ts = 0.5 * T + r_o / c                                               # the pulse's middle reaches the scatterer
     tx_vel_c = tx_vel / c
     kappa_tx = -(d_o / r_o[:, None]) @ tx_vel_c                         # the projector's share of the time compression
+    # The pulse's time compression, per scatterer from the array centre (sorted into bins, each bin its own compressed
+    # pulse; inside a bin the remainder, kappa - kappa_bin, is the first-order ramp on the second train).
+    rx_ref = np.mean([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float)
+                     for e in g.rx], axis=0)
+    d_ref = pts - rx_ref
+    kappa_pt = kappa_tx - (d_ref / np.linalg.norm(d_ref, axis=1)[:, None]) @ (rx_vel / c)
+    width = KAPPA_BIN_PHASE / (np.pi * max(f_mid, 1.0) * T)              # end-of-pulse phase of a bin's remainder <= this
+    bins = np.rint(kappa_pt / width).astype(np.int64)
     a_tx = [amp * _directivity(tx_axes, g.tx.beamwidth_az, g.tx.beamwidth_el, d_o / r_o[:, None], r) for r in ratios]
 
     t_lo, t_hi = start - T, start + n / fs                                # pulse start inside [t_lo, t_hi] overlaps the window
     e_pos = np.array([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float) for e in g.rx])
     e_axes = np.array([np.concatenate(_world_axes(rx_pose, e)) for e in g.rx])
     e_bw = np.array([[float(e.beamwidth_az), float(e.beamwidth_el)] for e in g.rx])
-    geo = dict(pts=pts, a_tx0=a_tx[0], a_tx1=a_tx[1], ts=ts, r_o=r_o, kappa_tx=kappa_tx, e_pos=e_pos, e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel,
-               c=c, ratios=ratios, alphas=alphas, spreading=bool(spreading), fc=fc, start=start, fu=fu, T=T, off=off,
-               n_fft=n_fft, t_lo=t_lo, t_hi=t_hi, f_mid=f_mid)
-    if _engine.resolve(engine) == "cpp" and hasattr(core, "sim_seabed_trains"):
-        h_mid, h_diff, counts = core.sim_seabed_trains(
-            pts, a_tx[0], a_tx[1], ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios[0], ratios[1], alphas[0], alphas[1],
-            bool(spreading), fc, start, fu, T, int(off), int(n_fft), ARRIVAL_PASSES, t_lo, t_hi, f_mid)
-        _engine.ran("synthesis", "cpp_host")
-    else:
-        h_mid, h_diff, counts = trains_numpy(**geo)
-        _engine.ran("synthesis", "numpy")
-    spec = np.fft.fft(h_mid, axis=1) * P[None, :] + np.fft.fft(h_diff, axis=1) * P1[None, :]
+    use_cpp = _engine.resolve(engine) == "cpp" and hasattr(core, "sim_seabed_trains")
+    _engine.ran("synthesis", "cpp_host" if use_cpp else "numpy")
+    spec = np.zeros((len(g.rx), n_fft), dtype=complex)
+    n_pairs = 0
+    for b in np.unique(bins):
+        sel = np.flatnonzero(bins == b)
+        k_b = float(b) * width
+        args = (pts[sel], a_tx[0][sel], a_tx[1][sel], ts[sel], r_o[sel], kappa_tx[sel] - k_b)
+        if use_cpp:
+            h_mid, h_diff, counts = core.sim_seabed_trains(
+                *args, e_pos, e_axes, e_bw, rx_vel, c, ratios[0], ratios[1], alphas[0], alphas[1],
+                bool(spreading), fc, start, fu, T, int(off), int(n_fft), ARRIVAL_PASSES, t_lo, t_hi, f_mid)
+        else:
+            h_mid, h_diff, counts = trains_numpy(
+                pts=args[0], a_tx0=args[1], a_tx1=args[2], ts=args[3], r_o=args[4], kappa_tx=args[5], e_pos=e_pos,
+                e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel, c=c, ratios=ratios, alphas=alphas, spreading=bool(spreading),
+                fc=fc, start=start, fu=fu, T=T, off=off, n_fft=n_fft, t_lo=t_lo, t_hi=t_hi, f_mid=f_mid)
+        P, P1 = _templates(w, fc, fu, k_b, n_fft)
+        spec += np.fft.fft(h_mid, axis=1) * P[None, :] + np.fft.fft(h_diff, axis=1) * P1[None, :]
+        n_pairs += int(np.sum(counts))
     out = np.fft.ifft(spec, axis=1)[:, off:off + n_fine:U][:, :n]
-    n_pairs = int(np.sum(counts))
     if s.kind == core.SampleKind.ComplexBaseband:
         add = out.astype(np.complex64)
     else:

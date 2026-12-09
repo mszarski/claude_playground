@@ -64,7 +64,7 @@ def test_the_record_agrees_with_the_point_kernel_on_a_sparse_bed():
         energy = np.sum(np.abs(a[k]) ** 2)
         assert energy > 0
         err_db = 10.0 * np.log10(np.sum(np.abs(a[k] - b[k]) ** 2) / energy)
-        assert err_db < -45.0, err_db       # measured -52.98 and -54.67 dB (sonar-43ov)
+        assert err_db < -50.0, err_db       # measured -59.4 and -59.0 dB (sonar-43ov)
 
 
 def test_the_fine_grid_interpolation_is_exact_to_the_stated_floor():
