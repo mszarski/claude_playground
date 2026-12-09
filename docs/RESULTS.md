@@ -621,7 +621,7 @@ Source: `tests/python/test_detect.py`. CPU. `flank_32`, 0.1 s pulse, targets nea
 
 | Check | Result |
 | --- | --- |
-| MVDR against conventional, white noise only (target SNR) | 17.3 dB against 19.7 dB: 2.4 dB worse (as first measured). Since `sonar-gw0o` (blended sub-bands, loading at least 10 x the noise floor), `test_detect.py`'s scene measured again: 22.8 dB against 22.8 dB (19.9 dB with the brick-wall sub-bands and no floor, 20.8 dB with the blended sub-bands alone) |
+| MVDR against conventional, white noise only (target SNR) | 17.3 dB against 19.7 dB: 2.4 dB worse (as first measured). Since `sonar-gw0o` (blended sub-bands, loading at least 10 x the noise floor, white-noise-gain limit 3 dB: the same with and without the limit), `test_detect.py`'s scene measured again: 22.8 dB against 22.8 dB (19.9 dB with the brick-wall sub-bands and no floor, 20.8 dB with the blended sub-bands alone) |
 | MVDR against conventional, with a broadband jammer 30 dB above ambient at −20° | 19.4 dB against 5.5 dB: 13.9 dB better (as first measured). Since `sonar-gw0o`: 22.6 dB against 7.5 dB, 15.1 dB better (22.4 dB before it, on the same run); target peak 0.89 of conventional |
 | MVDR output looking straight at the jammer | within 1.5 dB of conventional (nothing to reject) |
 | CA-CFAR false-alarm rate on noise with a 20 dB level ramp, design 1e-2 and 1e-3 | within 25% of design |

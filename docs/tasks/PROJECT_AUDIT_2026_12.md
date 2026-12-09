@@ -80,7 +80,7 @@ Real fix: the per-path treatment for those paths (or refusal).
 `test_a_directory_of_board_files_is_read_in_natural_order`. Affected: CAL-2 ingests of more than nine unpadded board
 files (new code; nothing shipped).
 
-### A4. MVDR detects every strong echo at many bearings (fixed at noise 3e-3; a residual at 1e-5; `sonar-gw0o`)
+### A4. MVDR detects every strong echo at many bearings (fixed, `sonar-gw0o`)
 
 On the `test_live.py` scene (two 10 dB points at 250 m and 320 m, `flank_32`, six pings), `beamformer: mvdr` gives 96
 to 103 detections and 16 to 18 tracks against 12 detections and 2 tracks for backprojection and farfield, at noise
@@ -102,12 +102,20 @@ sidelobes some 20 dB below the beam (the 3e-3 detections across the fan). The lo
 sub-band's noise floor (the mean of the smaller half of the eigenvalues of its covariance over the record;
 `MvdrOptions::noise_loading`). Before -> after, six pings, both engines equal: noise 1e-5 103 -> 25 detections, 16 -> 4
 tracks; noise 3e-3 96 -> 12 detections, 18 -> 2 tracks (backprojection and farfield 12 and 2 at both).
-**What is left**: at 1e-5 (echoes 85 dB above the noise) each target is also detected at the other's bearing, 12 to
-15 dB below it. A strong echo in other blocks' training data near a beam's look direction is partly nulled by that
-beam (signal self-nulling), which raises the beam's sidelobes; no loading from 0.03 to 0.3, block size, guard or
-sub-band count changed it, and censoring strong blocks from the training made it worse (9 to 31 a ping). An MVDR-aware
-sidelobe rule (the adaptive weights' actual response to the stronger echo's steering vector) is the follow-up.
-Held by `tests/python/test_beamform_cpp.py` (test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection).
+**Second step (`sonar-gw0o`).** With (1) and (2) alone, at 1e-5 (echoes 85 dB above the noise) each target was still
+detected at the other's bearing: 25 detections and 4 tracks. Cause: signal self-nulling. A strong echo in other blocks'
+training data close to a beam's look direction is partly nulled by that beam; its weights grow and its sidelobes rose to
+the echo's own level (ping 2: beam -12 deg passed the target at 5 deg 1.4 dB above that target's own beam). Remedies
+tried (NumPy, six pings, noise 1e-5, detections / tracks): loading 0.03 to 0.3, block 512, guard 3, 16 or 64 sub-bands:
+24 to 25 / 4 (no change); leaving strong blocks out of the training: 69 to 91 / 11 to 14 (worse); first-derivative
+constraint: 24 / 4; three-point mainlobe constraint: 32 / 6; white-noise-gain limit 3 dB (1 dB): 14 / 2 (13 / 2); the
+adaptive sidelobe rule alone: 14 / 2. Settled: (3) a white-noise-gain limit, each beam's noise gain n_el |w|^2 at most
+3 dB above the conventional beam's by the least extra loading that meets it (`mvdr_wng_limit`), and (4) the detector's
+sidelobe rule also takes the adaptive weights' own response, per sub-band and range block, to the stronger echo's
+bearing (`MvdrWeights::response`, both engines). After, both engines equal: 12 detections and 2 tracks at both noise
+levels, both targets within 3 m and 1.5 deg on every ping; jammer case 22.6 dB against conventional 7.5 dB (15.1 dB),
+white noise 22.8 dB against 22.8 dB.
+Held by `tests/python/test_beamform_cpp.py` (test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection: exactly 12 and 2).
 
 ### A5. A record whose sample rate is NaN breaks the chain's derive step with an unrelated error (xfail)
 
@@ -230,7 +238,7 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | 2 | Run the record validator at every chain input and in trial ingest; refuse non-finite metadata by name in `derive` (both engines); NaN guard in the three synthesis kernels | A1, A5: corrupt metadata gives NaN records or unrelated errors | 1 day plus a GPU job |
 | 3 | K-aware FLS calibration: median correction for the fitted shape, texture band chosen where one boundary dominates over several correlation lengths | item K: -1.1 dB at shape 2.5, and a wrong shape when the band is short | 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
-| 5 | MVDR-aware sidelobe veto (the loading tied to the noise floor is done, `sonar-gw0o`) | A4: at 85 dB above the noise, twice the detections (self-nulling); was 8 times | 2 days, both engines |
+| 5 | MVDR-aware sidelobe veto and loading tied to the noise floor: done (`sonar-gw0o`) | A4: was 8 times the detections; now equal to backprojection | done |
 | 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2 | 2 days |
 | 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2: written and tested, unreachable | 1 day |
 | 8 | Cell deviates that decorrelate with incidence angle in the rough-penetration model | section 2 item 2: buried targets too sharp in SAS | 3 to 5 days, both engines |

@@ -2602,8 +2602,10 @@ class LiveChain:
                                 cache_[(b0, j)] = np.max([w.response(b0, r_ - half_, r_ + half_) for w in weights_], axis=0)
                             return cache_[(b0, j)]
                     if level is None:
+                        # Only with MVDR: the call for the other beamformers is exactly as before.
+                        extra = {} if response is None else {"bearing_response": response}
                         hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan,
-                                                                 bearing_response=response)
+                                                                 **extra)
                     else:
                         hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan, level=level)
                 if "detector" in self._chain_taps:        # the opt-in detector tap: reads only
