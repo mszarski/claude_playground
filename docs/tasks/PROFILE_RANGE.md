@@ -507,3 +507,14 @@ for them here): `flank_env_deep_silt_1000m_woa` (-44.9 m at its 10 km target), `
 | `flank_env_summer_mud_60m` | 12 | auto | - -> - | - -> - | 0 -> 0 | - -> - |
 | `flank_env_winter_sand_200m` | 12 | auto | -5 -> -7 | -5 -> -7 | 6 -> 6 | 34.0 -> 34.0 |
 
+
+#### Next steps (open at the end of sonar-iiql)
+
+- The record's `environment.sound_speed` on the 24 site scenes is the surface's (`reference_depth_m` 0), not the
+  array's, against `docs/RECORD_FORMAT.md`; writing the array's moves those records again (owner's decision).
+- `water_depth_known: false` on the profile scenes: the chain then needs `range_mapping.water_depth_m` (the study gives it).
+- Gulf of Lion winter 4 km (-82 m): the hull-scale detector merges a stationary bright reverberation patch ~130 m ahead
+  with the ship; a detector grouping question, not changed (proposed for `docs/STATUS.md` known limits).
+- Denmark Strait summer 12 km (-23 m, in gate 6/6) and the three 3 dB-margin rows (-16 to -17 m, in gate): watch.
+- The moved scenes not in the 12 km study (`*_woa` flank_env twins, `_wind` twins, `flank_12km_ocean_front`): their
+  gallery rows and pages regenerate on a GPU.
