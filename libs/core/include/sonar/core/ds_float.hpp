@@ -9,13 +9,17 @@
 // 48 bits of mantissa (~7.1e-15 relative precision, ~0.11 ps at 16 s).
 //
 // On Metal, shaders MUST be compiled with MTLMathModeSafe / fastMathEnabled = NO so
-// error-free transformations are never contracted or reordered.
+// error-free transformations are never reordered. Safe mode still sets FP contract to "on" (fusion within one
+// statement; Metal Shading Language Specification 4.1, section 1.6.3, read 2026-12-09, confirmed), so on Metal
+// SONAR_DS_NO_CONTRACT expands to `#pragma METAL fp contract(off)` (same section names the pragma, confirmed) at the top
+// of every error-free transformation (sonar-jc0k). Its placement at the start of a compound statement is stated there for
+// `#pragma METAL fp math_mode`, not in so many words for `fp contract` (unconfirmed; clang's own rule is the same).
 #pragma once
 
 #ifdef __METAL_VERSION__
 #include <metal_stdlib>
 #define SONAR_DS_INLINE inline
-#define SONAR_DS_NO_CONTRACT
+#define SONAR_DS_NO_CONTRACT _Pragma("METAL fp contract(off)")
 #define SONAR_DS_ADDRESS_CONST constant
 #define SONAR_DS_ADDRESS_DEVICE device
 #define SONAR_DS_ADDRESS_DEVICE_IN device const
