@@ -44,13 +44,14 @@ LEFT_SILENT = {"point_grid_p4_2v"}          # targets lost with the pool's noise
 # way (not tracked); fls_170k_traffic lost the closing boat; fls_170k_transit tracked the boat at 2.3 m/s (true 4.0);
 # fls_120k_cluttered_seabed read the anchored boat at 1.32 m/s (limit 1.2).
 NO_SELF_NOISE = {"fls_330k_3d_avoidance", "fls_330k_transit", "fls_170k_traffic", "fls_170k_transit",
-                 "fls_120k_cluttered_seabed", "fls_120k_cluttered_seabed_line"}
+                 "fls_120k_cluttered_seabed", "fls_120k_cluttered_seabed_line",
+                 "fls_170k_traffic_realenv"}   # the twins inherit their base's receiver by `base:` (sonar-umqd)
 
 
 @pytest.fixture(scope="module")
 def fls_rows():
     rows = [r for r in S.scenarios() if r["family"] == "FLS"]
-    assert len(rows) == 40
+    assert len(rows) == 43   # 40 at sonar-lhd7; + fls_120k_transit_realenv, fls_170k_traffic_realenv (sonar-umqd), fls_120k_thermocline_terrace (sonar-mrjd)
     return rows
 
 

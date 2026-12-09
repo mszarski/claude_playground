@@ -1,6 +1,6 @@
 """The SAS scenes' seabed density, receiver noise and figure scaling (sonar-2djs, docs/tasks/SAS_IMAGE_QUALITY.md
 section 7). The owner approved the default moves on 2026-12-08: at least 5000 seabed scatterers per square metre in the
-MINSAS scenes, several per resolution cell elsewhere where a GPU can afford it, receiver noise in all 22 SAS scenes,
+MINSAS scenes, several per resolution cell elsewhere where a GPU can afford it, receiver noise in all 22 SAS scenes (24 since sonar-umqd's two `_realenv` SAS twins, which inherit it),
 and SAS figures scaled to the seabed mean. The full scenes are GPU work (`GPUSONAR_JOB=gallery`); the image test here
 runs a reduced strip of `sas_minsas_survey` on the CPU."""
 
@@ -42,9 +42,9 @@ def _seabeds(cfg):
     return [item for item in cfg.get("scene") or [] if item.get("type") == "seafloor"]
 
 
-def test_there_are_22_sas_scenes_and_every_one_has_receiver_noise():
+def test_there_are_24_sas_scenes_and_every_one_has_receiver_noise():
     names = _sas_scenes()
-    assert len(names) == 22, names
+    assert len(names) == 24, names   # 22 at sonar-2djs; + sas_auv_multipath_realenv, sas_auv_mesh_multipath_realenv (sonar-umqd)
     for name in names:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -61,8 +61,9 @@ DENSE = {
     "wreck_sas": 5000.0, "minefield_sas": 5000.0, "rail_objects": 3.0e+6, "buried_objects": 1500.0,
 }
 # Left sparse on purpose (their point targets and multipath or refraction copies are what they show, on tiers whose cost
-# grows with the scatterer count times the paths): sas_auv_multipath (and its free-field twin), the thermocline pair.
-SPARSE = {"sas_auv_multipath": 4.0, "sas_auv_multipath_free": 4.0, "sas_auv_thermocline": 1.0, "sas_auv_thermocline_iso": 1.0}
+# grows with the scatterer count times the paths): sas_auv_multipath (and its free-field and realistic-environment
+# twins, which inherit its bed by `base:`), the thermocline pair.
+SPARSE = {"sas_auv_multipath": 4.0, "sas_auv_multipath_free": 4.0, "sas_auv_multipath_realenv": 4.0, "sas_auv_thermocline": 1.0, "sas_auv_thermocline_iso": 1.0}
 
 
 @pytest.mark.parametrize("name", sorted(DENSE))
