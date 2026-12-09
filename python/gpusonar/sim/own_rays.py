@@ -16,8 +16,9 @@ thing taken from it. Sources, in the status words of docs/REFERENCES.md:
   dzeta/ds = -c_z / c^2, dtau/ds = 1 / c (Jensen, Kuperman, Porter, Schmidt, "Computational Ocean Acoustics", 2nd ed.,
   ch. 3, the ray equations in cylindrical coordinates: via secondary, the standard form).
 - Dynamic ray tracing in ray-centred coordinates: dq/ds = c p, dp/ds = -(c_nn / c^2) q, c_nn the second derivative of
-  c along the ray normal; q(0) = 0, p(0) = 1 / c_s for a point source (Cerveny, "Seismic Ray Theory" (2001), ch. 4;
-  Porter and Bucker (1987) JASA 82, Gaussian beam tracing: via secondary). The interface and boundary jumps of p
+  c along the ray normal; q(0) = 0, p(0) = 1 / c_s for a point source (Porter and Bucker (1987) JASA 82, Eqs. 2-4, and
+  the ray equations Eq. 1: confirmed, read in the owner's copy, sonar-pygu, docs/references/porter_beams.md; Cerveny,
+  "Seismic Ray Theory" (2001), ch. 4: via secondary). The interface and boundary jumps of p
   below are ours (derived in docs/PHYSICS_NOTES.md Sec. 51 as limits of a smooth transition: the delta function of
   c_nn integrated across the crossing).
 - Amplitude, pressure re 1 m (the suite's convention): |A|^2 = (c_r / c_s) cos(a_s) / (r |q|) (energy in a ray tube
@@ -31,8 +32,8 @@ thing taken from it. Sources, in the status words of docs/REFERENCES.md:
 - Boundary coefficients: the suite's own (sim/propagation.py rayleigh_reflection, layered_reflection), at the grazing
   angle against the local boundary segment.
 
-What is NOT carried (refused loudly, never ignored): `geoacoustics_by_range` (a half-space per bathymetry point), a
-surface other than vacuum (refused by OceanEnvironment). Everything else of OceanEnvironment is: one profile or a
+What is NOT carried (refused loudly, never ignored): the analytic profile 'A' (refused by OceanEnvironment: no data
+form). Everything else of OceanEnvironment is: one profile or a
 range-dependent field (Bellhop's 'Q', bilinear), piecewise-linear bathymetry and altimetry held flat beyond their ends,
 fluid, elastic and layered bottoms, and (opt-in, sonar-pygu) `ssp_interpolation` N (n2-linear), S (not-a-knot cubic
 spline) and P (PCHIP, Peterson and Porter HLS-2021-01) for one profile, held as fine c-linear layers (`resample_profile`).
@@ -41,9 +42,12 @@ writes without a volume-attenuation option); nor in `transmission_loss`.
 
 Opt-in additions (sonar-pygu; docs/tasks/OWN_TRACER_CAPABILITIES.md, the option-by-option matrix against Bellhop's
 documentation): `transmission_loss` (coherent, incoherent, semicoherent TL on a grid; tools/own_rays_tl.py), the
-`gaussian` construction (geometric Gaussian beams, `_gauss_arrivals`), a source beam pattern (`own_source_pattern`,
-refused by the simulator beside a transmitter with its own pattern). Not built (no option exists, so nothing is
-ignored): a line source, Cerveny / paraxial beams, beam shift, attenuation units other than dB per wavelength.
+`gaussian` construction (geometric Gaussian beams, `_gauss_arrivals`), the `cerveny` construction (paraxial beams of
+Porter and Bucker 1987, `_cerveny_arrivals`), a source beam pattern (`own_source_pattern`, refused by the simulator
+beside a transmitter with its own pattern), a line source (`source_type="line"`), the surface options rigid /
+halfspace / table (`TopTable`), rigid and vacuum bottoms, range-dependent geoacoustics (`BottomTable`), attenuation
+units (OceanEnvironment). Not built (no option exists, so nothing is ignored): beam shift, the power-law unit 'm',
+biological volume attenuation.
 """
 
 from __future__ import annotations
@@ -809,6 +813,15 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
     return out
 
 
+def hat_assembly_in_cpp() -> bool:
+    """Whether the hat construction's sums run in C++ on the C++ engine: opt-in (GPUSONAR_OWN_HAT_CPP=1, sonar-pygu) until
+    the owner approves the default (the arrivals then differ from NumPy's at rounding, about 1e-12 relative: a shipped
+    record would move by that much), and only with a module that has `sim_own_rays_gauss_beams`."""
+    import os
+    from . import engine as _engine
+    return os.environ.get("GPUSONAR_OWN_HAT_CPP", "") == "1" and hasattr(_engine.core, "sim_own_rays_gauss_beams")
+
+
 def _beam_half_widths(g, da_minus, da_plus):
     """(half_lo, half_hi): vertical reach of each ray's hat beam above (-z) and below (+z) its axis on a (possibly
     non-uniform) launch-angle mesh `alpha`. On [alpha_i, alpha_{i+1}] both ray i's side facing i + 1 and ray i + 1's
@@ -887,6 +900,19 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
                 g[k] = np.concatenate([g[k], e[k]])
     z = g["z"]
     half_lo, half_hi = _beam_half_widths(g, da_minus, da_plus)
+    if tr.get("engine") == "cpp" and hat_assembly_in_cpp():
+        # opt-in (sonar-pygu): the same sums in C++ with OpenMP over ranges (libs/sim own_rays.cpp `gauss_beams`, hat mode)
+        from . import engine as _engine
+        beams = {k: np.ascontiguousarray(v) for k, v in g.items()}
+        beams["sigma"] = np.zeros(len(z))
+        gain = np.ones(len(alpha)) if source_pattern is None else pattern_gain(source_pattern, alpha)
+        o = _engine.call("sim_own_rays_gauss_beams", beams, alpha, np.zeros(len(alpha)), np.ascontiguousarray(gain, dtype=float),
+                         rd, rr, float(c_s), float(frequency), 0.0, float(tr.get("line_source") or 0.0),
+                         np.ascontiguousarray(half_lo, dtype=float), np.ascontiguousarray(half_hi, dtype=float),
+                         float(caustic_clip), float(source_depth))
+        a_g = np.conj(o["amplitude"]) if reflection_phase == "legacy_d36" else o["amplitude"]
+        return _pack(frequency, source_depth, rd, rr, o["iz"], o["jr"],
+                     (a_g, o["delay"], o["launch"], o["arrival"], o["n_surface"], o["n_bottom"]))
     first = np.searchsorted(rd, z - half_lo, side="right")
     last = np.searchsorted(rd, z + half_hi, side="left")
     cnt = np.maximum(last - first, 0)
@@ -1038,6 +1064,20 @@ def _gauss_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, sourc
             for k in g:
                 g[k] = np.concatenate([g[k], e[k]])
     w_tube, sigma = widths(g)
+    if tr.get("engine") == "cpp":
+        from . import engine as _engine
+        if hasattr(_engine.core, "sim_own_rays_gauss_beams"):
+            # the C++ engine (sonar-pygu): the same sums, OpenMP over ranges (libs/sim own_rays.cpp `gauss_beams`)
+            beams = {k: np.ascontiguousarray(v) for k, v in g.items()}
+            beams["sigma"] = sigma
+            gain = (np.ones(len(alpha)) if source_pattern is None else pattern_gain(source_pattern, alpha))
+            o = _engine.call("sim_own_rays_gauss_beams", beams, alpha, d_cell, np.ascontiguousarray(gain, dtype=float), rd, rr,
+                             float(c_s), float(frequency), float(GAUSS_REACH), float(tr.get("line_source") or 0.0))
+            a_g = o["amplitude"]
+            if reflection_phase == "legacy_d36":
+                a_g = np.conj(a_g)
+            return _pack(frequency, source_depth, rd, rr, o["iz"], o["jr"],
+                         (a_g, o["delay"], o["launch"], o["arrival"], o["n_surface"], o["n_bottom"]))
     reach = GAUSS_REACH * sigma
     first_all = np.searchsorted(rd, g["z"] - reach, side="right")
     cnt_all = np.maximum(np.searchsorted(rd, g["z"] + reach, side="left") - first_all, 0)
@@ -1269,22 +1309,25 @@ def tl_from_arrivals(arr: Arrivals, mode: str = "coherent", c_source: float | No
     if mode not in TL_MODES:
         raise ValueError(f"own rays: TL mode {mode!r}: one of {list(TL_MODES)}")
     f = arr.frequency
-    out = np.full((len(arr.depths), len(arr.ranges)), np.inf)
-    for iz in range(len(arr.depths)):
-        for ir in range(len(arr.ranges)):
-            a = arr.amplitude[iz][ir]
-            if len(a) == 0:
-                continue
-            if mode == "coherent":
-                p2 = abs(np.sum(a * np.exp(-2j * np.pi * f * arr.delay[iz][ir]))) ** 2
-            elif mode == "incoherent":
-                p2 = float(np.sum(np.abs(a) ** 2))
-            else:
-                if c_source is None or arr.source_depth is None:
-                    raise ValueError("own rays: semicoherent TL needs the source depth and the speed there")
-                p2 = float(np.sum(np.abs(a) ** 2 * lloyd_mirror_factor(arr.launch_angle[iz][ir], f, arr.source_depth, c_source)))
-            out[iz, ir] = -10.0 * np.log10(p2) if p2 > 0.0 else np.inf
-    return out
+    nd, nr = len(arr.depths), len(arr.ranges)
+    # every node's arrivals at once (vectorised, sonar-pygu): node index per arrival, then weighted bincounts
+    counts = np.array([len(arr.amplitude[iz][ir]) for iz in range(nd) for ir in range(nr)], dtype=np.int64)
+    node = np.repeat(np.arange(nd * nr), counts)
+    a = np.concatenate([np.asarray(arr.amplitude[iz][ir], complex) for iz in range(nd) for ir in range(nr)]) if counts.sum() else np.zeros(0, complex)
+    if mode == "coherent":
+        t = np.concatenate([np.asarray(arr.delay[iz][ir], float) for iz in range(nd) for ir in range(nr)]) if counts.sum() else np.zeros(0)
+        v = a * np.exp(-2j * np.pi * f * t)
+        p2 = np.bincount(node, v.real, nd * nr) ** 2 + np.bincount(node, v.imag, nd * nr) ** 2
+    elif mode == "incoherent":
+        p2 = np.bincount(node, np.abs(a) ** 2, nd * nr)
+    else:
+        if c_source is None or arr.source_depth is None:
+            raise ValueError("own rays: semicoherent TL needs the source depth and the speed there")
+        la = np.concatenate([np.asarray(arr.launch_angle[iz][ir], float) for iz in range(nd) for ir in range(nr)]) if counts.sum() else np.zeros(0)
+        p2 = np.bincount(node, np.abs(a) ** 2 * lloyd_mirror_factor(la, f, arr.source_depth, c_source), nd * nr)
+    with np.errstate(divide="ignore"):
+        out = np.where((counts > 0) & (p2 > 0.0), -10.0 * np.log10(np.where(p2 > 0.0, p2, 1.0)), np.inf)
+    return out.reshape(nd, nr)
 
 
 def transmission_loss(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
@@ -1631,6 +1674,16 @@ def _medium_tables(med: Medium, bottom: BottomTable) -> dict:
               "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
               "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
               "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
+    if bottom.pt_r is not None or bottom.top is not None:
+        # sonar-pygu: range-dependent geoacoustics (one table a bathymetry point) and a surface table; absent: as before
+        tables.update({"n_bt": int(len(bottom.pt_r)) if bottom.pt_r is not None else 1,
+                       "bt_rule": 1 if getattr(bottom, "rule", "left") == "linear" else 0,
+                       "bt_pt_r": bottom.pt_r if bottom.pt_r is not None else np.zeros(1),
+                       "tt_kind": 0 if bottom.top is None else 1})
+        if bottom.pt_r is not None:
+            tables["bt_mag"], tables["bt_phase"] = bottom.tab_mag.ravel(), bottom.tab_phase.ravel()
+        if bottom.top is not None:
+            tables["tt_mag"], tables["tt_phase"] = bottom.top.mag, bottom.top.phase
     return {k: (np.ascontiguousarray(v, dtype=float) if isinstance(v, np.ndarray) and v.dtype != np.int64 else v)
             for k, v in tables.items()}
 
@@ -1672,15 +1725,20 @@ def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays
     """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
     from . import engine as _engine
     ranges, med, bottom, _, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
-    if bottom.top is not None or bottom.pt_r is not None or plane_wave:
-        raise _engine_unavailable("a surface other than vacuum, geoacoustics_by_range or the cerveny construction")
     tables = _medium_tables(med, bottom)
     if hasattr(_engine.core, "sim_own_rays_launch_angles") and not med.resampled:   # S / N: the knots set the fan (_setup)
         n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
         alpha = _engine.call("sim_own_rays_launch_angles", tables, zs, np.radians(float(angles[0])),
                              np.radians(float(angles[1])), n_base, _fan_bottom_speed(env))
     n = len(alpha)
-    out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9)
+    if plane_wave or bottom.top is not None or bottom.pt_r is not None:
+        if not hasattr(_engine.core, "sim_own_rays_gauss_beams"):
+            raise _engine_unavailable("the surface options, geoacoustics_by_range and the cerveny construction need a module "
+                                      "built from these sources (sim_own_rays_trace with plane_wave); this one")
+        out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9, plane_wave)
+    else:
+        out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9)
     extra = int(out.pop("extra"))
     c0 = float(med.eval(np.zeros(1), np.full(1, zs), med.range_cell(np.zeros(1)), med.depth_cell(np.full(1, zs)))[0][0])
-    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": c0, "n_rays": n, "medium": med, "bottom": bottom}
+    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": c0, "n_rays": n, "medium": med, "bottom": bottom,
+            "engine": "cpp"}

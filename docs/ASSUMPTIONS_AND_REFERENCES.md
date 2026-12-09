@@ -315,7 +315,9 @@ Bellhop's documentation in `docs/tasks/OWN_TRACER_CAPABILITIES.md`; sources in `
 |---|---|---|
 | Transmission loss, coherent / incoherent | the arrivals' coherent sum and intensity sum on a grid (`transmission_loss`) | via secondary (JKPS ch. 3); validated against the image sum, Bellhop 'C' / 'I', KRAKEN |
 | Semicoherent TL | each arrival's intensity times 2 sin^2(k z_s sin a) | the manual's description: confirmed; the factor: ours (matched to Bellhop 'S' as a black box) |
-| Geometric Gaussian beams | ray-tube energy spread as a unit-area Gaussian of width max(tube, sqrt(lambda r / pi)) | idea via secondary (Porter and Bucker 1987); the rule: ours |
+| Geometric Gaussian beams | ray-tube energy spread as a unit-area Gaussian of width max(tube, sqrt(lambda r / pi)) | form: confirmed (Porter 2019, Eqs. 21-23); the stent value: ours |
+| Paraxial (Cerveny) Gaussian beams | complex p-q with p(0) = 1, q(0) = i eps, space-filling eps, point-source weights | confirmed (Porter and Bucker 1987, Eqs. 2-19); eps per graded-fan ray: ours |
+| Surface options, rigid / vacuum bottom, attenuation units, range-dependent geoacoustics, line source | Bellhop's documented options; the undocumented choices (left point between 'LL' points, 'L' as delta, line source K = 16 pi) found against Bellhop as a black box | options: confirmed (documentation); the choices: ours (black box) |
 | Source beam pattern | `.sbp`-style angle-level table, linear in dB between rows | table form: confirmed (manual Sec. 5); interpolation: ours |
 | n2-linear, spline, PCHIP profiles | 32 c-linear layers a knot interval; not-a-knot spline; HLS-2021-01 PCHIP | n2-linear: via secondary; spline ends: ours (matched to Bellhop 'S'); PCHIP: confirmed |
 

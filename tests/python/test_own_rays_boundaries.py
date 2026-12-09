@@ -194,3 +194,85 @@ def test_loss_parameter_unit_and_line_source_against_bellhop():
         d = ravg(o) - ravg(bh.run_bellhop_tl(env, 1000.0, 30.0, RD, RR, rt))
         print("line", mode, np.median(d), np.percentile(np.abs(d), 90))
         assert abs(np.median(d)) < 0.1 and np.percentile(np.abs(d), 90) < 0.5
+
+
+def _have_cpp_options():
+    from gpusonar.sim import engine as _engine
+    return _engine.HAVE_CPP and hasattr(_engine.core, "sim_own_rays_gauss_beams")
+
+
+@pytest.mark.skipif(not _have_cpp_options(), reason="the extension module has no sim_own_rays_gauss_beams (older than the sources)")
+@pytest.mark.parametrize("case", ["spline", "rigid_top", "halfspace_top", "geoacoustics", "plane_wave"])
+def test_the_cpp_engine_equals_numpy_on_the_new_options(case):
+    """libs/sim own_rays.cpp against sim/own_rays.py `trace` with each new trace-level option (sonar-pygu): a spline
+    profile (the fine c-linear layers the medium hands both), a surface table, range-dependent geoacoustics, the
+    plane-wave p-q solution and its branch count. Ray by ray at every receiver range, 1e-9 relative, as the default
+    path's parity test (`test_own_rays.py::test_the_cpp_engine_equals_numpy`)."""
+    kw = dict(BASE, **BOTTOM)
+    plane = False
+    if case == "spline":
+        env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 60.0, 100.0], ssp_speed=[1510.0, 1505.0, 1495.0, 1492.0],
+                                  ssp_interpolation="S", **BOTTOM)
+    elif case == "rigid_top":
+        env = bh.OceanEnvironment(surface="rigid", **kw)
+    elif case == "halfspace_top":
+        env = bh.OceanEnvironment(surface="halfspace", surface_halfspace=HALF, **kw)
+    elif case == "geoacoustics":
+        env = bh.OceanEnvironment(bathymetry=[[0.0, 100.0], [1500.0, 90.0], [3000.0, 100.0]], geoacoustics_by_range=GEO, **kw)
+    else:
+        env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
+        plane = True
+    rr = np.arange(250.0, 3001.0, 250.0)
+    a = orr.trace(env, 1000.0, 30.0, rr, n_rays=401, plane_wave=plane)
+    b = orr.trace_cpp(env, 1000.0, 30.0, rr, n_rays=401, plane_wave=plane)
+    assert np.allclose(a["alpha"], b["alpha"], rtol=0.0, atol=1e-15)
+    ca, cb = a["cross"], b["cross"]
+    assert np.array_equal(ca["have"], cb["have"])
+    for key in ("n_surface", "n_bottom", "n_caustic") + (("n_branch",) if plane else ()):
+        assert np.array_equal(ca[key], cb[key]), key
+    h = ca["have"]
+    for key in ("z", "tau", "xi", "zeta", "c", "q", "p") + (("q1", "p1") if plane else ()):
+        scale = np.max(np.abs(ca[key][h])) + 1e-300
+        assert np.max(np.abs(ca[key][h] - cb[key][h])) <= 1e-9 * scale, key
+    assert np.allclose(ca["refl"][h], cb["refl"][h], rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.skipif(not _have_cpp_options(), reason="the extension module has no sim_own_rays_gauss_beams (older than the sources)")
+def test_cpp_gaussian_beams_equal_numpy():
+    """`_gauss_arrivals` on the C++ engine (`gauss_beams`, OpenMP over ranges) against the NumPy blocks on one trace: the
+    same arrivals node by node, delays to 1e-10 s and amplitudes to 1e-9 relative, with a source pattern and without."""
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
+    rd, rr = np.arange(5.0, 100.0, 10.0), np.arange(250.0, 3001.0, 250.0)
+    tr = orr.trace(env, 1000.0, 30.0, rr, n_rays=401)
+    for pattern in (None, [[-90.0, -20.0], [0.0, 0.0], [90.0, -20.0]]):
+        a = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=tr, construction="gaussian", source_pattern=pattern)
+        b = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=dict(tr, engine="cpp"), construction="gaussian", source_pattern=pattern)
+        for iz in range(len(rd)):
+            for ir in range(len(rr)):
+                assert len(a.delay[iz][ir]) == len(b.delay[iz][ir])
+                assert np.allclose(a.delay[iz][ir], b.delay[iz][ir], rtol=0.0, atol=1e-10)
+                assert np.allclose(a.amplitude[iz][ir], b.amplitude[iz][ir], rtol=1e-9, atol=1e-15)
+                assert np.array_equal(a.n_surface[iz][ir], b.n_surface[iz][ir])
+
+
+@pytest.mark.skipif(not _have_cpp_options(), reason="the extension module has no sim_own_rays_gauss_beams (older than the sources)")
+def test_cpp_hat_assembly_equals_numpy(monkeypatch):
+    """The default hat construction's sums in C++ (opt-in GPUSONAR_OWN_HAT_CPP=1 until the owner approves it as the
+    default) against NumPy on one trace, with image beams near the surface and the bed: the same arrivals node by node,
+    delays to 1e-10 s and amplitudes to 1e-9 relative (measured about 1e-12: not bit for bit, which is why it is opt-in)."""
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
+    rd, rr = np.arange(1.0, 100.0, 7.0), np.arange(250.0, 3001.0, 250.0)
+    tr = dict(orr.trace(env, 1000.0, 30.0, rr, n_rays=401), engine="cpp")
+    monkeypatch.setenv("GPUSONAR_OWN_HAT_CPP", "0")
+    a = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=tr)
+    monkeypatch.setenv("GPUSONAR_OWN_HAT_CPP", "1")
+    b = orr.arrivals(env, 1000.0, 30.0, rd, rr, traced=tr)
+    worst = 0.0
+    for iz in range(len(rd)):
+        for ir in range(len(rr)):
+            assert len(a.delay[iz][ir]) == len(b.delay[iz][ir])
+            assert np.allclose(a.delay[iz][ir], b.delay[iz][ir], rtol=0.0, atol=1e-10)
+            assert np.allclose(a.amplitude[iz][ir], b.amplitude[iz][ir], rtol=1e-9, atol=1e-15)
+            if len(a.amplitude[iz][ir]):
+                worst = max(worst, float(np.max(np.abs(a.amplitude[iz][ir] - b.amplitude[iz][ir]) / np.abs(a.amplitude[iz][ir]))))
+    print("worst relative amplitude difference", worst)
