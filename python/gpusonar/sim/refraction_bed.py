@@ -1,5 +1,5 @@
 """A bed that is not level under the `refracted` tier's curved paths (sonar-mrjd; docs/tasks/FLS_REFRACTION.md,
-"A sloping bed and real bathymetry"; docs/PHYSICS_NOTES.md Sec. 47.8).
+"A sloping bed and real bathymetry"; docs/PHYSICS_NOTES.md Sec. 47.11).
 
 N x 2-D, as the `eigenray` tier carries bathymetry: each field point is reached in the vertical plane of its bearing
 from the source, over that bearing's SECTION of the bed (`Sections`: depth against horizontal range, piecewise
@@ -12,7 +12,7 @@ Between contacts a ray keeps one ray parameter p and is the flat tier's exact ar
 closed forms). In a layer of gradient g it is also explicit in the horizontal distance D from a point (z_a, S_a) on it,
 S the signed sine of the grazing angle (down positive), C = sqrt(1 - S^2):
 
-    S(D) = S_a - p g D,        z(D) = z_a + D (S_a + S(D)) / (C_a + C(D))           (ours, PHYSICS_NOTES 47.8)
+    S(D) = S_a - p g D,        z(D) = z_a + D (S_a + S(D)) / (C_a + C(D))           (ours, PHYSICS_NOTES 47.11)
 
 stable as g -> 0. The bed meets a layer piece where G(D) = h(x_a + D) - z(D) first falls to 0 on a bed segment h:
 G is convex (g > 0), concave (g < 0) or linear in D, so its only extremum (tan(theta) = the segment's slope m) splits
@@ -464,11 +464,12 @@ def _x_of(engine, prof, zs, a, d0, m, zt, sec, secs):
 
 def solve_bed(engine, prof, zs: float, zt, horizontal_range, sec, secs: Sections, max_order: int, max_turns: int = 2,
               caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11, frequency: float | None = None,
-              bed_bounces: bool = True):
+              bed_bounces: bool = True, relief_fan: bool = False):
     """Eigenrays from depth zs to field points (zt, R) over their sections (`sec` per point): the dict of
     `refraction.solve`, with `bed_grazing` [N, max_order] (rad), `p_surface` and `refined` (closed again on the bed;
     False: the flat solver's row, unchanged). `bed_bounces=False`: only the paths that touch no bed (the rest is
-    neither looked for nor returned)."""
+    neither looked for nor returned). `relief_fan`: also bracket every family with a contact on `FAN` (a bed other than a
+    plane: its vertices make x(a) jump and fold)."""
     zt = np.asarray(zt, dtype=float).ravel()
     rng = np.maximum(np.asarray(horizontal_range, dtype=float).ravel(), 1e-6)
     sec = np.asarray(sec, dtype=np.int64).ravel()
@@ -500,8 +501,11 @@ def solve_bed(engine, prof, zs: float, zt, horizontal_range, sec, secs: Sections
     flat_rows["p_surface"] = np.where(flat_rows["n_surface"] > 0, flat_rows["p"], np.nan)
     flat_rows["refined"] = np.zeros(int(keep_flat.sum()), dtype=bool)
     flat_rows["sec"] = sec[flat_rows["point"]]
-    new = _refine(engine, prof, zs, np.flatnonzero(refine), pt, d0, m, a0, zr, r_pt, sec, secs, max_order, max_turns,
-                  caustic_clip, absorption, tol, frequency, n_bed, zt_direct, zt, rng) if refine.any() else None
+    extra = (fan_brackets(engine, prof, zs, zt, zt_direct, rng, sec, secs, max_order, max_turns)
+             if (relief_fan and bed_bounces) else None)
+    new = (_refine(engine, prof, zs, np.flatnonzero(refine), pt, d0, m, a0, zr, r_pt, sec, secs, max_order, max_turns,
+                   caustic_clip, absorption, tol, frequency, n_bed, zt_direct, zt, rng, extra)
+           if (refine.any() or extra is not None) else None)
     if new is None:
         return flat_rows if len(flat_rows["point"]) else None
     rows = {k: np.concatenate([flat_rows[k], new[k]]) for k in flat_rows if k in new}
@@ -558,15 +562,48 @@ def _brackets(engine, prof, zs, a0, d0, m, zr, r, sec, secs):
     return lo, hi, f_lo, f_hi
 
 
+FAN = np.concatenate([np.geomspace(1e-3, 1.5e-2, 8), np.arange(0.02, 1.4, 0.01)])
+"""The launch angles (rad) of the relief fan (`fan_brackets`): every family's x(a) - R is sampled there for a bed other
+than a plane, whose vertices make x(a) jump and fold (two paths of one family, from a face and the bed beyond). Ours."""
+
+
+def fan_brackets(engine, prof, zs, zt, zt_direct, rng, sec, secs, max_order, max_turns, fan=FAN):
+    """(point, d0, m, end depth, range, lo, hi, f_lo, f_hi) of every sign change of x(a) - R between neighbouring fan
+    angles where either end is a valid path, for the families with a contact (m >= 1)."""
+    n = len(zt)
+    fams = [(d0, m) for m in range(1, max_order + max_turns + 1) for d0 in (-1, 1)]
+    nf = len(fan)
+    P, F, A = np.meshgrid(np.arange(n), np.arange(len(fams)), np.arange(nf), indexing="ij")
+    P, F, A = P.ravel(), F.ravel(), A.ravel()
+    d0 = np.array([f[0] for f in fams])[F]
+    m = np.array([f[1] for f in fams])[F]
+    o = trace_on(engine, prof, zs, fan[A], d0, m, zt[P], sec[P], secs)
+    f = (np.where(o["valid"], o["x"], np.nan) - rng[P]).reshape(n, len(fams), nf)
+    ok = o["valid"].reshape(n, len(fams), nf)
+    fin = np.isfinite(f)
+    change = (ok[..., :-1] | ok[..., 1:]) & fin[..., :-1] & fin[..., 1:] & ((f[..., :-1] > 0.0) != (f[..., 1:] > 0.0))
+    i, j, k = np.nonzero(change)
+    if len(i) == 0:
+        return None
+    d0s = np.array([fams[q][0] for q in j])
+    ms = np.array([fams[q][1] for q in j])
+    return (i, d0s, ms, zt[i], rng[i], fan[k], fan[k + 1], f[i, j, k], f[i, j, k + 1])
+
+
 def _refine(engine, prof, zs, rows, pt, d0, m, a0, zr, r_pt, sec, secs, max_order, max_turns, caustic_clip, absorption,
-            tol, frequency, n_bed, zt_direct, zt, rng_all):
+            tol, frequency, n_bed, zt_direct, zt, rng_all, extra=None):
     pt, d0, m, a0, zr, r = pt[rows], d0[rows], m[rows], a0[rows], zr[rows], r_pt[rows]
     sc = sec[pt]
     lo, hi, f_lo, f_hi = _brackets(engine, prof, zs, a0, d0, m, zr, r, sc, secs)
     ok = np.isfinite(lo) & np.isfinite(hi)
-    if not ok.any():
-        return None
     pt, d0, m, zr, r, sc, lo, hi, f_lo, f_hi = (v[ok] for v in (pt, d0, m, zr, r, sc, lo, hi, f_lo, f_hi))
+    if extra is not None:
+        e_pt, e_d0, e_m, e_zr, e_r, e_lo, e_hi, e_flo, e_fhi = extra
+        pt, d0, m, zr, r = (np.concatenate([u, v]) for u, v in ((pt, e_pt), (d0, e_d0), (m, e_m), (zr, e_zr), (r, e_r)))
+        lo, hi, f_lo, f_hi = (np.concatenate([u, v]) for u, v in ((lo, e_lo), (hi, e_hi), (f_lo, e_flo), (f_hi, e_fhi)))
+        sc = sec[pt]
+    if len(pt) == 0:
+        return None
     root = np.where(lo == hi, lo, 0.5 * (lo + hi))
     br = lo < hi
     if br.any():

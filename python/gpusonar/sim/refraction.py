@@ -1048,7 +1048,8 @@ class RefractedProvider(EigenrayProvider):
         self.order_used = order
         freq = self.frequency if self.caustic_correction else None
         sol = rb.solve_bed(self._engine_name(), prof, zs, zt, rng, sec, secs, order, self.max_turns, self.caustic_clip,
-                           per_layer, frequency=freq, bed_bounces=self._bed_bounces)
+                           per_layer, frequency=freq, bed_bounces=self._bed_bounces,
+                           relief_fan=not self.bed_plane)
         if sol is not None:
             sol["_bed"] = (secs, prof, zs, zt, rng)
         self.last = sol

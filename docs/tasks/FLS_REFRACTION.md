@@ -513,3 +513,73 @@ give a line-array FLS a coarse measured elevation, and with it the depth per pix
    turned to face a leg's arrival: the pair's glint equals the rotated free-field glint within 0.0001 dB (direct leg,
    0.57 degree off the straight line; surface leg 26.6 degrees off), where the straight-line aspect gives -19.9 and
    -53.5 dB (tests/python/test_refraction_rays.py).
+
+## A sloping bed and real bathymetry (sonar-mrjd, 2026-12-09)
+
+The owner, 2026-12-08: "add a sloping bed (or real bathymetry) to the refracted tier". Before, the tier's paths
+reflected from a level bed at the water depth (phase 1 refused `bottom_slope`), so the `_realenv` twins' relief reached
+the reverberation only.
+
+### Not done, approximate, or worse (read first)
+
+- **N x 2-D, the out-of-plane turn ignored.** Each field point is reached in the vertical plane of its bearing from the
+  source, over that bearing's section of the bed (as the `eigenray` tier carries `propagation.bathymetry`, D-308/D-355).
+  A reflection from a bed that slopes across the bearing turns a real ray out of that plane by
+  atan(tan g sin 2 alpha) (`sim/bathymetry.py` `out_of_plane_turn`); here it stays in the plane. The spreading across the
+  plane is the cylindrical one about the source (R), as for the flat bed and Bellhop's 2-D point source: over a plane
+  slope along the dip the amplitude differs from the 3-D image construction's 1 / D' by sqrt(D' cos(a_s) / R) (measured:
+  5 % at 30 m over a 5 % slope, 0.15 % at 400 m).
+- **Paths are found from the flat tier's roots.** Every root of the flat solver (the same profile, the bed level at the
+  deepest depth of the call) seeds one path; a path of one family that only the relief creates (the face of a ridge
+  AND the bed beyond it for the same contact counts) is found only where a seed lies near it. A path that touches no
+  bed and that the relief leaves alone is the flat solver's row, verbatim.
+- **Multiple hits inside one "contact" are separate contacts**: rough relief that a ray grazes twice in quick succession
+  uses up two of the bounce order; the order kept is the image-source tier's, unchanged.
+- A ray turned back towards the source by a steep face (cos(theta') <= 0) is dropped; diffraction into the shadow of
+  relief, horizontal refraction and a profile that changes with range are not carried.
+- **Shadowing by relief IS carried on the paths**: a path whose leg meets the relief before its point does not exist
+  (a crest hides the point behind it from the direct path; `test_a_crest_blocks_the_direct_path_to_a_point_behind_it`).
+- A bed other than a plane is sampled along each bearing every `bathymetry_step` m (default 2.0) from the source and
+  its collinear runs merged within `bathymetry_tolerance` m (default 1e-3): a smooth bed (the Gaussian ridge) is a chord
+  polyline, within step^2 |h''| / 8 of it (1.4 cm for the 4 m, sigma 12 m ridge). A field point below its section's bed
+  is moved onto it (1 um above).
+- **Cost**: see "Cost" below. The bed-bounce paths are closed again on the bed (about 20 traces each); the paths
+  without a bed contact cost one trace each. The reverberation over relief (`geometry: bistatic`) asks only for the
+  latter (its default leaves bottom-bounce paths out, `sim/reverb_relief.py`).
+- Ray points (curved shadows, per-path aspect) over a bed are shared NumPy on both engines (the rays are each engine's).
+
+### Design
+
+What changes when the bed is not level: at a bottom contact with local slope beta (dD/dx along the section) the
+reflected ray's grazing angle against the horizontal changes by 2 beta (theta' = 2 beta - theta), so the ray parameter
+is no longer one constant along a path and the flat tier's "family" bookkeeping (whole channel legs added m times) no
+longer holds. A path is still a family (first direction, number of contacts with surface, bed or a turning depth), but
+each leg is traced in turn from the previous contact with its own p and its own channel (`refraction_bed.trace`).
+
+Choice: (a) and (b) are one code path. Within a layer a ray is the tier's exact circle arc, written explicitly in the
+horizontal distance (PHYSICS_NOTES 47.11); the bed is a polyline per bearing (a plane: one exact segment; anything else:
+sampled and merged). The crossing of an arc with a segment is bracketed exactly (the gap G between bed and ray has one
+extremum per segment) and closed by the Illinois method to 1e-12 m; no crossing can fall between samples. The launch
+angle of each path is found by shooting: a Newton-sized bracket around the flat tier's root, widened by doubling, then
+the Illinois method on x(a) - R as the flat tier closes its roots. Amplitude, caustic count and phase, absorption and
+the wave-caustic regularisation are the flat tier's rules on the bed's family; each bed contact takes the bottom's
+reflection coefficient at its own local grazing angle (theta - beta).
+
+Keys: the scenario's one bed, `bathymetry` (any `sim/bathymetry.py` description: `plane`, `ridge`, `seamount`, a grid or
+a polar table), reaches `propagation.bathymetry` on this tier; `propagation.bathymetry_step`,
+`propagation.bathymetry_tolerance`. A level bed at the water depth is the flat tier itself (the code of before, to the
+bit). No refracted scene shipped before wave 10 has `bathymetry`, so none moves.
+
+### Validation (`tests/python/test_refraction_bed.py`)
+
+| check | expected value, source | tolerance | measured |
+|---|---|---|---|
+| level bed at the water depth | the flat tier (same code) | bit-identical | bit-identical |
+| slope 1e-300 through the bed solver | the flat tier | delay 1e-11 s, amplitude 1e-9 rel. | 1.0e-12 s, 1.4e-11 |
+| isovelocity over a plane slope (+4 %, -5 %), b / sb / bs | wedge images (mirror in the sloping plane), computed in the test | delay 1e-12 s, sine 1e-12, amplitude 1e-8 rel. | 1.8e-15 s, 1.4e-15, 6.6e-11 |
+| thermocline over a 3 % slope | `own_rays` (the eigenray tier's tracer), same section | delay 1e-7 s; no-bed paths 1 dB | 3.7e-8 s; 0.46 dB |
+| the same | Bellhop, black box (oracle gate) | delay 1e-6 s; no-bed paths 1.5 dB | not run here (job line owed) |
+| reciprocity over a plane slope | source and point exchanged | delay 1e-11 s, amplitude 1e-6 rel. | see the test |
+| slope 1e-6 | flat tier | delay 2e-9 s, amplitude 1e-4 rel. | see the test |
+| point through a bed vertex (+-1e-6 m) | itself | delay 1e-9 s, amplitude 1e-5 rel. | see the test |
+| NumPy against C++ trace (20000 rays, plane and ridge) | each other | x 1e-9 m, t 1e-13 s, sine 1e-8 | 5.4e-11 m, 3.6e-14 s, 1.6e-9 |

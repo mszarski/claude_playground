@@ -9,8 +9,9 @@
 # (`bathymetry: {plane: ...}`, 0.57 degrees). The bottom reverberation lies on it (`geometry: bistatic`, the form that
 # takes relief, sim/reverb_relief.py).
 # Tier: `refracted` (curved paths through the profile; the base is `image_source`, straight paths).
-# Limits: the curved paths to the boats still bounce from a flat bed at 60 m (the refracted tier has no sloping bed);
-# the relief is seen by the bottom reverberation only; a depth-only profile.
+# Since sonar-mrjd the curved paths to the boats reflect from the sloping bed too (N x 2-D over each bearing's section,
+# sim/refraction_bed.py); the bistatic bottom reverberation takes the tier's paths that touch no bed.
+# Limits: N x 2-D (no ray leaves its bearing's plane); a depth-only profile.
 base: fls_170k_traffic
 name: fls_170k_traffic_realenv
 fidelity: refracted
