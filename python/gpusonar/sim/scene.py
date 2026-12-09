@@ -25,6 +25,40 @@ from ..acoustics import NOMINAL_SOUND_SPEED
 
 
 @dataclass
+_OCC_KIND = {"sphere": 0, "box": 1, "capsule": 2}
+
+
+def _occluders_cpp() -> bool:
+    """The C++ shadow tests on the C++ engine (GPUSONAR_SIM_ENGINE=numpy keeps NumPy's, the reference)."""
+    from . import engine as _engine
+    return _engine.resolve(None) == "cpp" and hasattr(_engine.core, "sim_scene_visible")
+
+
+def _visible_cpp(ok, sensor, pts, occluders, t_end):
+    """`ok` &= clear of every sphere, box and capsule occluder (C++, in place); returns the occluders left (meshes)."""
+    kinds, values, rest = [], [], []
+    for kind, a, b in occluders:
+        if kind == "sphere":
+            kinds.append(0)
+            values.append(list(np.asarray(a, dtype=float)) + [float(b), 0.0, 0.0, 0.0])
+        elif kind == "box":
+            kinds.append(1)
+            values.append(list(np.asarray(a, dtype=float)) + list(np.asarray(b, dtype=float)) + [0.0])
+        elif kind == "capsule":
+            p0, p1 = (np.asarray(v, dtype=float) for v in a)
+            kinds.append(2)
+            values.append(list(p0) + list(p1) + [float(b)])
+        else:
+            rest.append((kind, a, b))
+    if kinds:
+        flags = np.ascontiguousarray(ok, dtype=np.uint8)
+        from . import engine as _engine
+        _engine.call("sim_scene_visible", tuple(float(x) for x in sensor), np.ascontiguousarray(pts, dtype=float),
+                     np.asarray(kinds, dtype=np.int32), np.asarray(values, dtype=float), float(t_end), flags)
+        ok &= flags.astype(bool)
+    return rest
+
+
 class Scene:
     positions: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # NED, m
     amplitudes: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=complex))
@@ -113,9 +147,14 @@ class Scene:
         pts = self.positions if positions is None else positions
         ok = np.ones(len(pts), dtype=bool)
         s = np.asarray(sensor, dtype=float)
-        d = pts - s                                           # segment s + t d, t in [0, 1]
         t_end = 1.0 - 1e-4                                    # stop just short of the scatterer itself
-        for kind, a, b in self.occluders:
+        occluders = self.occluders
+        if len(pts) and _occluders_cpp():
+            # sonar-7n1z: the sphere, box and capsule tests in C++ + OpenMP (libs/sim/src/occluders.cpp), NumPy's
+            # arithmetic in its order (tests/python/test_scene_visible_cpp.py); meshes below as before.
+            occluders = _visible_cpp(ok, s, pts, occluders, t_end)
+        d = pts - s                                           # segment s + t d, t in [0, 1]
+        for kind, a, b in occluders:
             if kind == "sphere":
                 c, r = np.asarray(a, dtype=float), 0.999 * float(b)
                 t = np.clip(((c - s) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-30), 0.0, t_end)

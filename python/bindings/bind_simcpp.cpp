@@ -19,6 +19,7 @@
 #include "sonar/sim/reverb.hpp"
 #include "sonar/sim/reverb_batched.hpp"
 #include "sonar/sim/reverb_components.hpp"
+#include "sonar/sim/occluders.hpp"
 #include "vec_caster.hpp"
 
 namespace py = pybind11;
@@ -565,6 +566,30 @@ void bind_simcpp(py::module_& m) {
       "Kernel paths for every (outbound, return) eigenray pair: (q [P, 3], p [P, 3], amplitude [P], velocity [P, 3] or None).\n"
       "With `out_range_rate` / `back_range_rate` or `exact_ray_doppler=True`, returns (q, p, amplitude, q_velocity, p_velocity).");
   m.attr("SIM_PATHS_RANGE_RATE") = true;
+
+  m.def(
+      "sim_scene_visible",
+      [](const Vec3d& sensor, const ArrD& points, const py::array_t<std::int32_t, py::array::c_style | py::array::forcecast>& kinds,
+         const ArrD& values, double t_end, py::array_t<std::uint8_t, py::array::c_style> visible) {
+        if (points.ndim() != 2 || points.shape(1) != 3) throw std::invalid_argument("sim_scene_visible: points [n, 3]");
+        const py::ssize_t n = points.shape(0), k = kinds.size();
+        if (values.size() != 7 * k) throw std::invalid_argument("sim_scene_visible: values [occluders, 7]");
+        if (visible.size() != n) throw std::invalid_argument("sim_scene_visible: visible [n]");
+        std::vector<sim::Occluder> occ(static_cast<std::size_t>(k));
+        for (py::ssize_t j = 0; j < k; ++j) {
+          const int kind = kinds.data()[j];
+          if (kind < 0 || kind > 2) throw std::invalid_argument("sim_scene_visible: kind is 0 sphere, 1 box, 2 capsule");
+          occ[static_cast<std::size_t>(j)].kind = static_cast<sim::OccluderKind>(kind);
+          for (int x = 0; x < 7; ++x) occ[static_cast<std::size_t>(j)].v[x] = values.data()[7 * j + x];
+        }
+        const double s[3] = {sensor.x, sensor.y, sensor.z};
+        auto* vis = visible.mutable_data();
+        py::gil_scoped_release release;
+        sim::occluders_visible(s, points.data(), n, occ.data(), k, t_end, vis);
+      },
+      py::arg("sensor"), py::arg("points"), py::arg("kinds"), py::arg("values"), py::arg("t_end"), py::arg("visible"),
+      "Scene.visible's sphere / box / capsule tests in C++ + OpenMP (sonar-7n1z), in place on `visible` [n] (uint8): "
+      "NumPy's arithmetic in its order.");
 
   m.def(
       "sim_component_sum_add",

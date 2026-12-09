@@ -2,6 +2,7 @@
 // Stage A prepares active (channel, path) descriptors and deterministically compacts culled pairs;
 // Stage B tiles (sample_tile, channel) in shared memory and flushes coalesced stores with zero atomics.
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <cstddef>
@@ -296,6 +297,42 @@ std::size_t parallel_smem_bytes(int pairs, bool baseband) {
 }
 
 /// "ordered" (the earlier one-pair-at-a-time kernel, kept for checking) or "parallel" (the default).
+/// GPUSONAR_SYNTH_PROFILE=1 (sonar-7n1z): CUDA-event times of each stage of a synthesize_cuda call, summed over its
+/// batches and printed to stderr at its end (one line a call). Off: nothing recorded.
+struct StageClock {
+  bool on = false;
+  cudaEvent_t mark{};
+  double ms[5] = {0, 0, 0, 0, 0};   // prepare, compact, stage B, partials, other
+  std::int64_t batches = 0, segments = 0;
+  StageClock() {
+    const char* v = std::getenv("GPUSONAR_SYNTH_PROFILE");
+    on = v != nullptr && v[0] == '1';
+    if (on) {
+      cudaEventCreate(&mark);
+      cudaEventRecord(mark);
+    }
+  }
+  void lap(int stage) {
+    if (!on) return;
+    cudaEvent_t now;
+    cudaEventCreate(&now);
+    cudaEventRecord(now);
+    cudaEventSynchronize(now);
+    float t = 0.0F;
+    cudaEventElapsedTime(&t, mark, now);
+    ms[stage] += t;
+    cudaEventDestroy(mark);
+    mark = now;
+  }
+  ~StageClock() {
+    if (!on) return;
+    cudaEventDestroy(mark);
+    std::fprintf(stderr, "SYNTH_PROFILE prepare %.1f ms, compact %.1f ms, stage_b %.1f ms, partials %.1f ms, other %.1f ms; "
+                 "%lld batches, %lld segments (last)\n", ms[0], ms[1], ms[2], ms[3], ms[4],
+                 static_cast<long long>(batches), static_cast<long long>(segments));
+  }
+};
+
 bool ordered_kernel_asked() {
   const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
   return v != nullptr && std::string(v) == "ordered";
@@ -383,6 +420,8 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
   DeviceBuffer<std::int32_t> d_active_count(static_cast<std::size_t>(max_chan_slab));
   DeviceBuffer<float> d_partial;
 
+  StageClock clock;
+  clock.lap(4);
   for (std::int64_t chan_off = 0; chan_off < n_channels; chan_off += max_chan_slab) {
     const std::int64_t batch_chans = std::min(max_chan_slab, n_channels - chan_off);
     for (std::int64_t path_off = 0; path_off < n_paths; path_off += chunk_paths) {
@@ -394,10 +433,13 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
           device_params, d_rx.data(), d_paths.data(), chan_off, batch_chans, path_off,
           batch_paths, d_prepared.data(), d_active_flag.data());
       cuda_check(cudaGetLastError(), "synth_prepare_pairs_kernel launch");
+      clock.lap(0);
+      ++clock.batches;
 
       synth_compact_pairs_kernel<<<static_cast<unsigned>(batch_chans), kCompactThreads>>>(
           d_active_flag.data(), batch_paths, d_active_idx.data(), d_active_count.data());
       cuda_check(cudaGetLastError(), "synth_compact_pairs_kernel launch");
+      clock.lap(1);
 
       if (ordered) {
         const dim3 tile_grid(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), 1U);
@@ -405,6 +447,7 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
             device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(),
             batch_paths, chan_off, block, u_flat_lo, u_flat_hi, d_out.data());
         cuda_check(cudaGetLastError(), "synth_accumulate_tiles_kernel launch");
+        clock.lap(2);
         continue;
       }
       // Segments: enough blocks to fill the device (8 a multiprocessor), a segment no shorter than 128 active pairs,
@@ -444,12 +487,15 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
                 batch_chans, block, u_flat_lo, u_flat_hi, seg_len, d_out.data(), partial);
       }
       cuda_check(cudaGetLastError(), "synth_accumulate_tiles_parallel_kernel launch");
+      clock.lap(2);
+      clock.segments = n_seg;
       if (n_seg > 1) {
         const auto grid_add = static_cast<unsigned>((per_seg + 255) / 256);
         synth_add_partials_kernel<<<grid_add, 256>>>(partial, n_seg, per_seg,
                                                      chan_off * device_params.n_samples * static_cast<std::int64_t>(stride),
                                                      d_out.data());
         cuda_check(cudaGetLastError(), "synth_add_partials_kernel launch");
+        clock.lap(3);
       }
     }
   }
