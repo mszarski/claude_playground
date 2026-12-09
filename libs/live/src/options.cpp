@@ -463,6 +463,10 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   // sonar-iiql: echo time to horizontal range through the record's profile (range_map.hpp RangeMappingOptions).
   else if (is("range_mapping")) c.range_mapping.mode = option_choice(key, value, {"auto", "flat"});
   else if (is("range_mapping_water_depth_m")) c.range_mapping.water_depth = v();
+  else if (is("range_mapping_arrival")) c.range_mapping.arrival = option_choice(key, value, {"leading_edge", "first"});
+  else if (is("range_mapping_bottom_speed")) c.range_mapping.bottom_speed = option_nonnegative(key, value);
+  else if (is("range_mapping_bottom_density")) c.range_mapping.bottom_density = option_nonnegative(key, value);
+  else if (is("range_mapping_bottom_attenuation")) c.range_mapping.bottom_attenuation = option_nonnegative(key, value);
   else if (is("range_mapping_profile_sigma_m_s")) c.range_mapping.profile_sigma = option_nonnegative(key, value);
   else if (is("range_mapping_target_depth_m")) c.range_mapping.target_depth = option_nonnegative(key, value);   // left out: the array's
   else if (is("range_mapping_depth_interval_m")) {
@@ -882,7 +886,9 @@ std::string options_json(const ChainOptions& c) {
   const RangeMappingOptions& rm = c.range_mapping;
   if (!(rm == rm_default)) {
     j.text("range_mapping", rm.mode).num("range_mapping_water_depth_m", rm.water_depth).num("range_mapping_target_depth_m", rm.target_depth)
-        .num("range_mapping_profile_sigma_m_s", rm.profile_sigma);
+        .num("range_mapping_profile_sigma_m_s", rm.profile_sigma).text("range_mapping_arrival", rm.arrival)
+        .num("range_mapping_bottom_speed", rm.bottom_speed).num("range_mapping_bottom_density", rm.bottom_density)
+        .num("range_mapping_bottom_attenuation", rm.bottom_attenuation);
     if (!std::isnan(rm.depth_lo)) j.list("range_mapping_depth_interval_m", std::vector<double>{rm.depth_lo, rm.depth_hi});
   }
   return j.str();

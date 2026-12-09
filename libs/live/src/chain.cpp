@@ -811,7 +811,10 @@ Report LiveChain::process(PingRecord& record) {
           const double max_d = *std::max_element(pd.begin(), pd.end());
           if (std::isfinite(r_wd) && r_wd > 0.0 && r_wd >= max_d) wd = r_wd;
         }
-        imaging_ = resolve_dynamic_imaging(pd, ps, wd);
+        // sonar-iiql: a cast with no bed (none given, none in the record) is not imaged through: its boundary-free paths
+        // run on in water that is not there and place a bottom-bounced echo short (54-76 m at 8 km, Boston and
+        // Iceland-Faroe summer); the map keeps the one speed, as before the records carried casts. live.py the same.
+        if (std::isfinite(wd) && wd > 0.0) imaging_ = resolve_dynamic_imaging(pd, ps, wd);
       }
     }
   }
@@ -1721,16 +1724,9 @@ Report LiveChain::process(PingRecord& record) {
   };
   // sonar-iiql: echo time to horizontal range through the record's sound-speed profile (range_map.hpp), the default
   // (`range_mapping: auto`) for a record that carries a profile of more than one speed; a record without one, or mode
-  // flat, keeps the record's one speed, bit for bit. The bed: range_mapping.water_depth_m, elevation.water_depth, the
-  // record's, coverage.water_depth_m, in that order. Where the map was imaged through a profile (D-353) and the detection
-  // took a curved path there, its range is that path's already and is left. live.py the same.
-  double rm_water = opt_.range_mapping.water_depth;
-  if (!(std::isfinite(rm_water) && rm_water > 0.0)) {
-    if (eo.water_depth > 0.0) rm_water = eo.water_depth;
-    else if (std::isfinite(record.environment.water_depth) && record.environment.water_depth > 0.0) rm_water = record.environment.water_depth;
-    else if (std::isfinite(opt_.coverage.water_depth) && opt_.coverage.water_depth > 0.0) rm_water = opt_.coverage.water_depth;
-    else rm_water = kNaN;
-  }
+  // flat, keeps the record's one speed, bit for bit. live.py the same.
+  // The bed: range_mapping.water_depth_m (an explicit override) inside the mapper, else the record's; none: no table.
+  const double rm_water = record.environment.water_depth;
   const bool rm_on = !hits.empty() && range_map_.prepare(record, f.origin.z - eo.surface_z, rm_water);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     const Detection& h = hits[i];
@@ -1742,7 +1738,8 @@ Report LiveChain::process(PingRecord& record) {
     RangeMapResult rm;
     const double r_time = (rm_on && imaging_) ? imaging_->sample_range(sample_ref_rec, h.range, h.bearing) : h.range;
     rm.range = h.range;
-    if (rm_on) rm = range_map_.map(r_time);
+    // The leading edge sees what lies within the detection's SNR over the reporting floor of its strongest (ours, stated).
+    if (rm_on) rm = range_map_.map(r_time, std::isfinite(h.snr_db) ? h.snr_db - opt_.min_snr_db : std::numeric_limits<double>::infinity());
     const bool rm_mapped = rm.status == RangeMapStatus::Profile;
     const double rm_shift = rm_mapped ? rm.range - h.range : 0.0;   // what the detection's other ranges move by
     const double h_base = rm_mapped ? rm.range : h.range;
@@ -1868,6 +1865,7 @@ Report LiveChain::process(PingRecord& record) {
     if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
       std::ostringstream ms;
       ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
+      if (!range_map_.bed_source().empty()) ms << ", \"range_mapping_bed\": \"" << range_map_.bed_source() << "\"";
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }

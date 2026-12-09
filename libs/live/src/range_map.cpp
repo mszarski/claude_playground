@@ -49,11 +49,12 @@ const char* range_map_status_name(RangeMapStatus s) {
     case RangeMapStatus::Profile: return "profile";
     case RangeMapStatus::FlatShadow: return "flat_shadow";
     case RangeMapStatus::FlatOutside: return "flat_outside_table";
+    case RangeMapStatus::FlatNoBed: return "flat_no_bed";
     default: return "off";
   }
 }
 
-RangeMapResult RangeMapTable::map(double r_flat) const {
+RangeMapResult RangeMapTable::map(double r_flat, double margin_db) const {
   RangeMapResult out;
   out.range = r_flat;
   if (!(std::isfinite(r_flat) && r_flat > 0.0) || depths.empty()) {
@@ -61,10 +62,28 @@ RangeMapResult RangeMapTable::map(double r_flat) const {
     return out;
   }
   const double t_one = r_flat / c_rec;
+  // The arrival a detection is timed on, per range: the first one (t1), or the first within margin_db of the strongest
+  // there (the leading edge of what the detector could see), made non-decreasing as t1 is.
+  std::vector<double> tm;
+  auto times = [&](std::size_t d) -> const std::vector<double>& {
+    if (!std::isfinite(margin_db) || arrivals.empty()) return t1[d];
+    tm.assign(ranges.size(), std::numeric_limits<double>::quiet_NaN());
+    double run = -std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < ranges.size(); ++k) {
+      for (const auto& a : arrivals[d][k]) {
+        if (a.second >= -margin_db) {
+          run = std::max(run, a.first);
+          tm[k] = run;
+          break;
+        }
+      }
+    }
+    return tm;
+  };
   double lo = std::numeric_limits<double>::infinity(), hi = -lo, nominal = std::numeric_limits<double>::quiet_NaN();
   for (std::size_t d = 0; d < depths.size(); ++d) {
     bool outside = false;
-    const double r = invert(ranges, t1[d], t_one, outside);
+    const double r = invert(ranges, times(d), t_one, outside);
     if (!std::isfinite(r)) {
       if (d == 0) {
         out.status = outside ? RangeMapStatus::FlatOutside : RangeMapStatus::FlatShadow;
@@ -106,6 +125,9 @@ std::shared_ptr<const RangeMapTable> build_range_map(const std::vector<double>& 
   for (double r = r_lo; r <= r_hi + 1e-9; r += o.step) tab->ranges.push_back(r);
   const std::size_t n_r = tab->ranges.size();
   tab->t1.assign(tab->depths.size(), std::vector<double>(n_r, std::numeric_limits<double>::quiet_NaN()));
+  tab->arrivals.assign(tab->depths.size(), std::vector<std::vector<std::pair<double, double>>>(n_r));
+  const bool lossy = o.bottom_speed > 0.0 && bed;
+  const double c_bed = bed ? prof.c(water_depth) : 0.0;
   const double max_angle = o.max_angle_deg * kDegRad;
   std::vector<RayArrival> arr;
   for (std::size_t k0 = 0; k0 < n_r; k0 += kChunk) {
@@ -116,9 +138,20 @@ std::shared_ptr<const RangeMapTable> build_range_map(const std::vector<double>& 
       for (std::size_t d = 0; d < tab->depths.size(); ++d) {
         arr.clear();
         fan.arrivals(k - k0, tab->depths[d], arr);
-        double best = std::numeric_limits<double>::infinity();
-        for (const RayArrival& a : arr) best = std::min(best, a.time);
+        double best = std::numeric_limits<double>::infinity(), loudest = 0.0;
+        auto& list = tab->arrivals[d][k];
+        for (const RayArrival& a : arr) {
+          best = std::min(best, a.time);
+          double amp = a.amplitude;
+          if (lossy && a.n_bottom > 0) {
+            amp *= std::pow(std::abs(rayleigh_reflection(a.grazing_bottom, c_bed, o.bottom_speed, o.bottom_density, o.bottom_attenuation)), a.n_bottom);
+          }
+          list.emplace_back(a.time, amp);
+          loudest = std::max(loudest, amp);
+        }
         if (std::isfinite(best)) tab->t1[d][k] = best;
+        std::sort(list.begin(), list.end());
+        for (auto& a : list) a.second = (loudest > 0.0 && a.second > 0.0) ? 20.0 * std::log10(a.second / loudest) : -std::numeric_limits<double>::infinity();
       }
     }
   }
@@ -142,6 +175,8 @@ bool RangeMapper::Key::operator==(const Key& o) const {
 
 RangeMapper::RangeMapper(RangeMappingOptions options) : opt_(std::move(options)) {
   if (opt_.mode != "auto" && opt_.mode != "flat") throw std::invalid_argument("range_mapping: mode '" + opt_.mode + "' (auto or flat)");
+  if (opt_.arrival != "leading_edge" && opt_.arrival != "first") throw std::invalid_argument("range_mapping: arrival '" + opt_.arrival + "' (leading_edge or first)");
+  if (!(opt_.bottom_speed >= 0.0)) throw std::invalid_argument("range_mapping: bottom speed >= 0 (0: no bottom loss)");
   const bool interval_default = std::isnan(opt_.depth_lo) && std::isnan(opt_.depth_hi);
   if (!(std::isnan(opt_.target_depth) || opt_.target_depth >= 0.0) || !(interval_default || (opt_.depth_lo >= 0.0 && opt_.depth_hi >= opt_.depth_lo)) ||
       !(opt_.step > 0.0) || !(opt_.profile_sigma >= 0.0) ||
@@ -152,7 +187,15 @@ RangeMapper::RangeMapper(RangeMappingOptions options) : opt_(std::move(options))
 
 bool RangeMapper::prepare(const PingRecord& record, double receive_depth, double water_depth) {
   table_.reset();
-  if (std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0) water_depth = opt_.water_depth;   // the option's bed first
+  no_bed_ = false;
+  bed_source_.clear();
+  // The bed: the option's (an explicit override), else what the caller read from the record; none: no table on a guess.
+  if (std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0) {
+    water_depth = opt_.water_depth;
+    bed_source_ = "config";
+  } else if (std::isfinite(water_depth) && water_depth > 0.0) {
+    bed_source_ = "record";
+  }
   if (opt_.mode != "auto") return false;
   const auto& pd = record.environment.profile_depth;
   const auto& ps = record.environment.profile_speed;
@@ -162,6 +205,10 @@ bool RangeMapper::prepare(const PingRecord& record, double receive_depth, double
   const double c = record.environment.sound_speed;
   const auto& s = record.samples;
   if (!(c > 0.0) || !(s.sample_rate > 0.0) || s.n_samples <= 0) return false;
+  if (bed_source_.empty()) {
+    no_bed_ = true;                                    // a profile but no bed: said per detection (FlatNoBed), no table
+    return true;
+  }
   // The receive window as flat ranges, then the horizontal ranges its times can reach in this water, whole grid steps.
   const double f_lo = std::max(0.0, 0.5 * c * s.start_time);
   const double f_hi = 0.5 * c * (s.start_time + static_cast<double>(s.n_samples) / s.sample_rate);
@@ -188,13 +235,14 @@ bool RangeMapper::prepare(const PingRecord& record, double receive_depth, double
   return true;
 }
 
-RangeMapResult RangeMapper::map(double r_flat) const {
+RangeMapResult RangeMapper::map(double r_flat, double margin_db) const {
   if (!table_) {
     RangeMapResult out;
     out.range = r_flat;
+    if (no_bed_) out.status = RangeMapStatus::FlatNoBed;
     return out;
   }
-  RangeMapResult out = table_->map(r_flat);
+  RangeMapResult out = table_->map(r_flat, opt_.arrival == "first" ? std::numeric_limits<double>::infinity() : std::max(0.0, margin_db));
   if (out.status == RangeMapStatus::Profile && opt_.profile_sigma > 0.0) {
     out.sigma = std::hypot(out.sigma, out.range * opt_.profile_sigma / table_->c_rec);   // the profile's own error, first order
   }

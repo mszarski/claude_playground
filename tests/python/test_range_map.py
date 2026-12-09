@@ -34,7 +34,7 @@ WINTER = {"depth": [0.0, 100.0], "speed": [1480.0, 1481.7]}
 C_REC = 1522.0                     # the record's speed: the summer profile at the surface (environment.py reference depth 0)
 
 
-def _record(profile=None, c=C_REC, z=10.0, window=(11300.0, 12700.0), water=float("nan")):
+def _record(profile=None, c=C_REC, z=10.0, window=(11300.0, 12700.0), water=float("nan")):   # noqa: B008
     """A record that carries only what the mapper reads: the window, the speed, the pose's depth, the profile."""
     r = core.PingRecord()
     s = r.samples
@@ -146,16 +146,66 @@ def test_table_is_built_once_per_profile_depth_and_window():
     assert m.prepare(_record(SUMMER), 10.0) and m.builds == 3    # back to the first: cached
 
 
-def test_a_shadow_is_said_not_guessed():
-    """No bed (none given, none in the record) under the summer thermocline: every ray from 10 m bends down for good and
-    nothing comes back to 10 m at 12 km. The detection stays at the one-speed range and says so."""
+def test_no_bed_no_table_and_a_shadow_is_said_not_guessed():
+    """No bed (none given, none in the record): no table is built on a guess (a table over the deployment file's 100 m was
+    wrong by up to 330 m at the 600 and 1000 m sites); the detection stays at the one-speed range, flagged flat_no_bed.
+    With a bed far below (5000 m) the summer thermocline bends every ray from 10 m down for good within 12 km: nothing
+    comes back to 10 m there, a true shadow, said and not guessed."""
     m = core.LiveRangeMapper()
-    assert m.prepare(_record(SUMMER), 10.0, float("nan"))
-    rng, corr, sigma, status = m.map(12200.0)
+    assert m.prepare(_record(SUMMER), 10.0, float("nan")) and m.builds == 0 and m.bed_source == ""
+    assert m.map(12200.0) == (12200.0, 0.0, 0.0, "flat_no_bed")
+    rec = _record(SUMMER, water=100.0)
+    assert m.prepare(rec, 10.0, 100.0) and m.bed_source == "record" and m.builds == 1
+    deep = core.LiveRangeMapper(water_depth=5000.0)
+    assert deep.prepare(_record(SUMMER), 10.0) and deep.bed_source == "config"
+    rng, corr, sigma, status = deep.map(12200.0)
     assert status == "flat_shadow" and rng == 12200.0 and corr == 0.0
     lit = core.LiveRangeMapper(water_depth=100.0)
     assert lit.prepare(_record(SUMMER), 10.0)
     assert lit.map(5000.0) == (5000.0, 0.0, 0.0, "flat_outside_table")   # before the window the table was sized for
+
+
+@pytest.fixture(scope="module")
+def sydney_8km():
+    """flank_12km_woa_sydney_shelf_summer's water and bed (WOA23 site scene, sonar-h8wx): own rays from 10 m to the ship at
+    4 m at 8 km: the first arrival, and the strongest family 31.9 ms after it."""
+    from gpusonar import environment as E
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim import own_rays
+    from gpusonar.sim.bellhop import OceanEnvironment
+    env = E.resolve(load_scenario_config("flank_12km_woa_sydney_shelf_summer")["environment"], depth=10.0)
+    p, b = env["profile"], env["bottom"]
+    oe = OceanEnvironment(depth=env["site_water_depth"], ssp_depth=np.array(p["depth"]), ssp_speed=np.array(p["speed"]),
+                          bottom_speed=b["speed"], bottom_density=b["density"], bottom_attenuation=b["attenuation"])
+    a = own_rays.arrivals(oe, 5000.0, 10.0, [4.0], [8000.0])
+    d, amp = np.asarray(a.delay[0][0]), np.abs(np.asarray(a.amplitude[0][0]))
+    return {"profile": p, "bed": env["site_water_depth"], "bottom": b, "c": env["sound_speed"],
+            "first": float(d.min()), "strongest": float(d[np.argmax(amp)])}
+
+
+def test_the_table_maps_the_arrival_the_detector_times(sydney_8km):
+    """arrival: leading_edge maps the first arrival within the detection's margin of the strongest family. Margin 0 (the
+    strongest only): the strongest family's time maps back to 8 km, where the first-arrival map (arrival: first) puts it
+    ~48 m too far; a wide margin is the first-arrival map. Levels from the fan's spreading and the bed's reflection
+    (the scene's sediment given as range_mapping.bottom)."""
+    s = sydney_8km
+    assert s["strongest"] - s["first"] > 0.02                       # a family 20+ ms behind the first arrival
+    prof = {"depth": s["profile"]["depth"], "speed": s["profile"]["speed"]}
+    rec = _record(prof, c=s["c"], window=(7300.0, 8700.0))
+    bottom = {f"bottom_{k}": float(s["bottom"][k]) for k in ("speed", "density", "attenuation")}
+    lead = core.LiveRangeMapper(water_depth=s["bed"], target_depth=4.0, **bottom)
+    first = core.LiveRangeMapper(water_depth=s["bed"], target_depth=4.0, arrival="first", **bottom)
+    lead.prepare(rec, 10.0)
+    first.prepare(rec, 10.0)
+    r_strong_lead = lead.map(s["c"] * s["strongest"], 0.0)[0]
+    r_strong_first = first.map(s["c"] * s["strongest"], 0.0)[0]
+    r_first_wide = lead.map(s["c"] * s["first"], 60.0)[0]
+    print(f"strongest family mapped: leading_edge(0 dB) {r_strong_lead - 8000.0:+.1f} m, first {r_strong_first - 8000.0:+.1f} m; "
+          f"first arrival, 60 dB margin {r_first_wide - 8000.0:+.1f} m")
+    assert abs(r_strong_lead - 8000.0) < 10.0
+    assert r_strong_first - 8000.0 > 30.0
+    assert abs(r_first_wide - 8000.0) < 3.0
+    assert first.map(s["c"] * s["first"], 0.0)[0] == pytest.approx(r_first_wide, abs=1e-6)   # first ignores the margin
 
 
 def test_wrong_profile_sensitivity(own_12km):

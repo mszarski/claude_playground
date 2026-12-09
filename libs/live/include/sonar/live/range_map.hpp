@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <list>
 #include <memory>
 #include <string>
@@ -44,7 +45,9 @@ struct RangeMappingOptions {
   /// "auto" (default): the record's profile when it carries one whose speeds differ, else the record's one speed;
   /// "flat": always the record's one speed (the chain before sonar-iiql, bit for bit).
   std::string mode = "auto";
-  double water_depth = kNaN;   ///< m below the surface; NaN: elevation.water_depth, the record's, coverage.water_depth_m
+  /// m below the surface: the bed, an explicit override of the record's `environment.water_depth`; NaN: the record's. No
+  /// bed from either: no table (a table on a guessed bed was wrong by up to 330 m; status FlatNoBed)
+  double water_depth = kNaN;
   /// m: the nominal target depth the table is built for; NaN: the array's own depth (the plane the map is in, as D-353's
   /// imaging takes it: a line array measures no depth)
   double target_depth = kNaN;
@@ -54,6 +57,12 @@ struct RangeMappingOptions {
   /// m/s: the one-sigma error of the record's profile (a cast's or a climatology's: the record does not say which); its
   /// share of the range sigma is r x sigma / c (ours, first order). 0 (default): none claimed, the sigma is the depth's only.
   double profile_sigma = 0.0;
+  /// Which arrival a detection's time is taken as. "leading_edge" (default): the first arrival whose level is within the
+  /// detection's own margin of the strongest at that range (the margin is the caller's: the chain passes the detection's
+  /// SNR over `min_snr_db`, what the detector could see below its strongest; ours); "first": the first arrival whatever its
+  /// level. Levels: spreading (RayFan) and, with a bottom given, |R| of the bed per bottom contact (surface |R| = 1).
+  std::string arrival = "leading_edge";
+  double bottom_speed = 0.0, bottom_density = 0.0, bottom_attenuation = 0.0;   ///< the bed for the levels; speed 0: no bottom loss
   double step = 10.0;          ///< m: the table's range grid (ours)
   double max_angle_deg = 30.0; ///< the fan's half width at the array (ours)
   std::int64_t rays = 2001;    ///< rays in the fan (ours)
@@ -62,7 +71,8 @@ struct RangeMappingOptions {
   static bool same(double a, double b) { return (a != a && b != b) || a == b; }
   bool operator==(const RangeMappingOptions& o) const {
     return mode == o.mode && same(water_depth, o.water_depth) &&
-           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && profile_sigma == o.profile_sigma && step == o.step &&
+           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && profile_sigma == o.profile_sigma && arrival == o.arrival &&
+           bottom_speed == o.bottom_speed && bottom_density == o.bottom_density && bottom_attenuation == o.bottom_attenuation && step == o.step &&
            max_angle_deg == o.max_angle_deg && rays == o.rays && max_bounces == o.max_bounces && depth_quantum == o.depth_quantum;
   }
 };
@@ -72,6 +82,7 @@ enum class RangeMapStatus : int {
   Profile = 1,      ///< mapped through the profile
   FlatShadow = 2,   ///< the profile is there but no ray reaches the nominal depth at this time: left at r_flat, flagged
   FlatOutside = 3,  ///< the time is outside the table (outside the receive window it was sized for): left at r_flat, flagged
+  FlatNoBed = 4,    ///< the profile is there but no water depth (record NaN, no override): no table, left at r_flat, flagged
 };
 const char* range_map_status_name(RangeMapStatus s);
 
@@ -88,7 +99,10 @@ struct RangeMapTable {
   std::vector<double> depths;           ///< nominal first, then the interval's ends
   std::vector<double> ranges;           ///< m, increasing
   std::vector<std::vector<double>> t1;  ///< [depth][range] one-way first-arrival time, non-decreasing over finite runs; NaN: none
-  RangeMapResult map(double r_flat) const;
+  /// [depth][range]: every arrival (one-way time, level dB re its strongest), earliest first
+  std::vector<std::vector<std::vector<std::pair<double, double>>>> arrivals;
+  /// `margin_db` infinite: the first arrival (t1); finite: the first within margin_db of the strongest at each range.
+  RangeMapResult map(double r_flat, double margin_db = std::numeric_limits<double>::infinity()) const;
 };
 
 /// The table for these inputs (no cache). `profile_depth` below the surface; `water_depth` NaN or <= 0: no bed.
@@ -105,9 +119,12 @@ class RangeMapper {
   /// Whether this ping is mapped: mode auto and the record carries a profile (>= 2 samples, equal lengths) whose speeds
   /// are not all one value. `receive_depth` below the surface; `water_depth` as resolved by the caller (NaN: none).
   bool prepare(const PingRecord& record, double receive_depth, double water_depth);
-  /// Off when the last prepare said no.
-  RangeMapResult map(double r_flat) const;
+  /// Off when the last prepare said no; FlatNoBed when it said yes without a bed. `margin_db`: see `arrival` (ignored
+  /// with arrival "first").
+  RangeMapResult map(double r_flat, double margin_db = std::numeric_limits<double>::infinity()) const;
   bool active() const { return static_cast<bool>(table_); }
+  /// Where the last prepared table's bed came from: "config" (the override), "record", or "" (none).
+  const std::string& bed_source() const { return bed_source_; }
   std::int64_t builds() const { return builds_; }
   const RangeMappingOptions& options() const { return opt_; }
   const RangeMapTable* table() const { return table_.get(); }
@@ -121,6 +138,8 @@ class RangeMapper {
   RangeMappingOptions opt_;
   std::list<std::pair<Key, std::shared_ptr<const RangeMapTable>>> cache_;
   std::shared_ptr<const RangeMapTable> table_;
+  bool no_bed_ = false;
+  std::string bed_source_;
   std::int64_t builds_ = 0;
 };
 

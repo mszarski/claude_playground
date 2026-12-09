@@ -22,7 +22,7 @@ falls back to one speed beyond the direct-ray shadow (8.85 km here), and simulat
   (`libs/live/include/sonar/live/raytrace.hpp` `RayFan`, the chain's own layered-profile ray calculation: 2001 rays within
   +-30 deg, up to 400 boundary reflections, surface and bed mirrored) is read on a range grid (10 m, or coarser so that
   the window needs no more than about 400 points) at three depths: the nominal target depth (default: the array's own)
-  and the two ends of an interval (default: the surface to the bed). At each range the FIRST arrival's one-way time is
+  and the two ends of an interval (default: the surface to the bed). At each range every arrival is kept with its level, and the timed one (the first, or with `arrival: leading_edge` the first within the detection margin: below) one-way time is
   kept (the chain times detections on their leading edge, D-158), made non-decreasing along range and inverted linearly.
 - A detection at the one-speed range `r_flat` (time `t = r_flat / c_rec`) moves by `R(t) - sqrt((c_rec t)^2 - dz^2)`: the
   profile's part only. A profile equal to the record's speed everywhere gives no correction; the chain's other conventions
@@ -33,8 +33,14 @@ falls back to one speed beyond the direct-ray shadow (8.85 km here), and simulat
 - Where `imaging_profile` imaged the map through the profile, the detection's travel time is the one its curved path
   stands for (`sample_range`); the table maps that time, so the range does not depend on the path the map assumed (a
   boundary-free path in deep water with no bed given, where the echo came by the bottom).
-- The bed: `range_mapping.water_depth_m`, else `elevation.water_depth`, the record's `water_depth`,
-  `coverage.water_depth_m` (all three flank deployment files give 100 m there).
+- The bed: `range_mapping.water_depth_m` (an explicit override), else the record's `water_depth`; with neither, no table
+  (`flat_no_bed`): a table on a guessed bed was worse than none (the diagnosis below).
+- The arrival (`arrival: leading_edge`, default): at each range the first arrival within the detection's SNR over
+  `min_snr_db` of the strongest there (what the leading edge can see above the chain's reporting floor; ours, an
+  approximation of the single-sample threshold). Levels: the fan's spreading, and the bed's Rayleigh loss per bottom
+  contact when `range_mapping.bottom` is given (no default: the record carries no bed type). `arrival: first` keeps the
+  first-arrival map.
+- `imaging_profile: scene` no longer images through a record's cast without a bed (the one-speed map instead).
 
 ## Limits (stated, not hidden)
 
@@ -97,9 +103,17 @@ The study now gives the chain the site's depth (`range_mapping.water_depth_m`, a
 a boundary-free path where the echo came by the bed, and the mapping then kept the map's range: Boston and Iceland-Faroe
 54-76 m short. The mapping now maps the travel time the map's path stands for in every case. (3) The study's 20 m gate
 reads `first_range_m`, which the chain did not move with `range_m` (illustrative summer: -6.5 m on bearing, 0/6 in the
-gate; Iceland-Faroe the reverse): the chain was wrong; it now moves `first_range_m` and `arrivals` with the range. Where the
-strongest family is far behind a weak first arrival (Levantine: 41.8 ms, first 30.8 dB down) a leading edge that misses
-the first arrival would be +64 m late; not changed here (a follow-up).
+gate; Iceland-Faroe the reverse): the chain was wrong; it now moves `first_range_m` and `arrivals` with the range. Levantine at
+8 km is not a weak-precursor case after all: its first arrival is 30.8 dB under the strongest, but a family 0.5 ms later is
+within 2.1 dB of it, so the leading edge is within 0.4 ms of the first arrival (0.6 m). Sydney is the case where the
+strongest family lies far behind (31.9 ms at 8 km): the leading-edge rule maps that family's time back to 8 km where the
+first-arrival map puts it ~48 m far (`test_the_table_maps_the_arrival_the_detector_times`).
+
+**Not yet a general fix.** The first A10G run fixed the illustrative profile at every range and Sydney, over-corrected
+Boston, and left Denmark Strait, deep silt and Levantine (4-6 km) untouched, for the three faults above. The faults are
+removed in the head that follows; its runs are owed. The scenes keep `water_depth_known: false` (D-101, kept by the owner
+so records did not change): until a scene writes its depth the chain needs `range_mapping.water_depth_m`, which the study
+gives from the scene.
 
 AFTER for the fixed head: owed by the GPU runs launched
 from `d57d733` and later heads (the job lines are in the package report); a reduced scene did not finish on one CPU core in
