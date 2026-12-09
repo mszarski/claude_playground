@@ -49,7 +49,8 @@ struct MetalConvParams {
   std::int32_t spreading;
   std::int32_t passes;
   std::int32_t n_knots;
-  std::int32_t pad0;
+  std::int32_t ramp_order;
+  float band;
 };
 
 struct MetalConvElement {
@@ -86,7 +87,7 @@ void conv_seabed_ping_metal(const ConvBed& bed, const ConvPingInput& in, float* 
   const ConvScalars& s = in.s;
   const std::int64_t M = in.n_elements();
   const std::int64_t n_fft = s.n_fft;
-  const int K = s.n_knots;
+  const int K = conv_trains(s);   // trains: n_knots + ramp_order (sonar-lnnh's second-order ramp, ported: sonar-jc0k)
   {
     static std::once_flag warned;
     std::call_once(warned, [] {

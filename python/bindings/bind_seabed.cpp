@@ -262,7 +262,6 @@ void bind_seabed(py::module_& m) {
 #endif
               } else {
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
-                in.s.ramp_order = 0;   // the Metal kernel has the sonar-43ov ramp (n_knots trains) until it is ported
                 ss::conv_seabed_ping_metal(self.bed, in, out_r, out_c, &st, device);
 #else
                 throw std::runtime_error("sim_conv_seabed: built without the Metal backend");

@@ -34,7 +34,8 @@ struct MetalConvParams {
   int spreading;
   int passes;
   int n_knots;
-  int pad0;
+  int ramp_order;
+  float band;
 };
 
 struct MetalConvElement {
@@ -140,7 +141,7 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
     kr[i] = er * cr - ei * ci;
     ki[i] = er * ci + ei * cr;
   }
-  float w[8];
+  float w[12];
   for (int k = 0; k < s.n_knots; ++k) {
     float wr = 0.0f;
     float wi = 0.0f;
@@ -151,12 +152,35 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
     w[2 * k] = wr;
     w[2 * k + 1] = wi;
   }
+  // The time-compression remainder (conv_seabed_float.hpp `conv_float_pair`; second order since sonar-lnnh, ported
+  // here by sonar-jc0k): n_trains = n_knots + ramp_order.
   const float kappa = q.kappa_rel - (s.v[0] * ux + s.v[1] * uy + s.v[2] * uz) / s.c;
-  const float ramp = -6.28318531f * s.f_mid * kappa * s.duration;
-  const float mr = w[0];
-  const float mi = w[1];
-  w[2] -= mi * ramp;
-  w[3] += mr * ramp;
+  const float th1 = 6.28318531f * s.f_mid * kappa * s.duration;
+  if (s.ramp_order <= 0) {
+    const float mr = w[0];
+    const float mi = w[1];
+    w[2] -= mi * th1;
+    w[3] += mr * th1;
+  } else {
+    const float th2 = 6.28318531f * s.band * kappa * s.duration;
+    const float r_re[3] = {1.0f, 0.0f, -0.5f * th1 * th1};
+    const float r_im[3] = {0.0f, -th1, -th2};
+    float c[8];
+    for (int k = 0; k < 2 * s.n_knots; ++k) c[k] = w[k];
+    const int D = s.n_knots + s.ramp_order;
+    for (int j = 0; j < D; ++j) {
+      float wr = 0.0f;
+      float wi = 0.0f;
+      for (int k = 0; k < s.n_knots; ++k) {
+        const int r = j - k;
+        if (r < 0 || r > s.ramp_order || r > 2) continue;
+        wr += c[2 * k] * r_re[r] - c[2 * k + 1] * r_im[r];
+        wi += c[2 * k] * r_im[r] + c[2 * k + 1] * r_re[r];
+      }
+      w[2 * j] = wr;
+      w[2 * j + 1] = wi;
+    }
+  }
   const float f = xf - jf;
   float L[4];
   L[0] = -f * (f - 1.0f) * (f - 2.0f) / 6.0f;
@@ -168,7 +192,7 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
   for (int t = 0; t < 4; ++t) {
     const long j = first + t;
     if (j < 0 || j >= s.n_fft) continue;
-    for (int kk = 0; kk < s.n_knots; ++kk) {
+    for (int kk = 0; kk < s.n_knots + s.ramp_order; ++kk) {
       conv_metal_add(trains, (kk * s.M + m) * s.n_fft + j, w[2 * kk] * L[t], w[2 * kk + 1] * L[t]);
     }
   }

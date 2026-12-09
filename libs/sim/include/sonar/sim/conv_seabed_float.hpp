@@ -37,7 +37,8 @@ struct ConvFloatParams {
   std::int32_t spreading;
   std::int32_t passes;
   std::int32_t n_knots;
-  std::int32_t pad0;
+  std::int32_t ramp_order;
+  float band;
 };
 
 struct ConvFloatElement {
@@ -78,7 +79,7 @@ inline float conv_float_directivity(const ConvFloatElement& e, float ux, float u
   return g;
 }
 
-/// One (point, element) pair: false outside the window, else the n_knots trains' weights w [2 n_knots] (re, im), the
+/// One (point, element) pair: false outside the window, else the trains' weights w [2 (n_knots + ramp_order)] (re, im), the
 /// first fine-grid index and the four Lagrange weights (conv_seabed.hpp `conv_pair` in single precision with relative
 /// delays).
 inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, const ConvFloatElement& e, float* w,
@@ -128,11 +129,34 @@ inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, c
     w[2 * k] = wr;
     w[2 * k + 1] = wi;
   }
+  // The time-compression remainder within the bin (conv_seabed.hpp `conv_pair`, sonar-lnnh): ramp_order 0, first
+  // order on the constant term; else exp(-i (th1 x + th2 x^2)) to second order times the whole amplitude polynomial,
+  // n_knots + ramp_order trains (sonar-jc0k: ported to the float arithmetic).
   const float kappa = q.kappa_rel - (s.v[0] * ux + s.v[1] * uy + s.v[2] * uz) / s.c;
-  const float ramp = -6.28318531f * s.f_mid * kappa * s.duration;
-  const float mr = w[0], mi = w[1];
-  w[2] -= mi * ramp;
-  w[3] += mr * ramp;
+  const float th1 = 6.28318531f * s.f_mid * kappa * s.duration;
+  if (s.ramp_order <= 0) {
+    const float mr = w[0], mi = w[1];
+    w[2] -= mi * th1;
+    w[3] += mr * th1;
+  } else {
+    const float th2 = 6.28318531f * s.band * kappa * s.duration;
+    const float r_re[3] = {1.0f, 0.0f, -0.5f * th1 * th1};
+    const float r_im[3] = {0.0f, -th1, -th2};
+    float c[8];
+    for (int k = 0; k < 2 * s.n_knots; ++k) c[k] = w[k];
+    const int D = s.n_knots + s.ramp_order;
+    for (int j = 0; j < D; ++j) {
+      float wr = 0.0f, wi = 0.0f;
+      for (int k = 0; k < s.n_knots; ++k) {
+        const int r = j - k;
+        if (r < 0 || r > s.ramp_order || r > 2) continue;
+        wr += c[2 * k] * r_re[r] - c[2 * k + 1] * r_im[r];
+        wi += c[2 * k] * r_im[r] + c[2 * k + 1] * r_re[r];
+      }
+      w[2 * j] = wr;
+      w[2 * j + 1] = wi;
+    }
+  }
   const float f = xf - jf;
   L[0] = -f * (f - 1.0f) * (f - 2.0f) / 6.0f;
   L[1] = (f + 1.0f) * (f - 1.0f) * (f - 2.0f) / 2.0f;

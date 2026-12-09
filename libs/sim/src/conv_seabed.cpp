@@ -366,7 +366,8 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
   }
   for (int i = 0; i < kConvMaxKnots * kConvMaxKnots; ++i) params.minv[i] = static_cast<float>(s.minv[i]);
   params.n_knots = s.n_knots;
-  params.pad0 = 0;
+  params.ramp_order = s.ramp_order;
+  params.band = static_cast<float>(s.band);
   params.xf_lo = static_cast<float>((s.t_lo - s.start) * s.fu);
   params.xf_hi = static_cast<float>((s.t_hi - s.start) * s.fu);
   for (int x = 0; x < 3; ++x) params.v[x] = static_cast<float>(s.rx_vel[x]);
@@ -443,12 +444,12 @@ void conv_fft_float_host(float* data, float* scratch, std::int64_t n, std::int64
 
 void conv_seabed_template_samples(const ConvScalars& s, double kappa_bin, float* P) {
   const std::int64_t n_fft = s.n_fft;
-  const int K = s.n_knots;
+  const int K = conv_trains(s);
   std::fill(P, P + 2 * K * n_fft, 0.0f);
   const std::int64_t margin = conv_template_margin(s, kappa_bin);
   const auto j_hi = static_cast<std::int64_t>(std::floor(s.duration * s.fu)) + margin;
   for (std::int64_t j = -margin; j <= j_hi; ++j) {
-    double v[2 * kConvMaxKnots];
+    double v[2 * kConvMaxTrains];
     conv_template_value(s, kappa_bin, j, v);
     const std::int64_t at = ((j % n_fft) + n_fft) % n_fft;
     for (int k = 0; k < K; ++k) {
@@ -475,9 +476,7 @@ void conv_seabed_decimate_row(const ConvScalars& s, std::int64_t m, const float*
 
 void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
                                  std::complex<float>* out_complex, ConvStats* stats) {
-  // The Metal arithmetic (conv_seabed_float.hpp) has the sonar-43ov ramp: n_knots trains.
-  ConvScalars s = in.s;
-  s.ramp_order = 0;
+  const ConvScalars& s = in.s;   // sonar-jc0k: the float arithmetic has the second-order ramp too (n_knots + ramp_order trains)
   const std::int64_t M = in.n_elements();
   const std::int64_t n_fft = s.n_fft;
   std::vector<std::int64_t> kept, bins;
@@ -487,7 +486,7 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
   std::vector<ConvFloatElement> fe;
   std::vector<ConvFloatPoint> pts;
   conv_seabed_float_setup(bed, in, kept, bins, prep, fp, fe, pts);
-  const int K = s.n_knots;
+  const int K = conv_trains(s);
   // sonar-jc0k: everything after the pairs in float too, as the Metal path (conv_fft_float.hpp).
   std::vector<float> spec(static_cast<std::size_t>(2 * M * n_fft), 0.0f);
   std::vector<std::complex<float>> trains(static_cast<std::size_t>(K * M * n_fft));
@@ -504,7 +503,7 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
     std::fill(trains.begin(), trains.end(), std::complex<float>(0.0f, 0.0f));
     parallel_for_host(M, [&](std::int64_t m) {
       for (std::size_t o = o0; o < o1; ++o) {
-        float w[2 * kConvMaxKnots], L[4];
+        float w[2 * kConvMaxTrains], L[4];
         std::int64_t first = 0;
         if (!conv_float_pair(fp, pts[o], fe[static_cast<std::size_t>(m)], w, &first, L)) continue;
         ++counts[static_cast<std::size_t>(m)];
