@@ -15,6 +15,7 @@
 # is the base's (none typed: the energy rule, which the refracted tier applies as the image-source tier does).
 # Limits: the curved bounce paths reflect from a flat bed at 25 m (the refracted tier has no sloping bed); a
 # depth-only profile.
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 base: sas_auv_multipath
 name: sas_auv_multipath_realenv
 fidelity: refracted
