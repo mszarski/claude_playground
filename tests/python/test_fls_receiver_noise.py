@@ -41,9 +41,9 @@ LEFT_SILENT = {"point_grid_p4_2v"}          # targets lost with the pool's noise
 # left out under the earlier F/eta figure are retried with it (sonar-lhd7).
 # Still left without it at 36 dB (2026-12-09; causes in docs/tasks/VISUAL_REVIEW.md item 6): fls_170k_traffic and its
 # _realenv twin (awaiting the small-craft hull, sonar-ba7d: bow-on at 400 m the diffuse hull's echo spreads over about
-# 320 range resolutions and the closing boat was lost on one seed in five), fls_330k_3d_avoidance (being moved to the
-# multiscale detector, the owner's choice: the mean path reported a 13.0 dB far sidelobe of the 76.5 dB target).
-NO_SELF_NOISE = {"fls_170k_traffic", "fls_170k_traffic_realenv", "fls_330k_3d_avoidance"}   # the twins inherit their base's receiver by `base:` (sonar-umqd)
+# 320 range resolutions and the closing boat was lost on one seed in five). fls_330k_3d_avoidance takes it since its
+# deployment file moved to the multiscale detector (the owner's choice).
+NO_SELF_NOISE = {"fls_170k_traffic", "fls_170k_traffic_realenv"}   # the twins inherit their base's receiver by `base:` (sonar-umqd)
 
 
 @pytest.fixture(scope="module")
