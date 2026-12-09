@@ -24,7 +24,6 @@ import numpy as np
 from ..acoustics import NOMINAL_SOUND_SPEED
 
 
-@dataclass
 _OCC_KIND = {"sphere": 0, "box": 1, "capsule": 2}
 
 
@@ -59,6 +58,7 @@ def _visible_cpp(ok, sensor, pts, occluders, t_end):
     return rest
 
 
+@dataclass
 class Scene:
     positions: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # NED, m
     amplitudes: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=complex))

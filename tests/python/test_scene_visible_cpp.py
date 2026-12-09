@@ -47,7 +47,10 @@ def test_cpp_shadows_are_numpy_s(sensor, monkeypatch):
     got = sc.visible(sensor, pts)
     monkeypatch.setenv("GPUSONAR_SIM_ENGINE", "numpy")
     want = sc.visible(sensor, pts)
-    assert 0 < want.sum() < len(want)                          # some shadowed, some not
+    if sensor == (1.0, 62.0, 34.0):
+        assert not want.any()                                  # a sensor inside a box: every segment starts in it
+    else:
+        assert 0 < want.sum() < len(want)                      # some shadowed, some not
     assert np.array_equal(got, want)
 
 
