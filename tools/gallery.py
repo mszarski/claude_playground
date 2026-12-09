@@ -139,8 +139,11 @@ def object_levels(scene, power, to_pixel, median=None):
     """Mean image power over each labelled object's scatterers, in dB over the image median."""
     median = float(np.median(power)) if median is None else float(median)
     out = {}
-    for label, mask in scene.label_masks().items():
-        idx = [i for i in to_pixel(scene.positions[mask]) if i is not None]
+    groups = [(label, scene.positions[mask]) for label, mask in scene.label_masks().items()]
+    # The convolution seabeds (the SAS default since sonar-lnnh) keep their scatterers out of the point list.
+    groups += [(b.label, b.positions) for b in getattr(scene, "fast_beds", None) or []]
+    for label, pts in groups:
+        idx = [i for i in to_pixel(pts) if i is not None]
         if len(idx) < 3:
             continue
         out[label] = float(db(np.mean([power[i] for i in idx]), median))

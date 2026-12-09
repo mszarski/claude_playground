@@ -343,7 +343,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
                   per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
-                  target_pose_buffers=None, self_noise: dict | None = None) -> "core.PingRecord":
+                  target_pose_buffers=None, self_noise: dict | None = None,
+                  static_scatterers: str = "points") -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
@@ -541,6 +542,35 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             if aq is not None:
                 aq, ap = aq[keep], ap[keep]
         _timer.lap("beam_floor")
+        static_add = None
+        if static_scatterers == "convolution" and len(amp):
+            # Opt-in (sonar-lnnh, `synthesis.static_scatterers: convolution`): the still, monostatic kept paths go through
+            # the convolution synthesizer (sim/fast_seabed.py); the rest stay on the point kernel.
+            from . import fast_seabed
+            why = fast_seabed.static_unsupported(record, provider, coded=coded, accelerations=aq is not None,
+                                                 retarded=bool(tbufs))
+            if why is not None:
+                fast_seabed.log_once(("static", why), "synthesis.static_scatterers: convolution does not take %s; "
+                                     "every scatterer stays on the point kernel", why)
+            else:
+                still = np.ones(len(amp), dtype=bool) if vq is None else (~np.any(vq != 0.0, axis=1) & ~np.any(vp != 0.0, axis=1))
+                # Monostatic: the outbound and return points within STATIC_SAME_POINT_M (the pairing can round them
+                # apart in the last bits, differently in another frame; a test asking for exact equality split the paths
+                # between the two synthesizers by frame).
+                still &= np.max(np.abs(q - p), axis=1) <= fast_seabed.STATIC_SAME_POINT_M
+                if not still.all():
+                    moving = sorted({lab for lab, m in scene.label_masks().items()
+                                     if np.any(velocities[m] != 0.0)}) if len(velocities) == len(scene) else []
+                    fast_seabed.log_once(("static-moving", tuple(moving)), "synthesis.static_scatterers: %d moving or "
+                                         "bistatic paths (items %s) stay on the point kernel", int((~still).sum()),
+                                         ", ".join(moving) or "?")
+                if still.any():
+                    static_add = fast_seabed.add_static_paths(
+                        record, q[still], amp[still], absorption=absorption_table(sonar, env, absorption_model),
+                        spreading=spreading, engine=engine, backend=backend)
+                    q, p, amp = q[~still], p[~still], amp[~still]
+                    if vq is not None:
+                        vq, vp = vq[~still], vp[~still]
         accel_kw = {} if aq is None else {"q_accel": aq, "p_accel": ap}
         if record.transmit.waveform.type == core.WaveformType.Arbitrary:
             # A sampled pulse: the same kernel reading the envelope table of sim/waveform.py
@@ -570,6 +600,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
+    if transmit and len(scene) > 0 and static_add is not None:
+        pending = _overlap.prepared()                 # as the convolution seabed below (sonar-lnnh)
+        if pending is not None:
+            pending.append(lambda add=static_add: add)
+        else:
+            _overlap.add_series(record, static_add)
     if transmit and getattr(scene, "fast_beds", None):
         # `synthesis: convolution` seabeds (sim/fast_seabed.py, sonar-43ov): impulse trains and one convolution per element.
         from . import fast_seabed
@@ -578,14 +614,13 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
                                         rx_reference=record.rx_positions().mean(axis=0),
                                         absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                                        beam_floor_db=beam_floor_db)
+                                        beam_floor_db=beam_floor_db, engine=engine, backend=backend)
         if bed is not None:
             pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
             if pending is not None:
                 pending.append(lambda bed=bed: bed)
             else:
                 _overlap.add_series(record, bed)
-        _engine.ran("synthesis", "numpy")
         _timer.lap("fast_seabed")
     from .. import taps
     taps.sim_tap(record, "echoes")
@@ -1321,7 +1356,10 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         provider = basin.attach(provider, cfg["basin_reverberation"], seed=int(cfg.get("seed", 0)))
     _timer.run_lap("config_and_provider")
     rng = np.random.default_rng(int(cfg.get("seed", 0)))
-    scene = build_scene(cfg.get("scene", []), rng)
+    # The SAS default seabed (sonar-lnnh): a SAS scenario's seafloor items without `synthesis` take the convolution bed
+    # where it supports the scenario, the point bed otherwise (one log line why); every other mode is unchanged.
+    from .fast_seabed import resolve_defaults as _seabed_defaults
+    scene = build_scene(_seabed_defaults(cfg.get("scene", []), cfg, sonar, provider), rng)
     _timer.run_lap("scene_build")
     sources = None
     if cfg.get("sources"):
@@ -1393,6 +1431,12 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
                 )
             tbufs_map[int(k_idx)] = tb
         ping_kwargs["target_pose_buffers"] = tbufs_map
+    from .fast_seabed import static_default as _static_default
+    static_mode = _static_default(cfg, sonar)
+    if static_mode not in ("points", "convolution"):
+        raise ValueError(f"synthesis.static_scatterers: {static_mode!r}; one of points, convolution")
+    if static_mode != "points":                      # absent outside SAS mode: the calls are the ones made before
+        ping_kwargs["static_scatterers"] = static_mode
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed

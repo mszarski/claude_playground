@@ -13,6 +13,7 @@
 # sonar by its height (truth below; tests/python/test_multipath_scenes.py).
 # Placeholders: strengths; the sand is the table's medium_sand. Straight rays, isovelocity water, a flat sea surface
 # (coefficient -1).
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the image_source tier (one log line says so).
 name: sas_auv_multipath
 sonar: sas_auv
 fidelity: image_source

@@ -36,6 +36,12 @@ if(NOT SONAR_ENABLE_CUDA STREQUAL "OFF")
   include(CheckLanguage)
   check_language(CUDA)
   if(CMAKE_CUDA_COMPILER)
+    # sonar-lnnh: build device code for the job's GPUs (T4 sm_75, A100 sm_80, A10G sm_86, L4 sm_89; PTX of sm_89 for
+    # newer ones). Without it nvcc 12 builds sm_52 only and the driver JIT-compiles every kernel at the first launch of a
+    # process: the 6 to 7 s first CUDA ping. -DCMAKE_CUDA_ARCHITECTURES=... or CUDAARCHS overrides.
+    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
+      set(CMAKE_CUDA_ARCHITECTURES "75-real;80-real;86-real;89")
+    endif()
     enable_language(CUDA)
     set(CMAKE_CUDA_STANDARD 17)
     set(CMAKE_CUDA_STANDARD_REQUIRED ON)
