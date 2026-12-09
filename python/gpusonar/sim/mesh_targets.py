@@ -1300,6 +1300,9 @@ class MeshShape(Shape):
     sbr_subdivisions: int | None = None
     cast_shadow: bool = True
     roughness_rms_m: float = 0.0
+    edge_diffraction: bool = False
+    edge_min_dihedral_deg: float = 0.5
+    edge_element_m: float | None = None
 
     def __post_init__(self):
         if int(self.sbr_bounces) < 1:
@@ -1312,7 +1315,19 @@ class MeshShape(Shape):
                          if self.sbr_bounces >= 2 else None)
         self.n_po = self.mesh.n_faces
         self.n_sbr = 0 if self.sbr_mesh is None else self.sbr_mesh.n_faces
-        self.n = self.n_po + self.n_sbr
+        self.edges = None
+        self._edge_count_cache: dict = {}
+        if self.edge_diffraction:
+            from .edge_diffraction import mesh_edges
+            self.edges = mesh_edges(self.mesh, float(self.edge_min_dihedral_deg))
+            if self.edge_element_m is None:
+                raise ValueError("MeshShape: edge_diffraction needs edge_element_m (m; about a quarter of the "
+                                 "shortest wavelength, so the edge elements sum coherently)")
+            from .edge_diffraction import edge_element_counts
+            self.n_edge = int(edge_element_counts(self.edges, float(self.edge_element_m)).sum())
+        else:
+            self.n_edge = 0
+        self.n = self.n_po + self.n_edge + self.n_sbr
 
     def _roughness_factor(self, tx: np.ndarray, rx: np.ndarray, k: float) -> np.ndarray | float:
         """Coherent (specular) field factor of a facet with Gaussian height roughness of rms `roughness_rms_m`:
@@ -1329,8 +1344,41 @@ class MeshShape(Shape):
         kc = k * np.einsum("fc,fc->f", s_dir + r_dir, m.normals)
         return np.exp(-0.5 * (kc * self.roughness_rms_m) ** 2)
 
+    def _ga_btm_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                         engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Opt-in `edge_diffraction` (sonar-r6hk): geometric acoustics (each facet's specular image) plus first-order
+        edge diffraction by secondary edge sources (Svensson, Fred and Vanderkooy 1999, J. Acoust. Soc. Am. 106 (5),
+        2331-2344, eqs. (1)-(4), (21), (35), (36), `confirmed`; `sim/edge_diffraction.py`), in place of physical optics
+        for this mesh, so the edges are not counted twice. Returns n_faces image slots (the facet centroid and 0 where
+        a facet has no image) followed by the edge elements. NumPy only (the BVH shadow test may run in C++)."""
+        from .edge_diffraction import edge_sources, facet_images
+        m = self.mesh
+        pts = m.centroids.copy()
+        amp = np.zeros(m.n_faces, dtype=np.complex128)
+        ip, ia, ii = facet_images(m, tx, rx)
+        if len(ii) and self.self_shadow:
+            lift = 1.0e-6 * max(float(m.max_edge.max()), 1.0)
+            q = ip + lift * m.normals[ii] * np.sign(np.einsum("fc,fc->f", tx[None, :] - ip, m.normals[ii]))[:, None]
+            vis = ~(m.bvh.occluded(tx, q, ignore_face=ii, engine=engine) | m.bvh.occluded(rx, q, ignore_face=ii, engine=engine))
+            ip, ia, ii = ip[vis], ia[vis], ii[vis]
+        pts[ii] = ip
+        amp[ii] = ia
+        e_pts, e_amp, e_idx = edge_sources(self.edges, tx, rx, float(self.edge_element_m))
+        if len(e_idx) and self.self_shadow:
+            ed = self.edges
+            tw = ed.theta_w[e_idx]
+            bis = np.cos(0.5 * tw)[:, None] * ed.u1[e_idx] + np.sin(0.5 * tw)[:, None] * ed.n1[e_idx]
+            q = e_pts + 1.0e-5 * bis
+            live = np.nonzero(e_amp != 0.0)[0]
+            if len(live):
+                occ = m.bvh.occluded(tx, q[live], engine=engine) | m.bvh.occluded(rx, q[live], engine=engine)
+                e_amp[live[occ]] = 0.0
+        return np.vstack([pts, e_pts]), np.concatenate([amp, e_amp])
+
     def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
                      engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        if self.edge_diffraction:
+            return self._ga_btm_evaluate(tx, rx, k, engine=engine)
         pts, amp = self._po_evaluate_smooth(tx, rx, k, engine=engine)
         if self.roughness_rms_m > 0.0 and len(amp):
             amp = amp * self._roughness_factor(tx, rx, k)
@@ -1539,9 +1587,14 @@ class MeshShape(Shape):
         return np.vstack([po_pts, sbr_pts]), np.concatenate([po_amp, sbr_amp])
 
     def nominal(self):
-        if self.sbr_mesh is None:
-            return self.mesh.centroids.copy()
-        return np.vstack([self.mesh.centroids, self.sbr_mesh.centroids])
+        out = [self.mesh.centroids]
+        if self.edges is not None:
+            from .edge_diffraction import edge_element_counts
+            mid = 0.5 * (self.edges.p0 + self.edges.p1)
+            out.append(np.repeat(mid, edge_element_counts(self.edges, float(self.edge_element_m)), axis=0))
+        if self.sbr_mesh is not None:
+            out.append(self.sbr_mesh.centroids)
+        return np.vstack(out)
 
     def checks(self, tx, rx, k):
         if self.mesh.n_faces == 0:
@@ -1598,7 +1651,7 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
 
 
 MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
-_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "status", "note")
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "edge_diffraction", "status", "note")
 
 
 def mesh_materials() -> dict:
@@ -1666,6 +1719,15 @@ def mesh_roughness(item: dict) -> float:
     if mat is not None and mat.get("roughness_rms_m") is not None:
         return float(mat["roughness_rms_m"])
     return 0.0
+
+
+def mesh_edge_diffraction(item: dict) -> bool:
+    """Opt-in first-order edge diffraction of a mesh item (sonar-r6hk): its own `edge_diffraction`, else its
+    material's, else off."""
+    if item.get("edge_diffraction") is not None:
+        return bool(item["edge_diffraction"])
+    mat = mesh_material(item)
+    return bool(mat.get("edge_diffraction", False)) if mat is not None else False
 
 
 def _resolve_obj_path(src):

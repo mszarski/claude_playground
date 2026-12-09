@@ -15,6 +15,12 @@
 # mine casings at SAS/FLS frequencies (100 to 750 kHz). The values are the owner's placeholders of 2026-12-08:
 # about -20 dB for corroded steel and concrete, -25 dB for smooth casings, i.e. 7 and 2 dB above the -27 dB
 # Lambert seabed of the mesh scenes. Replace them with a measurement when one is available.
+# Checked against Urick, Principles of Underwater Sound, ch. 9, Table 9.3 (sonar-r6hk; docs/references/
+# target_strength_urick.md): the diffuse layer alone gives a Manta mine about -29 to -30 dB re 1 m (Urick's mines
+# off-beam: +9.2 to -25.8 dB re 1 m) and a hull -1 to -5 dB (ships off-beam: +14.2 dB re 1 m, "highly uncertain").
+# Table 9.3 is whole-target strength (glints and structure included), and the ship value would need mu above a
+# perfect Lambert surface's 1/pi (-5 dB), so it cannot set a diffuse strength; Bell and Linnett (1997) give objects
+# the seabed's law and no object values. The placeholders stay (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
 materials:
   corroded_steel:
     diffuse_mu_db: -20.0

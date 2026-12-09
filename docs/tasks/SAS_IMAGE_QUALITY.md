@@ -191,8 +191,8 @@ surface is curved, the cracked mine closed, and some variety of hulls. What got 
   terms) found no measured diffuse or Lambert backscatter strength of corroded steel, concrete or mine casings at 100
   to 750 kHz. The table `configs/materials/mesh_materials.yaml` holds the owner's placeholders, `ours, unconfirmed`:
   `corroded_steel` and `concrete` -20 dB, `smooth_casing` -25 dB.
-- **No edge-diffraction term.** No readable source was found for a first-order wedge diffraction coefficient in
-  time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
+- **No edge-diffraction term by default.** (Since added opt-in, section 9, from a source the owner supplied.) No
+  readable source was found at first for a first-order wedge diffraction coefficient in time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
   the mesh's real edges (where facets end, not between neighbours); the fringe (PTD/GTD) correction is not modelled.
 - **Facet roughness is opt-in only.** The coherent loss is sourced (below) but no roughness of these surfaces is:
   at 330 kHz 1 mm rms takes 33 dB from a normal-incidence glint, 0.3 mm takes 3 dB (`ours`, from the formula).
@@ -359,3 +359,106 @@ Changed: `tests/python/test_sas_image_quality.py` (its no-noise deck test now dr
 says), `tests/python/test_surface_frame.py` (`wreck_sas` thinned to 0.005 of its density, 25 per square metre: cost
 only; the bound is unchanged).
 
+## 9. Against Urick's target strengths, and the diffuse placeholders revisited (sonar-r6hk)
+
+Sources (owner's copies, reading notes): Urick, *Principles of Underwater Sound*, chapter 9, Tables 9.1 and 9.3
+(`docs/references/target_strength_urick.md`; edition not shown on the pages); Bell and Linnett (1997)
+(`docs/references/sidescan_simulation_bell_linnett_1997.md`). Every comparison number below is `ours`.
+
+What disagrees, worst first:
+
+1. **Our hulls at exact horizontal beam aspect are 35 to 51 dB above Urick's nominal ship value.** Physical optics
+   on a smooth hull side gives 59 to 75 dB re 1 m coherently at horizontal beam aspect (120 to 750 kHz), 49 to 65 dB
+   averaged over +-5 degrees of aspect, against +25 dB re 1 yd (+24.2 re 1 m, "highly uncertain") for surface ships
+   at beam (Table 9.3). The side of a smooth mesh acts as a large plate; a real hull is plated, dented, fouled and
+   framed. The shipped scenes never look at a hull horizontally (the sonars are 4 to 16 m above the bed), so their
+   in-scene levels are lower (FLS 15.5 to 18.1 dB, harbour 3.4 dB, SAS 2.8 to 3.0 dB, section 7) and within or below
+   the nominal range; but any scene with horizontal incidence on a hull would be implausible. The opt-in facet
+   roughness reduces exactly this (1 mm rms takes 33 dB from a normal-incidence glint at 330 kHz); no roughness value
+   has a source.
+2. **The diffuse layer is 3 to 5 dB below Urick's lowest mine value, and 16 to 19 dB below the ships' off-beam
+   value.** Its expected target strength (mu x sum of lit area x cos^2, shadowing ignored): mines -28.8 to -30.4 dB
+   re 1 m (horizontal and 20 degrees grazing) against Urick's mines off-beam +10 to -25 dB re 1 yd (+9.2 to -25.8 re
+   1 m); hulls -1.3 to -4.7 dB against ships off-beam +15 re 1 yd (+14.2 re 1 m).
+3. **Our Manta mines at horizontal incidence are below Urick's whole mine range** (-36 to -51 dB re 1 m from physical
+   optics): a truncated cone's sloping casing has no specular normal in the horizontal plane, while Table 9.3's mines
+   are "quasi-cylindrical" (p. 315) with a beam-aspect glint of +10 dB re 1 yd. Different shapes; not a fault of the
+   model, but the Manta is not Urick's mine. In-scene (seen from above) the mines' levels are -20 to -4 dB re 1 m
+   (section 7), inside Urick's off-beam range.
+
+The physical-optics model itself agrees with Table 9.1 (`tests/python/test_mesh_urick_forms.py`, both engines, 100
+kHz, far field; measured error, then the test's bound): rectangular plate normal and at 0.5 to 9.8 degrees 0.00 dB
+(0.05); circular plate normal and at 0.5 to 4 degrees 0.0001 dB (0.05); large sphere a^2/4 at three directions,
+81,920 facets, -0.09 to +0.05 dB (0.25; 20,480 facets were 0.5 dB low on axis); ellipsoid (bc/2a)^2 along two axes
++0.09 and -0.12 dB (0.3); finite cylinder aL^2/2lambda at broadside and three roll angles, sagitta lambda/512, -0.17
+to +0.15 dB (0.3; coarser tessellation errs by up to 0.5 dB) and off broadside with (sin beta / beta)^2 cos^2 theta
+within 0.5 dB; triangular corner reflector L^4 / 3 lambda^2 on axis (three-bounce SBR) -0.18 dB (0.3). Forms outside
+physical optics (ka << 1), infinite forms, aspect averages and the conical tip are not tested (the test's docstring).
+
+**The diffuse placeholders: kept, not moved.** Neither source gives a diffuse strength for a man-made surface:
+Urick's Table 9.3 gives whole-target values (specular and structure included; mines off-beam a 35 dB range; ships
+"highly uncertain"), and Bell and Linnett give objects the seabed's Jackson law through their facet normals, with no
+object values. A target-strength budget does not fix one either: matching the diffuse layer alone to the bottom of
+Urick's mine off-beam range would need mu about -21 dB for a casing (+4 dB on the placeholder), and matching the ships'
+off-beam +14 dB re 1 m would need mu about -4 dB for corroded steel, above a perfectly diffuse (Lambert) surface's
+1/pi (-5 dB), so the ship value cannot be a diffuse-only value. The table keeps -20 / -20 / -25 dB as
+`ours, unconfirmed`, now with this check stated in `configs/materials/mesh_materials.yaml`. No default moved.
+
+## 10. Opt-in edge diffraction (Svensson, Fred and Vanderkooy 1999; sonar-r6hk)
+
+Source: `docs/references/edge_diffraction_svensson_1999.md`. Code: `python/gpusonar/sim/edge_diffraction.py`, the
+`edge_diffraction` mode of `MeshShape`; tests `tests/python/test_edge_diffraction.py`. Off by default: no shipped record
+moves. What is missing or worse, first:
+
+- **First order only.** Edge-to-edge diffraction ([SFV99] eq. (37)) is not built; the paper needs it for plates at
+  large receiver angles and for thick plates. No elastic faces: the wedges are rigid; the faces' `reflection` scales
+  the edge term (`ours`).
+- **It replaces physical optics, it does not add to it.** The paper's field is geometric acoustics plus edge
+  diffraction; physical optics already carries a (Kirchhoff) edge contribution, so adding the edge term to it would
+  count the edges twice. With the option on, a mesh returns each facet's specular image (1 / (m + l)) plus its
+  edges' secondary sources; SBR bounces (second order) stay as they were.
+- **NumPy only** for the edge kernel (the shadow test of images and edge elements uses the mesh BVH, C++ when built):
+  a note for the C++ parity agent.
+- **Cost:** about a quarter-wavelength element (`edge_element_m`) plus 2 x 31 graded elements per edge. The 18 m
+  hull at 120 kHz (9279 facets, edges above 0.5 degrees of dihedral) is 1.14 million edge points against 19,876 PO
+  points (57 times), 3.7 s a ping on one core; the Manta mine at 330 kHz 76,581 against 15,544 (0.1 s a ping).
+
+Validation (`ours`, both mesh engines for the mesh mode):
+
+- **Rigid disc on axis against [SFV99] eq. (47) and Table I** (radius 1 m, 720-gon, its open boundary as edges):
+  -1.2377 / -1.2936 / -1.2487 / -1.1729 / -1.0940 at heights 1.1 / 1.5 / 3 / 5 / 10 m, normalized to the specular
+  reflection: equal to eq. (47) to four digits and -1.37 to -0.10 % from the paper's T-matrix reference, the same
+  errors the paper prints for eq. (47) (Table I is reproduced; the paper bounds them by 2.3 %).
+- **Against the Biot-Tolstoy impulse response eq. (1)** (the paper's Fig. 5(a) geometry, thin plate and a 90-degree
+  solid corner, 0.2 to 10 kHz): within 0.0084 dB and 0.012 degrees (an implementation check).
+- **Reciprocity** (source and receiver swapped, a box): equal to 1e-9; the two branches either side of the apex
+  equal within 2 % ([SFV99] eq. (20)).
+- **Continuity across the reflection boundary** of a half-plane (geometric reflection plus edge, 0.3 degrees either
+  side): the jump is below 5 % of the reflection's amplitude, where geometric acoustics alone jumps by 100 %.
+- **Plates in the far field:** a box's top face at normal incidence gives (A / lambda)^2 of Urick Table 9.1 within
+  0.1 dB (the image of the infinite plane, R / 2, and the four edges cancel); a 0.5 m x 0.3 m plate at 0.5 and 1.2
+  degrees off normal equals the physical-optics form within 0.3 dB. Further off specular the two models part:
+  +0.02 dB at 3.9 degrees, +0.17 dB at 9.8 degrees (plate); +3 to +10 dB and -5 dB on a cylinder and a box at larger
+  angles. No citable reference value there (the paper's plate example, Fig. 12, is a figure); physical optics is the
+  approximation the paper calls wrong off specular, first-order diffraction the one that misses higher orders.
+
+Effect on two scenes with the option on (`ours`; one CPU core; the item alone, monostatic; level = coherent echo,
+referred to the target's centre, dB re 1 m, mean over the track positions; spread = its standard deviation; body =
+share of the target's 10 cm ground cells whose coherent sum exceeds the bare seabed's mean in a cell; these coherent
+metrics differ from section 7's incoherent ones, so the numbers are not comparable with that table):
+
+| scene / item | model | level (dB) | spread (dB) | body |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_mesh_shipwreck` fore mine (9 positions) | PO, no diffuse | -16.0 | 9.5 | 0.22 |
+| | GA + edges, no diffuse | -15.5 | 9.0 | 0.07 |
+| | PO + diffuse (shipped) | -14.7 | 8.7 | 0.47 |
+| | GA + edges + diffuse | -14.5 | 8.6 | 0.43 |
+| `fls_120k_mesh_shipwreck` hull (3 positions) | PO, no diffuse | 21.5 | 1.1 | 0.15 |
+| | GA + edges, no diffuse | 21.5 | 1.0 | 0.12 |
+| | PO + diffuse (shipped) | 21.3 | 1.1 | 0.59 |
+| | GA + edges + diffuse | 21.3 | 1.0 | 0.61 |
+
+Worst first: the specular part's body falls (mine 0.22 -> 0.07, hull 0.15 -> 0.12): the edge sources concentrate the
+off-specular return on the edges, where physical optics spread it over the facets. The echo level moves by at most
+0.5 dB; with the diffuse layer the body barely changes (0.47 -> 0.43, 0.59 -> 0.61). The option does not fix the
+look of the images; the diffuse layer does that.
