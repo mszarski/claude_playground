@@ -236,6 +236,9 @@ Anyone reading the reference books/papers alongside the code **must not "fix" th
   mu compares one to one: `corroded_steel` and `concrete` -20 dB lie inside the rock bracket (7 to 50 degrees, 100
   kHz); `smooth_casing` -25 dB lies below all rock. Rock is not steel, concrete or a wreck: the placeholders stay
   `ours, unconfirmed` (`docs/tasks/SAS_IMAGE_QUALITY.md` section 14).
+  Blondel, *The Handbook of Sidescan Sonar* (2009, read in the relevant chapters, `docs/references/sidescan_handbook_blondel_2009.md`)
+  gives no target strength, diffuse or roughness value of any man-made surface and no shadow depth: wrecks and pipes are
+  "highly reflective", mines at 500 kHz are found mostly by their shadows (pp. 202, 211-220), qualitative only.
 - **Planning target classes (`configs/builds/targets/reference_classes.yaml`, `unconfirmed` / `ours`):** Every target strength, depth band, and speed range in `reference_classes.yaml` is explicitly marked `status: assumed` (`unconfirmed` placeholder awaiting owner question Q7):
   - `ship`: `TS = 25.0 dB`, `depth_m: [2.0, 6.0]`, `speed_m_s: [0.0, 6.0]`;
   - `xl_auv` (`10 m x 2 m` illustrative cylinder): `TS = [5.0, 22.0] dB`, `depth_m: [20.0, 200.0]`, `speed_m_s: [1.0, 4.0]`;

@@ -877,3 +877,41 @@ on the three FLS wrecks (16 to 18 dB, carried by specular facets and SBR), about
 dB, about half of it diffuse by section 13) and about +2.0 dB on the harbour hull (3.4 dB, of which 1.2 dB specular)
 (ours, estimate from those tables, power sums). Not proposed: rock is not steel, and -20 dB already sits
 in the rock bracket. `smooth_casing` (-25 dB) has no source either way.
+
+**Added: Blondel, *The Handbook of Sidescan Sonar* (2009), read in the relevant chapters** (owner's copy, copyrighted;
+`docs/references/sidescan_handbook_blondel_2009.md`; replaces the cover-only note of section 13). What it supports and
+does not, worst first (every comparison `ours`):
+
+1. **No number for the mesh diffuse placeholders or hull roughness.** Ch. 9 (pp. 201-222) describes pipelines as of
+   "high acoustic reflectivity", concrete blocks as looking "like the rocks" of Sec. 8.3, wrecks by their "reflective
+   pixels" and shadows, a scour "halo" of enhanced backscatter, and fishing nets snagged on a 25-year-old wreck as
+   "fuzzy, bright structures" (p. 215); none has a level, and fouling or corrosion is never quantified. The -20 / -20 /
+   -25 dB values and the Schultz roughness conditions stay as they were (`ours, unconfirmed`; opt-in).
+2. **No shadow depth or contrast in dB, so nothing to hold us over until the owner's real image.** The book prints only
+   grey-level statistics of one TOBI image (8-bit, D = 197, C = 0.64, mean 122, median 116, s.d. 52; p. 70, Eqs.
+   (4.4)-(4.5)), which cannot be turned into dB without the display mapping, and a calibrated 9 to 14.4 dB contrast of
+   absorbing oil patches against sand at 455 kHz (p. 216, via secondary), which is not a shadow. For the mines it says
+   only that at 500 kHz they are "detected mostly from [their] shadow" (pp. 219-220): a shadow that must be clearly
+   darker than the bed, no level given. The shadows of the shipped scenes (6 to 36 dB under the scene,
+   `docs/tasks/VISUAL_REVIEW.md` item 6, and section 11) are neither supported nor contradicted.
+3. **Self-noise: the book cannot speak to the owner's flat 36 dB.** It defines self-noise as "the internal noise of the
+   receiver and the noise of any attached amplifier electronics" and names sensitivity and source level as calibration
+   quantities (pp. 20-22), and gives no level, sensitivity, noise figure or system noise for any sonar. It neither
+   supports nor contradicts 36 dB re 1 uPa^2/Hz; Butler (2018) and Chen et al. (2019) above remain the only sources.
+4. **Seabed backscatter rows: nothing to compare.** No table of strength against grazing angle or frequency; the only
+   curve (Fig. 2.7, after Briggs et al. 2002) names no site, sediment or frequency in its caption. The Jackson-model
+   rows keep their sources (`docs/references/jackson_richardson_2007/`).
+5. **What it does support (qualitative).** Shadows in real images are filled by sea-surface multipath (bright lines at
+   about the water depth, repeated targets: pp. 74-75, 228-231), sidelobes (p. 19), sub-surface and volume returns
+   (p. 228) and noise from rain, other instruments and ships (pp. 227, 236): the same list as section 8 item 2, which
+   our free-field scenes model only in part (noise, sidelobes). Absorption: the book's 0.95 dB/km at 10 kHz and 124 dB/km
+   at 500 kHz "for an average depth of 100 m" (p. 12) equal the tree's Francois-Garrison at 10 C, 35 psu, 100 m, pH 8
+   (0.95 and 123.7). Systems near our bands (Table 2.1, p. 33): DSL-120 at 120 kHz, Klein 3000 at 132 and 445 kHz,
+   Klein 5500 at 455 kHz with 0.1 m resolution (p. 23), Imagenex 881A from 280 kHz to 1.1 MHz (p. 24); beams about 0.1
+   deg horizontal and 40 to 60 deg vertical (p. 20); pulses 0.1 to 10 ms (p. 9); SAS 10 to 15 cm to 300 m (p. 26).
+   Display conventions (white = strong, 8- or 16-bit, TVG/AVG, slant range to ground range, speckle as Gaussian or gamma
+   local statistics; pp. 62-73) match what the gallery does; the book's images are uncalibrated relative levels and
+   cannot calibrate our dB-re-seabed-mean figures.
+
+**Proposals from the book: none.** No value it prints would move a default; the before -> after proposals above (self-noise
+A/B, the diffuse -16 dB option) are unchanged by it.
