@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "sonar/core/platform.hpp"
+#include "sonar/sim/conv_seabed_float.hpp"
 #include "sonar/sim/occluders.hpp"
 
 namespace sonar::sim {
@@ -114,6 +115,28 @@ void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vec
 
 /// Stage 4's pulse spectra of one bin on the host: P [n_fft] and P1 [n_fft].
 void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P, std::complex<double>* P1);
+
+/// Stage 5 of one element on the host: the inverse FFT of its spectrum `spec` [n_fft] (in place), decimation and the
+/// carrier (real records) into row m of the output.
+void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<double>* spec, float* out_real,
+                            std::complex<float>* out_complex);
+
+/// Stage 4 of one bin on the host from trains made elsewhere (Metal): trains [2, M, n_fft] (mid-band, then the
+/// difference), their FFTs times the bin's spectra P, P1 added into spec [M, n_fft].
+void conv_seabed_add_bin_host(const ConvScalars& s, std::int64_t M, const std::complex<float>* trains,
+                              const std::complex<double>* P, const std::complex<double>* P1, std::complex<double>* spec);
+
+/// The single-precision set-up of the Metal kernel (conv_seabed_float.hpp) from stages 1 and 2: the parameters, the
+/// elements and one point a kept point (its bin's kappa taken off).
+void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const std::vector<std::int64_t>& kept,
+                             const std::vector<std::int64_t>& bins, const std::vector<ConvPointPrep>& prep,
+                             ConvFloatParams& params, std::vector<ConvFloatElement>& elements,
+                             std::vector<ConvFloatPoint>& points);
+
+/// The Metal path's arithmetic on the host (the pairs in single precision, conv_float_pair; the rest as the host
+/// path): how the Metal kernel's numbers are checked without Apple hardware.
+void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
+                                 std::complex<float>* out_complex, ConvStats* stats);
 
 #if SONAR_HAVE_CUDA
 /// The bed kept on a CUDA device across pings (conv_seabed_cuda.cu); released with the last reference.

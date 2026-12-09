@@ -120,3 +120,53 @@ def test_the_host_switch_and_the_backend_choice():
             del os.environ["GPUSONAR_CONVBED_BACKEND"]
         else:
             os.environ["GPUSONAR_CONVBED_BACKEND"] = old
+
+
+FLOAT_BOUND = 1e-4
+
+
+def test_the_metal_kernel_s_single_precision_pairs_on_the_host():
+    # The Metal path's pairs in float with relative delays (libs/sim/include/sonar/sim/conv_seabed_float.hpp, the
+    # arithmetic of conv_seabed_metal.metal) against the double host path, run on the host: the record within
+    # FLOAT_BOUND of its peak (ours: float rounding of the weights and of the small delay differences; printed).
+    occ = [("sphere", np.array([2.0, 49.0, 39.5]), 0.5)]
+    cfg = _cfg(200.0, pings=2, x_range=(-6.0, 10.0))
+    scene = build_scene(copy.deepcopy(cfg["scene"]), np.random.default_rng(0))
+    scene.occluders.extend(occ)
+    records = simulator.run_scenario(copy.deepcopy(cfg), engine="numpy").records
+    orig = fast_seabed.cpp_scalars
+    worst = 0.0
+    for rec in records:
+        kw = dict(tx_position=np.array(rec.tx_position()), rx_reference=rec.rx_positions().mean(axis=0),
+                  absorption=(300.0e+3, 360.0e+3, list(np.linspace(0.07, 0.11, 16))), beam_floor_db=-30.0,
+                  engine="cpp", backend=core.Backend.Host)
+        prov = simulator.make_provider("free_field", 1500.0)
+        sd, sf = {}, {}
+        a = fast_seabed.add_fast_beds(rec, scene, prov, stats=sd, **kw)
+
+        def with_float(*args, **kwargs):
+            sc, e, p = orig(*args, **kwargs)
+            sc["float_pairs"] = 1
+            return sc, e, p
+        fast_seabed.cpp_scalars = with_float
+        try:
+            b = fast_seabed.add_fast_beds(rec, scene, prov, stats=sf, **kw)
+        finally:
+            fast_seabed.cpp_scalars = orig
+        assert sd["kept"] == sf["kept"] and abs(sd["pairs"] - sf["pairs"]) <= 1e-4 * sd["pairs"]
+        peak = float(np.max(np.abs(a)))
+        worst = max(worst, float(np.max(np.abs(a - b))) / peak)
+    print(f"CONVCPP float pairs (Metal arithmetic): max |float - double| / peak = {worst:.3g} (bound {FLOAT_BOUND:g})")
+    assert worst <= FLOAT_BOUND
+
+
+def test_the_float_structs_are_the_metal_structs_field_for_field():
+    # conv_seabed_float.hpp's ConvFloat* (compiled and tested here) against conv_seabed_metal.mm's and .metal's Metal*
+    # (test_metal_backend.py holds the .mm against the .metal).
+    from pathlib import Path
+    from test_metal_backend import _parse_all_structs
+    root = Path(__file__).resolve().parents[2]
+    host = _parse_all_structs((root / "libs/sim/include/sonar/sim/conv_seabed_float.hpp").read_text(encoding="utf-8"))
+    mm = _parse_all_structs((root / "libs/sim/src/conv_seabed_metal.mm").read_text(encoding="utf-8"))
+    for name in ("Params", "Element", "Point"):
+        assert host["ConvFloat" + name] == mm["MetalConv" + name], name

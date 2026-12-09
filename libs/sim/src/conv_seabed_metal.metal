@@ -1,0 +1,160 @@
+// Metal 3 kernel of the convolution seabed's pairs (sonar-lnnh): one thread a (kept point, element) pair of one
+// time-compression bin, its four cubic Lagrange weights added into the two impulse trains with float atomics. Metal has
+// no double, so the arithmetic is libs/sim/include/sonar/sim/conv_seabed_float.hpp `conv_float_pair` (relative delays:
+// the host keeps each point's arrival at the array centre in double; the device adds the element's small difference),
+// compiled and tested on the host as `conv_seabed_ping_float_host` (tests/python/test_conv_seabed_cpp.py: 3.2e-6 of the
+// peak against the double path). The cull, the preparation, the pulse spectra and the FFTs are host C++ on unified
+// memory (conv_seabed_metal.mm). Float atomics: the sum order varies run to run (float rounding, about 1e-7 of the local
+// level). Written to the same interface as the CUDA path; never compiled or run on Apple hardware.
+#include <metal_stdlib>
+#include "sonar/core/ds_float.hpp"
+
+using namespace metal;
+using namespace sonar;
+
+struct MetalConvParams {
+  long n_fft;
+  long M;
+  long count;
+  long offset;
+  float c;
+  float fc;
+  float fu;
+  float f_mid;
+  float duration;
+  float ratio0;
+  float ratio1;
+  float alpha0;
+  float alpha1;
+  float xf_lo;
+  float xf_hi;
+  float v[3];
+  int spreading;
+  int passes;
+};
+
+struct MetalConvElement {
+  float d[3];
+  float axes[9];
+  float bw_az;
+  float bw_el;
+  int has_az;
+  int has_el;
+};
+
+struct MetalConvPoint {
+  float p[3];
+  float r_ref;
+  float t0;
+  float frac0;
+  float xfrac0;
+  float r_o;
+  float kappa_rel;
+  float a0re;
+  float a0im;
+  float a1re;
+  float a1im;
+  float pad0;
+  long j_base;
+};
+
+inline float conv_metal_sinc(float x) {
+  if (x == 0.0f) return 1.0f;
+  const float a = 3.14159265f * x;
+  return sin(a) / a;
+}
+
+inline float conv_metal_directivity(device const MetalConvElement& e, float ux, float uy, float uz, float ratio) {
+  if (e.has_az == 0 && e.has_el == 0) return 1.0f;
+  if (!(ux * e.axes[0] + uy * e.axes[1] + uz * e.axes[2] > 0.0f)) return 0.0f;
+  float g = 1.0f;
+  if (e.has_az != 0) g *= conv_metal_sinc(0.886f * ratio * (ux * e.axes[3] + uy * e.axes[4] + uz * e.axes[5]) / e.bw_az);
+  if (e.has_el != 0) g *= conv_metal_sinc(0.886f * ratio * (ux * e.axes[6] + uy * e.axes[7] + uz * e.axes[8]) / e.bw_el);
+  return g;
+}
+
+inline void conv_metal_add(device atomic_float* trains, long at, float re, float im) {
+  atomic_fetch_add_explicit(&trains[2 * at], re, memory_order_relaxed);
+  atomic_fetch_add_explicit(&trains[2 * at + 1], im, memory_order_relaxed);
+}
+
+kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
+                                     device const MetalConvPoint* points [[buffer(1)]],
+                                     device const MetalConvElement* elements [[buffer(2)]],
+                                     device atomic_float* trains [[buffer(3)]],
+                                     device atomic_uint* n_ok [[buffer(4)]],
+                                     uint gid [[thread_position_in_grid]]) {
+  const long idx = static_cast<long>(gid);
+  if (idx >= s.count * s.M) return;
+  const long k = idx / s.M;
+  const long m = idx % s.M;
+  device const MetalConvPoint& q = points[k];
+  device const MetalConvElement& e = elements[m];
+  float eps = 0.0f;
+  float rbmr = 0.0f;
+  for (int pass = 0; pass < s.passes; ++pass) {
+    const float tt = q.t0 + eps;
+    const float dx = e.d[0] + s.v[0] * tt;
+    const float dy = e.d[1] + s.v[1] * tt;
+    const float dz = e.d[2] + s.v[2] * tt;
+    const float wx = q.p[0] - dx;
+    const float wy = q.p[1] - dy;
+    const float wz = q.p[2] - dz;
+    const float rb = sqrt(wx * wx + wy * wy + wz * wz);
+    rbmr = ((dx * dx + dy * dy + dz * dz) - 2.0f * (q.p[0] * dx + q.p[1] * dy + q.p[2] * dz)) / (rb + q.r_ref);
+    eps = rbmr / s.c;
+  }
+  const float xf = q.xfrac0 + s.fu * eps;
+  const float jf = floor(xf);
+  const float x_abs = static_cast<float>(q.j_base) + xf;
+  if (!(x_abs >= s.xf_lo && x_abs <= s.xf_hi)) return;
+  const float tt = q.t0 + eps;
+  const float wx = q.p[0] - (e.d[0] + s.v[0] * tt);
+  const float wy = q.p[1] - (e.d[1] + s.v[1] * tt);
+  const float wz = q.p[2] - (e.d[2] + s.v[2] * tt);
+  const float rw = sqrt(wx * wx + wy * wy + wz * wz);
+  const float ux = wx / rw;
+  const float uy = wy / rw;
+  const float uz = wz / rw;
+  const float rb = q.r_ref + rbmr;
+  const float d0 = conv_metal_directivity(e, ux, uy, uz, s.ratio0);
+  const float d1 = conv_metal_directivity(e, ux, uy, uz, s.ratio1);
+  const float path = q.r_o + rb;
+  const float spread = s.spreading != 0 ? 1.0f / (q.r_o * rb) : 1.0f;
+  float cyc = q.frac0 + s.fc * eps;
+  cyc = cyc - floor(cyc);
+  const float ph = -6.28318531f * cyc;
+  const float cr = cos(ph);
+  const float ci = sin(ph);
+  const float ln10_20 = 0.115129255f;
+  const float g0 = d0 * exp(-s.alpha0 * path * ln10_20) * spread;
+  const float g1 = d1 * exp(-s.alpha1 * path * ln10_20) * spread;
+  const float e0r = q.a0re * g0;
+  const float e0i = q.a0im * g0;
+  const float e1r = q.a1re * g1;
+  const float e1i = q.a1im * g1;
+  const float e0re = e0r * cr - e0i * ci;
+  const float e0im = e0r * ci + e0i * cr;
+  const float e1re = e1r * cr - e1i * ci;
+  const float e1im = e1r * ci + e1i * cr;
+  const float mr = 0.5f * (e0re + e1re);
+  const float mi = 0.5f * (e0im + e1im);
+  const float kappa = q.kappa_rel - (s.v[0] * ux + s.v[1] * uy + s.v[2] * uz) / s.c;
+  const float ramp = -6.28318531f * s.f_mid * kappa * s.duration;
+  const float dre = e1re - e0re - mi * ramp;
+  const float dim = e1im - e0im + mr * ramp;
+  const float f = xf - jf;
+  float L[4];
+  L[0] = -f * (f - 1.0f) * (f - 2.0f) / 6.0f;
+  L[1] = (f + 1.0f) * (f - 1.0f) * (f - 2.0f) / 2.0f;
+  L[2] = -(f + 1.0f) * f * (f - 2.0f) / 2.0f;
+  L[3] = (f + 1.0f) * f * (f - 1.0f) / 6.0f;
+  atomic_fetch_add_explicit(&n_ok[m], 1u, memory_order_relaxed);
+  const long first = q.j_base + static_cast<long>(jf) + s.offset - 1;
+  for (int t = 0; t < 4; ++t) {
+    const long j = first + t;
+    if (j < 0 || j >= s.n_fft) continue;
+    conv_metal_add(trains, m * s.n_fft + j, mr * L[t], mi * L[t]);
+    conv_metal_add(trains, (s.M + m) * s.n_fft + j, dre * L[t], dim * L[t]);
+  }
+}

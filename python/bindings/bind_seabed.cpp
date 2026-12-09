@@ -301,6 +301,8 @@ void bind_seabed(py::module_& m) {
               if (hidden->size() != self.bed.size()) throw std::invalid_argument("sim_conv_seabed: hidden [P]");
               in.hidden.assign(hidden->data(), hidden->data() + hidden->size());
             }
+            // Test hook: the Metal path's single-precision pairs, run on the host (conv_seabed_float.hpp).
+            const bool emulate_float = sc.contains("float_pairs") && num(sc, "float_pairs") != 0.0;
             const bool cplx = s.baseband != 0;
             py::array out = cplx ? py::array(py::array_t<std::complex<float>>({M, static_cast<py::ssize_t>(s.n)}))
                                  : py::array(py::array_t<float>({M, static_cast<py::ssize_t>(s.n)}));
@@ -309,7 +311,9 @@ void bind_seabed(py::module_& m) {
             ss::ConvStats st;
             {
               py::gil_scoped_release release;
-              if (backend == Backend::Host) {
+              if (backend == Backend::Host && emulate_float) {
+                ss::conv_seabed_ping_float_host(self.bed, in, out_r, out_c, &st);
+              } else if (backend == Backend::Host) {
                 ss::conv_seabed_ping_host(self.bed, in, out_r, out_c, &st);
               } else if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA

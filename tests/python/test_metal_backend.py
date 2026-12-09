@@ -216,6 +216,7 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
     shader_pairs = [
         ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", False),
         ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm", True),
+        ("libs/sim/src/conv_seabed_metal.metal", "libs/sim/src/conv_seabed_metal.mm", True),
         ("libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm", False),
         ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", False),
         ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm", False),
@@ -524,6 +525,7 @@ def test_metal_float32_hfm_stepping_error_at_each_interval(fs):
 _ALL_METAL_PAIRS = [
     ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm"),
     ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm"),
+    ("libs/sim/src/conv_seabed_metal.metal", "libs/sim/src/conv_seabed_metal.mm"),
     ("libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm"),
     ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm"),
     ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm"),

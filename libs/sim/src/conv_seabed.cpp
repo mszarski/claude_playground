@@ -178,6 +178,44 @@ void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::com
   pocketfft::c2c(shape, stride, stride, {0}, true, P1, P1, 1.0);
 }
 
+void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<double>* spec, float* out_real,
+                            std::complex<float>* out_complex) {
+  const pocketfft::shape_t shape{static_cast<std::size_t>(s.n_fft)};
+  const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
+  pocketfft::c2c(shape, stride, stride, {0}, false, spec, spec, 1.0 / static_cast<double>(s.n_fft));
+  for (std::int64_t i = 0; i < s.n; ++i) {
+    const Cd v = spec[s.offset + i * s.U];
+    if (s.baseband) {
+      out_complex[m * s.n + i] = std::complex<float>(static_cast<float>(v.real()), static_cast<float>(v.imag()));
+    } else {
+      const double ang = kConvTwoPi * s.fc * (s.start + static_cast<double>(i) / s.fs);
+      out_real[m * s.n + i] = static_cast<float>(v.real() * std::cos(ang) - v.imag() * std::sin(ang));
+    }
+  }
+}
+
+void conv_seabed_add_bin_host(const ConvScalars& s, std::int64_t M, const std::complex<float>* trains,
+                              const std::complex<double>* P, const std::complex<double>* P1, std::complex<double>* spec) {
+  const std::int64_t n_fft = s.n_fft;
+  const pocketfft::shape_t shape{static_cast<std::size_t>(n_fft)};
+  const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
+  parallel_for_host(M, [&](std::int64_t m) {
+    std::vector<Cd> hm(static_cast<std::size_t>(n_fft)), hd(static_cast<std::size_t>(n_fft));
+    const std::complex<float>* tm = trains + m * n_fft;
+    const std::complex<float>* td = trains + (M + m) * n_fft;
+    for (std::int64_t j = 0; j < n_fft; ++j) {
+      hm[static_cast<std::size_t>(j)] = Cd(tm[j].real(), tm[j].imag());
+      hd[static_cast<std::size_t>(j)] = Cd(td[j].real(), td[j].imag());
+    }
+    pocketfft::c2c(shape, stride, stride, {0}, true, hm.data(), hm.data(), 1.0);
+    pocketfft::c2c(shape, stride, stride, {0}, true, hd.data(), hd.data(), 1.0);
+    Cd* row = spec + m * n_fft;
+    for (std::int64_t j = 0; j < n_fft; ++j) {
+      row[j] += hm[static_cast<std::size_t>(j)] * P[j] + hd[static_cast<std::size_t>(j)] * P1[j];
+    }
+  });
+}
+
 void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* out_real, std::complex<float>* out_complex,
                            ConvStats* stats) {
   const ConvScalars& s = in.s;
@@ -246,22 +284,132 @@ void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* o
       }
     }
     counts[static_cast<std::size_t>(m)] = n_ok;
-    pocketfft::c2c(shape, stride, stride, {0}, false, spec.data(), spec.data(), 1.0 / static_cast<double>(n_fft));
-    for (std::int64_t i = 0; i < s.n; ++i) {
-      const Cd v = spec[static_cast<std::size_t>(s.offset + i * s.U)];
-      if (s.baseband) {
-        out_complex[m * s.n + i] = std::complex<float>(static_cast<float>(v.real()), static_cast<float>(v.imag()));
-      } else {
-        const double ang = kConvTwoPi * s.fc * (s.start + static_cast<double>(i) / s.fs);
-        out_real[m * s.n + i] = static_cast<float>(v.real() * std::cos(ang) - v.imag() * std::sin(ang));
-      }
-    }
+    conv_seabed_finish_row(s, m, spec.data(), out_real, out_complex);
   });
   if (stats != nullptr) {
     stats->points += bed.size();
     stats->kept += static_cast<std::int64_t>(kept.size());
     stats->pairs += std::accumulate(counts.begin(), counts.end(), std::int64_t{0});
     stats->bins += NB;
+  }
+}
+
+void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const std::vector<std::int64_t>& kept,
+                             const std::vector<std::int64_t>& bins, const std::vector<ConvPointPrep>& prep,
+                             ConvFloatParams& params, std::vector<ConvFloatElement>& elements,
+                             std::vector<ConvFloatPoint>& points) {
+  const ConvScalars& s = in.s;
+  const std::int64_t M = in.n_elements();
+  params = ConvFloatParams{};
+  params.n_fft = s.n_fft;
+  params.M = M;
+  params.count = 0;
+  params.offset = s.offset;
+  params.c = static_cast<float>(s.c);
+  params.fc = static_cast<float>(s.fc);
+  params.fu = static_cast<float>(s.fu);
+  params.f_mid = static_cast<float>(s.f_mid);
+  params.duration = static_cast<float>(s.duration);
+  params.ratio0 = static_cast<float>(s.ratio0);
+  params.ratio1 = static_cast<float>(s.ratio1);
+  params.alpha0 = static_cast<float>(s.alpha0);
+  params.alpha1 = static_cast<float>(s.alpha1);
+  params.xf_lo = static_cast<float>((s.t_lo - s.start) * s.fu);
+  params.xf_hi = static_cast<float>((s.t_hi - s.start) * s.fu);
+  for (int x = 0; x < 3; ++x) params.v[x] = static_cast<float>(s.rx_vel[x]);
+  params.spreading = s.spreading;
+  params.passes = s.passes;
+  elements.resize(static_cast<std::size_t>(M));
+  for (std::int64_t m = 0; m < M; ++m) {
+    ConvFloatElement& e = elements[static_cast<std::size_t>(m)];
+    const ConvPattern& p = in.element_patterns[static_cast<std::size_t>(m)];
+    for (int x = 0; x < 3; ++x) e.d[x] = static_cast<float>(in.elements[3 * m + x] - s.rx_mean[x]);
+    for (int x = 0; x < 9; ++x) e.axes[x] = static_cast<float>(p.axes[x]);
+    e.bw_az = static_cast<float>(p.bw_az);
+    e.bw_el = static_cast<float>(p.bw_el);
+    e.has_az = p.has_az;
+    e.has_el = p.has_el;
+  }
+  const auto K = static_cast<std::int64_t>(kept.size());
+  points.resize(static_cast<std::size_t>(K));
+  const double* pos = bed.positions.data();
+  parallel_for_host((K + 8191) / 8192, [&](std::int64_t blk) {
+    const std::int64_t k1 = std::min(K, (blk + 1) * 8192);
+    for (std::int64_t k = blk * 8192; k < k1; ++k) {
+      const double* q = pos + 3 * kept[static_cast<std::size_t>(k)];
+      const ConvPointPrep& pr = prep[static_cast<std::size_t>(k)];
+      ConvFloatPoint& o = points[static_cast<std::size_t>(k)];
+      const double p[3] = {q[0] - s.rx_mean[0], q[1] - s.rx_mean[1], q[2] - s.rx_mean[2]};
+      const double R = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+      const double t0 = pr.ts + R / s.c;
+      const double x0 = (t0 - 0.5 * s.duration - s.start) * s.fu;
+      const double jb = std::floor(x0);
+      const double cyc = s.fc * (t0 - 0.5 * s.duration);
+      for (int x = 0; x < 3; ++x) o.p[x] = static_cast<float>(p[x]);
+      o.r_ref = static_cast<float>(R);
+      o.t0 = static_cast<float>(t0);
+      o.frac0 = static_cast<float>(cyc - std::floor(cyc));
+      o.xfrac0 = static_cast<float>(x0 - jb);
+      o.r_o = static_cast<float>(pr.r_o);
+      o.kappa_rel = static_cast<float>(pr.kappa_tx - static_cast<double>(bins[static_cast<std::size_t>(k)]) * s.kappa_width);
+      o.a0re = static_cast<float>(pr.a0re);
+      o.a0im = static_cast<float>(pr.a0im);
+      o.a1re = static_cast<float>(pr.a1re);
+      o.a1im = static_cast<float>(pr.a1im);
+      o.pad0 = 0.0f;
+      o.j_base = static_cast<std::int64_t>(jb);
+    }
+  });
+}
+
+void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
+                                 std::complex<float>* out_complex, ConvStats* stats) {
+  const ConvScalars& s = in.s;
+  const std::int64_t M = in.n_elements();
+  const std::int64_t n_fft = s.n_fft;
+  std::vector<std::int64_t> kept, bins;
+  std::vector<ConvPointPrep> prep;
+  conv_seabed_cull_prep(bed, in, kept, bins, prep);
+  ConvFloatParams fp{};
+  std::vector<ConvFloatElement> fe;
+  std::vector<ConvFloatPoint> pts;
+  conv_seabed_float_setup(bed, in, kept, bins, prep, fp, fe, pts);
+  std::vector<Cd> spec(static_cast<std::size_t>(M * n_fft), Cd(0.0, 0.0));
+  std::vector<std::complex<float>> trains(static_cast<std::size_t>(2 * M * n_fft));
+  std::vector<Cd> P(static_cast<std::size_t>(n_fft)), P1(static_cast<std::size_t>(n_fft));
+  std::vector<std::int64_t> counts(static_cast<std::size_t>(M), 0);
+  std::int64_t n_bins = 0;
+  for (std::size_t o0 = 0; o0 < bins.size();) {
+    std::size_t o1 = o0;
+    while (o1 < bins.size() && bins[o1] == bins[o0]) ++o1;
+    ++n_bins;
+    std::fill(trains.begin(), trains.end(), std::complex<float>(0.0f, 0.0f));
+    parallel_for_host(M, [&](std::int64_t m) {
+      std::complex<float>* tm = trains.data() + m * n_fft;
+      std::complex<float>* td = trains.data() + (M + m) * n_fft;
+      for (std::size_t o = o0; o < o1; ++o) {
+        float wm[2], wd[2], L[4];
+        std::int64_t first = 0;
+        if (!conv_float_pair(fp, pts[o], fe[static_cast<std::size_t>(m)], wm, wd, &first, L)) continue;
+        ++counts[static_cast<std::size_t>(m)];
+        for (int k = 0; k < 4; ++k) {
+          const std::int64_t j = first + k;
+          if (j < 0 || j >= n_fft) continue;
+          tm[j] += std::complex<float>(wm[0] * L[k], wm[1] * L[k]);
+          td[j] += std::complex<float>(wd[0] * L[k], wd[1] * L[k]);
+        }
+      }
+    });
+    conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data(), P1.data());
+    conv_seabed_add_bin_host(s, M, trains.data(), P.data(), P1.data(), spec.data());
+    o0 = o1;
+  }
+  parallel_for_host(M, [&](std::int64_t m) { conv_seabed_finish_row(s, m, spec.data() + m * n_fft, out_real, out_complex); });
+  if (stats != nullptr) {
+    stats->points += bed.size();
+    stats->kept += static_cast<std::int64_t>(kept.size());
+    stats->pairs += std::accumulate(counts.begin(), counts.end(), std::int64_t{0});
+    stats->bins += n_bins;
   }
 }
 
