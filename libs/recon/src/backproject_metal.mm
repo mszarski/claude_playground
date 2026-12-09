@@ -83,6 +83,8 @@ struct MetalBpKernelParams {
   ds_float sediment_speed;
   std::int32_t profile;
   float angle_margin;
+  float ambiguity_du;     // sonar-v6rn: the along-track ambiguity weight (0: off)
+  float ambiguity_level;
 };
 
 MetalBpGroup pack_group(const BpGroup& g) {
@@ -350,6 +352,8 @@ void backproject_metal(const BpInputs& inputs, const std::vector<Vec3d>& points,
   kp.sediment_speed = ds_from_double(options.sediment_speed);
   kp.profile = options.profile ? 1 : 0;
   kp.angle_margin = options.profile ? options.profile_table.angle_margin : 0.0F;
+  kp.ambiguity_du = options.ambiguity_du;
+  kp.ambiguity_level = options.ambiguity_level;
 
   // The sound-speed profile correction (sonar-cto5): its header as one constant buffer, its two float tables as they
   // are (uploaded for this call, as on CUDA). Without it, small placeholders keep every declared buffer bound.

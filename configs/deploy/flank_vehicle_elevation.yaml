@@ -63,6 +63,9 @@ chain:
   imaging_profile: {mode: scene}
   cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 3.5e-05, cell_false_alarms_per_ping: 5.0e-06, hull_false_alarms_per_ping: 2.0e-06,
     tail_span_m: 60.0}
+  range_mapping:
+    target_depth_m: 4.0
+    depth_interval_m: [2.0, 6.0]
 output:
   recording: /data/sonar/flank_%Y%m%d_%H%M%S.h5
   report: /data/sonar/flank_%Y%m%d_%H%M%S.jsonl

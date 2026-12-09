@@ -1066,7 +1066,7 @@ std::vector<Detection> multiscale_detect(const float* fine, std::int64_t fine_st
 std::vector<Detection> multiscale_group(const float* fine, std::int64_t fine_stride, std::int64_t fine_offset, std::int64_t n_b,
                                         std::int64_t n_cells, const std::vector<double>& fine_ranges, const std::vector<double>& cell_ranges,
                                         const std::vector<double>& bearings, const DetectorPlan& plan, DetectorCells& statistic,
-                                        std::vector<float>& background) {
+                                        std::vector<float>& background, const BearingResponse& response) {
   // The arrivals and the leading edge are held to the single-sample threshold (sonar-d99: never another scale's).
   const double sample_factor = plan.sample_factor();
   const std::int64_t k = plan.samples_per_cell;
@@ -1115,15 +1115,21 @@ std::vector<Detection> multiscale_group(const float* fine, std::int64_t fine_str
         continue;
       }
       if (owned[static_cast<std::size_t>(i)]) continue;
+      // The adaptive beams' own response to the source's bearing at this cell's range, where it could decide (sonar-gw0o).
+      const auto adaptive = [&](double e) {
+        return response ? std::max(e, response(b0, j)[static_cast<std::size_t>(b)]) : e;
+      };
       if (with_hull && flag[static_cast<std::size_t>(i)] == 2) {
         const std::int64_t dc_h = std::max<std::int64_t>(std::abs(j - j0) - smear - hull_half, 0);
         if (e_b < 1.0 || dc_h >= 2) {
           const double e_rh = plan.range_envelope[static_cast<std::size_t>(std::min<std::int64_t>(dc_h, n_cells))];
           const double hq = static_cast<double>(statistic.hull_stat[static_cast<std::size_t>(i)]);
-          if (hq <= plan.margin * e_rh * e_b * p0) flag[static_cast<std::size_t>(i)] = 0;
+          const double e_bs = response && hq <= plan.margin * e_rh * p0 ? adaptive(e_b) : e_b;
+          if (hq <= plan.margin * e_rh * e_bs * p0) flag[static_cast<std::size_t>(i)] = 0;
         }
-      } else if (pq <= plan.margin * e_r * e_b * p0) {
-        flag[static_cast<std::size_t>(i)] = 0;
+      } else {
+        const double e_bs = response && pq <= plan.margin * e_r * p0 ? adaptive(e_b) : e_b;
+        if (pq <= plan.margin * e_r * e_bs * p0) flag[static_cast<std::size_t>(i)] = 0;
       }
     }
   }

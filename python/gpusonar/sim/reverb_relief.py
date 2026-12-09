@@ -159,6 +159,17 @@ def _gridded_eigenrays(provider, platform, pts):
     return es
 
 
+def _refracted_with_bed(provider):
+    """The `refracted` provider under any wrappers when it carries a bed that is not level (sonar-mrjd), else None."""
+    seen = 0
+    while provider is not None and seen < 8:
+        if getattr(provider, "tier", "") == "refracted":
+            return provider if getattr(provider, "bed", None) is not None else None
+        provider = getattr(provider, "inner", None) or getattr(provider, "reverberation_provider", None)
+        seen += 1
+    return None
+
+
 def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, cache, bottom_bounces):
     """One leg to the cells `pts` [N, 3]: for the usable paths, |amplitude|^2 (zero where the
     path does not light the facet), delay, sin(grazing) on the facet, the launch and arrival
@@ -169,9 +180,17 @@ def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, 
         if bottom_bounces is None:
             bottom_bounces = "include"
     else:
-        es = provider.eigenrays(platform, pts)
         if bottom_bounces is None:
             bottom_bounces = "exclude"
+        bed_tier = _refracted_with_bed(provider)
+        if bed_tier is not None and bottom_bounces == "exclude":
+            # the refracted tier over this bed (sonar-mrjd): its paths that touch no bed are traced over the relief
+            # (a cell behind a crest loses the path the crest blocks); the bed-bounce paths, left out here, are not
+            # looked for
+            with bed_tier.bed_bounces(False):
+                es = provider.eigenrays(platform, pts)
+        else:
+            es = provider.eigenrays(platform, pts)
     use = es.valid
     if bottom_bounces == "exclude":
         use = use & (es.n_bottom == 0)

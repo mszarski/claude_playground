@@ -818,7 +818,9 @@ def load_woa23_profile(
         "provenance": {
             "rung": "woa23",
             "source": source_desc,
-            "climatology": "World Ocean Atlas 2023 (NOAA NCEI, public domain)",
+            "climatology": ("World Ocean Atlas 2023 (NOAA NCEI): public domain, a US-government work, by the OWNER'S RULING of "
+                            "2026-12-08; NCEI states the data are 'openly available to the public' and asks for acknowledgment "
+                            "(docs/OPEN_SOURCE.md, sonar-pavk)"),
             "sound_speed_equation": eq_prov,
             "sigma_derivation": "|dc/dT| * t_sd (first-order error propagation, ours)" if sigma_list is not None else "none (no t_sd in source)",
             "pH_source": "gridded pH field in source (GLODAP/WOA)" if ph_vec is not None else "caller scalar pH",

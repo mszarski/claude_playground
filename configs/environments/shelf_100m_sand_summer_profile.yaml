@@ -1,0 +1,15 @@
+# The 12 km design site (shelf_100m_sand_12c: 100 m over sand, 5 m/s wind) with a SUMMER profile in place of the constant
+# speed: a warm mixed layer over a thermocline that bends sound down into the bed (downward-refracting: the hard case for a
+# hull array near the surface). sonar-h8wx (the owner, 2026-12-08: "make the 12km headline case a varying profile one too").
+# The profile is ILLUSTRATIVE (ours): the shape and speeds of summer_60m_mud_profile (configs/builds/environments/
+# illustrative.yaml, the flank_env_summer_mud_60m scenario's made-up thermocline: 1522 / 1520 m/s above 15 m, 1492 m/s at
+# 30 m) carried to 100 m of water, 1490 m/s at the bed. Nothing here was measured; no open data were read for it.
+# temperature_c / salinity_psu give absorption only (as in the flank_env_* scenes); geometry uses the profile.
+name: shelf_100m_sand_summer_profile
+title: "100 m shelf over sand, summer thermocline (illustrative), 5 m/s wind"
+base: shelf_100m_sand
+temperature_c: 12.0
+salinity_psu: 35.0
+shipping: 0.5
+reference_depth_m: 10.0      # the array's depth in flank_12km: the record's sound speed is the profile there (docs/RECORD_FORMAT.md: "at the sonar")
+profile: {depth_m: [0.0, 15.0, 30.0, 100.0], speed_m_s: [1522.0, 1520.0, 1492.0, 1490.0]}

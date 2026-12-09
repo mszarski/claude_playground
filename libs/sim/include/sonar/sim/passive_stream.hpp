@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "sonar/core/platform.hpp"
+
 #include "sonar/core/record.hpp"
 #include "sonar/core/vec.hpp"
 
@@ -48,7 +50,33 @@ struct PassiveStreamOptions {
   int interp_taps = 16;                ///< even number of taps >= 2 for windowed-sinc interpolation
   double interp_beta = 12.0;           ///< Kaiser shape (>= 0 when use_kaiser), ignored when !use_kaiser
   bool use_kaiser = true;              ///< true: Kaiser window; false: Hann window (TR 0702 eq. 17)
+  Backend backend = Backend::Host;     ///< sonar-7n1z: Cuda runs the per-sample sums on the device (passive_cuda.cu)
+  int device = 0;
 };
+
+/// The device form of one call (sonar-7n1z): everything the per-sample loops read, laid out for passive_cuda.cu by the
+/// host functions below (the knot plan, each ray's knot tables and, for a stream, its shaped series). Host memory.
+struct PassiveDeviceJob {
+  bool tones = true;                   ///< tones (else a series)
+  bool baseband = false, analytic_tones = false, series_is_complex = false, kaiser = true;
+  std::int64_t n = 0, n_ch = 0, n_knots = 0, n_paths = 0, n_tones = 0, series_len = 0;
+  int taps = 16;
+  double start = 0.0, fs = 0.0, fc = 0.0, time_zero = 0.0, series_first = 0.0, series_rate = 0.0,
+         series_carrier = 0.0;
+  std::vector<double> knots;           ///< [n_knots]
+  std::vector<double> clock_offset, inv_rate;   ///< [n_ch]
+  std::vector<double> delay;           ///< [n_paths, n_ch, n_knots]
+  std::vector<double> gain;            ///< tones: [n_paths, n_ch, n_tones, n_knots]; series: [n_paths, n_ch, n_knots]
+  std::vector<double> tone_scale;      ///< [n_paths, n_tones]
+  std::vector<double> tone_freq, tone_phase;    ///< [n_tones]
+  std::vector<std::complex<double>> amplitude;  ///< [n_paths]
+  std::vector<std::complex<double>> series;     ///< [n_paths, series_len] (complex, or real in .real())
+  std::vector<double> kaiser_table;
+};
+
+/// Runs a PassiveDeviceJob on CUDA, adding into `out_real` / `out_complex` [n_ch, n] (host memory). Defined only when
+/// built with CUDA (SONAR_HAVE_CUDA).
+void passive_run_cuda(const PassiveDeviceJob& job, double* out_real, std::complex<double>* out_complex, int device);
 
 struct PassiveStreamResult {
   double knot_interval_used = 0.0;     ///< s

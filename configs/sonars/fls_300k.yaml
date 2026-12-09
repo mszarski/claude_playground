@@ -30,6 +30,12 @@ receive:
   sample_rate: 1.25e+6
   adc_bits: 16
   adc_full_scale: 1.0
+  # Receiver self-noise (sonar-lhd7): GENERAL FIGURE, UNCONFIRMED FOR THIS HARDWARE (ours). Mellen (1952) p. 480's factor
+  # F/eta over the thermal floor: a low-noise preamplifier (F 3 dB) and a broadband receive efficiency of 10 %; range
+  # F/eta 3 to 23 dB (F 1-6 dB, eta 0.03-0.5). No open data sheet gave a 100 kHz-1 MHz figure; Mellen's own worked
+  # example is eta = 1 % (20 dB). Used only where a scenario sets receiver.self_noise.
+  # Uncalibrated chain: the self-noise is put in its units through the FLS design source level 210 dB (ours).
+  self_noise: {noise_figure_db: 3.0, efficiency: 0.1, reference_source_level_db: 210.0}
   window: {range: [1.0, 300.0]}
   # Analogue time-varying gain ahead of the ADC. Without it a 300 m echo is below one
   # 16-bit step. Knots are time since transmit (s) and gain (dB), linear in between.

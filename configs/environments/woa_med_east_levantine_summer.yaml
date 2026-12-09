@@ -1,0 +1,49 @@
+# Levantine shelf off Israel (eastern Mediterranean): WOA23 climatological water, summer (WOA field 15, Jul-Sep).
+# Written by tools/woa_site_profile.py (sonar-pavk); do not edit by hand: rerun the tool.
+# SOURCE (status: confirmed, read from the service): World Ocean Atlas 2023 (WOA23), NOAA NCEI; fields t_an (in situ temperature, deg C), s_an (practical salinity): objectively analysed means.
+#   grid 0.25 degree, averaging period decav, WOA time index 15 (Jul-Sep).
+#   titles: WOA23 1/4 degree SUMMER temperature Climatological mean | WOA23 1/4 degree SUMMER salinity Climatological mean
+#   cell centre 32.6250, 34.6250 (15.6 km from the asked point 32.5, 34.55).
+#   access csv on 2026-12-08; URL pattern https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/woa23_{period}_{v}{tt:02d}an{gg}.csv.gz
+#   (this field: https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/csv/decav/0.25/woa23_decav_t15an04.csv.gz).
+#   Citation: Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533.
+#   Terms: public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): "These data are openly available to the public. Please acknowledge the use of these data with the text given in the acknowledgment attribute." (no such attribute was found in the file header read; the WOA page's citation is used).
+#   Acknowledgment: Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information (NCEI Accession 0270533); cited as NCEI asks on the WOA page.
+# Sound speed: TEOS-10 75-term polynomial (Roquet et al. 2015, via secondary through GSW; envbuild.sound_speed -> environment_feeds.seawater_sound_speed) (ours: the conversion). The knot at 120 m is interpolated in T and S between the standard levels 100 and 125 m (ours).
+# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu
+# below are WOA's at 10 m and give absorption only; geometry uses the profile. WOA has no bottom type.
+# depth_m, temperature_c, salinity_psu, speed_m_s (WOA T and S, confirmed; speed ours):
+#       0.0   27.996   39.145   1545.51
+#       5.0   27.920   39.218   1545.50
+#      10.0   27.807   39.222   1545.35
+#      15.0   27.523   39.190   1544.77
+#      20.0   26.953   39.167   1543.57
+#      25.0   25.908   39.121   1541.24
+#      30.0   24.817   39.109   1538.77
+#      35.0   23.681   39.064   1536.07
+#      40.0   22.715   39.024   1533.71
+#      45.0   21.844   38.990   1531.53
+#      50.0   20.926   38.954   1529.18
+#      55.0   19.687   38.923   1525.89
+#      60.0   19.265   38.906   1524.79
+#      65.0   18.895   38.894   1523.83
+#      70.0   18.687   38.891   1523.33
+#      75.0   18.292   38.890   1522.29
+#      80.0   18.020   38.900   1521.61
+#      85.0   17.835   38.909   1521.17
+#      90.0   17.667   38.928   1520.79
+#      95.0   17.530   38.943   1520.49
+#     100.0   17.400   38.946   1520.20
+#     120.0   17.120   38.986   1519.75
+name: woa_med_east_levantine_summer
+title: "Levantine shelf off Israel (eastern Mediterranean), WOA23 summer (Jul-Sep)"
+water_depth_m: 120.0
+bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}      # sand (illustrative, ours)
+bottom_scattering: {model: lambert, mu_db: -27.0}      # illustrative, ours
+profile: {depth_m: [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0, 120.0], speed_m_s: [1545.51, 1545.50, 1545.35, 1544.77, 1543.57, 1541.24, 1538.77, 1536.07, 1533.71, 1531.53, 1529.18, 1525.89, 1524.79, 1523.83, 1523.33, 1522.29, 1521.61, 1521.17, 1520.79, 1520.49, 1520.20, 1519.75]}
+temperature_c: 27.81
+salinity_psu: 39.22
+wind_speed_m_s: 5.0
+shipping: 0.5
+illustrative: true
+note: "water column: WOA23 0.25 deg decav field 15, cell 32.6250 34.6250, read 2026-12-08 (confirmed); depth and bottom ours"

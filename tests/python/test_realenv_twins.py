@@ -84,7 +84,7 @@ def test_relief_reaches_what_shows_it(twin):
         return
     users = [i for i in cfg.get("reverberation") or [] if i.get("bathymetry") is not None]
     users += [i for i in cfg.get("scene") or [] if i.get("bathymetry") is not None]
-    if cfg["fidelity"] == "eigenray":
+    if cfg["fidelity"] in ("eigenray", "refracted"):         # refracted: the paths over the bed since sonar-mrjd
         assert cfg["propagation"].get("bathymetry") == raw["bathymetry"]
         users.append("paths")
     assert users, "relief written in that nothing reads"

@@ -989,8 +989,23 @@ Every number is our tracer's; nothing needs Bellhop. Measured here (one core, th
 comparison with Bellhop: `docs/tasks/OWN_TRACER_CAPABILITIES.md`.
 
 ![12 km transmission loss with our tracer](../figures/own_tracer/flank_12km_tl.png)
+## 18. Horizontal refraction with our own 3-D tracer (sonar-0r95)
 
-## 18. A flank-array scene with a spline profile, traced as the cubic itself (sonar-nye6)
+```bash
+PYTHONPATH=python python3 examples/own_rays_3d_wedge.py   # writes docs/figures/own_rays_3d/seamount_horizontal_refraction.png
+```
+
+Over the seamount of `flank_seamount_3d` (ILLUSTRATIVE relief), from a source 50 m deep at 8 kHz: a plan view of rays
+traced in full 3-D by `python/gpusonar/sim/own_rays3d.py` (those that reflect off the flanks leave their vertical plane),
+and the one-way incoherent level at 50 m, full 3-D minus N × 2-D, on a bearing × range grid, both from one provider
+(`OwnRays3DProvider.transmission_loss(..., mode="3d" / "nx2d")`). No external program. Measured here (2026-12-09, C++
+engine, 2 threads on a loaded 4-core machine): 14 s; the difference spans −11.4 to +6.8 dB over 261 cells (blank
+cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flank_seamount_3d` with
+`propagation.paths: own3d`. Physics, validation and the comparison with Bellhop3D: `docs/tasks/OWN_RAYS_3D.md`.
+
+![Horizontal refraction over a seamount](../figures/own_rays_3d/seamount_horizontal_refraction.png)
+
+## 19. A flank-array scene with a spline profile, traced as the cubic itself (sonar-nye6)
 
 ```bash
 python3 examples/flank_spline_profile.py [--pings 2] [--json $OUT/flank_spline.json]   # --quick: no chain (the test)
@@ -1043,7 +1058,8 @@ in memory for the 1.5 and 2.5 km cases; no scene file changes. No Bellhop (its c
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
 | 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
 | 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
-| 18 Flank array, spline profile | yes | no | no | no | no | 165 s (2 pings a case); `--quick` 4 s |
+| 18 Own 3-D tracer, horizontal refraction | yes | no | no (own3d; Bellhop3D only for the comparison tool) | no | no | 14 s (C++ engine) |
+| 19 Flank array, spline profile | yes | no | no | no | no | 165 s (2 pings a case); `--quick` 4 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

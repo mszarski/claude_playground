@@ -168,10 +168,20 @@ py::object session_backproject(recon::BpSession& session, const ArrD& points, co
                                int spreading, Backend backend, bool return_weight_sum, int cull_block,
                                const py::object& grid_shape, const py::object& stats_out,
                                const std::string& position_lookup, const py::object& refraction,
-                               int device, bool cuda_graph = false) {
+                               int device, bool cuda_graph = false,
+                               const py::object& ambiguity = py::none()) {
   const auto pts = point_list(points);
   auto opt = make_options(interp, stop_and_hop, fov_factor, directivity_weight, spreading, cull_block,
                           grid_shape);
+  if (!ambiguity.is_none()) {
+    // (du, rho): the along-track ambiguity weight (sonar-v6rn; recon::ambiguity_weight).
+    const auto a = ambiguity.cast<std::pair<float, float>>();
+    if (!(a.first > 0.0F) || !(a.second > 0.0F)) {
+      throw std::invalid_argument("ambiguity: (grating spacing in direction cosine, level) must both be > 0");
+    }
+    opt.ambiguity_du = a.first;
+    opt.ambiguity_level = a.second;
+  }
   if (position_lookup == "analytic") {
     opt.position_lookup = recon::PositionLookup::Analytic;
   } else if (position_lookup == "software_table") {
@@ -365,7 +375,10 @@ void bind_recon(py::module_& m) {
       "within a ping: None or \"table\" (the default) = the largest residual of each ping's own trajectory\n"
       "table, at least 0.02 m (BP_TRAJECTORY_ALLOWANCE); \"fixed\" = 0.02 m for every ping, the behaviour\n"
       "before DECISIONS.md D-92; or a number of metres. It matters only with fov_factor > 0 and a\n"
-      "trajectory table (position_lookup other than \"analytic\"); without a table both are 0.02 m.";
+      "trajectory table (position_lookup other than \"analytic\"); without a table both are 0.02 m.\n"
+      "`ambiguity` = (du, rho) (sonar-v6rn): weight each ping's look at a point by the along-track ambiguity\n"
+      "weight s^2 rho^2 / (s^2 rho^2 + a^2): s the two-way azimuth pattern there, a that at the receive\n"
+      "array's grating lobes du = wavelength / element pitch away (gpusonar.recon.sas). None: off, unchanged.";
   m.def(
       "backproject",
       [](const py::list& pings, const ArrD& points, const std::string& interp, bool stop_and_hop,
@@ -373,12 +386,12 @@ void bind_recon(py::module_& m) {
          Backend backend, bool return_weight_sum, int cull_block, const py::object& grid_shape,
          const py::object& stats_out, const std::string& position_lookup,
          int trajectory_upsample, const py::object& refraction, int device,
-         const py::object& trajectory_allowance, bool cuda_graph) -> py::object {
+         const py::object& trajectory_allowance, bool cuda_graph, const py::object& ambiguity) -> py::object {
         const int upsample = position_lookup == "analytic" ? 0 : trajectory_upsample;
         recon::BpSession session(session_inputs(pings, weights, upsample, trajectory_allowance), cuda_graph);
         return session_backproject(session, points, interp, stop_and_hop, fov_factor, directivity_weight,
                                    spreading, backend, return_weight_sum, cull_block, grid_shape,
-                                   stats_out, position_lookup, refraction, device, cuda_graph);
+                                   stats_out, position_lookup, refraction, device, cuda_graph, ambiguity);
       },
       py::arg("pings"), py::arg("points"), py::arg("interp") = "sinc",
       py::arg("stop_and_hop") = false, py::arg("fov_factor") = 0.0F,
@@ -388,7 +401,8 @@ void bind_recon(py::module_& m) {
       py::arg("grid_shape") = py::none(), py::arg("stats") = py::none(),
       py::arg("position_lookup") = "analytic", py::arg("trajectory_upsample") = 8,
       py::arg("refraction") = py::none(), py::arg("device") = 0,
-      py::arg("trajectory_allowance") = py::none(), py::arg("cuda_graph") = false, bp_doc);
+      py::arg("trajectory_allowance") = py::none(), py::arg("cuda_graph") = false,
+      py::arg("ambiguity") = py::none(), bp_doc);
   m.attr("BP_TRAJECTORY_ALLOWANCE") = recon::kTrajectoryAllowance;
 
   py::class_<recon::BpSession>(m, "BackprojectSession",
@@ -494,11 +508,12 @@ void bind_recon(py::module_& m) {
              float fov_factor, bool directivity_weight, int spreading, Backend backend,
              bool return_weight_sum, int cull_block, const py::object& grid_shape,
              const py::object& stats_out, const std::string& position_lookup,
-             const py::object& refraction, int device, bool cuda_graph) -> py::object {
+             const py::object& refraction, int device, bool cuda_graph,
+             const py::object& ambiguity) -> py::object {
             return session_backproject(session, points, interp, stop_and_hop, fov_factor,
                                        directivity_weight, spreading, backend, return_weight_sum,
                                        cull_block, grid_shape, stats_out, position_lookup, refraction,
-                                       device, cuda_graph);
+                                       device, cuda_graph, ambiguity);
           },
           py::arg("points"), py::arg("interp") = "sinc", py::arg("stop_and_hop") = false,
           py::arg("fov_factor") = 0.0F, py::arg("directivity_weight") = false,
@@ -506,7 +521,7 @@ void bind_recon(py::module_& m) {
           py::arg("return_weight_sum") = false, py::arg("cull_block") = 0,
           py::arg("grid_shape") = py::none(), py::arg("stats") = py::none(),
           py::arg("position_lookup") = "analytic", py::arg("refraction") = py::none(),
-          py::arg("device") = 0, py::arg("cuda_graph") = false, bp_doc);
+          py::arg("device") = 0, py::arg("cuda_graph") = false, py::arg("ambiguity") = py::none(), bp_doc);
 
   m.def("refracted_time", &recon::refracted_time, py::arg("sensor"), py::arg("point"),
         py::arg("c_water"), py::arg("c_sediment"), py::arg("interface_z"),

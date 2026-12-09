@@ -142,6 +142,7 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
         # 10 kHz and above.
         from . import bottom as bottom_model
         item = dict(item, mu_db=bottom_model.default_lambert_mu_db(fc))
+    strength = __import__("gpusonar.sim.laws_cpp", fromlist=["x"]).strength_on_engine(item, fc, env["sound_speed"], strength)   # sonar-7n1z: the C++ laws on the C++ engine
     # `offset_db` moves the boundary's strength up or down whatever its model: what
     # calibration against a real log adjusts (gpusonar/simcal.py).
     offset = float(item.get("offset_db", 0.0))
@@ -342,7 +343,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
                   per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
-                  target_pose_buffers=None) -> "core.PingRecord":
+                  target_pose_buffers=None, self_noise: dict | None = None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
@@ -373,6 +374,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
     # it until the next ping sets its own, as sim/engine.py's collection).
     _reseed_token = _reseed._ping.set(hfm_reseed_interval)
+    __import__("gpusonar.sim.mesh_targets", fromlist=["x"]).set_device_for_ping(backend)   # sonar-7n1z: mesh PO/SBR on the ping's device
     _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
     ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
     if ownship_pose_buffer is not None:
@@ -568,6 +570,23 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
+    if transmit and getattr(scene, "fast_beds", None):
+        # `synthesis: convolution` seabeds (sim/fast_seabed.py, sonar-43ov): impulse trains and one convolution per element.
+        from . import fast_seabed
+        if coded is not None or (getattr(provider, "basin", None) is not None):
+            raise ValueError("seafloor synthesis: convolution: coded transmit and basin reverberation are not supported")
+        bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
+                                        rx_reference=record.rx_positions().mean(axis=0),
+                                        absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
+                                        beam_floor_db=beam_floor_db)
+        if bed is not None:
+            pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
+            if pending is not None:
+                pending.append(lambda bed=bed: bed)
+            else:
+                _overlap.add_series(record, bed)
+        _engine.ran("synthesis", "numpy")
+        _timer.lap("fast_seabed")
     from .. import taps
     taps.sim_tap(record, "echoes")
     if transmit and getattr(provider, "basin", None) is not None:      # `basin_reverberation` (sim/basin.py): the echoes' late tail
@@ -708,6 +727,28 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             samples = samples + noise_models.k_noise(
                 samples.shape[1], record.samples.sample_rate, spectrum, rng or np.random.default_rng(),
                 noise_statistics, positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
+    if self_noise:
+        # `receiver.self_noise` (opt-in, sonar-lhd7): the receiver's own noise referred to the water, white at its level
+        # at the record's centre frequency (Mellen 1952 takes F and eta constant over a band with f >> df), independent
+        # between channels, added in power to whatever ambient noise the scene has. Units: the sonar's sensitivity, or
+        # for an uncalibrated chain `reference_source_level_db` (the echo of a 0 dB target at 1 m is that source level).
+        from . import noise as noise_models
+        rx_cfg = sonar.config["receive"]
+        if rx_cfg.get("sensitivity_db") is not None:
+            sens_self = float(rx_cfg["sensitivity_db"]) + float(rx_cfg.get("gain_db", 0.0))
+        elif self_noise.get("reference_source_level_db") is not None:
+            sens_self = 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(self_noise["reference_source_level_db"])
+        else:
+            raise ValueError("receiver.self_noise on an uncalibrated sonar (no receive.sensitivity_db) needs reference_source_level_db")
+        fc_self = record.samples.center_frequency if np.iscomplexobj(samples) else sonar.center_frequency
+        n0 = 10.0 ** ((float(noise_models.self_noise_level_db(self_noise, fc_self)) + sens_self) / 10.0)
+        g = rng or np.random.default_rng()
+        fs_self = record.samples.sample_rate
+        if np.iscomplexobj(samples):
+            sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
+            samples = samples + (sigma * (g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape))).astype(samples.dtype)
+        else:
+            samples = samples + (np.sqrt(n0 * fs_self / 2.0) * g.standard_normal(samples.shape)).astype(samples.dtype)
     if fitted_noise:
         # `receiver.ambient_noise: {model: fitted, file: ...}`: noise with the spectrum, the
         # coherence between hydrophones and the tail of a recording (sim/noise_fit.py), in the
@@ -1042,6 +1083,25 @@ def _base_noise_spectrum(cfg):
                                                     float(cfg.get("shipping", site.DEFAULT_SHIPPING)))
 
 
+def _self_noise(cfg, sonar):
+    """`receiver.self_noise`: absent or false: none (today's records); true: the sonar's `receive.self_noise` figures;
+    a mapping: those figures with the mapping's keys on top (or the mapping alone when the sonar has none)."""
+    if cfg is None or cfg is False:
+        return None
+    figures = dict(sonar.config["receive"].get("self_noise") or {})
+    if cfg is True:
+        if not figures:
+            raise ValueError(f"receiver.self_noise: true, but sonar {sonar.name!r} has no receive.self_noise")
+        return figures
+    if not isinstance(cfg, dict):
+        raise ValueError("receiver.self_noise: true, false or a mapping")
+    if "level_db" in cfg:                                     # one form or the other: the scenario's wins
+        figures = {k: v for k, v in figures.items() if k not in ("noise_figure_db", "efficiency", "temperature_k")}
+    elif "noise_figure_db" in cfg or "efficiency" in cfg:
+        figures.pop("level_db", None)
+    return {**figures, **cfg}
+
+
 def _add_true_ins(record, accel: np.ndarray, rate: float) -> None:
     """Attach error-free INS samples covering the receive window (true trajectory)."""
     s = record.samples
@@ -1292,6 +1352,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         noise_statistics=(rx_cfg.get("ambient_noise") or {}).get("statistics"),
         noise_options={k: v for k, v in (rx_cfg.get("ambient_noise") or {}).items() if k in ("coherence", "spectrum")},
         fitted_noise=(rx_cfg.get("ambient_noise") if (rx_cfg.get("ambient_noise") or {}).get("model") == "fitted" else None),
+        self_noise=_self_noise(rx_cfg.get("self_noise"), sonar),
         sources=sources, transmit=bool(pings.get("transmit", True)),
         reverberation=reverb_run_items,
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,

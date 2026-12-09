@@ -857,8 +857,8 @@ def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise
     `k_shapes` (opt-in; sonar-s9mc): the K shape nu of a boundary's texture, as {index: nu} or a list by index (None:
     Rayleigh), e.g. from `k_clutter_fit.fit_k_clutter_texture` on the same log. The profile is a median over
     bearings, and the median of K intensity is `k_clutter_fit.k_median_ratio(nu)` times that of Rayleigh intensity
-    of the same mean (0.783, -1.06 dB at nu 2.5; ours), so against a Rayleigh basis a K seabed reads low by that
-    much. A boundary given a shape has its Rayleigh basis scaled by the ratio, which moves only its offset (by
+    of the same mean (0.783, -1.06 dB at nu 2.5; the median is ours, from the K CDF of Lyons and Abraham 1999
+    Table I, confirmed), so against a Rayleigh basis a K seabed reads low by that much. A boundary given a shape has its Rayleigh basis scaled by the ratio, which moves only its offset (by
     -10 log10 of the ratio; NNLS scales the coefficient inversely, the fitted profile is unchanged) and sets
     `k_shape` in its overrides so the offset is used with the texture it was fitted for. The scaling is exact where
     that boundary dominates the profile and approximate where it mixes with other terms. A boundary whose scenario

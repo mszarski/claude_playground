@@ -258,13 +258,19 @@ Look at the two cylinders, the sphere and the rocks, each with a highlight towar
 Fainter copies ("ghosts") of bright objects appear about 10 m up and down the track in the
 sparse scenes (a grating lobe of the receive array; -47 to -54 dB at the peak of a point target,
 `tests/python/test_minsas_resolution.py`, but about -30 dB in energy, so an extended object's copy stands about
-30 dB under it: `docs/tasks/SAS_IMAGE_QUALITY.md` section 7). On developed speckle they fall to a few dB over the
-bed beside bright objects (+2.8 dB measured beside a box 17 dB over the bed); they are not removed. The wreck's mast barely shows (1.2 and 4.0 dB over the median).
+30 dB under it: `docs/tasks/SAS_IMAGE_QUALITY.md` section 8). On developed speckle they fall to a few dB over the
+bed beside bright objects (+2.8 dB measured beside a box 17 dB over the bed); they are not removed. **Since
+`sonar-v6rn`** the SAS reconstruction weights them down by default (`ambiguity_suppression: weight`): the copy's energy
+falls from about -31 to -36 dB of its object's, the copy region beside a box 18 dB over a dense bed from +3.5 to +1.6 dB
+over the bed mean, and the along-track main lobe widens from 1.84 to 2.35 cm on a reduced strip; the `sas_auv` scenes
+of section 1.4 are left as they were (the weight would cost them too much resolution)
+(`docs/tasks/SAS_IMAGE_QUALITY.md` section 12); the committed figures and numbers below are the state before until the
+GPU re-render. The wreck's mast barely shows (1.2 and 4.0 dB over the median).
 The committed figures and the table below show the survey, boulder and ripple seabeds at 8 to 18 scatterers
 per square metre against about 2500 resolution cells, so they image as separate points. **Since `sonar-2djs` the
 scenes carry 5000 per square metre (two per cell), Wenz receiver noise, and their figures are scaled to the seabed
 mean, not the median; the figures and the numbers here wait for their GPU re-render (`GPUSONAR_JOB=gallery`) and
-are the old state until then** (`docs/tasks/SAS_IMAGE_QUALITY.md` section 7). Rocks are rough spheres
+are the old state until then** (`docs/tasks/SAS_IMAGE_QUALITY.md` section 8). Rocks are rough spheres
 with no facets. `rail_objects` uses exact rail positions; the perturbed case
 (`rail_position_errors`) is not imaged with correction.
 
@@ -392,7 +398,10 @@ Left: the first ping's range-bearing map with truth circled and detections cross
   scoring and classification, D-277, D-279).
 - 100 m of isovelocity water over sand carries about 14 dB more each way than spherical
   spreading: this scene has margin the link budget does not count, and other waters do
-  not (1.9).
+  not (1.9). That is Bellhop's incoherent loss under a flat surface, as this scene runs. With the site's 5 m/s wind
+  (`flank_12km_wind`, sonar-h8wx) the coherent part of the surface-touching arrivals is 2.9 dB lower one way at the
+  ship and all intensity with the incoherent tail 0.07 dB lower (`docs/RESULTS.md`, "The site's wind on the
+  long-range eigenray scenes").
 - The depth of the ship cannot be read at 12 km (section 2.1); as deployed, depth cannot tell a submerged target
   from a ship there (D-266).
 

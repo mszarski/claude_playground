@@ -1439,20 +1439,15 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         env = OceanEnvironment(**opts.pop("environment"))
         return make_eigenray_provider(env, opts, engine=engine)
     if tier == "eigenray3d":
-        # Bellhop3D (opt-in; sim/bellhop3d.py). Keys are checked here: a misspelt one is refused with the nearest.
-        import difflib
-        import inspect
+        # Bellhop3D (`paths: bellhop3d`, the default; sim/bellhop3d.py) or our own 3-D tracer (`paths: own3d`, opt-in,
+        # sonar-0r95; sim/own_rays3d.py). Keys are checked there: a misspelt one is refused with the nearest.
         from .bellhop import OceanEnvironment
-        from .bellhop3d import Bellhop3DProvider
+        from .own_rays3d import make_eigenray3d_provider
         opts = dict(options)
-        known = [k for k in inspect.signature(Bellhop3DProvider.__init__).parameters if k not in ("self", "env")] + ["environment"]
-        for key in opts:
-            if key not in known:
-                near = difflib.get_close_matches(key, known, 1)
-                raise ValueError(f"propagation.{key}: unknown key for fidelity eigenray3d"
-                                 + (f"; did you mean {near[0]!r}?" if near else f" (known: {', '.join(sorted(known))})"))
+        if "environment" not in opts:
+            raise ValueError("propagation.environment: required for fidelity eigenray3d")
         env = OceanEnvironment(**opts.pop("environment"))
-        return Bellhop3DProvider(env, **opts)
+        return make_eigenray3d_provider(env, opts, engine=engine)
     raise ValueError(f"unknown fidelity tier {tier!r}")
 
 

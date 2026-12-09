@@ -355,6 +355,29 @@ SONAR_INLINE bool in_field_of_view_margin(const Vec3f& boresight, const Vec3f& a
 /// array extent, speed, turn rate and BpGroup::traj_allowance).
 inline constexpr float kFovRoundingMargin = 1e-3F;
 
+/// Azimuth factor of the two-way pattern (transmit times element; `sonar::directivity`'s sinc model, NaN = omni) at
+/// the direction cosine u along the transmit azimuth axis.
+SONAR_HD inline float two_way_azimuth(float u, float bw_tx, float bw_rx) {
+  float d = 1.0F;
+  if (bw_tx == bw_tx) d *= sinc_pi(0.886F * u / bw_tx);
+  if (bw_rx == bw_rx) d *= sinc_pi(0.886F * u / bw_rx);
+  return d;
+}
+
+/// Along-track ambiguity weight (sonar-v6rn, ours): s^2 rho^2 / (s^2 rho^2 + a^2), with s = P(u) the two-way pattern
+/// where the point is and a^2 = P(u + du)^2 + P(u - du)^2 what the receive array's grating lobes (du = wavelength /
+/// element pitch in direction cosine) let in from there. 1 where the pattern holds the grating lobe far under rho, 1/2
+/// where the ambiguity-to-signal ratio a/s equals rho, toward 0 beyond: each pixel's processed azimuth band is limited
+/// smoothly to the part that is unambiguous to the level rho. Python mirror: gpusonar.recon.sas.ambiguity_weight.
+SONAR_HD inline float ambiguity_weight(float u, float bw_tx, float bw_rx, float du, float rho) {
+  const float s = two_way_azimuth(u, bw_tx, bw_rx);
+  const float a1 = two_way_azimuth(u + du, bw_tx, bw_rx);
+  const float a2 = two_way_azimuth(u - du, bw_tx, bw_rx);
+  const float num = s * s * rho * rho;
+  const float den = num + a1 * a1 + a2 * a2;
+  return den > 0.0F ? num / den : 0.0F;
+}
+
 /// Number of blocks along a grid dimension of n points.
 SONAR_INLINE std::int64_t block_count(std::int64_t n, std::int64_t block) {
   return (n + block - 1) / block;
@@ -545,6 +568,12 @@ struct BpKernel {
         const ElementAxes<float> axes{g.tx_boresight, g.tx_az, g.tx_el};
         tx_gain = directivity(axes, g.tx_bw_az, g.tx_bw_el, tx_dir);
       }
+    }
+    if (opt.ambiguity_du > 0.0F) {
+      // Along-track ambiguity weight (sonar-v6rn): taper this ping's look at the point by how much of the receive
+      // array's grating lobe the two-way pattern lets in at that look angle. Off (ambiguity_du = 0): unchanged.
+      tx_gain *= ambiguity_weight(dot(ref.tx_dir, g.tx_az), g.tx_bw_az, records[g.first_record].bw_az,
+                                  opt.ambiguity_du, opt.ambiguity_level);
     }
 
     const float fs = static_cast<float>(g.sample_rate);

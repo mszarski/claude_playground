@@ -121,6 +121,11 @@ struct BpOptions {
   bool stop_and_hop = false;       ///< freeze the receiver at its transmit-time position
   float fov_factor = 0.0F;         ///< accept directions within fov_factor * FWHM / 2; 0 = no limit
   bool directivity_weight = false; ///< weight by the element patterns
+  /// Along-track ambiguity weight (sonar-v6rn; recon::ambiguity_weight in backproject_kernel.hpp): the receive
+  /// array's grating-lobe spacing in direction cosine (wavelength / element pitch) and the ambiguity-to-signal
+  /// amplitude ratio rho at which the weight is 1/2. ambiguity_du = 0: off, the kernel unchanged bit for bit.
+  float ambiguity_du = 0.0F;
+  float ambiguity_level = 0.0F;
   std::int32_t spreading = 0;      ///< multiply by (R_tx R_rx)^(spreading/2): 0 none, 1, 2
   PositionLookup position_lookup = PositionLookup::Analytic;
   /// Refraction at a flat sediment-water interface (ASASIN Sec. III-B, DECISIONS.md D-23).

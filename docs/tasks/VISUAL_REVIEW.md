@@ -37,6 +37,19 @@ regenerated; two small runs were made in scratch (section 6).
    of water bounces tens of times, so the multipath spread of about 250 m behind the ship
    (`docs/figures/flank_12km.png`, `docs/handoff/OUTPUTS.md` 1.8) and the "+14 dB over spherical spreading" margin are
    likely overstated [inferred].
+   **Addressed additively (sonar-h8wx; the owner 2026-12-08: the 24 stay as they are, as controls).** Seven `_wind`
+   twins drop the override (`docs/SCENARIOS.md`, "Wind twins"). Measured one way at each scene's first target over all
+   24 (`tools/eigenray_wind_paths.py`, `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the
+   surface-touching arrivals falls by 0.15 to 9.98 dB (`flank_12km` 2.92 dB), while all intensity with the incoherent
+   tail moves by -0.63 to +0.30 dB: "several dB a bounce" holds for the coherent part, and the energy goes into a tail,
+   so the multipath spread grows [inferred]. Through the chain at 12 km (`tools/flank_12km_study.py --wind`, row 1, GPU;
+   `docs/RESULTS.md`, "The 12 km ship over depth-varying water") the wind costs the constant-speed control 6.2 dB of SNR
+   (26.9 -> 20.7 dB) and still detects it on 6 of 6 pings.
+   **Worse, found on the way (sonar-h8wx):** over depth-varying water the 12 km result is not the constant-speed one. At
+   six real places (WOA23) every winter holds the ship on 6 of 6 pings, but in summer the Gulf of Lion (and the shipped
+   `flank_env_summer_mud_60m`) shows nothing on the ship's bearing at any range from 4 to 12 km, and five other summers see
+   it on its bearing but place it 33 to 251 m long (the record's one sound speed against the path's mean), outside the
+   study's 20 m gate [measured].
 5. **The sparse SAS scenes show bright along-track ghosts that a real SAS picture would not** [seen]. In
    `docs/figures/sas_minsas_survey.png` and `docs/figures/sas_minsas_survey_leg1_full.png` the 18 m hull and the cable
    appear as two or three copies about 10 m apart along track, smeared, as bright as 15 to 25 dB over the image median;
@@ -73,6 +86,28 @@ regenerated; two small runs were made in scratch (section 6).
    Smallest margins after: `fls_330k_3d_thermocline` image peak 43 dB over the noise (record 25 dB),
    `pool_wires_l12_5d` 41 dB, `point_grid_fls_300k` weakest target (250 m, 40 deg) 28.5 dB. Figures still show the
    noise-free runs until the orchestrator's GPU redraw. `tests/python/test_fls_receiver_noise.py`.
+   **Then receiver self-noise (owner 2026-12-08: "dont keep shadows dark"; `sonar-lhd7`).** 28 of the 34 sea FLS
+   scenes set `receiver.self_noise: true` (the pool probes keep their ADC-step noise; six are left out, below): the
+   sonar file's general figure F = 3 dB, eta = 0.1 (ours, unconfirmed; Mellen 1952 p. 480's factor, 12.8 dB over the
+   thermal floor). Measured as above (first ping, with against without, same seed; ours), worst first by the image peak
+   over the self-noise: `fls_330k_transit` 15.8 dB, `point_grid_fls_300k` 20.4 (its weakest target, 250 m at -40 deg,
+   15.5 dB), `fls_170k_transit` 23.6, `fls_170k_traffic` 24.4, `fls_330k_3d_thermocline` 29.9, `point_grid_fls_750k` 32.2, `fls_120k_thermocline_obj` 34.9;
+   all others over 40. Darkest 2 % of the central (+-15 deg) image re its median, before -> after: `seafloor_objects_fls`
+   -43.9 -> -32.8 dB (re the seabed median in 3.5-10 m: -41.7 -> -32.8; noise 37.8 -> 25.1 dB under the seabed),
+   `fls_glints_on_sediment` -47.7 -> -36.2, `fls_120k_mesh_shipwreck` -38.8 -> -28.9, `fls_400k_mesh_shipwreck` -34.7 ->
+   -23.1, `fls_330k_mesh_shipwreck` -32.7 -> -20.7, `fls_120k_quay_multipath` -41.1 -> -33.3, the 120k thermocline family
+   -20.7 -> -16, `fls_750k_mesh_harbour_hull` -22.4 -> -11.4, `harbour_fls_750k` -16.3 -> -6.4, the transit scenes
+   -16 to -25 -> -6 to -23. So the shadows now sit 6 to 36 dB under the scene, most inside the 15 to 30 dB a
+   practitioner expects [inferred, no source: an open paper with measured FLS shadow contrast was not found; Cook and
+   Brown's SAS shadow-contrast paper (Institute of Acoustics proceedings) defines the contrast ratio, with 3 dB where the
+   noise equals the bottom return, via a search excerpt only: the file would not open]. **Left without self-noise
+   (stop rule; their before -> after above is what it did):** `fls_330k_transit` (the boat under way no longer tracked),
+   `fls_170k_traffic` (the closing boat no longer tracked), `fls_170k_transit` (the boat tracked at 2.3 m/s, true 4.0),
+   `fls_120k_cluttered_seabed` and its `_line` twin (the anchored boat at 1.32 m/s against a 1.2 limit), all in
+   `tests/python/test_realistic_scenes.py`'s quick form; `fls_330k_3d_avoidance` (its 1-row sub-aperture gave two sidelobe
+   detections, `tests/python/test_fls3d.py`). Re-pinned: `test_seafloor_objects_and_harbour`'s harbour bounds (the
+   median of the sparse floor is now the noise, about 10 dB up: pilings > 50 -> > 40, quay > 50 -> > 40, block > 35 ->
+   > 25; measured 43.4, 45.7, 28.8; every object still detected by `configs/deploy/fls_750k.yaml`).
 7. **`docs/handoff/OUTPUTS.md` sections 1.2 and 1.3 printed D-297's FLS tables, not the committed `gallery.json` of
    D-354** [read]. Corrected in this package: `fls_120k_transit` 5 -> 7 confirmed tracks (2 `uncertain`),
    `fls_330k_transit` anchored boat `static` -> `uncertain` (0.95 m/s), `fls_170k_traffic` 13 -> 11 tracks, and every
@@ -174,7 +209,7 @@ Looked at: `docs/figures/wreck_sas.png`, `docs/figures/minefield_sas.png`, `docs
 Since `sonar-2djs` (after this review): receiver noise in all 22 SAS scenes, seabeds of 5000 per square metre in the
 MINSAS and `sas_auv` scenes (12,500 on `sas_uhf_mesh_shipwreck`, 3.0e+6 on the rail floor, 1500 on the buried-objects
 interface), and SAS figures scaled to the seabed mean; the ghosts are measured in `docs/tasks/SAS_IMAGE_QUALITY.md`
-section 7. The rows above are the state this review saw.
+section 8. The rows above are the state this review saw.
 
 ## 3. Long-range active (Flank)
 
@@ -214,7 +249,7 @@ Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs
 
 | physics | state |
 | --- | --- |
-| wind on the eigenray paths | off by stated override in 24 [read] |
+| wind on the eigenray paths | off by stated override in 24 [read] (kept as controls); on in seven `_wind` twins since sonar-h8wx |
 | boundary reverberation | none in 37 of 70 [read] |
 | 3-D relief reverberation, bistatic, multi-bounce reverberation | options exist (D-374); one scene uses `multi_bounce` [read] |
 | volume reverberation | one scene (`flank_sst_shallow`) [read] |

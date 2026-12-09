@@ -1,6 +1,6 @@
 """The SAS scenes' seabed density, receiver noise and figure scaling (sonar-2djs, docs/tasks/SAS_IMAGE_QUALITY.md
-section 7). The owner approved the default moves on 2026-12-08: at least 5000 seabed scatterers per square metre in the
-MINSAS scenes, several per resolution cell elsewhere where a GPU can afford it, receiver noise in all 22 SAS scenes,
+section 8). The owner approved the default moves on 2026-12-08: at least 5000 seabed scatterers per square metre in the
+MINSAS scenes, several per resolution cell elsewhere where a GPU can afford it, receiver noise in all 22 SAS scenes (24 since sonar-umqd's two `_realenv` SAS twins, which inherit it),
 and SAS figures scaled to the seabed mean. The full scenes are GPU work (`GPUSONAR_JOB=gallery`); the image test here
 runs a reduced strip of `sas_minsas_survey` on the CPU."""
 
@@ -42,9 +42,9 @@ def _seabeds(cfg):
     return [item for item in cfg.get("scene") or [] if item.get("type") == "seafloor"]
 
 
-def test_there_are_22_sas_scenes_and_every_one_has_receiver_noise():
+def test_there_are_24_sas_scenes_and_every_one_has_receiver_noise():
     names = _sas_scenes()
-    assert len(names) == 22, names
+    assert len(names) == 24, names   # 22 at sonar-2djs; + sas_auv_multipath_realenv, sas_auv_mesh_multipath_realenv (sonar-umqd)
     for name in names:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -61,8 +61,9 @@ DENSE = {
     "wreck_sas": 5000.0, "minefield_sas": 5000.0, "rail_objects": 3.0e+6, "buried_objects": 1500.0,
 }
 # Left sparse on purpose (their point targets and multipath or refraction copies are what they show, on tiers whose cost
-# grows with the scatterer count times the paths): sas_auv_multipath (and its free-field twin), the thermocline pair.
-SPARSE = {"sas_auv_multipath": 4.0, "sas_auv_multipath_free": 4.0, "sas_auv_thermocline": 1.0, "sas_auv_thermocline_iso": 1.0}
+# grows with the scatterer count times the paths): sas_auv_multipath (and its free-field and realistic-environment
+# twins, which inherit its bed by `base:`), the thermocline pair.
+SPARSE = {"sas_auv_multipath": 4.0, "sas_auv_multipath_free": 4.0, "sas_auv_multipath_realenv": 4.0, "sas_auv_thermocline": 1.0, "sas_auv_thermocline_iso": 1.0}
 
 
 @pytest.mark.parametrize("name", sorted(DENSE))
@@ -135,8 +136,10 @@ def test_an_extended_object_has_an_along_track_copy_far_stronger_than_a_points()
     recon.prepare(records, window="hamming", backend=HOST)
     x, y = np.arange(x0 - 2.0, x0 + 13.0, 0.02), np.arange(50.0, 51.4, 0.02)
     X, Y = np.meshgrid(x, y, indexing="ij")
+    # Without the ambiguity weight (sonar-v6rn): this test holds the array's physics; test_sas_ambiguity.py the cure.
     P = np.abs(recon.sas_image(records, np.stack([X, Y, np.full_like(X, 40.0)], axis=-1), interp="linear", fov_factor=1.6,
-                               directivity_weight=True, replica_window="hamming", backend=HOST)) ** 2
+                               directivity_weight=True, replica_window="hamming", backend=HOST,
+                               ambiguity_suppression="none")) ** 2
     far = np.where(X - x0 > 3.0, P, 0.0)
     i = np.unravel_index(far.argmax(), far.shape)
     sonar = SonarModel.load("sas_minsas120")
@@ -152,3 +155,58 @@ def test_an_extended_object_has_an_along_track_copy_far_stronger_than_a_points()
     # extended object's copy keeps that energy and is no longer much wider than the point's, so its peak rises to it.
     assert -36.0 < energy_db < -24.0
     assert peak_db > -45.0                               # against -54.5 dB for one point
+
+
+# --- receiver self-noise (sonar-2djs, owner 2026-12-08: shadows are not to stay dark; the option is sonar-lhd7's) ------
+
+SELF_NOISE_OFF = {"buried_cylinder", "buried_objects"}     # subbottom at 20 kHz: +0.1 dB over the Wenz floor, no effect
+
+
+def test_every_sas_scene_but_the_subbottom_pair_has_self_noise():
+    for name in _sas_scenes():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            rx = load_scenario_config(name).get("receiver") or {}
+        assert bool(rx.get("self_noise")) == (name not in SELF_NOISE_OFF), name
+
+
+def _self_noise_only(name, self_noise):
+    """One ping of `name` with its scene replaced by one point (the noise does not depend on the scene) and the ADC
+    off: (record with `receiver.self_noise`) - (record without), same seed; and the record and the sonar."""
+    cfg = load_scenario_config(name)
+    if "legs" in cfg["platform"]:
+        cfg["platform"]["legs"] = [dict(cfg["platform"]["legs"][0], pings=1)]
+    elif "raster" not in cfg["platform"]:
+        cfg["pings"] = dict(cfg["pings"], count=1)
+    cfg["scene"] = [{"type": "points", "positions": [[0.0, 45.0, 40.0]], "target_strength_db": 0.0}]
+    rx = {k: v for k, v in cfg["receiver"].items() if k != "self_noise"}
+    rx["adc"] = False
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        quiet = run_scenario({**cfg, "receiver": rx}, backend=HOST).records[0].samples.array
+        noisy = run_scenario({**cfg, "receiver": {**rx, "self_noise": self_noise}}, backend=HOST).records[0].samples.array
+    return np.asarray(noisy) - np.asarray(quiet), quiet, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+
+
+def test_sas_self_noise_false_is_todays_record():
+    off, _, _ = _self_noise_only("sas_minsas_survey", False)
+    assert not np.any(off)
+
+
+@pytest.mark.parametrize("name", ["sas_minsas_survey", "sas_uhf_mesh_shipwreck", "wreck_sas", "stripmap_points", "rail_objects"])
+def test_sas_self_noise_has_its_level(name):
+    """N0 = 10^((L + S) / 10), L the Mellen (1952) p. 480 self-noise level at the centre frequency (F 3 dB, eta 10 %),
+    S the sensitivity with gain (calibrated) or 20 log10(A / sqrt 2) - reference_source_level_db (uncalibrated):
+    baseband E|x|^2 = 2 N0 fs, real E x^2 = N0 fs / 2, within 4 % (the FLS test's pattern, tests/python/test_fls_receiver_noise.py)."""
+    from gpusonar.sim import noise
+    diff, quiet, sonar = _self_noise_only(name, True)
+    r = sonar.config["receive"]
+    fig = r["self_noise"]
+    sens = (float(r["sensitivity_db"]) + float(r.get("gain_db", 0.0)) if r.get("sensitivity_db") is not None
+            else 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(fig["reference_source_level_db"]))
+    level = float(noise.self_noise_level_db({k: v for k, v in fig.items() if k != "reference_source_level_db"}, sonar.center_frequency))
+    assert level - float(noise.thermal_noise_db(sonar.center_frequency, 283.0)) == pytest.approx(12.78, abs=0.01)   # 10 log10(F / eta - 1), F/eta = 19.95
+    n0 = 10.0 ** ((level + sens) / 10.0)
+    fs = sonar.sample_rate
+    want = 2.0 * n0 * fs if np.iscomplexobj(quiet) else n0 * fs / 2.0
+    assert float(np.mean(np.abs(diff) ** 2)) == pytest.approx(want, rel=0.04)

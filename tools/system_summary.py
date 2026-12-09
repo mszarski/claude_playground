@@ -312,6 +312,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     amb = rx.get("ambient_noise")
     if isinstance(amb, dict) and amb:
         noise.append(str(amb.get("model", "wenz")) + (" by component" if amb.get("components") else ""))
+    if rx.get("self_noise"):
+        noise.append("receiver self-noise")
     noise_txt = ", ".join(noise) or "none"
 
     # targets
@@ -350,7 +352,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     # engines and backends
     wf_type = ((s.get("transmit") or {}).get("waveform") or {}).get("type")
-    own_paths = tier == "eigenray" and prop.get("paths", "own") == "own"
+    own_paths = ((tier == "eigenray" and prop.get("paths", "own") == "own")
+                 or (tier == "eigenray3d" and prop.get("paths") == "own3d"))       # sonar-0r95: our own 3-D tracer, opt-in
     if tier in ("eigenray", "eigenray3d") and not own_paths:
         engines = "paths: external program; pairing + reverb: NumPy or C++"
     else:
@@ -374,7 +377,7 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     views = {k: (ROOT / p.format(n=name)).exists() for k, p in VIEWS}
     warned = sorted({str(w.message)[:160] for w in caught})
-    paths_by = "ours (paths: own)" if own_paths else PROGRAM[tier]
+    paths_by = (("ours (paths: own3d)" if tier == "eigenray3d" else "ours (paths: own)") if own_paths else PROGRAM[tier])
     return {
         "name": name, "sonar": cfg["sonar"], "family": FAMILY.get(mode, mode), "sonar_type": sonar_type(s),
         "tier": tier, "tier_default": "fidelity" not in raw, "paths_by": paths_by, "ssp": ssp, "ssp_acts": ssp_acts,
@@ -455,7 +458,7 @@ EVIDENCE = {
     "E43": ("python/gpusonar/environment.py", r'if model in SURFACE_REVERB_MODELS:', "present"),
     "E44": ("python/gpusonar/sim/timespread.py", r"time_spread.bottom with fidelity eigenray3d over relief", "present"),
     "E45": ("python/gpusonar/sim/bellhop.py", r"self.ocean_3d = RangeAzimuthOcean.from_config\(", "present"),
-    "E46": ("python/gpusonar/sim/propagation.py", r'raise ValueError\(f"propagation.\{key\}: unknown key for fidelity eigenray3d"', "present"),
+    "E46": ("python/gpusonar/sim/own_rays3d.py", r'raise ValueError\(f"propagation.\{key\}: unknown key for fidelity eigenray3d"', "present"),   # moved there by sonar-0r95
     "E47": ("python/gpusonar/recon/fls.py", r"image_depth", "present"),
     "E48": ("python/gpusonar/sim/refraction.py", r"apparent_sensor", "present"),
     "E49": ("python/gpusonar/sim/propagation.py", r"elastic_shear", "present"),

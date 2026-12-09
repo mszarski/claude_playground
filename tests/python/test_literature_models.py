@@ -236,7 +236,7 @@ def test_scenario_key_facet_attenuation():
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
     cfg = load_scenario_config("point_grid_fls_300k")
-    cfg["n_pings"] = 1
+    cfg["pings"] = dict(cfg["pings"], count=1)  # was `n_pings`, which nothing reads
     item = {"model": "bubble_layer_surface", "boundary_z": 0.0, "wind_speed": 12.0}
     out = {}
     with warnings.catch_warnings():
@@ -252,7 +252,7 @@ def test_scenario_key_for_the_bubble_layer_surface_model():
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
     cfg = load_scenario_config("point_grid_fls_300k")
-    cfg["n_pings"] = 1
+    cfg["pings"] = dict(cfg["pings"], count=1)  # was `n_pings`, which nothing reads
     cfg["reverberation"] = [{"model": "bubble_layer_surface", "boundary_z": 0.0, "wind_speed": 8.0}]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")                      # 300 kHz is outside the model's stated range

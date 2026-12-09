@@ -101,6 +101,8 @@ struct BpGraphKey {
   std::int32_t spreading = 0;
   std::int32_t position_lookup = 0;
   std::uint32_t fov_bits = 0;
+  std::uint32_t ambiguity_du_bits = 0;     ///< sonar-v6rn: the along-track ambiguity weight
+  std::uint32_t ambiguity_level_bits = 0;
   std::uint32_t aperture_bits = 0;
   std::uint64_t interface_z_bits = 0;
   std::uint64_t sediment_speed_bits = 0;
@@ -120,6 +122,7 @@ struct BpGraphKey {
            stop_and_hop == o.stop_and_hop && directivity_weight == o.directivity_weight &&
            refraction == o.refraction && spreading == o.spreading &&
            position_lookup == o.position_lookup && fov_bits == o.fov_bits &&
+           ambiguity_du_bits == o.ambiguity_du_bits && ambiguity_level_bits == o.ambiguity_level_bits &&
            aperture_bits == o.aperture_bits && interface_z_bits == o.interface_z_bits &&
            sediment_speed_bits == o.sediment_speed_bits && cull_block == o.cull_block &&
            grid_rows == o.grid_rows && grid_cols == o.grid_cols && profile == o.profile &&
@@ -415,6 +418,8 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
     key.spreading = options.spreading;
     key.position_lookup = static_cast<std::int32_t>(k.traj.mode);
     key.fov_bits = bit_u32(options.fov_factor);
+    key.ambiguity_du_bits = bit_u32(options.ambiguity_du);
+    key.ambiguity_level_bits = bit_u32(options.ambiguity_level);
     key.aperture_bits = bit_u32(ap_rad);
     key.interface_z_bits = bit_u64(options.interface_z);
     key.sediment_speed_bits = bit_u64(options.sediment_speed);
