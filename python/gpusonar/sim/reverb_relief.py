@@ -140,6 +140,11 @@ class Horizon:
         return slope <= clear + SHADOW_TOLERANCE
 
 
+# Bearings whose sector providers are made in one call (reverberation over relief with a provider that can batch
+# sectors, `prefetch_sectors`; sonar-pygu): enough for OpenMP over the sectors, few enough to hold their arrivals.
+PREFETCH_SECTORS = 8
+
+
 def _gridded_eigenrays(provider, platform, pts):
     """Eigenrays to bed cells from a provider that looks arrivals up on a depth grid (Bellhop):
     asked for half a grid step above the bed so that the node used is in the water, with the
@@ -154,6 +159,17 @@ def _gridded_eigenrays(provider, platform, pts):
     return es
 
 
+def _refracted_with_bed(provider):
+    """The `refracted` provider under any wrappers when it carries a bed that is not level (sonar-mrjd), else None."""
+    seen = 0
+    while provider is not None and seen < 8:
+        if getattr(provider, "tier", "") == "refracted":
+            return provider if getattr(provider, "bed", None) is not None else None
+        provider = getattr(provider, "inner", None) or getattr(provider, "reverberation_provider", None)
+        seen += 1
+    return None
+
+
 def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, cache, bottom_bounces):
     """One leg to the cells `pts` [N, 3]: for the usable paths, |amplitude|^2 (zero where the
     path does not light the facet), delay, sin(grazing) on the facet, the launch and arrival
@@ -164,9 +180,17 @@ def _leg(provider, platform, pts, normals, bathymetry, shadowing, horizon_args, 
         if bottom_bounces is None:
             bottom_bounces = "include"
     else:
-        es = provider.eigenrays(platform, pts)
         if bottom_bounces is None:
             bottom_bounces = "exclude"
+        bed_tier = _refracted_with_bed(provider)
+        if bed_tier is not None and bottom_bounces == "exclude":
+            # the refracted tier over this bed (sonar-mrjd): its paths that touch no bed are traced over the relief
+            # (a cell behind a crest loses the path the crest blocks); the bed-bounce paths, left out here, are not
+            # looked for
+            with bed_tier.bed_bounces(False):
+                es = provider.eigenrays(platform, pts)
+        else:
+            es = provider.eigenrays(platform, pts)
     use = es.valid
     if bottom_bounces == "exclude":
         use = use & (es.n_bottom == 0)
@@ -267,7 +291,37 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
         tx_fan_cache: OrderedDict[int, tuple[EigenrayProvider, np.ndarray]] = OrderedDict()
         tx_cache_limit = 16
 
+        sector_memo: dict = {}                                      # this block's sector providers (sonar-pygu)
+
         def _sector_provider(origin_xy, bearing_rad: float, prof_ranges: np.ndarray):
+            memo_key = (float(origin_xy[0]), float(origin_xy[1]), float(bearing_rad), len(prof_ranges))
+            if memo_key in sector_memo:
+                return sector_memo[memo_key]
+            sector_memo[memo_key] = _new_sector_provider(origin_xy, bearing_rad, prof_ranges)
+            return sector_memo[memo_key]
+
+        def _prefetch_block(first_block: int):
+            """The sectors of the next PREFETCH_SECTORS bearings, made in one call where the provider can (own tracer on
+            the C++ engine: OpenMP over the sectors; sonar-pygu, wave 10): the same arrivals as one by one. The block's
+            providers are held until the next block (memory stays bounded)."""
+            sector_memo.clear()
+            rx_provs, tx_provs = [], []
+            for f in range(first_block, min(first_block + PREFETCH_SECTORS, n_az)):
+                for sub in range(subsamples):
+                    phi0 = float(azimuths[f] + ((sub + 0.5) / subsamples - 0.5) * dphi)
+                    rx_provs.append(_sector_provider(rx[:2], phi0, profile_ranges)[0])
+                    if separation > 1.0:
+                        xs, ys = rx[0] + rings * np.cos(phi0), rx[1] + rings * np.sin(phi0)
+                        az_tx = np.arctan2(ys - tx[1], xs - tx[0]) % (2.0 * np.pi)
+                        for q_bin in np.unique(np.floor(az_tx / tx_step).astype(int) % n_tx_bins):
+                            tx_provs.append(_tx_bin_provider(int(q_bin))[0])
+            if separation > 1.0:
+                base_provider.prefetch_sectors(rx_provs, [rx[2]])
+                base_provider.prefetch_sectors(tx_provs, [tx[2]])
+            else:
+                base_provider.prefetch_sectors(rx_provs, [tx[2], rx[2]])
+
+        def _new_sector_provider(origin_xy, bearing_rad: float, prof_ranges: np.ndarray):
             along = bathymetry.depth(origin_xy[0] + prof_ranges * np.cos(bearing_rad),
                                      origin_xy[1] + prof_ranges * np.sin(bearing_rad))
             if np.allclose(along, np.linspace(along[0], along[-1], len(along)), atol=1.0e-5):
@@ -304,6 +358,8 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
             return leg_b
 
     for first in range(0, n_az, per_chunk):
+        if fan and first % PREFETCH_SECTORS == 0 and hasattr(base_provider, "prefetch_sectors"):
+            _prefetch_block(first)
         sectors = np.arange(first, min(first + per_chunk, n_az))
         for sub in range(subsamples):
             phi = azimuths[sectors] + ((sub + 0.5) / subsamples - 0.5) * dphi

@@ -58,7 +58,7 @@ def test_every_scenario_has_a_family_as_the_catalogue_lists_it():
     # docs/handoff/SIMULATION.md section 4 groups the scenarios under headings; catalogue.FAMILIES writes the same
     # groups out (the last heading split in two). Each heading's scenarios ("`a`, `_b`" means a and a's stem + _b)
     # must be one family's.
-    assert len(SCENARIOS) == 141  # 132 before sonar-umqd's nine realistic-environment twins; 128 before sonar-kvjc's four equivalence scenes; 122 before sonar-v3at's three line-array twins and three narrow-mode Mills-cross scenes; 120 before sonar-cto5's fls_330k_3d_thermocline and its twin; 112 before sonar-xp9i's eight thermocline scenes; 108 before Wave 3's four FLS 3-D, wake-curtain, ocean-front and passive-ship scenes
+    assert len(SCENARIOS) == 177  # 172 before sonar-pygu 3, sonar-0r95 1, sonar-iiql 1; 141 before wave 10's 31 (sonar-h8wx 9, sonar-pavk 16, sonar-z25q 5, sonar-mrjd 1); 132 before sonar-umqd's nine realistic-environment twins; 128 before sonar-kvjc's four equivalence scenes; 122 before sonar-v3at's three line-array twins and three narrow-mode Mills-cross scenes; 120 before sonar-cto5's fls_330k_3d_thermocline and its twin; 112 before sonar-xp9i's eight thermocline scenes; 108 before Wave 3's four FLS 3-D, wake-curtain, ocean-front and passive-ship scenes
     assert all(catalogue.scenario_family(n)[1] != "other" for n in SCENARIOS)
     assert sorted(n for _, _, names in catalogue.FAMILIES for n in names) == SCENARIOS
     text = open(os.path.join(ROOT, "docs", "handoff", "SIMULATION.md"), encoding="utf-8").read()

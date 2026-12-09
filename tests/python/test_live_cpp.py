@@ -2461,7 +2461,8 @@ def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tm
     assert [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in got] == \
         [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in want]
 
-    # Also verify --imaging-profile scene on a recording whose PingRecord carries its own CTD cast (no static ssp CLI keys)
+    # Also verify --imaging-profile scene on a recording whose PingRecord carries its own CTD cast (no static ssp CLI keys).
+    # range_mapping=flat (sonar-iiql): the binding's run carries no cast, so it is not range-mapped; this compares imaging only
     cast_path = tmp_path / "cast_ping.h5"
     rec_cast = fls_thermocline[0].copy()
     env = rec_cast.environment
@@ -2474,7 +2475,7 @@ def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tm
     w_cast.close()
     scene_flat = {k: v for k, v in live.program_options(_fls_chain()).items() if not k.startswith("imaging_profile")}
     out_sc = subprocess.run([str(EXE), "--replay", str(cast_path), "--report", str(tmp_path / "rep_sc.jsonl"),
-                             "--imaging-profile", "scene"] + [f"{k}={v}" for k, v in scene_flat.items()],
+                             "--imaging-profile", "scene", "range_mapping=flat"] + [f"{k}={v}" for k, v in scene_flat.items()],
                             capture_output=True, text=True, timeout=600)
     assert out_sc.returncode == 0, out_sc.stderr
     got_sc = json.loads((tmp_path / "rep_sc.jsonl").read_text().splitlines()[0])

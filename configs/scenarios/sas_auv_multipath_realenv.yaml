@@ -13,7 +13,8 @@
 # (flat bed) is dropped here.
 # Tier: `refracted` (curved paths through the profile; the base is `image_source`, straight paths); the bounce order
 # is the base's (none typed: the energy rule, which the refracted tier applies as the image-source tier does).
-# Limits: the curved bounce paths reflect from a flat bed at 25 m (the refracted tier has no sloping bed); a
+# Since sonar-mrjd the curved bounce paths reflect from the sloping bed (N x 2-D over each bearing's section,
+# sim/refraction_bed.py). Limits: N x 2-D (the 1 degree cross-track slope's out-of-plane turn is not carried); a
 # depth-only profile.
 # Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 base: sas_auv_multipath

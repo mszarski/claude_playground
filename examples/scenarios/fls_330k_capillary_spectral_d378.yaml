@@ -44,7 +44,7 @@ scene:
   - type: points
     label: crossing_uuv
     positions: [[48.0, 8.0, 14.0]]
-    velocities: [[-1.5, -3.0, -0.6]]
+    velocity: [-1.5, -3.0, -0.6]
     target_strength_db: -4.0
 target_pose_ticks:
   "0":

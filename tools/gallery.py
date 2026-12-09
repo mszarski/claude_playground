@@ -1536,7 +1536,17 @@ RUNNERS = {
     "flank_env_gravel_30m": run_flank_far, "flank_env_deep_silt_1000m": run_flank_far,
     "flank_trial_1000m": run_flank_trial,
 }
-NEEDS_BELLHOP = {n for n in RUNNERS if n.startswith("flank_")}
+NEEDS_BELLHOP = {n for n in RUNNERS if n.startswith("flank_")}        # candidates; asks_bellhop decides from the scene
+
+
+def asks_bellhop(cfg: dict) -> bool:
+    """Whether a scene needs the Bellhop program: `eigenray3d` (Bellhop3D) or `eigenray` with `paths: bellhop`. Every shipped
+    2-D `eigenray` scene runs `paths: own` (our tracer, D-361; omitted paths mean own, D-379) and needs none (sonar-h8wx:
+    the gate here used to require Bellhop for them and skipped or refused them without it)."""
+    fid = cfg.get("fidelity")
+    return fid == "eigenray3d" or (fid == "eigenray" and (cfg.get("propagation") or {}).get("paths") == "bellhop")
+
+
 
 # Thinned versions for a CPU: fewer scatterers and pings, same geometry.
 QUICK = {
@@ -1640,7 +1650,7 @@ def main(argv=None):
     summary_path = out / "gallery.json"
     summary = json.loads(summary_path.read_text()) if summary_path.exists() else {}
     for name in names:
-        if name in NEEDS_BELLHOP and find_bellhop() is None:
+        if name in NEEDS_BELLHOP and asks_bellhop(load_scenario_config(name)) and find_bellhop() is None:
             print(f"[{name}] skipped: Bellhop not installed (GPUSONAR_BELLHOP)")
             continue
         cfg = load_scenario_config(name)

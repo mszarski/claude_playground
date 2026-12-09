@@ -173,7 +173,7 @@ def _stage(name, params, state: RunResult, backend):
         stats = {}
         state.points = grid.points
         image_keys = ("interp", "fov_factor", "cull_block", "directivity_weight", "replica_window", "position_lookup",
-                      "trajectory_allowance", "sound_speed_profile", "multipath_suppression")
+                      "trajectory_allowance", "sound_speed_profile", "multipath_suppression", "ambiguity_suppression")
         state.image = recon.sas_image(r, grid.points, stats=stats, backend=backend,
                                       **{k: params[k] for k in image_keys if k in params})
         # The plane used, and the seabed the records themselves imply (None: they do not say).

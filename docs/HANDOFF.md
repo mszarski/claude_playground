@@ -96,11 +96,11 @@ Set by the owner since (each is in `docs/DECISIONS.md`):
   wake curtain) and the point bed otherwise, with one log line naming the bed and why; `synthesis: points` names the
   point bed, the reference. Known limit: its raw element records differ from the point bed's by -58 to -67 dB of a
   patch's energy off the transmit main lobe (-71 dB at broadside) while the SAS image agrees to -80 dB; use
-  `synthesis: points` for raw off-broadside records (`docs/tasks/SAS_IMAGE_QUALITY.md` section 9.4).
+  `synthesis: points` for raw off-broadside records (`docs/tasks/SAS_IMAGE_QUALITY.md` section 14.4).
   The SAS static scatterers likewise (the owner, 2026-12-09, after the opt-in was measured): absent,
   `synthesis.static_scatterers` is `convolution` in a SAS-mode scenario (still, monostatic kept paths of the point list
   through the same synthesizer; moving items and unsupported pings stay on the point kernel with one log line), `points`
-  elsewhere and wherever a seafloor item names `synthesis: points` (`docs/tasks/SAS_IMAGE_QUALITY.md` section 9.5).
+  elsewhere and wherever a seafloor item names `synthesis: points` (`docs/tasks/SAS_IMAGE_QUALITY.md` section 14.5).
 - **Left opt-in on purpose** (each measured better on some scenes and worse on others):
   the per-axis outlier test `classify.outlier_alpha` (D-159), the classification rules from
   detections (D-152), planar-wall and short-delay bed multipath ghost classification (`classify.multipath.walls`, `bed_static`, `D-292`), the sub-grid Flank bearing (D-176), merging FLS detections before tracking (D-135), a board clock's

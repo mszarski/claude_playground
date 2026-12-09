@@ -177,7 +177,10 @@ def refracted_ray_paths(provider, source, points, n: int = 16):
     horiz = points[pt, :2] - source[:2]
     rng = np.linalg.norm(horiz, axis=1)
     unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(pt), 1)), where=rng[:, None] > 0)
-    rz = ray_points_on(base._engine_name(), prof, zs, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt, rng, n)
+    if "_bed" in sol:                 # a bed that is not level (sonar-mrjd): each ray over its own section of the bed
+        rz = base.bed_ray_points(sol, None, n)
+    else:
+        rz = ray_points_on(base._engine_name(), prof, zs, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt, rng, n)
     poly = np.empty((len(pt), n + 1, 3))
     poly[:, :, :2] = source[:2] + rz[..., 0:1] * unit[:, None, :]
     poly[:, :, 2] = rz[..., 1]

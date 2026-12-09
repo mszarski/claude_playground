@@ -1,0 +1,35 @@
+# flank_12km at a real place: Gulf of Lion shelf (western Mediterranean), summer, WOA23 climatological water (sonar-pavk).
+# Written by tools/woa_site_profile.py; the water is configs/environments/woa_med_west_gulf_of_lion_summer.yaml (its header names the source).
+# Same array, platform, ship, range, window, pings, noise and seed as flank_12km. The water depth (90 m) and the
+# bottom (mud: textbook values, Lambert -35 dB) are OURS / illustrative: WOA gives neither. Eigenrays from
+# our own tracer (paths: own). depth_step 2 m (ours: 2 m to 200 m of water, 4 m deeper).
+name: flank_12km_woa_med_west_gulf_of_lion_summer
+sonar: flank_long_range
+fidelity: eigenray
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [11300.0, 12700.0]}}
+environment: {base: woa_med_west_gulf_of_lion_summer, absorption: ainslie_mccolm, water_depth_known: false}
+propagation:
+  paths: own
+  max_range: 13200.0
+  range_step: 40.0
+  depth_step: 2.0
+  max_arrivals_cap: 128   # converged: at the 64 default up to 9 % of the ship's arrival energy was cut at some sites (sonar-h8wx)
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
+platform: {position: [0, 0, 10.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
+pings: {count: 6, interval: 19.9}
+scene:
+  - type: points
+    label: ship
+    positions: [[740.0, 12000.0, 4.0], [770.0, 12000.0, 4.0], [800.0, 12000.0, 4.0], [830.0, 12000.0, 4.0], [860.0, 12000.0, 4.0]]
+    target_strength_db: 18.0
+    velocity: [-6.0, 0.0, 0.0]
+reverberation:
+  - {mu_db: -35.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # wind and shipping: the environment's
+seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it), as in flank_12km"

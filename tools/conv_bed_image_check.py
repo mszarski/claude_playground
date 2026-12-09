@@ -8,7 +8,7 @@ Simulates the scene twice (first leg, `--leg-pings` pings; receiver noise and AD
 with every `type: seafloor` item as shipped (`synthesis: points`, the reference) and once with `synthesis:
 convolution`, forms each image as the gallery does (tools/gallery.py `run_sas_survey`: Hamming pulse compression,
 linear interpolation, 1.6 beamwidths, directivity weighting; `--pixel` m pixels over the bed's extent or `--box`)
-and prints, per bed and between them (the quantities of docs/tasks/SAS_IMAGE_QUALITY.md section 9.2's table):
+and prints, per bed and between them (the quantities of docs/tasks/SAS_IMAGE_QUALITY.md section 14.2's table):
   - bare-bed intensity std / mean (exponential speckle: 1.0), amplitude std / mean (Rayleigh: 0.52), median over mean;
   - the speckle grain: half-width at half maximum of the amplitude autocorrelation along x and y (cm);
   - each labelled object's mean power over the bare-bed mean (dB); the shadow: the darkest 10 % of the bare-bed

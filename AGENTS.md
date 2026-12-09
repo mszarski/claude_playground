@@ -24,7 +24,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
    `docs/FLANK_PHYSICS_PRIMER.md` (wave-to-beam Flank physics primer),
    `docs/HYDROPHONE_LAYOUTS.md` (all 39 base sonars, flank builds, formed sector banks, and 3-D beam patterns), and
-   `docs/SCENARIO_ATLAS.md` (all 132 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
+   `docs/SCENARIO_ATLAS.md` (all 177 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
    `docs/SYSTEM_SUMMARY.md` (the whole system on one page, generated from the tree by `tools/system_summary.py`:
    every scenario, the capability matrix with what is NOT equivalent between tiers, families, engines and backends,
    worst first, and what validates what) and `docs/SIMULATION_SETUP.md` (how a ping is set up: frames, lever arms,

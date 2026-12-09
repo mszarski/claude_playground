@@ -42,6 +42,11 @@ receive:
   sensitivity_db: -190.0
   gain_db: 20.0
   window: {range: [10.0, 200.0]}
+  # Receiver self-noise (sonar-2djs, as sonar-lhd7 for FLS): GENERAL FIGURE, UNCONFIRMED FOR THIS HARDWARE (ours).
+  # Mellen (1952) p. 480's factor F/eta over the thermal floor (his Eq. (3)): a low-noise preamplifier (F 3 dB) and a
+  # broadband receive efficiency of 10 %, about 13 dB over thermal; range F/eta 3 to 23 dB; no open source gave a
+  # figure for this band. Used only where a scenario sets receiver.self_noise.
+  self_noise: {noise_figure_db: 3.0, efficiency: 0.1}
 
 unconfirmed:
   - array

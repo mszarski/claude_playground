@@ -30,7 +30,7 @@ FAMILIES = [
         "fls_330k_3d_thermocline_iso", "fls_120k_transit_line", "fls_120k_cluttered_seabed_line",
         "fls_120k_thermocline_line", "fls_120k_cross_narrow_avoidance", "fls_120k_cross_narrow_thermocline",
         "fls_120k_cross_narrow_thermocline_iso", "fls_120k_sea_state_mine", "fls_120k_transit_realenv",
-        "fls_170k_traffic_realenv")),
+        "fls_170k_traffic_realenv", "fls_120k_thermocline_terrace")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",
@@ -42,7 +42,8 @@ FAMILIES = [
         "flank_patrol_doppler", "flank_patrol_doppler_underway", "flank_patrol_doppler_tone", "flank_sst_shallow",
         "flank_sst_spread", "flank_seamount_3d_opening", "flank_seamount_3d_opening_nx2d", "flank_level_3d",
         "flank_bank_3d", "flank_level_nx2d", "flank_ridge_3d", "flank_ridge_nx2d", "flank_canyon_3d",
-        "flank_canyon_nx2d", "flank_elastic_layered_bottom", "flank_target_1km_realenv", "flank_target_5km_realenv")),
+        "flank_canyon_nx2d", "flank_elastic_layered_bottom", "flank_target_1km_realenv", "flank_target_5km_realenv",
+        "flank_patrol_wind", "flank_seamount_3d_own3d")),
     ("TR 0702 validation and ASIAEX", "validation", (
         "sst_pursuit", "sst_asiaex", "sst_echo_level", "sst_sediment_reverb", "asiaex_dahl_2004", "asiaex_dahl_2004_realenv")),
     ("Flank 27.5 kHz trials and the first long-range design", "flank_trials", (
@@ -53,7 +54,24 @@ FAMILIES = [
         "flank_12km_large_submerged", "flank_12km_large_submerged_tone", "flank_12km_deep", "flank_12km_deep_sea_state_5",
         "flank_env_winter_sand_200m", "flank_env_summer_mud_60m", "flank_env_gravel_30m",
         "flank_env_deep_silt_1000m", "flank_short_range_mode", "flank_12km_ocean_front", "flank_passive_moving_ships",
-        "flank_passive_moving_ships_realenv")),
+        "flank_passive_moving_ships_realenv",
+        # sonar-h8wx: the wind twins and the two depth-varying profiles of the design point
+        "flank_12km_wind", "flank_12km_ocean_front_wind", "flank_env_winter_sand_200m_wind", "flank_env_summer_mud_60m_wind",
+        "flank_env_gravel_30m_wind", "flank_env_deep_silt_1000m_wind", "flank_12km_summer_profile", "flank_12km_winter_profile",
+        # sonar-pavk: the design point in WOA23 climatological water at six places, two seasons, and four site twins
+        "flank_12km_woa_boston_mass_bay_summer", "flank_12km_woa_boston_mass_bay_winter",
+        "flank_12km_woa_giuk_denmark_strait_summer", "flank_12km_woa_giuk_denmark_strait_winter",
+        "flank_12km_woa_giuk_iceland_faroe_summer", "flank_12km_woa_giuk_iceland_faroe_winter",
+        "flank_12km_woa_med_east_levantine_summer", "flank_12km_woa_med_east_levantine_winter",
+        "flank_12km_woa_med_west_gulf_of_lion_summer", "flank_12km_woa_med_west_gulf_of_lion_winter",
+        "flank_12km_woa_sydney_shelf_summer", "flank_12km_woa_sydney_shelf_winter",
+        "flank_env_winter_sand_200m_woa", "flank_env_summer_mud_60m_woa", "flank_env_gravel_30m_woa",
+        "flank_env_deep_silt_1000m_woa",
+        # sonar-z25q: the long-range face's physics examples (elastic beds, rain noise, a Chen-Millero profile)
+        "flank_bottom_chalk", "flank_bottom_moraine", "flank_rain_25mmh", "flank_rain_100mmh", "flank_deep_chen_millero",
+        # sonar-pygu: one own-tracer option each; sonar-iiql: the summer scene without the profile in the record
+        "flank_12km_gaussbeam", "flank_12km_txpattern", "flank_env_summer_mud_60m_spline",
+        "flank_12km_summer_profile_unmeasured")),
     ("Stacked rows", "rows", (
         "flank_elevation_free", "flank_elevation_shallow", "flank_elevation_rehearsal", "flank_face_2row_shallow",
         "flank_elevation_short_range")),

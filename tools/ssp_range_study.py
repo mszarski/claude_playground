@@ -238,10 +238,8 @@ def main(argv=None) -> int:
     if args.report_only:
         res = json.loads(store.read_text())
     else:
-        from gpusonar.sim.bellhop import find_bellhop
-        if find_bellhop() is None:
-            print("Bellhop is not installed: set GPUSONAR_BELLHOP to bellhop.exe", file=sys.stderr)
-            return 2
+        # sonar-h8wx: no Bellhop needed; the scenes run `paths: own` (D-361). A scene that asked for `paths: bellhop`
+        # without Bellhop would fail loudly in its provider.
         os.environ.setdefault("OMP_NUM_THREADS", "2")
         res = run([s for s in args.scenarios.split(",") if s], store, fresh=args.fresh)
     text = markdown(res, args.commit)

@@ -55,7 +55,7 @@ scene:
   - type: points
     label: starboard_diving_sub
     positions: [[320.0, 2180.0, 58.0]]
-    velocities: [[-3.5, -4.0, 2.0]]
+    velocity: [-3.5, -4.0, 2.0]
     target_strength_db: 22.0
 target_pose_ticks:
   "0":

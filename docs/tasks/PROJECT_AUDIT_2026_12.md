@@ -30,6 +30,28 @@ scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 
 unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
 surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
 Rayleigh surface from a K bottom where they overlap.
+**The fitted shape was high by a systematic +0.2 to +0.7; fixed by `sonar-s9mc` (follow-on).** Cause, tested: the
+texture band reaches rows where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude
+makes a row read as texture s tau + 1 - s (s the bottom's share), which looks less spiky (shape about nu / s^2;
+derivation in `k_clutter_fit.nu_from_log_variance_mixed`, ours). Controlled synthetic (shape 2.5, 6 pings, 3 seeds,
+measured): uncorrected log / moment estimates 2.61 / 2.58 at s 1, 3.06 / 2.87 at 0.95, 3.56 / 3.21 at 0.9, 4.78 / 4.10 at
+0.8 (nu / s^2: 2.77, 3.09, 3.91); with the row shares 2.61-2.65. The hidden-K scene, seeds 99, 1, 2, 3, 4 (measured):
+
+| band (share >=) | uncorrected | corrected with each row's share | band |
+| --- | --- | --- | --- |
+| 0.8 | 2.96, 3.20, 3.03, 2.87, 2.73 (mean 2.96) | 2.53, 2.73, 2.58, 2.43, 2.30 (mean 2.51) | 72-200 m |
+| 0.9 | 2.81, 3.06, 2.87, 2.78, 2.58 (mean 2.82) | 2.52, 2.75, 2.57, 2.48, 2.29 (mean 2.52) | 74-178 m |
+| 0.95 | 2.71, 2.93, 2.80, 2.72, 2.51 (mean 2.73) | 2.51, 2.72, 2.59, 2.52, 2.31 (mean 2.53) | 78-160 m |
+
+(truth 2.5). `tools/run_box_calibration.py` now passes each row's fitted share to the texture fit (`row_share`): the
+summary's `k_shape` is the corrected value and `k_shape_uncorrected` the old one. The 95 % interval is a block
+bootstrap over tiles four texture correlation lengths wide, all pings together (before: over pings and bearing blocks,
+which treated pings sharing one texture as independent; seed 99: 2.62-3.47 around 2.96). `test_hidden_k_texture_comes_back`
+runs all five seeds and asks for the interval to cover 2.5 and the shape within 0.5 of it (tightened from [1.8, 3.5]);
+a Rayleigh log is still reported as Rayleigh. **Worse:** the larger median correction that follows the lower shape
+moves the bottom from +4.43 to +4.63 dB (uncorrected shape) to +4.57 to +4.80 dB (seeds 99, 1, 2, 3, 4: 4.73, 4.57,
+4.74, 4.75, 4.80; truth 4.5), still inside the 0.6 dB bound; intervals 2.23-2.93, 2.42-3.04, 2.39-2.84, 2.26-2.60,
+2.11-2.59 all cover 2.5.
 
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
@@ -116,7 +138,7 @@ the ping's keys too (they kept the straight line before), but without `exact_ray
 `test_a_directory_of_board_files_is_read_in_natural_order`. Affected: CAL-2 ingests of more than nine unpadded board
 files (new code; nothing shipped).
 
-### A4. MVDR detects every strong echo at many bearings (reported)
+### A4. MVDR detects every strong echo at many bearings (fixed, `sonar-gw0o`)
 
 On the `test_live.py` scene (two 10 dB points at 250 m and 320 m, `flank_32`, six pings), `beamformer: mvdr` gives 96
 to 103 detections and 16 to 18 tracks against 12 detections and 2 tracks for backprojection and farfield, at noise
@@ -125,6 +147,33 @@ rms 1e-5 and 3e-3; at 1e-2 all three give 12. The extra detections sit at the ta
 engines agree exactly, so it is the method: the detector's sidelobe margin (`cfar.sidelobe_margin_db`) models the
 conventional pattern, not MVDR's data-dependent one. Opt-in beamformer; no shipped deployment uses it (not checked
 for every file).
+
+**Fix (`sonar-gw0o`).** The suspected cause was not the cause. A rect-window farfield map passes the detector's
+sidelobe rule with 2 detections a ping, and MVDR with its weights forced to the conventional ones (loading 1e6) gave
+49 in the first ping (noise 1e-5): the faults were in the MVDR beamformer, two of them. (1) Brick-wall sub-bands: the
+beam's gain stepped from sub-band to sub-band, a staircase periodic in frequency with the sub-band width (4 kHz / 32 =
+125 Hz), which puts ghost echoes every c / (2 x 125 Hz) = 6 m in range (the 1e-5 detections were at 240, 247, 253, 259,
+265 m along the target's beam). Neighbouring sub-bands now share the bins between their centres with cos^2 / sin^2
+weights (`mvdr_subband_weights`, both engines' beamformer, NumPy reference, batched host, CUDA and Metal kernels).
+(2) About 175 snapshots per sub-band for a 32 x 32 covariance: weights fitted to its noise scatter had random
+sidelobes some 20 dB below the beam (the 3e-3 detections across the fan). The loading is now at least 10 times each
+sub-band's noise floor (the mean of the smaller half of the eigenvalues of its covariance over the record;
+`MvdrOptions::noise_loading`). Before -> after, six pings, both engines equal: noise 1e-5 103 -> 25 detections, 16 -> 4
+tracks; noise 3e-3 96 -> 12 detections, 18 -> 2 tracks (backprojection and farfield 12 and 2 at both).
+**Second step (`sonar-gw0o`).** With (1) and (2) alone, at 1e-5 (echoes 85 dB above the noise) each target was still
+detected at the other's bearing: 25 detections and 4 tracks. Cause: signal self-nulling. A strong echo in other blocks'
+training data close to a beam's look direction is partly nulled by that beam; its weights grow and its sidelobes rose to
+the echo's own level (ping 2: beam -12 deg passed the target at 5 deg 1.4 dB above that target's own beam). Remedies
+tried (NumPy, six pings, noise 1e-5, detections / tracks): loading 0.03 to 0.3, block 512, guard 3, 16 or 64 sub-bands:
+24 to 25 / 4 (no change); leaving strong blocks out of the training: 69 to 91 / 11 to 14 (worse); first-derivative
+constraint: 24 / 4; three-point mainlobe constraint: 32 / 6; white-noise-gain limit 3 dB (1 dB): 14 / 2 (13 / 2); the
+adaptive sidelobe rule alone: 14 / 2. Settled: (3) a white-noise-gain limit, each beam's noise gain n_el |w|^2 at most
+3 dB above the conventional beam's by the least extra loading that meets it (`mvdr_wng_limit`), and (4) the detector's
+sidelobe rule also takes the adaptive weights' own response, per sub-band and range block, to the stronger echo's
+bearing (`MvdrWeights::response`, both engines). After, both engines equal: 12 detections and 2 tracks at both noise
+levels, both targets within 3 m and 1.5 deg on every ping; jammer case 22.6 dB against conventional 7.5 dB (15.1 dB),
+white noise 22.8 dB against 22.8 dB.
+Held by `tests/python/test_beamform_cpp.py` (test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection: exactly 12 and 2).
 
 ### A5. A record whose sample rate is NaN broke the chain's derive step with an unrelated error (fixed, sonar-6u7a)
 
@@ -277,7 +326,7 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | 2 | Run the record validator at every chain input and in trial ingest; refuse non-finite metadata by name in `derive` (both engines); NaN guard in the three synthesis kernels | A1, A5: corrupt metadata gives NaN records or unrelated errors | 1 day plus a GPU job |
 | 3 | ~~K-aware FLS calibration~~ done (`sonar-s9mc`): median correction for the fitted shape (opt-in in `calibrate_fls`, applied by the box runner when the texture fit finds K); still open: separating a Rayleigh surface from a K bottom where both overlap | item K: -1.06 dB at shape 2.5 | done; the overlap 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
-| 5 | MVDR-aware sidelobe veto (or a loading tied to the noise floor) | A4: 8 times the detections at strong echoes | 2 to 3 days, both engines |
+| 5 | MVDR-aware sidelobe veto and loading tied to the noise floor: done (`sonar-gw0o`) | A4: was 8 times the detections; now equal to backprojection | done |
 | 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2; done in `sonar-rwcl` | 2 days |
 | 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2; done in wave 9, the default since `sonar-rwcl` | 1 day |
 | 8 | Cell deviates that decorrelate with incidence angle in the rough-penetration model | section 2 item 2: buried targets too sharp in SAS | 3 to 5 days, both engines |
