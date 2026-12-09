@@ -7,8 +7,7 @@
 # not shadow one another).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 12 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
-# Seabed and static-scatterer synthesis (sonar-lnnh): the SAS default convolution path (sim/fast_seabed.py); `synthesis: points` on
-# the seabed gives the point kernel for both, the reference.
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: sas_minsas_rocky_ripples
 sonar: sas_minsas120
 fidelity: free_field

@@ -6,8 +6,7 @@
 # ground range by about 1.7 mm along the 0.3 m rail at 1.9 m), about 280,000 points: a GPU scene (tests thin it).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 1.684 m (`ours`: the pool floor 1.684 m down puts the probe on the rail 1.0 m deep, as in pool_fls_p4_2v;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 1.684 m).
-# Seabed and static-scatterer synthesis (sonar-lnnh): the SAS default convolution path (sim/fast_seabed.py); `synthesis: points` on
-# the seabed gives the point kernel for both, the reference.
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: rail_objects
 sonar: sas_rail
 fidelity: free_field

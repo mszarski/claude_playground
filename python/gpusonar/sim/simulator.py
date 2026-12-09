@@ -554,7 +554,10 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                                      "every scatterer stays on the point kernel", why)
             else:
                 still = np.ones(len(amp), dtype=bool) if vq is None else (~np.any(vq != 0.0, axis=1) & ~np.any(vp != 0.0, axis=1))
-                still &= np.all(q == p, axis=1)
+                # Monostatic: the outbound and return points within STATIC_SAME_POINT_M (the pairing can round them
+                # apart in the last bits, differently in another frame; a test asking for exact equality split the paths
+                # between the two synthesizers by frame).
+                still &= np.max(np.abs(q - p), axis=1) <= fast_seabed.STATIC_SAME_POINT_M
                 if not still.all():
                     moving = sorted({lab for lab, m in scene.label_masks().items()
                                      if np.any(velocities[m] != 0.0)}) if len(velocities) == len(scene) else []

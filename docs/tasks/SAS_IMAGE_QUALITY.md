@@ -1019,7 +1019,7 @@ wreck (taken over non-bare pixels; fixed since). The remaining scenes and the se
 | `sas_minsas_speckle` (44) | convolution | 2.23-2.38 s | 0.31 s | 1.7 min | 14 s | convgpu6, convgpu8 |
 | `rail_objects` (151) | convolution | 1.25 s | 0.25 s | 3.1 min | 38 s | convgpu6, convgpu8 |
 
-With the static scatterers on the convolution path too (both SAS defaults, `convgpu16` at cc5c9dc, later-ping median):
+With `synthesis.static_scatterers: convolution` as well (the default at cc5c9dc, opt-in since; `convgpu16`, later-ping median):
 UHF wreck 10.7 s, MINSAS wreck 2.64 s, boulder field 1.42 s, rocky ripples 1.41 s, survey 1.30 s, minefield 0.356 s,
 wreck_sas 0.345 s, speckle 0.27 s, rail 0.226 s. The digests of `seafloor_objects_fls`, `fls_120k_mesh_shipwreck` and
 `flank_12km` are again identical to the base's (`convgpu16` against `convgpu8base`).
@@ -1035,7 +1035,7 @@ records; arbitrary or sampled pulses; element position errors and board clock er
 transmit; basin reverberation. What it does not model: the INS trajectory table, the rotation-rate lever-arm velocity,
 wake curtains and cross-ping echoes for the bed (the default falls back to the point bed for these).
 
-### 14.5 The static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`; opt-in, then the SAS default)
+### 14.5 The static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`; opt-in, accepted as the SAS default but held back)
 
 The owner, 2026-12-09: "build both as opt-in, bring results back to me". `synthesis.static_scatterers: convolution`
 (default `points`) sends the still, monostatic kept paths of the point list (mesh physical-optics points and diffuse
@@ -1044,9 +1044,15 @@ layer, Lambert boxes, spheres, cylinders, trihedral SBR points) through the seab
 CUDA). Moving or bistatic paths stay on the point kernel (one log line naming the items); a ping the synthesizer
 cannot take (any tier but `free_field`, basin reverberation, coded transmit, accelerating or pose-table targets,
 analytic records, sampled pulses, steered transmit lines, element position or board clock errors) keeps every
-scatterer on the point kernel (one log line). Built opt-in; then (the owner, 2026-12-09) the SAS default: absent, the
-key is `convolution` in a SAS-mode scenario and `points` elsewhere, and `points` in a SAS scenario whose seafloor names
-`synthesis: points` (the point kernel's reference, one log line; `fast_seabed.static_default`).
+scatterer on the point kernel (one log line). Built opt-in; the owner accepted it as the SAS default on 2026-12-09, and
+it was the default at cc5c9dc, but it ships opt-in (default `points` everywhere) because
+`tests/python/test_surface_frame.py::test_the_reframe_is_a_translation_of_the_record` failed with it on (GPU job
+`convgpu15`): `wreck_sas` 1.5e-4 of the peak raw (1.7e-4 pulse compressed) and `rail_cylinder_glint` 8.6e-6 (1.7e-6)
+against the test's 6e-7. What is known: in the seabed frame two of `wreck_sas`'s three pings sent 386 and 364 paths
+to the convolution synthesizer against 840 and 827 in the surface frame; the monostatic test was exact equality of
+the outbound and return points, which the pairing rounds apart differently in the two frames, so the frames split the
+paths differently between the two synthesizers (each -70 dB from the other). A tolerance of 1e-7 m
+(`fast_seabed.STATIC_SAME_POINT_M`) is in; that it makes the frame test pass is not yet shown.
 
 Record error against the point kernel per item class (`tests/python/test_static_scatterers_conv.py`, the
 `sas_minsas_speckle` sonar, platform moving, one CPU core): box -77.8 dB at broadside, -72.1 dB 6.2 m off broadside;
@@ -1062,6 +1068,13 @@ Wreck timings, A10G, later-ping median (`convgpu13` at b62a382; both runs on the
 | `sas_uhf_mesh_shipwreck` | 16.39 s | 10.75 s | 6.66 -> 1.09 s (of it 0.60 s timed in the point-kernel call on later pings, 0.0002 s on the first; not traced) |
 | `sas_minsas_mesh_shipwreck` | 3.44 s | 2.61 s | 1.34 -> 0.45 s |
 
+The rest of the shipped SAS scenes, static `convolution` against `points` (`tools/conv_bed_image_check.py --static`,
+CUDA, first leg in full, both on the default convolution seabed; `convgpu17` at cc5c9dc): raw records over all pings,
+image difference energy (complex correlation 1.0000000 and bed mean 0.000 dB on each):
+`sas_minsas_rocky_ripples` -72.6 / -84.0 dB, `minefield_sas` -71.6 / -83.5, `sas_minsas_boulder_field` -71.3 / -82.9,
+`sas_minsas_speckle` -71.2 / -82.6, `sas_minsas_survey` -71.1 / -82.7, `wreck_sas` -70.9 / -82.1 dB. `rail_objects`:
+the tool stopped on the small floor (no 0.5 m cells for the shadow statistic; fixed, rerun owed).
+
 What is left of a UHF wreck ping with both: the seabed on the device 6.0 s (96 elements, 6 trains), the mesh physical
 optics on the host 3.0 s, the beam floor 0.4 s. The image check (`tools/conv_bed_image_check.py --static`, CUDA, `convgpu14`
 at b62a382; both runs on the default convolution seabed, only the static scatterers differ):
@@ -1070,3 +1083,12 @@ speckle statistics, shadow cells and object levels equal to the printed digits (
 trihedral +47.10 dB over the bed mean); `sas_uhf_mesh_shipwreck` (first 16 pings, which do not reach the fore mine or
 the trihedral) correlation 1.0000000, difference energy -75.8 dB, hull +5.26 and aft mine +23.05 dB on both. The grain
 the tool prints on the mesh wrecks is not meaningful (its bare-bed rectangle holds the hull's shadow).
+
+**Next steps (open, sonar-lnnh):** (1) the reframe test with `synthesis.static_scatterers: convolution` on
+`wreck_sas` and `rail_cylinder_glint` after the 1e-7 m monostatic tolerance; if it passes, the static default can be
+switched on as the owner accepted; (2) `rail_objects` in `tools/conv_bed_image_check.py` (bed and `--static`) on the
+GPU: the tool now sizes pixels, the clear distance and the shadow cells to the 0.4 m floor (a thinned host run gives
+-119.7 dB image, -109.7 dB records for the bed); (3) the UHF wreck's remaining cost: the seabed on the device 6.0 s (96
+elements, 6 trains; the trains' 64-bit atomics are the suspect, not profiled) and the mesh physical optics on the host
+3.0 s; (4) the Metal kernel's port of the second-order ramp (n_knots + 2 trains).
+

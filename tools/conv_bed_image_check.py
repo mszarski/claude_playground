@@ -154,7 +154,7 @@ def main(argv=None):
         pb, ab = p[bare], amp[bare]
         mean = float(pb.mean())
         cells = []
-        n_cell = max(int(round(0.5 / args.pixel)), 1)
+        n_cell = max(int(round(min(0.5, side / 8.0) / args.pixel)), 1)   # 0.5 m cells, smaller on a small bed
         for i in range(0, p.shape[0] - n_cell + 1, n_cell):
             for j in range(0, p.shape[1] - n_cell + 1, n_cell):
                 m = bare[i:i + n_cell, j:j + n_cell]
@@ -190,7 +190,8 @@ def main(argv=None):
         print(f"IMAGECHECK {args.scene} {method}: intensity std/mean {r['intensity_std_over_mean']:.3f}, amplitude std/mean "
               f"{r['amplitude_std_over_mean']:.3f}, median/mean {r['median_over_mean_db']:.2f} dB, grain x/y "
               f"{r['grain_hwhm_cm_x_y'][0]:.2f}/{r['grain_hwhm_cm_x_y'][1]:.2f} cm, darkest 10 % cells "
-              f"{r['darkest_10pct_cells_over_mean_db']:.2f} dB; objects " + ", ".join(f"{k} {v:+.2f}" if v is not None else f"{k} not covered"
+              + (f"{r['darkest_10pct_cells_over_mean_db']:.2f} dB" if r['darkest_10pct_cells_over_mean_db'] is not None else "none")
+              + "; objects " + ", ".join(f"{k} {v:+.2f}" if v is not None else f"{k} not covered"
                                    for k, v in r["objects_over_bed_mean_db"].items()))
     print(f"IMAGECHECK {args.scene}: records (raw, all pings) difference energy {out['record_difference_energy_db']:.1f} dB")
     print(f"IMAGECHECK {args.scene}: bed mean conv/point {out['bed_mean_conv_over_point_db']:+.3f} dB, complex correlation "

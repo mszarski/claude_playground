@@ -66,37 +66,24 @@ def test_the_record_agrees_with_the_point_kernel_per_item_class(cls, where, x0):
     assert err < BOUND_DB[where], (cls, where, err)
 
 
-def test_the_sas_default_is_the_convolution_path_and_points_is_the_point_kernel():
-    # sonar-lnnh, the owner 2026-12-09: the fast path for static scatterers is the SAS default alongside the seabed.
+def test_the_default_is_the_point_kernel_and_unchanged():
+    # Opt-in (sonar-lnnh): the owner accepted it as the SAS default on 2026-12-09; it ships opt-in until the reframe
+    # difference of test_surface_frame.py is explained.
     calls = []
     orig = fast_seabed.add_static_paths
     fast_seabed.add_static_paths = lambda *a, **k: calls.append(1) or orig(*a, **k)
     try:
-        a = _record(_cfg(ITEMS["box"], 2.2, None))              # the key absent: SAS mode, convolution
-        n_default = len(calls)
-        b = _record(_cfg(ITEMS["box"], 2.2, "convolution"))
-        n_conv = len(calls) - n_default
-        calls.clear()
-        _record(_cfg(ITEMS["box"], 2.2, "points"))
+        a = _record(_cfg(ITEMS["box"], 2.2, None))              # the key absent
+        b = _record(_cfg(ITEMS["box"], 2.2, "points"))
     finally:
         fast_seabed.add_static_paths = orig
-    assert n_default == 1 and n_conv == 1 and not calls and np.array_equal(a, b)
+    assert not calls and np.array_equal(a, b)
+    from gpusonar.sonar import SonarModel
+    for name in ("sas_minsas_survey", "seafloor_objects_fls"):
+        cfg = copy.deepcopy(load_scenario_config(name, None, expand=False))
+        assert fast_seabed.static_default(cfg, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))) == "points"
     with pytest.raises(ValueError, match="static_scatterers"):
         simulator.run_scenario(_cfg(ITEMS["box"], 2.2, "fast"))
-
-
-def test_a_named_point_bed_keeps_the_static_scatterers_on_the_point_kernel(caplog):
-    fast_seabed._logged.clear()
-    cfg = _cfg(ITEMS["box"], 2.2, None)
-    cfg["scene"].append({"type": "seafloor", "label": "seabed", "x_range": [0.0, 4.0], "y_range": [47.0, 53.0],
-                         "depth": 40.0, "density": 2.0, "lambert_mu_db": -27.0, "synthesis": "points"})
-    from gpusonar.sonar import SonarModel
-    sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
-    with caplog.at_level("WARNING", logger="gpusonar.sim.fast_seabed"):
-        assert fast_seabed.static_default(cfg, sonar) == "points"
-    assert "seabed" in caplog.records[0].getMessage()
-    fls = copy.deepcopy(load_scenario_config("seafloor_objects_fls", None, expand=False))
-    assert fast_seabed.static_default(fls, SonarModel.load(fls["sonar"], fls.get("sonar_overrides"))) == "points"
 
 
 def test_the_two_engines_static_synthesis_agree():
