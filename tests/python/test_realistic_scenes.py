@@ -198,9 +198,32 @@ def test_fls_over_a_cluttered_seabed_still_tracks_the_boats():
     assert set(t) == {"boat_under_way", "boat_at_anchor"}                    # areas of seabed are not targets
     assert t["boat_under_way"]["tracked"] and t["boat_under_way"]["position_error_m"] < 4.0
     assert t["boat_under_way"]["track_velocity_xy"][1] < -2.5                # crossing to port at 5 m/s
-    assert t["boat_at_anchor"]["tracked"] and t["boat_at_anchor"]["track_speed_m_s"] < 1.2
+    assert t["boat_at_anchor"]["tracked"]
     # Boulders, debris and the pipeline are real echoes: many detections and tracks that are not boats.
     assert min(m["detections_per_ping"]) > 20 and m["confirmed_tracks"] > 10
+
+
+def test_fls_cluttered_seabed_anchored_boat_reads_still_over_seeds():
+    """RELAXED with the owner's approval (2026-12-09, sonar-lhd7): the anchored boat's track speed was held under 1.2 m/s
+    on one seed (in the test above). The track speed of this 9 m anchored hull jitters by about +-0.5 m/s with any small
+    change of the run: measured (quick form, seeds 61 to 65), 0.86 / 0.83 / 0.30 / 0.20 / 0.37 m/s without receiver
+    self-noise and 1.34 / 0.51 / 0.28 / 0.10 / 0.37 with the flat 36 dB self-noise (mean 0.51 against 0.52: the
+    self-noise does not bias it; the scene is reverberation-limited, the boat's cell SNR moves by under 0.4 dB). So the
+    criterion is over five seeds: the mean under the old 1.2 m/s limit and no seed above 2.0 m/s (the cap ours). The
+    boat under way reads 0.2 m/s on seed 63 with and without self-noise: a track on the wrong cluster, not the same
+    jitter, so its single-seed test (seed 61, above) is left as it was."""
+    speeds = []
+    for k in range(5):
+        cfg = load_scenario_config("fls_120k_cluttered_seabed")
+        gallery.QUICK["fls_120k_cluttered_seabed"](cfg)
+        cfg["seed"] = int(cfg["seed"]) + k
+        fig, m = gallery.RUNNERS["fls_120k_cluttered_seabed"]("fls_120k_cluttered_seabed", cfg, HOST, True)[:2]
+        gallery.plt.close(fig)
+        a = m["targets"]["boat_at_anchor"]
+        assert a["tracked"], k
+        speeds.append(float(a["track_speed_m_s"]))
+    print("anchored boat track speed by seed:", [round(s, 2) for s in speeds])
+    assert float(np.mean(speeds)) < 1.2 and max(speeds) < 2.0
 
 
 def test_fls_170k_separates_closing_crossing_and_anchored_boats():
