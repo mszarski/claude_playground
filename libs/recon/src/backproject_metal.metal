@@ -76,6 +76,8 @@ struct MetalBpKernelParams {
   ds_float sediment_speed;
   int profile;         // 1: the sound-speed profile correction (buffers 10-12)
   float angle_margin;  // rad: DsProfileHeader::angle_margin, widens the beam pre-test
+  float ambiguity_du;     // sonar-v6rn: the along-track ambiguity weight (0: off)
+  float ambiguity_level;
 };
 
 inline float bp_sinc_pi(float x) {
@@ -97,6 +99,23 @@ inline float bp_directivity(float bx, float by, float bz,
   if (!omni_az) d *= bp_sinc_pi(0.886f * (dx * ax + dy * ay + dz * az) / bw_az);
   if (!omni_el) d *= bp_sinc_pi(0.886f * (dx * ex + dy * ey + dz * ez) / bw_el);
   return d;
+}
+
+// Mirror of sonar::recon::two_way_azimuth / ambiguity_weight (backproject_kernel.hpp, sonar-v6rn).
+inline float bp_two_way_azimuth(float u, float bw_tx, float bw_rx) {
+  float d = 1.0f;
+  if (bw_tx == bw_tx) d *= bp_sinc_pi(0.886f * u / bw_tx);
+  if (bw_rx == bw_rx) d *= bp_sinc_pi(0.886f * u / bw_rx);
+  return d;
+}
+
+inline float bp_ambiguity_weight(float u, float bw_tx, float bw_rx, float du, float rho) {
+  const float s = bp_two_way_azimuth(u, bw_tx, bw_rx);
+  const float a1 = bp_two_way_azimuth(u + du, bw_tx, bw_rx);
+  const float a2 = bp_two_way_azimuth(u - du, bw_tx, bw_rx);
+  const float num = s * s * rho * rho;
+  const float den = num + a1 * a1 + a2 * a2;
+  return den > 0.0f ? num / den : 0.0f;
 }
 
 inline bool bp_in_fov(float bx, float by, float bz,
@@ -367,6 +386,26 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
                                  g.tx_ex, g.tx_ey, g.tx_ez, g.tx_bw_az, g.tx_bw_el,
                                  tdx, tdy, tdz);
       }
+    }
+    if (p.ambiguity_du > 0.0f) {
+      float adx = 0.0f, ady = 0.0f, adz = 0.0f;
+      if (p.profile != 0) {
+        adx = ref.tdx;
+        ady = ref.tdy;
+        adz = ref.tdz;
+      } else if (g.ds.tx_plane_wave != 0) {
+        adx = ds_to_float(g.ds.tx_dir.x);
+        ady = ds_to_float(g.ds.tx_dir.y);
+        adz = ds_to_float(g.ds.tx_dir.z);
+      } else {
+        const float inv_rtx = 1.0f / max(ds_to_float(ref.r_tx), 1.0e-12f);
+        const ds_vec3 from_tx = ds_vec3_sub(x, g.ds.tx_pos);
+        adx = ds_to_float(from_tx.x) * inv_rtx;
+        ady = ds_to_float(from_tx.y) * inv_rtx;
+        adz = ds_to_float(from_tx.z) * inv_rtx;
+      }
+      tx_gain *= bp_ambiguity_weight(adx * g.tx_ax + ady * g.tx_ay + adz * g.tx_az, g.tx_bw_az,
+                                     records[g.first_record].bw_az, p.ambiguity_du, p.ambiguity_level);
     }
 
     const float fs = ds_to_float(g.ds.sample_rate);

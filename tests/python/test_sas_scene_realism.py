@@ -136,8 +136,10 @@ def test_an_extended_object_has_an_along_track_copy_far_stronger_than_a_points()
     recon.prepare(records, window="hamming", backend=HOST)
     x, y = np.arange(x0 - 2.0, x0 + 13.0, 0.02), np.arange(50.0, 51.4, 0.02)
     X, Y = np.meshgrid(x, y, indexing="ij")
+    # Without the ambiguity weight (sonar-v6rn): this test holds the array's physics; test_sas_ambiguity.py the cure.
     P = np.abs(recon.sas_image(records, np.stack([X, Y, np.full_like(X, 40.0)], axis=-1), interp="linear", fov_factor=1.6,
-                               directivity_weight=True, replica_window="hamming", backend=HOST)) ** 2
+                               directivity_weight=True, replica_window="hamming", backend=HOST,
+                               ambiguity_suppression="none")) ** 2
     far = np.where(X - x0 > 3.0, P, 0.0)
     i = np.unravel_index(far.argmax(), far.shape)
     sonar = SonarModel.load("sas_minsas120")
