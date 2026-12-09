@@ -74,7 +74,10 @@ def test_along_track_resolution_is_half_the_element_length(stripmap):
     target = stripmap.scene.positions[0]
     x, img = along_track_cut(stripmap.records, target, ambiguity_suppression="none")
     w3 = width_at_level(x, np.abs(img), -3.0)
-    assert abs(x[np.argmax(np.abs(img))] - target[0]) < 0.003
+    # The peak lies 3 mm early along track on the MINSAS 120 model (2.5 ms LFM at 2.72 m/s and 330 kHz: the sweep's
+    # range-Doppler coupling, 7 mm with the sonar's own 5 ms; ours, sonar-v6rn): the bound was 3 mm on the generic
+    # array (2 ms at 1.6 m/s and 200 kHz).
+    assert abs(x[np.argmax(np.abs(img))] - target[0]) < 0.004
     assert w3 == pytest.approx(D / 2, rel=0.10), w3
 
 

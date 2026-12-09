@@ -5,6 +5,8 @@
 # from the 140 m row than at 200 kHz, two ways.
 name: point_grid_sas_auv
 sonar: sas_minsas120
+sonar_overrides:
+  transmit: {waveform: {duration: 2.5e-3}}   # 2.5 ms as the other MINSAS scenes (the sonar's 5 ms doubles the LFM range-Doppler shift)
 fidelity: free_field
 environment: {temperature_c: 12.0, salinity_psu: 35.0}
 platform:

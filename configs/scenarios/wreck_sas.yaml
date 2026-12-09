@@ -14,10 +14,13 @@
 # the generic 200 kHz 4 cm array `sas_auv` (kept for unit tests). 0.408 m per ping (2.04 m/s at 0.2 s): 36 of the 48 phase-centre spacings, so successive pings share 12 phase
 # centres on one even lattice (a quarter of the array, as 0.24 m of the generic 0.64 m array shared 4 of 16), which the
 # displaced-phase-centre micronavigation needs. 47 pings keep the 19.2 m track (80 before).
+# The unknown motion keeps its along-track scale: correlation_pings 4.7 of 0.408 m is the 1.9 m that 8 pings of
+# 0.24 m were (with 8 the sway would vary over 3.3 m, longer than the 4.3 m synthetic aperture's half, and hardly blur).
 name: wreck_sas
 sonar: sas_minsas120
 fidelity: free_field
 sonar_overrides:
+  transmit: {waveform: {duration: 2.5e-3}}   # 2.5 ms as the other MINSAS scenes (the sonar's 5 ms doubles the LFM range-Doppler shift)
   receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
 environment: {base: coastal_12c, water_depth_m: 40.0, absorption: none}
 environment_overrides:
@@ -26,7 +29,7 @@ platform:
   position: [0, 0, 25.0]
   rpy: [0, 0, 0]
   velocity: [2.04, 0, 0]           # 0.408 m per ping: 12 of the 48 phase centres shared
-  motion: {sway_rms: 0.01, heave_rms: 0.004, correlation_pings: 8.0, nav_knows_disturbance: false, dvl_altitude_noise: 0.001, seafloor_depth: 40.0}
+  motion: {sway_rms: 0.01, heave_rms: 0.004, correlation_pings: 4.7, nav_knows_disturbance: false, dvl_altitude_noise: 0.001, seafloor_depth: 40.0}
 pings: {count: 47, interval: 0.2}
 scene:
   - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], depth: 40.0, density: 5000.0, lambert_mu_db: -27.0}   # sonar-2djs: 2 per 4.0 cm^2 cell (was 25)

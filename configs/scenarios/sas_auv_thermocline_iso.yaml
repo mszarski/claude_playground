@@ -7,6 +7,7 @@ name: sas_auv_thermocline_iso
 sonar: sas_minsas120
 fidelity: refracted
 sonar_overrides:
+  transmit: {waveform: {duration: 2.5e-3}}   # 2.5 ms as the other MINSAS scenes (the sonar's 5 ms doubles the LFM range-Doppler shift)
   receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
 environment:
   base: coastal_12c
