@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import bellhop as _bellhop_kernel  # sonar-iiql: the per-ping kernel speed
+
 from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
@@ -397,6 +399,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         nav.ins = ownship_pose_buffer.slice_ins(t0_abs, t0_abs + max(win_dur, float(record.transmit.waveform.duration)), dt_ins, True)
         record.navigation = nav
     c = record.environment.sound_speed
+    # sonar-iiql: every eigenray set of this ping builds its apparent positions at the record's speed, the speed the
+    # synthesis kernel times them with (sim/bellhop.py _kernel_speed); with a profile that is the speed at the array.
+    _kernel_token = _bellhop_kernel.KERNEL_SPEED.set(float(c))
     if provider is None:
         provider = make_provider("free_field", c, engine=engine)
     else:
@@ -785,6 +790,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     record.samples = s
     _engine.end_ping(record, ran)
     _reseed._ping.reset(_reseed_token)
+    _bellhop_kernel.KERNEL_SPEED.reset(_kernel_token)
     used = _reseed.used(hfm_reseed_interval, backend) if record.transmit.waveform.type == core.WaveformType.Hfm else None
     if used is not None and used != _reseed.LEGACY:
         extra = json.loads(record.metadata.extra_json or "{}")
