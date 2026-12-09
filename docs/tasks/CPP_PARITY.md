@@ -202,6 +202,44 @@ host-vs-CUDA bounds of the suite are unchanged and pass (`Synth|Paths` ctest, `t
 On the survey the kernel is no longer the wall: at 41 s a ping with the device 27 % busy, about three quarters of a
 ping is host work on 6.2 M static points (scene evaluation, shadow tests, beam floor, pairing, transfers).
 
+### 3.5 Stage B, rounds 2 and 3 (`libs/sim/src/synth_cuda.cu`)
+
+Round 2 replaced the rows with fixed-point accumulation (every value rounded to an int64 at a per-channel
+power-of-two scale, summed with shared-memory integer atomics: exact, order-free). Correct (A10G drift on the
+survey 4.53e-5 of the local RMS against the bound 1.58e-4; host emulation within 1e-7 of the peak) but slower where it
+matters, so it is not the default (`GPUSONAR_SYNTH_KERNEL=fixed`): A10G per-ping wall, rows (round 2) -> fixed
+(round 2): survey 13.9 -> 22.4 s, mesh FLS 4.1 -> 7.0 s, patrol 5.4-7.0 -> 9.0-9.9 s, FLS transit 3.0-3.3 -> 2.6 s,
+speckle level (2.3 s). Round 3: rows is the default again, and a round zeroes and adds only the span its pairs reach
+(the same terms in the same order). Kernel inputs on two scenes (counted on the CPU): `flank_patrol` 10,240 paths x 32
+channels, a 64,000-sample pulse over 526 tiles (every pair fills about 125 tiles); `fls_120k_mesh_shipwreck` 332,961
+paths x 128 channels, an 80-sample pulse over 10 tiles.
+
+### 3.6 Shadow tests in C++ (`sim/scene.py` `Scene.visible` -> `libs/sim/src/occluders.cpp`)
+
+One host ping of the dense survey (6.2 M bed points) spent 30.0 of 36.9 s in `Scene.visible` (NumPy, 18 sphere, box
+and capsule occluders, twice a ping). `sim_scene_visible` repeats NumPy's arithmetic in its order (OpenMP over points):
+NumPy's answers on all 6.2 M points for three sensors and on synthetic edge cases (`tests/python/test_scene_visible_cpp.py`),
+14.82 s -> 0.95 s a call on one thread. On the A10G the survey went 41 -> 13.9 s a ping with it (round 2).
+
+### 3.7 Passive tones and series on CUDA (`libs/sim/src/passive_cuda.cu`)
+
+The host builds the knot plan, each ray's knot tables and shaped series; one device thread a (channel, sample) adds
+the rays. On by default on a CUDA ping (`GPUSONAR_PASSIVE_BACKEND=host` keeps the host). A10G: record within 4.11e-8 of
+its peak of the host kernels' (`tests/python/test_passive_cuda.py`, bound 1e-6); `flank_passive_moving_ships`
+4.58-4.61 s (host) -> 1.61-1.86 s a ping (CUDA), the device 18 % busy: the rest is host work (series generation,
+per-ray FFT shaping, array sums, ambient noise; about 1 s on one CPU thread). No Metal version (double-precision phase).
+
+### 3.8 The D-378 C++ laws as the C++ engine's reverberation laws (`sim/laws_cpp.py`)
+
+`reverberation_item_strength` returns, on the C++ engine, a closure over `sim_surface_strength` / `sim_bottom_strength`
+(chapman_harris, kraus_surface, searay_bottom, bubble_layer_surface, dahl_1999_bistatic, bragg_capillary,
+fluid_sediment mono- and bistatic); the NumPy engine keeps the Python laws; `GPUSONAR_SIM_LAWS=python` keeps them on the
+C++ engine. Within 1e-10 relative (measured 1.09e-11 at worst; `tests/python/test_laws_cpp.py`). Before -> after on
+`sst_sediment_reverb`, `flank_sst_shallow`, `fls_glints_on_sediment`, `fls_120k_transit`, `flank_12km_deep` (one ping):
+bit for bit identical records. Re-pinned: two `test_reverb_bistatic.py` tests (exact on NumPy, 1e-10 on C++). Not
+wired: the `ReverbPower` builder (`sim_build_reverb_power`), still the Python power setup. Pre-existing finding: the
+D-378 parity test fails on the base checkout for `dahl_1999_bistatic` (2.0e-11 against its 1e-12).
+
 ## 4. What other agents of wave 10 owe in C++
 
 | agent | what | Python file | C++ status |
