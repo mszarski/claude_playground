@@ -1,7 +1,7 @@
 # Why the simulated MinSAS images do not look like SAS images (sonar-6w61)
 
 Written 2026-12-08 for issue `sonar-6w61`. Investigation only: no shipped scene, record or committed figure was
-changed. **Since `sonar-2djs` (section 7) the shipped SAS scenes carry dense seabeds and receiver noise and the SAS
+changed. **Since `sonar-2djs` (section 8) the shipped SAS scenes carry dense seabeds and receiver noise and the SAS
 figures are scaled to the seabed mean; sections 1 to 6 describe the state before.** One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
 `ours` (measured here, on small CPU runs of the scenes named) unless it is marked `confirmed` (read in the
 ApertureLab data set card or in the metadata files of its swath `si_0940`).
@@ -191,7 +191,7 @@ surface is curved, the cracked mine closed, and some variety of hulls. What got 
   terms) found no measured diffuse or Lambert backscatter strength of corroded steel, concrete or mine casings at 100
   to 750 kHz. The table `configs/materials/mesh_materials.yaml` holds the owner's placeholders, `ours, unconfirmed`:
   `corroded_steel` and `concrete` -20 dB, `smooth_casing` -25 dB.
-- **No edge-diffraction term by default.** (Since added opt-in, section 9, from a source the owner supplied.) No
+- **No edge-diffraction term by default.** (Since added opt-in, section 10, from a source the owner supplied.) No
   readable source was found at first for a first-order wedge diffraction coefficient in time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
   the mesh's real edges (where facets end, not between neighbours); the fringe (PTD/GTD) correction is not modelled.
 - **Facet roughness is opt-in only.** The coherent loss is sourced (below) but no roughness of these surfaces is:
@@ -496,7 +496,7 @@ the total noise (1.3e-4) is still a quarter of a 12-bit step. Re-pinned: `test_r
 (30/28/25/25 -> 22/20/17/17, the measured shift with the margins kept).
 
 **Still owed.** The dense full-scene figures: the 8-scene gallery job hit the L4's 3 h limit before finishing the survey
-(over about 2.5 h alone); they wait for the dense-seabed speed work (`sasfast`). The along-track copies of section 7
+(over about 2.5 h alone); they wait for the dense-seabed speed work (`sasfast`). The along-track copies of section 8
 wait for the ambiguity suppression in the reconstruction (`sasambig`, owner's decision). Neither is in this package.
 
 

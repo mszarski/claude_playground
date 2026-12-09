@@ -314,7 +314,7 @@ Noise (sonar-2djs): every SAS scene has ambient noise (Wenz; the uncalibrated so
 level), and all but `buried_cylinder` and `buried_objects` also the receiver's self-noise (`receiver.self_noise: true`: the
 sonar's `receive.self_noise`, Mellen 1952 p. 480 with a general F 3 dB / eta 10 %, ours and unconfirmed, 12.8 dB over
 thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed at 50 m, which now sets the shadows
-(`docs/tasks/SAS_IMAGE_QUALITY.md` sections 7 and 8).
+(`docs/tasks/SAS_IMAGE_QUALITY.md` sections 8 and 11).
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |

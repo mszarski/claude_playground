@@ -258,7 +258,7 @@ Look at the two cylinders, the sphere and the rocks, each with a highlight towar
 Fainter copies ("ghosts") of bright objects appear about 10 m up and down the track in the
 sparse scenes (a grating lobe of the receive array; -47 to -54 dB at the peak of a point target,
 `tests/python/test_minsas_resolution.py`, but about -30 dB in energy, so an extended object's copy stands about
-30 dB under it: `docs/tasks/SAS_IMAGE_QUALITY.md` section 7). On developed speckle they fall to a few dB over the
+30 dB under it: `docs/tasks/SAS_IMAGE_QUALITY.md` section 8). On developed speckle they fall to a few dB over the
 bed beside bright objects (+2.8 dB measured beside a box 17 dB over the bed); they are not removed. **Since
 `sonar-v6rn`** the SAS reconstruction weights them down by default (`ambiguity_suppression: weight`): the copy's energy
 falls from about -31 to -36 dB of its object's, the copy region beside a box 18 dB over a dense bed from +3.5 to +1.6 dB
@@ -270,7 +270,7 @@ The committed figures and the table below show the survey, boulder and ripple se
 per square metre against about 2500 resolution cells, so they image as separate points. **Since `sonar-2djs` the
 scenes carry 5000 per square metre (two per cell), Wenz receiver noise, and their figures are scaled to the seabed
 mean, not the median; the figures and the numbers here wait for their GPU re-render (`GPUSONAR_JOB=gallery`) and
-are the old state until then** (`docs/tasks/SAS_IMAGE_QUALITY.md` section 7). Rocks are rough spheres
+are the old state until then** (`docs/tasks/SAS_IMAGE_QUALITY.md` section 8). Rocks are rough spheres
 with no facets. `rail_objects` uses exact rail positions; the perturbed case
 (`rail_position_errors`) is not imaged with correction.
 

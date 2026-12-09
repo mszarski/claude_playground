@@ -1,5 +1,5 @@
 """The SAS scenes' seabed density, receiver noise and figure scaling (sonar-2djs, docs/tasks/SAS_IMAGE_QUALITY.md
-section 7). The owner approved the default moves on 2026-12-08: at least 5000 seabed scatterers per square metre in the
+section 8). The owner approved the default moves on 2026-12-08: at least 5000 seabed scatterers per square metre in the
 MINSAS scenes, several per resolution cell elsewhere where a GPU can afford it, receiver noise in all 22 SAS scenes (24 since sonar-umqd's two `_realenv` SAS twins, which inherit it),
 and SAS figures scaled to the seabed mean. The full scenes are GPU work (`GPUSONAR_JOB=gallery`); the image test here
 runs a reduced strip of `sas_minsas_survey` on the CPU."""
