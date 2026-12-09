@@ -71,6 +71,14 @@ def set_device(backend) -> None:
     _device.set(None if backend is None or backend == core.Backend.Host else backend)
 
 
+def set_device_for_ping(backend) -> None:
+    """The simulator's hook (simulate_ping, sonar-7n1z): the C++ mesh kernels of this ping on the ping's own backend when
+    that is CUDA (the owner, 2026-12-09: device paths by default), else on the host. GPUSONAR_MESH_BACKEND=host keeps
+    them on the host whatever the ping's backend (for checking)."""
+    choice = "host" if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "host" else "auto"
+    set_device(resolve_mesh_backend(choice, backend))
+
+
 def _device_kw() -> dict:
     b = _device.get()
     return {} if b is None else {"backend": b}

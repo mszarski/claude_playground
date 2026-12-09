@@ -297,7 +297,7 @@ std::size_t parallel_smem_bytes(int pairs, bool baseband) {
 
 /// "ordered" (the earlier one-pair-at-a-time kernel, kept for checking) or "parallel" (the default).
 bool ordered_kernel_asked() {
-  const char* v = std::getenv("GPUSONAR_SYNTH_CUDA_KERNEL");
+  const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
   return v != nullptr && std::string(v) == "ordered";
 }
 

@@ -489,7 +489,7 @@ TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
 
 TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
   // sonar-7n1z: the default CUDA Stage B (pairs at once, path-order segments when the tiles x channels blocks do not
-  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_CUDA_KERNEL=ordered) and the host, on a dense
+  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_KERNEL=ordered) and the host, on a dense
   // short-record scene (12,000 scatterers x 8 channels, 4 tiles: segments are used). Deterministic run to run; within
   // the host bound of CudaTiledPipelineIsDeterministicAndMatchesHost (1e-6 of the peak).
   if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
@@ -508,9 +508,9 @@ TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
   const std::size_t n_out = rx.size() * static_cast<std::size_t>(p.n_samples) * 2U;
   std::vector<float> host(n_out, 0.0F), ordered(n_out, 0.0F), fast_a(n_out, 0.0F), fast_b(n_out, 0.0F);
   sim::synthesize(Backend::Host, p, rx, paths, host.data());
-  setenv("GPUSONAR_SYNTH_CUDA_KERNEL", "ordered", 1);
+  setenv("GPUSONAR_SYNTH_KERNEL", "ordered", 1);
   sim::synthesize(Backend::Cuda, p, rx, paths, ordered.data());
-  unsetenv("GPUSONAR_SYNTH_CUDA_KERNEL");
+  unsetenv("GPUSONAR_SYNTH_KERNEL");
   sim::synthesize(Backend::Cuda, p, rx, paths, fast_a.data());
   sim::synthesize(Backend::Cuda, p, rx, paths, fast_b.data());
   EXPECT_EQ(fast_a, fast_b);

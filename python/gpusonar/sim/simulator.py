@@ -365,6 +365,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
     # it until the next ping sets its own, as sim/engine.py's collection).
     _reseed_token = _reseed._ping.set(hfm_reseed_interval)
+    __import__("gpusonar.sim.mesh_targets", fromlist=["x"]).set_device_for_ping(backend)   # sonar-7n1z: mesh PO/SBR on the ping's device
     _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
     ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
     if ownship_pose_buffer is not None:
