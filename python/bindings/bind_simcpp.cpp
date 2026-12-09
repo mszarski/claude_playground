@@ -1722,7 +1722,7 @@ void bind_simcpp(py::module_& m) {
       [mesh_device](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
          const ArrD& sbr_normals, const ArrD& sbr_centroids, const ArrC& sbr_reflection,
          bool sbr_two_sided, const Vec3d& tx, const Vec3d& rx, double k, int sbr_bounces,
-         bool self_shadow, Backend backend, int device) {
+         bool self_shadow, Backend backend, int device, double roughness_rms_m) {
         require_points(sbr_v0, "sbr_v0");
         require_points(sbr_v1, "sbr_v1");
         require_points(sbr_v2, "sbr_v2");
@@ -1751,10 +1751,11 @@ void bind_simcpp(py::module_& m) {
           py::gil_scoped_release release;
           if (on_cuda) {
 #if SONAR_HAVE_CUDA
-            sim::mesh_sbr_evaluate_cuda(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device);
+            sim::mesh_sbr_evaluate_cuda(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device,
+                                        roughness_rms_m);
 #endif
           } else {
-            bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+            bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), roughness_rms_m);
           }
         }
         return py::make_tuple(to_array(std::move(pts), {m_faces, 3}),
@@ -1764,8 +1765,10 @@ void bind_simcpp(py::module_& m) {
       py::arg("sbr_normals"), py::arg("sbr_centroids"), py::arg("sbr_reflection"),
       py::arg("sbr_two_sided"), py::arg("tx"), py::arg("rx"), py::arg("k"),
       py::arg("sbr_bounces"), py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      py::arg("roughness_rms_m") = 0.0,
       "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, sonar-7n1z): "
-      "(points [M, 3], amp [M]).");
+      "(points [M, 3], amp [M]). roughness_rms_m > 0 (opt-in, sonar-h5es): each tube takes the facet roughness factor "
+      "at every bounce.");
   m.attr("SIM_MESH_TARGETS") = true;
 
   // --- C++20 coarse seafloor, sea-surface, time-spread acoustic laws & ReverbPower builder (RTSIM-5 / sonar-wn94) ---

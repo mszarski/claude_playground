@@ -74,6 +74,24 @@ def test_po_and_sbr_on_cuda_match_the_host(label, shape_fn, tx, rx):
     assert lit > 0.0, f"{label}: nothing lit on the host, PO or SBR: the case tests nothing"
 
 
+@cuda
+@pytest.mark.parametrize("label,shape_fn,tx,rx", [c for c in CASES if c[0] != "box_po"],
+                         ids=[c[0] for c in CASES if c[0] != "box_po"])
+def test_sbr_per_bounce_roughness_on_cuda_matches_the_host(label, shape_fn, tx, rx):
+    """Opt-in `roughness_bounces: all` (sonar-h5es): the device kernel takes the same per-bounce factor as the host."""
+    shape = shape_fn()
+    bvh = shape.mesh.bvh._get_cpp_bvh()
+    t3, r3 = tuple(map(float, tx)), tuple(map(float, rx))
+    sm = shape.sbr_mesh
+    args = (bvh, sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection, bool(sm.two_sided), t3, r3, K,
+            int(shape.sbr_bounces), True)
+    host = core.sim_mesh_sbr_evaluate(*args, roughness_rms_m=0.2e-3)
+    dev = core.sim_mesh_sbr_evaluate(*args, backend=core.Backend.Cuda, roughness_rms_m=0.2e-3)
+    assert _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR rough") > 0.0
+    smooth = np.asarray(core.sim_mesh_sbr_evaluate(*args)[1])
+    assert not np.allclose(np.asarray(host[1]), smooth), f"{label}: the roughness did not reach the tubes"
+
+
 def test_mesh_backend_choice_is_resolved_and_checked():
     assert mt.resolve_mesh_backend(None, core.Backend.Cuda) is None              # default: the host kernels
     assert mt.resolve_mesh_backend("host", core.Backend.Cuda) is None
