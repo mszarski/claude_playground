@@ -522,3 +522,40 @@ for them here): `flank_env_deep_silt_1000m_woa` (-44.9 m at its 10 km target), `
 - Denmark Strait summer 12 km (-23 m, in gate 6/6) and the three 3 dB-margin rows (-16 to -17 m, in gate): watch.
 - The moved scenes not in the 12 km study (`*_woa` flank_env twins, `_wind` twins, `flank_12km_ocean_front`): their
   gallery rows and pages regenerate on a GPU.
+
+#### The record's speed at the array (bb1b481; the owner, 2026-12-09: "the record should be the speed at the array")
+
+With a profile the simulator now writes `environment.sound_speed` as the local profile at the receive pose's depth, ping
+by ping (the array's reference point; a towed or several-row array: its reference point; a platform that changes depth
+gets each ping's own value), on every tier; scenes without a profile are unchanged. Every tier's apparent positions
+follow the ping's record speed (`sim/bellhop.py` `KERNEL_SPEED`, set by `simulate_ping`; the refracted tier too), so the
+echoes keep the eigenrays' own delays: the echo timing of 9bacc68 is unchanged and only what the record states moves.
+Records that change: the 25 eigenray-tier site scenes above whose array speed differs from the surface's (largest:
+`flank_env_deep_silt_1000m_woa` 1531.54 -> 1524.68 m/s, Boston summer 1510.26 -> 1503.71, `flank_env_summer_mud_60m_woa`
+1520.07 -> 1516.97; then Gulf of Lion summer -1.95, Boston winter +1.42, summer mud (and `_wind`, `_spline`) -1.33, deep
+silt (and `_wind`) -1.00, Denmark Strait +0.73 / +0.61, the rest under 0.5 m/s). Unchanged bit for bit (the array already
+at the reference depth): all FLS and SAS thermocline scenes (refracted tier), the trial, realenv, fjord and 12 km
+illustrative scenes (33 profile scenes). What moves on the changed scenes: the flat range by (c_array / c_surface - 1) x
+range (Boston summer -0.43 %: -35 m at 8 km), the receive window's sample count, and the beamformer's steering speed
+(at Boston summer's 5.7 degrees off broadside a 0.43 % speed difference turns the bearing by 0.025 degrees); the mapped
+range does not depend on the record's speed (the table maps the time with the speed it was measured with). Tests:
+`tests/python/test_record_speed_at_array.py`. Measured before -> after: the GPU job lines in the package report.
+
+Measured (A10G, ff7df39 against 9bacc68, the 12 km site study at 8 and 12 km, on-bearing strongest / in-gate, m):
+
+| case | km | mapping | before -> after (on-bearing) | in gate before -> after |
+| --- | --- | --- | --- | --- |
+| Boston summer | 12 / 8 | flat | +296 -> +243 / +203 -> +168 | 0 -> 0 |
+| Denmark Strait summer | 8 | flat | +206 -> +84 (the other family no longer strongest) | 0 -> 0 |
+| Denmark Strait summer | 12 | flat | +26 -> +34 | +23 -> +51 (3/6 -> 2/6) |
+| Boston winter | 12 / 8 | flat | -14 -> -2 / -13 -> -5 | 6/6 |
+| deep silt | 12 / 8 | flat | +300 -> +292 / +329 -> +324 | 0 -> 0 |
+| Denmark Strait winter, Iceland-Faroe winter, Gulf of Lion winter | 8, 12 | flat | -11...-7 -> -6...-4 | 6/6 |
+| Denmark Strait summer | 8 | mapped | +126 -> -2 (on-bearing family flip; in gate -3 -> -3) | 6/6 |
+| Levantine summer, Sydney summer, Iceland-Faroe summer, Denmark Strait summer | 12 | mapped | -8 -> -4, +2 -> +5, -8 -> -6, -23 -> -22 | 6/6 |
+| every other row (Boston summer mapped included) | 8, 12 | both | within 0.5 m | unchanged |
+
+The flat ranges moved by the speed ratio as predicted (Boston summer -35 m at 8 km, -53 m at 12 km); the mapped ranges
+stayed put to within 4 m (the record's speed cancels in the mapping), the one large mapped change being the on-bearing
+detection switching family at Denmark Strait 8 km (its in-gate detection unchanged at -3 m).
+

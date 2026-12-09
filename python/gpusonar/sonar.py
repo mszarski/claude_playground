@@ -444,6 +444,15 @@ class SonarModel:
         env = environment or {}
         group = self.mux_groups[sub_sequence % len(self.mux_groups)]
         c = float(env.get("sound_speed", self.nominal_sound_speed))
+        prof = env.get("profile")
+        if prof is not None:
+            # sonar-iiql (the owner, 2026-12-09: "the record should be the speed at the array"): with a profile the record's
+            # speed is the profile's (the local one) at the receive pose's depth, this ping's (the array's reference point,
+            # z down from the sea surface; a towed or several-row array: its reference point, not each row), not the
+            # environment's speed at its reference depth (the surface by default). Without a profile nothing changes.
+            z = float(pose.position[2])
+            if np.isfinite(z):
+                c = float(np.interp(z, np.asarray(prof["depth"], dtype=float), np.asarray(prof["speed"], dtype=float)))
         start, n_samples = self.window(c)
 
         r = core.PingRecord()
