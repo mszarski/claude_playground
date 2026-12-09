@@ -49,6 +49,8 @@ import inspect
 
 import numpy as np
 
+from .. import _gpusonar as core
+from . import engine as _engine
 from .propagation import EigenrayProvider
 
 # Cells handled at once (sectors x rings): bounds the temporaries of one pair of paths.
@@ -127,7 +129,10 @@ class ComponentSum:
     Only components that receive power are stored (most (direction, Doppler) cells are
     empty: a direction has a few shifts, one per pair of paths)."""
 
-    def __init__(self, n_sectors: int, n_elevation: int, n_times: int, bins):
+    def __init__(self, n_sectors: int, n_elevation: int, n_times: int, bins, engine: str | None = None):
+        # sonar-7n1z: `add`'s sums in C++ (sim_component_sum_add, bit for bit NumPy's) on the C++ engine; NumPy below
+        # stays the reference (engine "numpy", or GPUSONAR_SIM_ENGINE=numpy).
+        self._cpp = _engine.resolve(engine) == "cpp" and hasattr(core, "sim_component_sum_add")
         self.n_az, self.n_el, self.n_t = int(n_sectors), int(n_elevation), int(n_times)
         self.f_lo, self.width, self.n_dop = bins
         n_full = self.n_az * self.n_el * self.n_dop
@@ -147,6 +152,9 @@ class ComponentSum:
             grown[1][:old], grown[2][:old], grown[3][:old] = self.weight, self.moment, self.variance
         self.power, self.weight, self.moment, self.variance = grown
         self.capacity = capacity
+        if self._cpp:                      # zero scratch of the C++ sums, left zero by every call
+            self._scratch = (np.zeros(capacity * self.n_t), np.zeros(capacity * self.n_t, dtype=np.uint8),
+                             np.zeros(capacity * 5), np.zeros(capacity, dtype=np.uint8))
 
     def _scatter(self, cells, weights):
         """self.power[cells] += weights, the weights of a repeated cell summed in their order
@@ -163,6 +171,8 @@ class ComponentSum:
         centre (shared linearly between the two neighbouring bins), `power`, `direction`
         [N, 3] towards the arrival at the receiver, `variance` of the shift from random
         scatterer motion (Hz^2) or None."""
+        if self._cpp:
+            return self._add_cpp(base, shift, time_position, power, direction, variance)
         n_t = self.n_t
         i0 = np.floor(time_position).astype(np.int64)
         frac = time_position - i0
@@ -197,6 +207,36 @@ class ComponentSum:
         for axis in range(3):
             self.moment[:, axis] += np.bincount(comp, weights=w * direction[:, axis], minlength=size)
         self.moment[:, 3] += np.bincount(comp, weights=w * shift, minlength=size)
+
+    def _add_cpp(self, base, shift, time_position, power, direction, variance):
+        """`add` with its sums in C++ (sim_component_sum_add): the same components (the slot bookkeeping of a moving
+        scene stays here, as in `add`), the same sums in the same order."""
+        time_position = np.asarray(time_position, dtype=float)
+        power = np.asarray(power, dtype=float)
+        if self.n_dop == 1:
+            comp = np.asarray(base, dtype=np.int64)
+        else:
+            n_t = self.n_t
+            i0 = np.floor(time_position).astype(np.int64)
+            ok = (power > 0.0) & np.isfinite(power)
+            used = (ok & (i0 >= 0) & (i0 < n_t)) | (ok & (i0 >= -1) & (i0 < n_t - 1))
+            if not used.any():
+                return
+            base, shift, time_position, power, direction = (np.asarray(v)[used] for v in (base, shift, time_position, power, direction))
+            if variance is not None:
+                variance = np.asarray(variance)[used]
+            full = base * self.n_dop + np.clip(np.floor((shift - self.f_lo) / self.width).astype(np.int64), 0, self.n_dop - 1)
+            comp = self.slot[full]
+            if (comp < 0).any():
+                fresh = np.unique(full[comp < 0])
+                self.slot[fresh] = len(self.ids) + np.arange(len(fresh))
+                self.ids.extend(fresh.tolist())
+                if len(self.ids) > self.capacity:
+                    self._allocate(max(2 * self.capacity, len(self.ids)))
+                comp = self.slot[full]
+        core.sim_component_sum_add(self.power, self.weight, self.moment, self.variance, *self._scratch, self.n_t,
+                                   comp, time_position, power, np.ascontiguousarray(direction, dtype=float),
+                                   np.asarray(shift, dtype=float), None if variance is None else np.asarray(variance, dtype=float))
 
     def result(self) -> dict:
         """power [sectors, J, n_time], direction [sectors, J, 3], doppler, spread and

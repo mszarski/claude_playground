@@ -1269,15 +1269,18 @@ kernel void mvdr_band_kernel(constant MetalMvdrBandParams& p [[buffer(0)]],
                              device const int* band [[buffer(2)]],
                              device const int* sub [[buffer(3)]],
                              device float* y [[buffer(4)]],
+                             device const float* weight [[buffer(5)]],
                              uint gid [[thread_position_in_grid]]) {
   const long i = long(gid);
   if (i >= p.total_items) return;
   const long k = i % p.n;
   const long c = (i / p.n) % p.n_el;
   const long s = i / (p.n * p.n_el);
-  if (band[k] == sub[s]) {
-    y[2 * i] = x[2 * (c * p.n + k)] * p.scale;
-    y[2 * i + 1] = x[2 * (c * p.n + k) + 1] * p.scale;
+  // The bin's share of this sub-band (beamform_kernel.hpp MvdrBandKernel the same).
+  const float share = band[k] < 0 ? 0.0f : (band[k] == sub[s] ? weight[k] : (band[k] + 1 == sub[s] ? 1.0f - weight[k] : 0.0f));
+  if (share > 0.0f) {
+    y[2 * i] = x[2 * (c * p.n + k)] * (p.scale * share);
+    y[2 * i + 1] = x[2 * (c * p.n + k) + 1] * (p.scale * share);
   } else {
     y[2 * i] = 0.0f;
     y[2 * i + 1] = 0.0f;
@@ -1352,6 +1355,7 @@ kernel void mvdr_factor_kernel(constant MetalMvdrFactorParams& p [[buffer(0)]],
                                device const ds_float* total [[buffer(2)]],
                                device ds_float* r [[buffer(3)]],
                                device int* status [[buffer(4)]],
+                               device const ds_float* least [[buffer(5)]],
                                uint gid [[thread_position_in_grid]]) {
   const long index = long(gid);
   if (index >= p.total_items) return;
@@ -1381,7 +1385,10 @@ kernel void mvdr_factor_kernel(constant MetalMvdrFactorParams& p [[buffer(0)]],
     }
     trace = ds_add(trace, m[2 * (row_p * p.n_el + row_p)]);
   }
-  const ds_float load = ds_mul(p.loading, ds_div(trace, live_long_to_ds(p.n_el)));
+  const ds_float by_power = ds_mul(p.loading, ds_div(trace, live_long_to_ds(p.n_el)));
+  // At least noise_loading times the sub-band's noise floor (beamform_kernel.hpp MvdrFactorKernel the same).
+  const ds_float floor_s = least[s];
+  const ds_float load = (by_power.hi > floor_s.hi || (by_power.hi == floor_s.hi && by_power.lo >= floor_s.lo)) ? by_power : floor_s;
   for (long row_p = 0; row_p < p.n_el; ++row_p) {
     const long at = 2 * (row_p * p.n_el + row_p);
     m[at] = ds_add(m[at], load);

@@ -281,7 +281,6 @@ def _run_matched_32ch_passive_sim(ctd: dict, cal_n, gps_mid_n: dict) -> tuple[di
                 "sample_rate": 3276.8,
                 "sensitivity_db": -SWELLEX_SENSOR_CAL_DB,
                 "gain_db": 0.0,
-                "adc": False,
                 "window": {"range": [0.0, 15.0e+3]},
             },
         },

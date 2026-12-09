@@ -43,11 +43,11 @@ QUOTES = {
                 ("p. 14, batching boards", "When to stop: past two boards, the custom 32-channel ADC board in Phase 6 is cheaper and removes the problem with one shared clock.")],
     "AS-1": [("p. 12, Hardware design, item 1", "Two calibrated reference hydrophones (for example AS-1, −208 dBV re 1 µPa) check sensitivity."),
              ("p. 19, costs", "the AS-1 hydrophone (€412 ex VAT)")],
-    "hydrophones": [("p. 12, Phase 0", "Flank doesn't list hydrophones of its own, so \"Flank hydrophones\" here means ordinary passive hydrophones wired to the board's inputs."),
+    "hydrophones": [("p. 12, Phase 0", "Popoto doesn't list hydrophones of its own, so \"Popoto hydrophones\" here means ordinary passive hydrophones wired to the board's inputs."),
                     ("p. 12, Hardware design, item 1 (the integrated array, not the Flank boards)",
                      "32 low-cost piezo elements potted in polyurethane along a 3 m strip, each with a low-noise preamp and band-pass filter (about 2–20 kHz) at the element, driving differential pairs.")],
     "PMT-28": [("p. 13, Transmit (PMM6081 spec)", "190 dB re 1 µPa at 1 m with the PMT-28 transducer, 20–35 kHz"),
-               ("p. 14", "The PMT-28 can't transmit there, so this needs a separate low-frequency speaker, and Flank should confirm the sample rate and filtering.")],
+               ("p. 14", "The PMT-28 can't transmit there, so this needs a separate low-frequency speaker, and Popoto should confirm the sample rate and filtering.")],
     "projector": [("p. 12, Hardware design, item 4", "The FPGA plays the chirp through a DAC to a class-D power amplifier, matching transformer and projector. Stage 1 uses an underwater speaker; "
                    "stage 2 uses a free-flooded ring or flextensional projector with a 1–2 kW amplifier and a capacitor bank.")],
     "blanking": [("p. 12, Hardware design, item 5", "The projector is separate, so no transmit/receive switch is needed; preamp inputs are clamped and the software ignores samples during transmit.")],

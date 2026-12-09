@@ -6,8 +6,8 @@
 # the surface to 1488.4 m/s at 25 m (the pressure term alone). The base has 1496.8 m/s (12 deg C) everywhere: the
 # winter twin differs mostly by the speed itself, not by refraction.
 # Bed: the base's flat 25 m of medium sand. No relief here: the scene has no scatterer seabed and no bottom
-# reverberation for relief to act on, and the refracted tier's bounce paths reflect from a flat bed; a relief the
-# record cannot show is not written in.
+# reverberation for relief to act on beyond the two bounce paths; a relief was not written in (the refracted tier
+# carries one since sonar-mrjd).
 # Tier: `refracted` (the base is `image_source`); the bounce order is the base's (none typed: the energy rule, which the
 # refracted tier applies as the image-source tier does).
 # Limits: a depth-only profile.

@@ -59,7 +59,7 @@ def test_point_target_is_resolved_to_the_design_figures():
     assert along == pytest.approx(0.021, abs=0.002)              # half the 4.2 cm projector, without the ambiguity weight
     assert sidelobe < -30.0                                      # no along-track ambiguities
     # The default since sonar-v6rn weights the grating-lobe looks out and widens the main lobe: 2.34 cm measured (was
-    # 2.1 cm, the pin before), within the 1.2 x D/2 = 2.52 cm stated for it (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+    # 2.1 cm, the pin before), within the 1.2 x D/2 = 2.52 cm stated for it (docs/tasks/SAS_IMAGE_QUALITY.md section 12).
     peak, along, across, sidelobe = point_response(2.176)
     assert peak == pytest.approx((16.0, 45.0), abs=0.005)
     assert along == pytest.approx(0.0235, abs=0.0015) and along < 1.2 * 0.021
@@ -101,7 +101,7 @@ def test_weighting_for_display_trades_range_width_for_sidelobes():
         # along-track sidelobes read -32.8 dB unweighted and -34.3 dB weighted; at 1500 m/s they read -34.8 and -34.9
         # (the limit was -33).
         # With the ambiguity weight (sonar-v6rn) the near along-track sidelobe reads -29.9 dB: the pin was -32.5 before the
-        # default moved (docs/tasks/SAS_IMAGE_QUALITY.md section 9: peak sidelobe -34.1 to -30.4 dB on the strip).
+        # default moved (docs/tasks/SAS_IMAGE_QUALITY.md section 12: peak sidelobe -34.1 to -30.4 dB on the strip).
         assert out[window][3] < -29.0                                       # against -23 dB with the default aperture
 
 

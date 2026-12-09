@@ -1,4 +1,4 @@
-"""Along-track ambiguity suppression in the SAS reconstruction (sonar-v6rn, docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+"""Along-track ambiguity suppression in the SAS reconstruction (sonar-v6rn, docs/tasks/SAS_IMAGE_QUALITY.md section 12).
 
 The MINSAS receive array's elements are 2.27 cm apart, 5 wavelengths at 330 kHz: its grating lobe at
 asin(wavelength / pitch) = 11.5 degrees lets every scatterer leave a defocused copy R tan(11.5 deg) up and down the

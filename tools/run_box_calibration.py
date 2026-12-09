@@ -15,7 +15,8 @@ Stages (each writes its result into --work-dir; the work dir and the records sta
      noise_model.h5 (receiver.ambient_noise: {model: fitted, file: ...});
   3. boundaries and texture: --mode fls: simcal.observe_records + calibrate_fls (NNLS of boundary offsets and noise),
      then k_clutter_fit.fit_k_clutter_texture on the imaged frames of the longest range run where the first boundary
-     carries >= 80 % of the fitted profile; when that fit finds a K shape, calibrate_fls again on the same bases
+     carries >= 80 % of the fitted profile, with each row's share so the Rayleigh rest is undone (k_shape; the value
+     before that correction is k_shape_uncorrected); when that fit finds a K shape, calibrate_fls again on the same bases
      with k_shapes={0: shape}, which moves the first boundary by the K median correction (median over bearings of K
      against Rayleigh intensity: +1.06 dB at shape 2.5; --no-k-median-correction keeps the Rayleigh-basis offset); --mode hydrophones: simcal.calibrate_hydrophones (no texture fit: no image);
   4. live chain: with --chain (a live-chain YAML), the records through the Python and the C++ chain (LiveChain
@@ -41,7 +42,7 @@ FLK3_FALSE_ALARMS_PER_PING = 1.0e-3        # the FLK-3 budget (docs/STATUS.md; o
 EXPORT_SUMMARY_KEYS = {
     "trial_slug": str, "mode": str, "levels_mode": str, "anchor": (str, type(None)), "fit_rms_db": float,
     "noise_level_db": (float, type(None)), "noise_constrained": bool, "boundaries": list, "k_shape": (float, type(None)),
-    "k_shape_ci95": (list, type(None)), "ks_k": (float, type(None)), "ks_rayleigh": (float, type(None)),
+    "k_shape_ci95": (list, type(None)), "k_shape_uncorrected": (float, type(None)), "mean_share_squared": (float, type(None)), "ks_k": (float, type(None)), "ks_rayleigh": (float, type(None)),
     "texture_corr_m": (float, type(None)), "texture_tau_s": (float, type(None)), "false_alarms_per_ping": (float, type(None)),
     "flk3_budget_met": (bool, type(None)), "track_rmse_m": (float, type(None)), "engines_agree": (bool, type(None)),
     "pings": int, "preflight_ok": (bool, type(None)), "channel_trim_rms_db": (float, type(None)),
@@ -278,7 +279,11 @@ def stage_boundaries(args, records, cfg, log):
         frames = np.asarray(frames)
         if frames.shape[1] != rows.sum():
             frames = np.swapaxes(frames, 1, 2)
-        kfit = k_clutter_fit.fit_k_clutter_texture(frames, ranges[rows], bearings, registered=False, seed=args.seed)
+        # Each row's share of the first boundary, so the fit can undo the Rayleigh rest (noise, other boundaries)
+        # that makes the band read less spiky than the bed (sonar-s9mc; k_clutter_fit row_share).
+        row_share = np.interp(ranges[rows], cal.ranges, np.clip(share0, 0.0, 1.0))
+        kfit = k_clutter_fit.fit_k_clutter_texture(frames, ranges[rows], bearings, registered=False, seed=args.seed,
+                                                   row_share=row_share)
         if kfit.k_shape is not None and not args.no_k_median_correction:
             # The profile is a median over bearings; a K bed's median lies below a Rayleigh basis's of the same mean
             # power (sonar-s9mc): refit with the first boundary's basis scaled for the fitted shape, same bases.
@@ -290,14 +295,15 @@ def stage_boundaries(args, records, cfg, log):
             log(f"stage 3: K median correction for k_shape {kfit.k_shape:.2f}: first boundary {before:+.2f} -> "
                 f"{cal.boundaries[0]['offset_db']:+.2f} dB\n" + cal.report())
         summary.update({k: v for k, v in kfit.summary().items() if k in ("k_shape", "k_shape_ci95", "ks_k", "ks_rayleigh",
-                                                                       "texture_corr_m", "texture_tau_s")})
+                                                                       "texture_corr_m", "texture_tau_s",
+                                                                       "k_shape_uncorrected", "mean_share_squared")})
         ko = kfit.overrides(0)
         item = over["reverberation"][0]
         for k in ("k_shape", "correlation_length_m", "decorrelation_time_s"):
             if ko.get(k) is not None:
                 item[k] = ko[k]
-        log(f"stage 3: K texture over {r_ok.min():.0f}-{r_ok.max():.0f} m: k_shape {kfit.k_shape}, "
-            f"texture_corr_m {kfit.texture_corr_m}, KS {kfit.ks_k:.3f} (Rayleigh {kfit.ks_rayleigh:.3f}); " + "; ".join(kfit.notes))
+        log(f"stage 3: K texture over {r_ok.min():.0f}-{r_ok.max():.0f} m: k_shape {kfit.k_shape} "
+            f"(uncorrected {kfit.k_shape_uncorrected}, mean share^2 {kfit.mean_share_squared}), texture_corr_m {kfit.texture_corr_m}, KS {kfit.ks_k:.3f} (Rayleigh {kfit.ks_rayleigh:.3f}); " + "; ".join(kfit.notes))
     else:
         log("stage 3: no range where the first boundary dominates: no texture fit")
     return summary, over, kfit

@@ -107,4 +107,30 @@ ArrivalTable first_arrival_tables(const Profile& prof, const std::vector<double>
                                   double dr, std::int64_t nr, double z0, double dz, std::int64_t nz, int max_turns,
                                   const std::vector<double>& angle_grid, double tol);
 
+/// A bed that is not level (sonar-mrjd; python/gpusonar/sim/refraction_bed.py, which this ports one to one): bed depth
+/// against horizontal range along each section, vertices off[g] .. off[g+1]-1 of (r, h); hmin[g] the section's least
+/// depth.
+struct BedSections {
+  const std::int64_t* off = nullptr;
+  const double* r = nullptr;
+  const double* h = nullptr;
+  const double* hmin = nullptr;
+};
+
+struct BedTrace {
+  double x = 0.0, t = 0.0, l = 0.0, att = 0.0, sin_arrival = 0.0, p = 0.0, p_surface = 0.0;
+  bool valid = false;
+  int n_surface = 0, n_bottom = 0, turns = 0;
+};
+
+/// refraction_bed.py `trace` for one ray: family (d0, m) of launch grazing angle a to depth zt over section `sec`;
+/// `bed_grazing` (n_bed entries, NaN beyond the contacts) receives the local grazing angle of each bed contact.
+BedTrace bed_trace(const Profile& prof, double zs, double a, int d0, int m, double zt, std::int64_t sec,
+                   const BedSections& secs, const double* absorption, int n_bed, double* bed_grazing);
+
+/// `bed_trace` over n rays on the host's threads (rays are independent); bed_grazing is [n, n_bed].
+void bed_trace_batch(const Profile& prof, double zs, std::size_t n, const double* a, const std::int64_t* d0,
+                     const std::int64_t* m, const double* zt, const std::int64_t* sec, const BedSections& secs,
+                     const double* absorption, int n_bed, BedTrace* out, double* bed_grazing);
+
 }  // namespace sonar::sim::refraction

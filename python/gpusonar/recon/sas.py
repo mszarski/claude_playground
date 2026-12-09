@@ -208,7 +208,7 @@ def predicted_width(records, du: float | None, level_db: float | None, *, fov_fa
     The image's along-track response is the sum over the processed looks u of weight(u) P(u) exp(2 i k u x): the
     `fov_factor` band of the transmit beam, the directivity taper if asked, and the ambiguity weight if `du` is given.
     D = 0.886 lambda / (transmit FWHM). It matched the measured MINSAS widths within 0.05 cm
-    (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+    (docs/tasks/SAS_IMAGE_QUALITY.md section 12).
     """
     r0 = records[0]
     w = r0.transmit.waveform
@@ -849,7 +849,7 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     at the look and a the pattern at the receive array's grating lobes, wavelength / element pitch away in direction
     cosine. It limits each pixel's processed azimuth band, smoothly, to the looks whose grating-lobe copy is under
     `level_db` (default -20 dB). It removes most of the ghost the grating lobe leaves R tan(asin(wavelength / pitch))
-    up and down the track, and widens the along-track main lobe (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+    up and down the track, and widens the along-track main lobe (docs/tasks/SAS_IMAGE_QUALITY.md section 12).
     `"none"` (or None / False) is the image before, bit for bit; so is an array with no grating lobe in view
     (one element along track, or wavelength / pitch of 1 or more), and so is a call whose predicted along-track
     main lobe with the weight (`predicted_width`, for this call's `fov_factor` and `directivity_weight`) would exceed
@@ -858,7 +858,7 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     A dict sets {method, level_db, max_widening}. `stats["ambiguity_suppression"]` says what was applied and why.
     `"adaptive"` (opt-in; not with `multipath_suppression`) images twice, with and without the weight, and keeps the
     full image where the local energy of the band's edge looks over its centre is a scatterer's own and the weighted
-    image where a copy raises it (`window_m`, `margin_db`; docs/tasks/SAS_IMAGE_QUALITY.md section 10): for arrays the
+    image where a copy raises it (`window_m`, `margin_db`; docs/tasks/SAS_IMAGE_QUALITY.md section 14): for arrays the
     guard refuses, it removes the copy (sas_auv: -16 to -32 dB) without widening the main lobe.
     """
     if multipath_suppression is None or multipath_suppression is False or (

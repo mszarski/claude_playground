@@ -31,10 +31,13 @@ scene:
   - {type: rocks, label: rocks, x_range: [4.5, 9.0], y_range: [48.0, 52.0], depth: 40.0, count: 5, radius_range: [0.2, 0.5], density: 5000.0, mu_db: -15.0}
   - {type: cylinder, label: pipe, start: [9.2, 47.5, 39.85], end: [10.3, 48.6, 39.85], radius: 0.15, density: 5000.0, mu_db: -10.0}
 synthesis: {beam_floor_db: -40.0}
-# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# Receiver noise (sonar-2djs): ambient noise from the full Wenz four-term fit, its thermal term Mellen (1952),
+# -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7) (sim/noise.py, via secondary; thermal
 # above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
 # through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
 receiver:
   adc: false
   ambient_noise: {model: wenz}
+  self_noise: true
 seed: 73

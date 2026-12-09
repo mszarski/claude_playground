@@ -26,6 +26,7 @@ scene:
   - {type: points, label: midwater_hazard, positions: [[60.0, 0.0, 20.0]], target_strength_db: 0.0}
   - {type: points, label: seabed_boulder, positions: [[59.288, 0.0, 27.805]], target_strength_db: 0.0}
 receiver:
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
   noise_rms: 1.0e-5
   adc: false
 seed: 2512

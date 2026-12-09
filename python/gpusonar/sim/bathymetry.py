@@ -22,6 +22,9 @@ class Bathymetry:
         self._depth, self._gradient, self.step = depth, gradient, float(step)
         # The depth when the bed is exactly level everywhere (then the flat code applies).
         self.flat_depth = flat_depth
+        # What made it, for engines that evaluate the closed forms themselves (sim/own_rays3d.py's C++ engine,
+        # sonar-0r95): (kind, parameters), or None for a callable.
+        self.form = None
 
     def depth(self, x, y) -> np.ndarray:
         x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
@@ -54,9 +57,11 @@ def plane(depth: float, slope=(0.0, 0.0), point=(0.0, 0.0)) -> Bathymetry:
     """A uniformly sloping bed: `depth` at the horizontal `point`, `slope` = (dD/dx, dD/dy)
     (metres of depth per metre north and east; positive deepens in that direction)."""
     d0, (sx, sy), (px, py) = float(depth), (float(v) for v in slope), (float(v) for v in point)
-    return Bathymetry(lambda x, y: d0 + sx * (x - px) + sy * (y - py),
-                      lambda x, y: (np.full(np.shape(x), sx), np.full(np.shape(x), sy)),
-                      flat_depth=d0 if sx == 0.0 and sy == 0.0 else None)
+    bed = Bathymetry(lambda x, y: d0 + sx * (x - px) + sy * (y - py),
+                     lambda x, y: (np.full(np.shape(x), sx), np.full(np.shape(x), sy)),
+                     flat_depth=d0 if sx == 0.0 and sy == 0.0 else None)
+    bed.form = ("plane", (d0, sx, sy, px, py))
+    return bed
 
 
 def seamount(depth: float, height: float, center, sigma: float) -> Bathymetry:
@@ -76,7 +81,9 @@ def seamount(depth: float, height: float, center, sigma: float) -> Bathymetry:
         b = bump(x, y) / (s * s)
         return b * (x - cx), b * (y - cy)
 
-    return Bathymetry(lambda x, y: d0 - bump(x, y), gradient, flat_depth=d0 if h == 0.0 else None)
+    bed = Bathymetry(lambda x, y: d0 - bump(x, y), gradient, flat_depth=d0 if h == 0.0 else None)
+    bed.form = ("seamount", (d0, h, cx, cy, s))
+    return bed
 
 
 def ridge(depth: float, height: float, point, azimuth_deg: float, sigma: float) -> Bathymetry:
@@ -100,8 +107,10 @@ def ridge(depth: float, height: float, point, azimuth_deg: float, sigma: float) 
         g = h * np.exp(-d * d / (2.0 * s * s)) * d / (s * s)
         return g * nx, g * ny
 
-    return Bathymetry(lambda x, y: d0 - h * np.exp(-across(x, y) ** 2 / (2.0 * s * s)), gradient,
-                      flat_depth=d0 if h == 0.0 else None)
+    bed = Bathymetry(lambda x, y: d0 - h * np.exp(-across(x, y) ** 2 / (2.0 * s * s)), gradient,
+                     flat_depth=d0 if h == 0.0 else None)
+    bed.form = ("ridge", (d0, h, px, py, nx, ny, s))
+    return bed
 
 
 def profile_along(bed: Bathymetry, origin, azimuth_deg: float, ranges) -> list:
@@ -159,8 +168,10 @@ def grid(x, y, depth, step: float | None = None) -> Bathymetry:
                 + (table[i0, j1] * (1 - fx) + table[i1, j1] * fx) * fy)
 
     spacing = min(np.diff(x).min() if len(x) > 1 else 1.0, np.diff(y).min() if len(y) > 1 else 1.0)
-    return Bathymetry(fn, step=step or min(0.25 * spacing, 0.25),
-                      flat_depth=float(table.flat[0]) if np.all(table == table.flat[0]) else None)
+    bed = Bathymetry(fn, step=step or min(0.25 * spacing, 0.25),
+                     flat_depth=float(table.flat[0]) if np.all(table == table.flat[0]) else None)
+    bed.form = ("grid", (x, y, table))
+    return bed
 
 
 def polar(ranges, depth, azimuth_deg=None, origin=(0.0, 0.0), step: float | None = None) -> Bathymetry:

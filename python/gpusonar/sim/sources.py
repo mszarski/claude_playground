@@ -818,9 +818,19 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
 
 # --- entry point -----------------------------------------------------------------------------
 
+def _device_kw(backend) -> dict:
+    """sonar-7n1z: the C++ passive kernels on the ping's CUDA device (the owner, 2026-12-09: device paths by default);
+    the host otherwise (no Metal version: their per-sample phase needs double precision), or with
+    GPUSONAR_PASSIVE_BACKEND=host."""
+    import os
+    if backend is not None and backend == core.Backend.Cuda and os.environ.get("GPUSONAR_PASSIVE_BACKEND", "").lower() != "host":
+        return {"backend": backend}
+    return {}
+
+
 def _run_passive_tones(record, paths, env_abs, c: float, tones: list, scenario_time: float,
                        spreading: bool, analytic_tones: bool, knot_interval, f_top: float,
-                       chosen_engine: str) -> np.ndarray:
+                       chosen_engine: str, backend=None) -> np.ndarray:
     """Dispatch narrowband passive tones to the C++20/OpenMP kernel or the NumPy reference."""
     if chosen_engine == "cpp":
         p_all, amp_all, w_all = paths
@@ -837,6 +847,7 @@ def _run_passive_tones(record, paths, env_abs, c: float, tones: list, scenario_t
                 knot_interval=knot_interval,
                 f_top=float(f_top),
                 analytic_tones=bool(analytic_tones),
+                **_device_kw(backend),
             )
         )
     stream_kw = dict(knot_interval=knot_interval, f_top=f_top)
@@ -847,7 +858,7 @@ def _run_passive_tones(record, paths, env_abs, c: float, tones: list, scenario_t
 
 def _run_passive_series(record, paths, env_abs, c: float, series: np.ndarray, rate: float, first: float,
                         carrier: float, spreading: bool, knot_interval, f_top: float,
-                        chosen_engine: str) -> np.ndarray:
+                        chosen_engine: str, backend=None) -> np.ndarray:
     """Dispatch a continuous emission-time series to the C++20/OpenMP kernel or the NumPy reference."""
     if chosen_engine == "cpp":
         p_all, amp_all, w_all = paths
@@ -866,6 +877,7 @@ def _run_passive_series(record, paths, env_abs, c: float, series: np.ndarray, ra
                 spreading=bool(spreading),
                 knot_interval=knot_interval,
                 f_top=float(f_top),
+                **_device_kw(backend),
             )
         )
     return _stream(record, paths, env_abs, c, series=series, series_rate=rate, series_first=first,
@@ -927,7 +939,8 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
                 in_band = [f for f, _, _ in tones if lo < f < hi]
                 f_top = max(in_band) if in_band else hi
                 part = _run_passive_tones(record, paths, env_abs, c, tones, scenario_time, spreading,
-                                          analytic and not baseband, knot_interval, f_top, chosen_stream_engine)
+                                          analytic and not baseband, knot_interval, f_top, chosen_stream_engine,
+                                          backend=backend)
                 added = part if added is None else added + part
                 continue
             if kind == "ship_signature":
@@ -937,14 +950,15 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
                 m = int(np.ceil((u_last - u_first) * rate)) + 1
                 series = _ship_cavitation_series(m, rate, u_first, scenario_time, sig, carrier, lo, hi, sens, rng)
                 part = _run_passive_series(record, paths, env_abs, c, series, rate, u_first, carrier,
-                                           spreading, knot_interval, hi, chosen_stream_engine)
+                                           spreading, knot_interval, hi, chosen_stream_engine, backend=backend)
                 mach_lines = sig.get("_machinery_lines") or []
                 if mach_lines:
                     tones = [(f, a * 10.0 ** (sens / 20.0), ph) for f, a, ph in mach_lines]
                     in_band = [f for f, _, _ in tones if lo < f < hi]
                     f_top_t = max(in_band) if in_band else hi
                     part_t = _run_passive_tones(record, paths, env_abs, c, tones, scenario_time, spreading,
-                                                analytic and not baseband, knot_interval, f_top_t, chosen_stream_engine)
+                                                analytic and not baseband, knot_interval, f_top_t, chosen_stream_engine,
+                                                backend=backend)
                     part = part + part_t
                 added = part if added is None else added + part
                 continue
@@ -974,7 +988,7 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
                     cyc = carrier * t0
                     series = series * np.exp(-2j * np.pi * (cyc - np.floor(cyc)))
             part = _run_passive_series(record, paths, env_abs, c, series, rate, first, carrier,
-                                       spreading, knot_interval, hi, chosen_stream_engine)
+                                       spreading, knot_interval, hi, chosen_stream_engine, backend=backend)
             added = part if added is None else added + part
     if added is not None and getattr(provider, "basin", None) is not None:
         added = provider.basin.one_way(record, added, scenario_time)      # `basin_reverberation` (sim/basin.py): the sources' late tail

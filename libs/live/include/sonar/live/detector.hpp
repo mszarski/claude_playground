@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -377,11 +378,17 @@ std::vector<Detection> multiscale_detect(const float* fine, std::int64_t fine_st
                                          const double* given_level = nullptr,
                                          const SweepBankDeviceMaps* device_maps = nullptr);
 
+/// What each beam passes, at range cell `cell`, of an echo from bearing index `b0`: [n_bearing] power ratios at most 1
+/// (the chain with beamformer mvdr: MvdrWeights::response; sonar-gw0o). Empty function: none.
+using BearingResponse = std::function<const std::vector<double>&(std::int64_t b0, std::int64_t cell)>;
+
 /// multiscale_detect after its statistic: sidelobes dropped and flagged cells grouped, from `statistic` (its flags are
-/// changed). `background` receives statistic.background.
+/// changed). `background` receives statistic.background. `response` (optional; detect.py multiscale's bearing_response
+/// the same): a flagged cell is also put down to a stronger cell's sidelobes against that response where it exceeds the
+/// plan's (conventional) bearing envelope.
 std::vector<Detection> multiscale_group(const float* fine, std::int64_t fine_stride, std::int64_t fine_offset, std::int64_t n_bearing,
                                         std::int64_t n_cells, const std::vector<double>& fine_ranges, const std::vector<double>& cell_ranges,
                                         const std::vector<double>& bearings, const DetectorPlan& plan, DetectorCells& statistic,
-                                        std::vector<float>& background);
+                                        std::vector<float>& background, const BearingResponse& response = {});
 
 }  // namespace sonar::live

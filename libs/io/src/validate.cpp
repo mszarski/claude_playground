@@ -220,6 +220,53 @@ void validate_into(const PingRecord& r, ValidationReport& report, const std::str
       break;
     }
   }
+  // sonar-iiql (the live chain maps echo time to range through this profile by default): depths are metres below the
+  // surface, speeds m/s. Warnings, not errors: a record that says these is still read and processed.
+  if (e.profile_depth.size() == e.profile_speed.size() && !e.profile_depth.empty()) {
+    bool speeds_ok = true;
+    for (double v : e.profile_speed) {
+      if (!(std::isfinite(v) && v > 0.0)) {
+        c.error("environment.profile_speed", "must be positive and finite");
+        speeds_ok = false;
+        break;
+      }
+    }
+    for (double d : e.profile_depth) {
+      if (!std::isfinite(d)) {
+        c.error("environment.profile_depth", "must be finite");
+        speeds_ok = false;
+        break;
+      }
+    }
+    if (e.profile_depth.front() < 0.0) c.warn("environment.profile_depth", "starts above the surface (depths are metres below it, positive down)");
+    if (e.profile_depth.size() == 1) c.warn("environment.profile_depth", "a profile of one sample is one sound speed; the chain maps range flat");
+    if (std::isfinite(e.water_depth) && e.water_depth > 0.0 && e.profile_depth.front() > e.water_depth) {
+      c.warn("environment.profile_depth", "starts below environment.water_depth");
+    }
+    // The profile at the array (the receive pose's depth, clamped to the profile's ends) against the one speed the record
+    // states there: kProfileSpeedTolerance m/s apart is said (ours: 2 m/s, about 0.13 %, 16 m in range at 12 km).
+    constexpr double kProfileSpeedTolerance = 2.0;
+    if (speeds_ok && e.profile_depth.front() <= e.profile_depth.back() && e.sound_speed > 0.0 && std::isfinite(e.sound_speed) &&
+        std::isfinite(r.geometry.rx_pose.position.z)) {
+      const auto& d = e.profile_depth;
+      const auto& v = e.profile_speed;
+      const double z = std::clamp(r.geometry.rx_pose.position.z, d.front(), d.back());
+      double at = v.front();
+      for (std::size_t i = 1; i < d.size(); ++i) {
+        if (z <= d[i]) {
+          at = v[i - 1] + (z - d[i - 1]) / (d[i] - d[i - 1]) * (v[i] - v[i - 1]);
+          break;
+        }
+        at = v[i];
+      }
+      if (std::abs(at - e.sound_speed) > kProfileSpeedTolerance) {
+        std::ostringstream msg;
+        msg << "gives " << at << " m/s at the array's depth, environment.sound_speed says " << e.sound_speed << " m/s (more than "
+            << kProfileSpeedTolerance << " m/s apart)";
+        c.warn("environment.profile_speed", msg.str());
+      }
+    }
+  }
 
   // --- metadata
   const Metadata& m = r.metadata;

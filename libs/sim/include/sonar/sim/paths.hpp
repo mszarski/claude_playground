@@ -318,6 +318,26 @@ std::int64_t two_way_paths_doppler(const EigenrayView& out, const EigenrayView& 
                                    double* q_velocity, double* p_velocity, bool exact_ray_doppler = false,
                                    const double* target_sound_speed = nullptr);
 
+/// The per-path pairing of python/gpusonar/sim/perpath.py `per_path_two_way` in one call (sonar-7n1z): every
+/// (outbound ray jo, return ray jb) pair with `run[jo * Kb + jb]` set is paired as `two_way_paths` /
+/// `two_way_paths_doppler` pair the sets reduced to those two rays, with the scatterer amplitude
+/// `pair_amplitudes[(i * Ko + jo) * Kb + jb]` ([S, Ko, Kb]). Rows are written in the order the Python loop
+/// concatenated its calls: jo, then jb, then the point, so the result is that loop's to the bit.
+/// Each pair (jo, jb) carries a velocity for each end when its own call would have: with a rate on either ray
+/// column (`out_rate_cols[jo]`, `back_rate_cols[jb]`; the rates are then added along the launch directions as
+/// `two_way_paths_doppler` does) or with `exact_ray_doppler` and moving scatterers; else the scatterer's
+/// velocity on both ends when `velocities` is not null (moving), else none. `q_velocity` / `p_velocity` may be
+/// null when no pair has a velocity; when given, a pair without one gets zeros (as the Python loop filled).
+/// `point`, `out_ray`, `back_ray` (may be null) take each kept row's indices. Returns the rows kept.
+std::int64_t two_way_paths_by_pair(const EigenrayView& out, const EigenrayView& back, const Vec3d& tx_position,
+                                   const Vec3d& rx_reference, const std::complex<double>* pair_amplitudes,
+                                   const std::uint8_t* run, const double* velocities, const std::uint8_t* lambert,
+                                   const double* normals, const RangeRates& rates, const std::uint8_t* out_rate_cols,
+                                   const std::uint8_t* back_rate_cols, bool exact_ray_doppler,
+                                   const double* target_sound_speed, double* q, double* p,
+                                   std::complex<double>* amplitude, double* q_velocity, double* p_velocity,
+                                   std::int64_t* point, std::int64_t* out_ray, std::int64_t* back_ray);
+
 /// True when any component of `velocities` [n_points, 3] is not zero (null: false).
 bool any_moving(const double* velocities, std::int64_t n_points);
 

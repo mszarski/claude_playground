@@ -218,7 +218,9 @@ def test_smallest_of_cfar_matches_cpp_and_device_and_recovers_self_masked_shallo
 
     # Host vs CUDA parity on core.live_multiscale_detect when CUDA is present.
     sonar = SonarModel.load("flank_static_2row", {
-        "array": {"layouts": {"two_rows": {"elements": 8, "pitch": 0.15}}},
+        # 8 per row, 16 channels: `array.count` (a key beside `layouts` wins over the chosen layout's). The test set
+        # `layouts.two_rows.elements` until the key checker (sonar-6u7a) refused it: nothing read it, so it ran 2 x 32.
+        "array": {"count": 8, "pitch": 0.15},
         "receive": {"kind": "baseband", "sample_rate": 8.0e3, "window": {"range": [2800.0, 3200.0]}},
         "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 0.1}},
     })

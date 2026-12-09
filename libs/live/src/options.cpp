@@ -460,6 +460,21 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("imaging_profile_water_depth_m")) c.imaging_profile.water_depth = v();
   else if (is("imaging_profile_anchor_local")) c.imaging_profile.anchor_local = on();
   else if (is("imaging_profile_anchor_decay_m")) c.imaging_profile.anchor_decay_m = v();
+  // sonar-iiql: echo time to horizontal range through the record's profile (range_map.hpp RangeMappingOptions).
+  else if (is("range_mapping")) c.range_mapping.mode = option_choice(key, value, {"auto", "flat"});
+  else if (is("range_mapping_water_depth_m")) c.range_mapping.water_depth = v();
+  else if (is("range_mapping_arrival")) c.range_mapping.arrival = option_choice(key, value, {"leading_edge", "first"});
+  else if (is("range_mapping_bottom_speed")) c.range_mapping.bottom_speed = option_nonnegative(key, value);
+  else if (is("range_mapping_bottom_density")) c.range_mapping.bottom_density = option_nonnegative(key, value);
+  else if (is("range_mapping_bottom_attenuation")) c.range_mapping.bottom_attenuation = option_nonnegative(key, value);
+  else if (is("range_mapping_profile_sigma_m_s")) c.range_mapping.profile_sigma = option_nonnegative(key, value);
+  else if (is("range_mapping_target_depth_m")) c.range_mapping.target_depth = option_nonnegative(key, value);   // left out: the array's
+  else if (is("range_mapping_depth_interval_m")) {
+    const std::vector<double> q = option_numbers(key, value);
+    if (q.size() != 2 || !(q[0] >= 0.0) || !(q[1] >= q[0])) refuse(key, value, "[lo, hi] with 0 <= lo <= hi");
+    c.range_mapping.depth_lo = q[0];
+    c.range_mapping.depth_hi = q[1];
+  }
   else if (is("sbl_kernels")) c.sbl.kernels = p.sbl.kernels = on();
   else if (is("tracker_range_sigma")) c.tracker.range_sigma = v();
   else if (is("tracker_bearing_sigma_deg")) c.tracker.bearing_sigma = v() * kDeg;
@@ -865,6 +880,16 @@ std::string options_json(const ChainOptions& c) {
     j.text("imaging_profile", ip.mode).list("imaging_profile_ssp_depth", ip.ssp_depth).list("imaging_profile_ssp_speed", ip.ssp_speed)
         .num("imaging_profile_water_depth_m", ip.water_depth).flag("imaging_profile_anchor_local", ip.anchor_local)
         .num("imaging_profile_anchor_decay_m", ip.anchor_decay_m);
+  }
+  // sonar-iiql: said only when not the default, so that every other line is as before.
+  const RangeMappingOptions rm_default{};
+  const RangeMappingOptions& rm = c.range_mapping;
+  if (!(rm == rm_default)) {
+    j.text("range_mapping", rm.mode).num("range_mapping_water_depth_m", rm.water_depth).num("range_mapping_target_depth_m", rm.target_depth)
+        .num("range_mapping_profile_sigma_m_s", rm.profile_sigma).text("range_mapping_arrival", rm.arrival)
+        .num("range_mapping_bottom_speed", rm.bottom_speed).num("range_mapping_bottom_density", rm.bottom_density)
+        .num("range_mapping_bottom_attenuation", rm.bottom_attenuation);
+    if (!std::isnan(rm.depth_lo)) j.list("range_mapping_depth_interval_m", std::vector<double>{rm.depth_lo, rm.depth_hi});
   }
   return j.str();
 }

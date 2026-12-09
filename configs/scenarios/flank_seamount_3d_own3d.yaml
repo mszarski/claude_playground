@@ -1,0 +1,27 @@
+# ILLUSTRATIVE (unconfirmed relief: no site was measured). Opt-in twin of flank_seamount_3d (sonar-0r95): the same
+# seamount, sonar, target and noise at the `eigenray3d` tier, with the eigenrays made by our own clean-room 3-D ray tracer
+# (`propagation.paths: own3d`, python/gpusonar/sim/own_rays3d.py) in place of the external Bellhop3D program. Nothing
+# GPL runs. Against Bellhop3D on flank_seamount_3d's geometry the one-way incoherent level at the target differs by
+# -0.16 dB (docs/tasks/OWN_RAYS_3D.md section 5.1, docs/own_rays3d_vs_bellhop3d.json). Bellhop3D's run keys (n_beta)
+# are refused under own3d; the fan is own3d_alpha x own3d_beta (241 x 241 by default). Run time (measured, one CPU core,
+# NumPy engine): about 100 s for the eigenrays a source position, two source positions (the projector 0.5 m below the
+# array).
+name: flank_seamount_3d_own3d
+sonar: flank_32
+fidelity: eigenray3d
+sonar_overrides:
+  receive: {window: {range: [3600, 4400]}}
+environment: {base: coastal_12c_bellhop_sand, water_depth_m: 200.0, absorption: ainslie_mccolm, water_depth_known: false}
+bathymetry: {seamount: {depth: 200.0, height: 180.0, center: [300.0, 2500.0], sigma: 500.0}}
+propagation:
+  paths: own3d
+  range_step: 25.0
+  depth_step: 10.0
+platform: {position: [0, 0, 50.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
+pings: {count: 1, interval: 15.0}
+scene:
+  - {type: points, label: target, positions: [[-279.0, 3990.0, 50.0]], target_strength_db: 10.0}
+receiver:
+  adc: false
+  ambient_noise: {level_db: 45.0}     # the plan's link-budget assumption at 8 kHz, as flank_target_5km
+seed: 1

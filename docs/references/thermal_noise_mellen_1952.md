@@ -17,7 +17,8 @@ or computation.
 2. **The constants of Eq. (2) do not give Eq. (3) exactly without a sound speed.** [M52] prints T, k and rho c but
    not c; with c = 1500 m/s (ours) Eq. (2) gives -114.77 dB re 1 dyne/cm^2 at 1 kc against the printed -115 (0.23 dB;
    Eq. (3) is printed with "approximately").
-3. **Receiver self-noise is not in the tree.** [M52] p. 480 writes the signal needed for unit electrical S/N with an
+3. **Receiver self-noise is now in the tree as an option (`receiver.self_noise`, sonar-lhd7, section 4); its numbers are
+   not from [M52].** [M52] p. 480 writes the signal needed for unit electrical S/N with an
    "operating noise factor" 1 + (T/T_a)(F/eta - 1), F the amplifier noise figure and eta the hydrophone's
    electroacoustic efficiency; at high frequency, where T_a approaches T, that factor is F/eta. A sonar file has no
    F or eta, and the simulator no such term: an opt-in candidate that needs hardware figures (`unconfirmed`).
@@ -62,3 +63,23 @@ or computation.
 | `sas_rail` | 2720 | 53.7 | -1.9 | 53.7 |
 
 Every level the tree uses already includes the thermal term, so this table is a check, not a change.
+
+## 4. The operating noise factor as the simulator uses it (sonar-lhd7)
+
+[M52] p. 480 (confirmed): the amplifier output noise in pressure terms is (4 pi f^2 / c^2) K T_a Delta f
+[1 + (T/T_a)(F/eta - 1)], T "room temperature", T_a the equivalent ambient temperature (Eq. (4)), F the amplifier noise
+figure, eta = R_A / (R_A + R_L) the hydrophone's electroacoustic efficiency (Eq. (6)). Multiplied out, the term over the
+ambient one is (4 pi f^2 / c^2) K T (F/eta - 1) Delta f: the thermal spectrum at the receiver's temperature times
+(F/eta - 1), independent of T_a (ours, algebra). `sim/noise.py` `self_noise_level_db` is that, with Eq. (3) for the
+thermal spectrum at 283 K and T/283 K for another T; the alternative form `{level_db}` is the same quantity given
+directly as an input noise density. [M52] takes F, eta and T_a constant over a band with f >> Delta f; the simulator adds
+the self-noise white at the record's centre frequency accordingly.
+
+Numbers [M52] prints for the factor (confirmed, p. 480): at 10 kc, T_a/T is about 100 at sea state zero, and with a good
+amplifier "the hydrophone efficiency need only be 1 percent" for a 3 dB loss. It gives no typical F or eta for a
+high-frequency receiver. The figure in the FLS sonar files, F = 3 dB and eta = 0.1 (F/eta = 13.0 dB, self-noise
+12.8 dB over the thermal floor), is **ours, unconfirmed**: a low-noise preamplifier and a broadband receive efficiency
+of 10 %, inside a plausible range F/eta 3 to 23 dB (F 1 to 6 dB, eta 0.03 to 0.5). Generic searches (2026-12-08) found
+no open data sheet or paper with a hydrophone/preamplifier noise figure, receive efficiency or equivalent self-noise
+between 100 kHz and 3 MHz: published hydrophone self-noise data stop at 30 to 100 kHz, and one paper on Tonpilz
+efficiency was behind a login.
