@@ -62,7 +62,7 @@ void conv_seabed_floor_mask(const ConvBed& bed, const ConvPingInput& in, std::ui
       keep[i] = 0;
       if (bed.amplitudes[static_cast<std::size_t>(i)] == Cd(0.0, 0.0)) continue;
       if (!in.hidden.empty() && in.hidden[static_cast<std::size_t>(i)]) continue;
-      if (s.use_floor) {
+      if (s.use_floor && !s.raw) {
         const double* q = pos + 3 * i;
         double gain = 1.0;
         if (s.floor_tx_on) {
@@ -143,7 +143,7 @@ void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vec
   conv_seabed_floor_mask(bed, in, keep.data());
   // 2. Shadows: each occluder, from the projector and the array centre, on the points inside its cone only
   // (occluders.cpp's arithmetic, Scene.visible's answers).
-  if (!in.occluders.empty()) {
+  if (!in.occluders.empty() && !s.raw) {
     std::vector<std::int64_t> idx;
     for (std::int64_t i = 0; i < P; ++i) {
       if (keep[static_cast<std::size_t>(i)]) idx.push_back(i);

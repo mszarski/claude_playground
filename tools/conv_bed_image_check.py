@@ -15,7 +15,8 @@ and prints, per bed and between them (the quantities of docs/tasks/SAS_IMAGE_QUA
     mask's 0.5 m cells over the bare-bed mean (dB);
   - the bed mean, convolution over point (dB); the complex image correlation; the difference energy over the point
     image's energy (dB); the simulation wall time of each.
-Bare bed: pixels the beams reached that lie more than `--clear` m from every scatterer of a non-seafloor item.
+`--static` compares `synthesis.static_scatterers: points` against `convolution` (sonar-lnnh, opt-in) with the
+beds as the scenario has them. Bare bed: pixels the beams reached that lie more than `--clear` m from every scatterer of a non-seafloor item.
 Wall time on a GPU: the survey's point bed is about 14 s a ping on an A10G.
 """
 
@@ -59,6 +60,9 @@ def main(argv=None):
     ap.add_argument("--pixel", type=float, default=0.02)
     ap.add_argument("--box", default=None, help="x0,x1,y0,y1 of the image (m); default: the seafloor items' extent")
     ap.add_argument("--clear", type=float, default=1.0, help="bare bed: this far from every non-seafloor scatterer (m)")
+    ap.add_argument("--static", action="store_true",
+                    help="compare synthesis.static_scatterers points against convolution instead (the beds as the scenario "
+                         "has them: the SAS default)")
     ap.add_argument("--fov-factor", type=float, default=1.6, help="beamwidths of aperture a pixel takes (gallery: 1.6)")
     ap.add_argument("--density-scale", type=float, default=1.0, help="multiply the seafloor densities (a quick look)")
     ap.add_argument("--json", default=None)
@@ -103,9 +107,12 @@ def main(argv=None):
     images, walls, scenes, n_pings = {}, {}, {}, 0
     for method in ("points", "convolution"):
         cfg = copy.deepcopy(base)
-        for it in cfg["scene"]:
-            if it.get("type") == "seafloor":
-                it["synthesis"] = method
+        if args.static:
+            cfg.setdefault("synthesis", {})["static_scatterers"] = method
+        else:
+            for it in cfg["scene"]:
+                if it.get("type") == "seafloor":
+                    it["synthesis"] = method
         t = time.perf_counter()
         res = run_scenario(cfg, backend=backend)
         walls[method] = time.perf_counter() - t

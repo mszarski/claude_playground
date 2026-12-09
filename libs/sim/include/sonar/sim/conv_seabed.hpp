@@ -47,7 +47,10 @@ struct ConvPattern {
 struct ConvScalars {
   // Cull, Lambert's law and shadows: the projector (record.tx_position()) and the array centre.
   double tx_position[3], rx_reference[3];
-  std::int32_t use_floor, floor_tx_on, floor_rx_on, pad0;
+  std::int32_t use_floor, floor_tx_on, floor_rx_on;
+  // raw (sonar-lnnh, `synthesis.static_scatterers: convolution`): the points are the simulator's kept paths with their
+  // final amplitudes (Lambert, shadows and the beam floor already applied): no cull, no Lambert factor here.
+  std::int32_t raw;
   double floor;                                   // linear power floor of the two patterns' product
   ConvPattern floor_tx, floor_rx;                 // power patterns (squared sinc, front only)
   double t_end;                                   // the shadow segment's end, 1 - 1e-4 (Scene.visible)
@@ -230,7 +233,7 @@ SONAR_HD inline bool conv_prepare(const ConvScalars& s, const double* q, double 
     s_in = ::fabs(doz / rout);
     s_out = ::fabs(dbz / rback);
   }
-  const double lam = ::sqrt(s_in * s_out);
+  const double lam = s.raw ? 1.0 : ::sqrt(s_in * s_out);
   const double ar = a_re * lam, ai = a_im * lam;
   // The outbound leg from the emission of the pulse's middle.
   const double half = 0.5 * s.duration;

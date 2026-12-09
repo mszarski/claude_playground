@@ -50,11 +50,14 @@ def main(argv=None):
     from gpusonar.sim import fast_seabed, simulator, stage_timer
 
     base = copy.deepcopy(load_scenario_config(args.scene, None, expand=False))
-    leg = dict(base["platform"]["legs"][0])
-    leg["pings"] = int(args.pings)
-    if args.start_x is not None:
-        leg["start"] = [float(args.start_x)] + list(leg["start"][1:])
-    base["platform"]["legs"] = [leg]
+    if (base.get("platform") or {}).get("legs"):
+        leg = dict(base["platform"]["legs"][0])
+        leg["pings"] = int(args.pings)
+        if args.start_x is not None:
+            leg["start"] = [float(args.start_x)] + list(leg["start"][1:])
+        base["platform"]["legs"] = [leg]
+    else:                                   # a scene without legs (wreck_sas, minefield_sas, rail_objects): its ping count
+        base.setdefault("pings", {})["count"] = int(args.pings)
     if args.compare:
         rcv = dict(base.get("receiver") or {})
         rcv.pop("ambient_noise", None)

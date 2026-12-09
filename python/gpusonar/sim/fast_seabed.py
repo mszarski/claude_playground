@@ -178,6 +178,65 @@ def unsupported_reason(item: dict, cfg: dict, sonar, provider) -> str | None:
     return None
 
 
+_logged: set = set()
+
+
+def log_once(key, msg, *args):
+    """One log line per process for each `key` (the fallbacks of the opt-in static scatterers)."""
+    if key not in _logged:
+        _logged.add(key)
+        _log.warning(msg, *args)
+
+
+def static_unsupported(record, provider, *, coded=None, accelerations=False, retarded=False) -> str | None:
+    """Why the opt-in `synthesis.static_scatterers: convolution` cannot take this ping (None: it can): the convolution
+    synthesizer's own limits (sonar-lnnh)."""
+    if getattr(provider, "tier", None) != "free_field":
+        return f"the {getattr(provider, 'tier', '?')} tier (free_field only)"
+    if getattr(provider, "basin", None) is not None:
+        return "basin reverberation"
+    if coded is not None:
+        return "coded transmit"
+    if accelerations or retarded:
+        return "accelerating or pose-table targets"
+    s = record.samples
+    if s.kind == core.SampleKind.ComplexAnalytic:
+        return "analytic records"
+    if record.transmit.waveform.type == core.WaveformType.Arbitrary:
+        return "a sampled pulse"
+    from ..transmit_beams import transmit_line_of
+    if transmit_line_of(record) is not None:
+        return "a steered transmit line"
+    cal = record.calibration
+    if any(np.any(np.asarray(p, dtype=float)) for p in (cal.position_offset or [])):
+        return "element position errors"
+    for b in record.metadata.boards:
+        if b.clock_offset != 0.0 or b.clock_drift_ppm != 0.0:
+            return "board clock errors"
+    return None
+
+
+def add_static_paths(record, q, amp, *, absorption, spreading: bool = True, engine: str | None = None, backend=None):
+    """The echoes of still, monostatic scatterers (the simulator's kept paths: positions q [n, 3], final complex
+    amplitudes with Lambert's law, shadows and the beam floor applied) by the convolution synthesizer, shaped and typed
+    as the record's samples (opt-in `synthesis.static_scatterers: convolution`, sonar-lnnh)."""
+    q = np.ascontiguousarray(q, dtype=float)
+    amp = np.asarray(amp, dtype=complex)
+    if not len(q):
+        return None
+    if _engine.resolve(engine) == "cpp" and hasattr(core, "SimConvSeabed"):
+        obj = core.SimConvSeabed(q, amp, np.full((len(q), 3), np.nan))
+        sc, e_pos, pats = cpp_scalars(record, np.array(record.tx_position()), record.rx_positions().mean(axis=0),
+                                      absorption, spreading, None)
+        sc["raw"] = 1
+        be = conv_backend(backend)
+        out, _ = obj.ping(sc, e_pos, pats, np.zeros(0, dtype=np.int32), np.zeros((0, 7)), None, backend=be, device=0)
+        _engine.ran("synthesis", _engine.on_backend(be))
+        return out
+    _, add = _synthesize(record, q, amp, absorption, spreading, engine)
+    return add
+
+
 def resolve_defaults(items, cfg: dict, sonar, provider) -> list:
     """The scenario's scene items with the seabed synthesis filled in (the owner, 2026-12-09: "make the fast seabed
     the default for sas"; sonar-lnnh): a `type: seafloor` item with no `synthesis` key in a SAS-mode scenario (the

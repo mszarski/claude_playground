@@ -93,3 +93,18 @@ SCENES = ["sas_minsas_speckle"] + (["sas_minsas_survey"] if os.environ.get("GPUS
 @pytest.mark.parametrize("name", SCENES)
 def test_cuda_ping_matches_the_host_on_a_shipped_bed(name):
     _compare(_scene_cfg(name), name)
+
+
+def test_cuda_static_scatterers_match_the_host():
+    # Opt-in `synthesis.static_scatterers: convolution` (sonar-lnnh): kept paths in raw mode, host against CUDA.
+    cfg = _small_cfg()
+    rec = simulator.run_scenario(copy.deepcopy(cfg), engine="cpp").records[0]
+    rng = np.random.default_rng(1)
+    q = np.column_stack([rng.uniform(-4.0, 8.0, 20000), rng.uniform(47.5, 52.5, 20000), np.full(20000, 39.8)])
+    amp = (rng.standard_normal(20000) + 1j * rng.standard_normal(20000)) * 1e-2
+    kw = dict(absorption=(300.0e+3, 360.0e+3, list(np.linspace(0.07, 0.11, 16))), spreading=True, engine="cpp")
+    host = fast_seabed.add_static_paths(rec, q, amp, backend=core.Backend.Host, **kw)
+    dev = fast_seabed.add_static_paths(rec, q, amp, backend=core.Backend.Cuda, **kw)
+    worst = float(np.max(np.abs(host.astype(complex) - dev.astype(complex)))) / float(np.max(np.abs(host)))
+    print(f"CONVGPU static scatterers: max |cuda - host| / peak = {worst:.3g} (bound {BOUND:g})")
+    assert worst <= BOUND

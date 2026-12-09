@@ -144,7 +144,7 @@ struct PrepKernel {
     if (ar == 0.0 && ai == 0.0) return;
     if (hidden != nullptr && hidden[i] != 0) return;
     const double* q = pos + 3 * i;
-    if (s.use_floor) {
+    if (s.use_floor && !s.raw) {
       double gain = 1.0;
       if (s.floor_tx_on) {
         const double d[3] = {q[0] - s.tx_position[0], q[1] - s.tx_position[1], q[2] - s.tx_position[2]};
@@ -160,7 +160,7 @@ struct PrepKernel {
       }
       if (!(gain >= s.floor)) return;
     }
-    for (int k = 0; k < 2 && n_occ > 0; ++k) {
+    for (int k = 0; k < 2 && n_occ > 0 && !s.raw; ++k) {
       const double* sensor = k == 0 ? s.tx_position : s.rx_reference;
       const double d[3] = {q[0] - sensor[0], q[1] - sensor[1], q[2] - sensor[2]};
       const double r = ::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);

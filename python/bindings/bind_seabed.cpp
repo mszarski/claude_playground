@@ -89,6 +89,7 @@ sonar::sim::ConvPingInput make_input(const ConvSeabedPy& self, const py::dict& s
   if (s.floor_tx_on) s.floor_tx = pattern_of(sc, "floor_tx");
   if (s.floor_rx_on) s.floor_rx = pattern_of(sc, "floor_rx");
   s.t_end = num(sc, "t_end");
+  s.raw = sc.contains("raw") && num(sc, "raw") != 0.0 ? 1 : 0;
   s.tx_dir = pattern_of(sc, "tx_dir");
   {
     const ArrD ratios = py::cast<ArrD>(sc["ratios"]);
