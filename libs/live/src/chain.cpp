@@ -1736,10 +1736,15 @@ Report LiveChain::process(PingRecord& record) {
     const Detection& h = hits[i];
     const double sb = std::sin(h.bearing), cb = std::cos(h.bearing);
     const double lx = sb * axis.x + cb * broadside.x, ly = sb * axis.y + cb * broadside.y;
+    // The detection's two-way time as a one-speed range: the map's range, or where the map was imaged through a profile
+    // (D-353) the travel time its curved path stands for (sample_range). The table maps that time, whatever path the map
+    // assumed, so the range comes from the first arrival through the record's profile with its bed in both cases.
     RangeMapResult rm;
+    const double r_time = (rm_on && imaging_) ? imaging_->sample_range(sample_ref_rec, h.range, h.bearing) : h.range;
     rm.range = h.range;
-    if (rm_on && !(imaging_ && imaging_->sample_range(sample_ref_rec, h.range, h.bearing) != h.range)) rm = range_map_.map(h.range);
+    if (rm_on) rm = range_map_.map(r_time);
     const bool rm_mapped = rm.status == RangeMapStatus::Profile;
+    const double rm_shift = rm_mapped ? rm.range - h.range : 0.0;   // what the detection's other ranges move by
     const double h_base = rm_mapped ? rm.range : h.range;
     const double h_range = rd_factor != 0.0 ? h_base + rd_factor * closing(h, lx, ly, 0.0) : h_base;
     double px = f.origin.x - origin_.x + h_range * lx;
@@ -1753,8 +1758,11 @@ Report LiveChain::process(PingRecord& record) {
     }
     if (std::isfinite(h.extent)) {
       d.extent_m = h.extent;
-      d.first_range_m = h.first_range;
+      d.first_range_m = rm_mapped ? h.first_range + rm_shift : h.first_range;   // sonar-iiql: the same detection's ranges move together
       d.arrivals = h.arrivals;
+      if (rm_mapped) {
+        for (auto& a : d.arrivals) a.range += rm_shift;
+      }
     }
     Detection m{0.0, 0.0, h.snr_db, h.cells};
     m.time = t + h_range / c_range;
@@ -1806,7 +1814,7 @@ Report LiveChain::process(PingRecord& record) {
       // the curved path's: the elevation replaces neither (it gives elevation and depth). live.py the same.
       if (eo.correct_bearing && !e.ambiguous && !imaging_) {
         // The line array gave the cone angle; with the elevation the horizontal bearing follows.
-        const double e_base = rm_mapped ? e.range + rm.correction : e.range;   // sonar-iiql: the profile's part, as the row's
+        const double e_base = rm_mapped ? e.range + rm_shift : e.range;   // sonar-iiql: the profile's part, as the row's
         const double e_range = rd_factor != 0.0 ? e_base + rd_factor * closing(h, u.x, u.y, u.z) : e_base;   // sonar-fyj
         px = f.origin.x - origin_.x + e_range * u.x;
         py = f.origin.y - origin_.y + e_range * u.y;
@@ -1859,7 +1867,7 @@ Report LiveChain::process(PingRecord& record) {
     }
     if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
       std::ostringstream ms;
-      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << h.range;
+      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }

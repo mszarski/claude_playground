@@ -213,7 +213,7 @@ def _chain(**kw):
     from gpusonar.config import load_yaml
     chain = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"]
     chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
-    return dict(chain, backend="host", imaging_profile={"mode": "off"}, **kw)
+    return dict(chain, backend="host", **{"imaging_profile": {"mode": "off"}, **kw})
 
 
 def test_simulator_writes_the_profile_and_the_opt_out_writes_none(thermocline):
@@ -246,13 +246,16 @@ def test_without_a_varying_profile_the_chain_is_bit_for_bit_as_before(thermoclin
     assert len(lines) == 1
 
 
-def test_both_engines_map_alike_and_the_map_moves_toward_the_truth(thermocline):
+@pytest.mark.parametrize("imaging", ["off", "scene"])
+def test_both_engines_map_alike_and_the_map_moves_toward_the_truth(thermocline, imaging):
     """With the profile in the record (the default) both engines report the same mapped ranges, flat ranges and sigmas
     (the plain map's parity tolerances), with one table built; the target (800 m, at the array's depth) is nearer its
-    true range than the one-speed chain puts it."""
+    true range than the one-speed chain puts it. With `imaging_profile: scene` (the shipped files' mode) the map is
+    imaged through the record's cast too, and the table maps the travel time the map's curved path stands for
+    (`range_flat_m` is that time as a one-speed range), so the range does not depend on the path the map assumed."""
     got = {}
     for engine in ("python", "cpp"):
-        with LiveChain(dict(_chain(), engine=engine)) as chain:
+        with LiveChain(dict(_chain(imaging_profile={"mode": imaging}), engine=engine)) as chain:
             got[engine] = chain.run(_copies(thermocline))
             assert chain.range_map_builds == 1
     for a, b in zip(got["python"], got["cpp"]):
@@ -262,12 +265,12 @@ def test_both_engines_map_alike_and_the_map_moves_toward_the_truth(thermocline):
             for k in ("range_m", "range_flat_m", "range_mapping_sigma_m"):
                 if k in x or k in y:
                     assert x[k] == pytest.approx(y[k], abs=0.05), k
-    with LiveChain(dict(_chain(range_mapping={"mode": "flat"}), engine="cpp")) as chain:
+    with LiveChain(dict(_chain(range_mapping={"mode": "flat"}), engine="cpp")) as chain:     # imaging off: one speed throughout
         flat = chain.run(_copies(thermocline))
     strongest = lambda r: max(r["detections"], key=lambda d: d["snr_db"])   # noqa: E731
     for m, f in zip(got["cpp"], flat):
         dm, df = strongest(m), strongest(f)
-        assert dm["range_mapping"] == "profile" and dm["range_flat_m"] == pytest.approx(df["range_m"])
+        assert dm["range_mapping"] == "profile" and dm["range_flat_m"] == pytest.approx(df["range_m"], abs=0.5 if imaging == "scene" else 1e-9)
         assert abs(dm["range_m"] - 800.0) < abs(df["range_m"] - 800.0)
 
 

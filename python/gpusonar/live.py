@@ -2998,6 +2998,7 @@ class LiveChain:
         # curved path keeps that range. libs/live chain.cpp the same.
         rm_on = False
         rm_extra = [None] * len(hits)
+        rm_shift = [0.0] * len(hits)           # the mapped correction, carried to the detection's other ranges in the report
         if self._range_map is not None and hits:
             rm_water = _positive(self.cfg["range_mapping"]["water_depth_m"])
             if rm_water is None and self._elevation is not None:
@@ -3008,13 +3009,17 @@ class LiveChain:
                 rm_water = _positive(self.cfg["coverage"].get("water_depth_m"))
             rm_surface = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
             rm_on = bool(self._range_map.prepare(record, float(origin[2]) - rm_surface, float("nan") if rm_water is None else rm_water))
-        rm_ref = subs[0] if (self._imaging is not None and subs and hits) else record
+        rm_ref = subs[0] if (self._imaging is not None and subs and hits) else record   # sample_ref_rec in chain.cpp
         for i, h in enumerate(hits):
             look = np.sin(h.bearing) * axis + np.cos(h.bearing) * broadside
             rm = None
-            if rm_on and not (self._imaging is not None and self._sample_range(rm_ref, h.range, h.bearing) != h.range):
-                rm = self._range_map.map(float(h.range))           # (range, correction, sigma, status)
-                rm_extra[i] = {"range_mapping": rm[3], "range_mapping_source": "record", "range_flat_m": float(h.range),
+            if rm_on:
+                # The two-way time as a one-speed range: the map's, or through the profile's map (D-353) the travel time its
+                # curved path stands for; the table maps that time whatever path the map assumed (libs/live chain.cpp the same).
+                r_time = self._sample_range(rm_ref, h.range, h.bearing) if self._imaging is not None else float(h.range)
+                rm = self._range_map.map(float(r_time))           # (range, correction, sigma, status)
+                rm_shift[i] = float(rm[0]) - float(h.range) if rm[3] == "profile" else 0.0
+                rm_extra[i] = {"range_mapping": rm[3], "range_mapping_source": "record", "range_flat_m": float(r_time),
                                **({"range_mapping_sigma_m": rm[2]} if rm[3] == "profile" else {})}
             rm_mapped = rm is not None and rm[3] == "profile"
             h_base = rm[0] if rm_mapped else h.range
@@ -3035,7 +3040,7 @@ class LiveChain:
                     # The line array gave the cone angle; with the elevation the horizontal bearing follows. Through the
                     # profile (D-353) the map's bearing is the horizontal one already and its range the curved path's: the
                     # elevation replaces neither (libs/live chain.cpp the same).
-                    e_base = e.range + rm[1] if rm_mapped else e.range     # sonar-iiql: the profile's part, as the row's
+                    e_base = e.range + rm_shift[i] if rm_mapped else e.range     # sonar-iiql: the profile's part, as the row's
                     e_range = e_base + rd_factor * closing(h, u) if rd_factor else e_base    # sonar-fyj, along its own line
                     p = origin[:2] - self._origin[:2] + e_range * u[:2]
                     if placed_by_elevation:
@@ -3212,8 +3217,10 @@ class LiveChain:
             **({"imaging_fallback_pixels": self._take_imaging_fallbacks()} if self._imaging is not None else {}),
             "sync": sync_facts,
             "detections": [dict({"range_m": out_range[i_], "bearing_deg": float(np.degrees(h.bearing)), "snr_db": h.snr_db},
-                                **({"extent_m": h.extent, "first_range_m": h.first_range} if np.isfinite(h.extent) else {}),
-                                **({"arrivals": [list(a) for a in h.arrivals]} if h.arrivals and len(h.arrivals) > 1 else {}), **(x or {}),
+                                **({"extent_m": h.extent, "first_range_m": h.first_range + rm_shift[i_] if rm_shift[i_] else h.first_range}
+                                   if np.isfinite(h.extent) else {}),
+                                **({"arrivals": [[a[0] + rm_shift[i_], *a[1:]] if rm_shift[i_] else list(a) for a in h.arrivals]}
+                                   if h.arrivals and len(h.arrivals) > 1 else {}), **(x or {}),
                                 **(rm_extra[i_] or {}),                    # sonar-iiql: only where the record's profile was used or failed
                                 # opt-in (D4; owner question 6): the bank's coarse range rate and its resolution
                                 **({"range_rate_m_s": _finite(h.range_rate), "range_rate_step_m_s": _finite(h.range_rate_step)}

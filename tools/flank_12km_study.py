@@ -225,7 +225,7 @@ def chain_for(rows: int, depth: float) -> dict:
     chain.pop("sync", None)                                                  # these pings are at baseband with ideal clocks
     if chain.get("elevation"):
         chain["elevation"] = dict(chain["elevation"], water_depth=depth)             # None: no bottom, no depth bound for two rows
-    chain["range_mapping"] = {"mode": RANGE_MAPPING}                         # sonar-iiql: auto (the chain's default) or flat (before)
+    chain["range_mapping"] = {"mode": RANGE_MAPPING, **({"water_depth_m": depth} if depth else {})}   # sonar-iiql: the site's bed, not the file's 100 m
     return chain
 
 
@@ -284,7 +284,9 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
         # measured instead of counted as a miss. Not used for `detected`, which keeps its 20 m rule.
         beam = [d for d in rep["detections"] if d["snr_db"] is not None and brg.min() - 1.5 <= d["bearing_deg"] <= brg.max() + 1.5]
         ob = max(beam, key=lambda d: d["snr_db"]) if beam else None
-        row.update(on_bearing_snr_db=ob["snr_db"] if ob else None, on_bearing_range_error_m=(ob["range_m"] - float(rng.mean())) if ob else None)
+        row.update(on_bearing_snr_db=ob["snr_db"] if ob else None, on_bearing_range_error_m=(ob["range_m"] - float(rng.mean())) if ob else None,
+                   # sonar-iiql: how the chain turned that detection's time into range (absent: the record's one speed, no profile)
+                   on_bearing_range_mapping=(ob.get("range_mapping", "flat") if ob else None), on_bearing_range_flat_m=(ob.get("range_flat_m") if ob else None))
         if best and rows > 1:
             row.update(elevation_deg=best.get("elevation_deg"), elevation_sigma_deg=best.get("elevation_sigma_deg"), ambiguous=best.get("elevation_ambiguous"),
                        candidates=len(best.get("elevation_alternatives_deg") or []) + (best.get("elevation_deg") is not None), depth_m=best.get("depth_m"),
@@ -301,6 +303,7 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     out["pings_on_bearing"] = len(ob)
     out["median_on_bearing_snr_db"] = float(np.median([r["on_bearing_snr_db"] for r in ob])) if ob else None
     out["median_on_bearing_range_error_m"] = float(np.median([r["on_bearing_range_error_m"] for r in ob])) if ob else None
+    out["range_mapping"] = sorted({str(r.get("on_bearing_range_mapping")) for r in ob})        # sonar-iiql: per case, which mapping the chain used
     out["median_snr_db"] = float(np.median([r["snr_db"] for r in out["per_ping"] if r["detected"]])) if out["pings_detected"] else None
     out["track_confirmed_at_ping"] = confirmed_at
     out["track_on_ship"] = [{"kind": t["kind"], "speed_m_s": t["speed_m_s"], "vx": t["vx"], "depth_m": t.get("depth_m")} for t in on]
@@ -437,7 +440,7 @@ def main(argv=None):
             R["cases"].setdefault(label, {})[str(rows)] = res
             print(f"rows {rows}  {label:62s} " + (res.get("error") or f"detected on {res['pings_detected']}/{res['pings']} pings, SNR {res['median_snr_db']}, "
                   f"track at ping {res['track_confirmed_at_ping']}, on ship {[t['kind'] for t in res['track_on_ship']]}, kinds {res['track_kinds']}, "
-                  f"on its bearing {res.get('pings_on_bearing')}/{res['pings']} at SNR {res.get('median_on_bearing_snr_db')}, range error {res.get('median_on_bearing_range_error_m')} m") + f"  ({time.time() - t0:.0f} s)", flush=True)
+                  f"on its bearing {res.get('pings_on_bearing')}/{res['pings']} at SNR {res.get('median_on_bearing_snr_db')}, range error {res.get('median_on_bearing_range_error_m')} m, range mapping {res.get('range_mapping')}") + f"  ({time.time() - t0:.0f} s)", flush=True)
             R["worst_first"] = worst_first(R["cases"])
             if not args.no_write:
                 out_path.write_text(json.dumps(R, indent=2, default=float) + "\n")

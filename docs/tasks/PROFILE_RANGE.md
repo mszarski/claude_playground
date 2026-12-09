@@ -30,8 +30,9 @@ falls back to one speed beyond the direct-ray shadow (8.85 km here), and simulat
 - `range_mapping_sigma_m`: half the correction's spread over the interval's ends and the nominal depth.
 - Where no ray reaches the nominal depth at that time (a true shadow; no bed under a downward-refracting profile) the
   detection keeps `r_flat` and says `range_mapping: flat_shadow`.
-- Where `imaging_profile` already placed a detection on a curved path (its `sample_range` differs from its map range),
-  that range is kept; the mapping takes the points the map held straight (beyond the direct-ray shadow).
+- Where `imaging_profile` imaged the map through the profile, the detection's travel time is the one its curved path
+  stands for (`sample_range`); the table maps that time, so the range does not depend on the path the map assumed (a
+  boundary-free path in deep water with no bed given, where the echo came by the bottom).
 - The bed: `range_mapping.water_depth_m`, else `elevation.water_depth`, the record's `water_depth`,
   `coverage.water_depth_m` (all three flank deployment files give 100 m there).
 
@@ -73,7 +74,34 @@ Scene level (before: `--range-mapping flat`, records without a profile and the c
 BEFORE, from the L4/A10G study logs of 2026-12-08/09 (`tools/flank_12km_study.py`, one row, on-bearing range error at
 10 km unless said; GPU): illustrative summer profile +64 / +88 / +122 / +155 m at 4 / 6 / 8 / 10 km, ~+200 m at 12 km;
 WOA23 summer sites at 10 km: Boston +196 m, Denmark Strait +116 m, Iceland-Faroe +122 m, Levantine +89 m, Sydney shelf
-+54 m; slope over silt +300 to +375 m. The winter (well-mixed) twins sit within 7 m. AFTER: owed by the GPU runs launched
++54 m; slope over silt +300 to +375 m. The winter (well-mixed) twins sit within 7 m. First AFTER run (A10G, head `d57d733`, 8 km, one row, on-bearing range error before -> after): illustrative summer +122 ->
+-6.5 m; Boston summer +162.5 -> -76.4 m; Iceland-Faroe summer +120.4 -> -53.9 m; Levantine summer +67.8 -> +43.3 m;
+Sydney shelf summer +28.8 -> +10.5 m; **Denmark Strait summer +83.2 -> +87.3 m (worse by 4 m)**; `flank_env_deep_silt_1000m`
++323.7 -> +312.9 m; the winter twins within 7 m before and after. Diagnosis (table level, `own_rays` first arrival from 10
+m to the ship at 4 m at 8 km against the mapper; ours, 2026-12-09):
+
+| scene | site bed | flat | mapped, site bed | mapped, 100 m bed (what the run used) | strongest family after the first |
+| --- | --- | --- | --- | --- | --- |
+| illustrative summer | 100 m | +128.4 | +0.0 | +0.0 | 0 |
+| Boston summer | 80 m | +209.2 | +0.0 | -29.2 | 0.5 ms |
+| Iceland-Faroe summer | 450 m | +127.0 | +0.0 | +113.4 | 0 |
+| Denmark Strait summer | 600 m | +81.6 | +0.0 | +78.3 | 2.9 ms |
+| Sydney shelf summer | 120 m | +24.2 | +0.0 | +6.0 | 31.9 ms |
+| Levantine summer | 120 m | +31.1 | -0.8 | +6.6 | 41.8 ms (first arrival 30.8 dB under it) |
+| deep silt | 1000 m | +343.2 | +0.0 | +333.7 | 0 |
+
+Three faults, none in the table itself: (1) the run's chain had no bed but the deployment file's `coverage.water_depth_m`
+(100 m, the illustrative shelf's): every deep site was mapped over the wrong bed (Denmark Strait, deep silt: no change).
+The study now gives the chain the site's depth (`range_mapping.water_depth_m`, as it gives `elevation.water_depth`).
+(2) The records now carry the cast, so `imaging_profile: scene` (all flank files) imaged the map through it with no bed:
+a boundary-free path where the echo came by the bed, and the mapping then kept the map's range: Boston and Iceland-Faroe
+54-76 m short. The mapping now maps the travel time the map's path stands for in every case. (3) The study's 20 m gate
+reads `first_range_m`, which the chain did not move with `range_m` (illustrative summer: -6.5 m on bearing, 0/6 in the
+gate; Iceland-Faroe the reverse): the chain was wrong; it now moves `first_range_m` and `arrivals` with the range. Where the
+strongest family is far behind a weak first arrival (Levantine: 41.8 ms, first 30.8 dB down) a leading edge that misses
+the first arrival would be +64 m late; not changed here (a follow-up).
+
+AFTER for the fixed head: owed by the GPU runs launched
 from `d57d733` and later heads (the job lines are in the package report); a reduced scene did not finish on one CPU core in
 30 minutes.
 
