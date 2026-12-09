@@ -140,16 +140,17 @@ def test_seafloor_objects_has_noise_at_the_link_budget_level_under_its_seabed():
     """seafloor_objects_fls (one ping, 3.5 to 10 m, +-15 deg): the image of the noise alone (with noise - silent, same
     seed) against the silent image's median (the seabed). Before sonar-lhd7 the scene was silent: no noise at all.
     With the link-budget Wenz level only it was 37.8 dB under the seabed (shadows near -40 dB); with the receiver
-    self-noise (general figure F/eta = 13 dB, owner 2026-12-08 "dont keep shadows dark") it is 25.1 dB under it and
-    the darkest 2 % of the image rose from -41.7 to -32.8 dB re the seabed (measured here)."""
+    self-noise at F/eta = 13 dB it was 25.1 dB under it (darkest 2 %: -32.8 dB). Re-pinned for the flat 36 dB self-noise
+    (owner's decision 2026-12-09): 34.2 dB under the seabed, darkest 2 % -38.1 dB (measured here); before the re-pin
+    (-30, -20) and (-38, -28)."""
     silent, noisy = _images("seafloor_objects_fls", {"noise_rms": 0.0, "adc": False})
     seabed = float(np.median(np.abs(silent) ** 2))
     noise = float(np.mean(np.abs(noisy - silent) ** 2))
     level = 10.0 * np.log10(max(noise, 1e-300) / seabed)
     p2 = 10.0 * np.log10(np.percentile(np.abs(noisy) ** 2, 2) / seabed)
     print(f"seafloor_objects_fls noise re seabed median: {level:.1f} dB, darkest 2 %: {p2:.1f} dB")
-    assert -30.0 < level < -20.0
-    assert -38.0 < p2 < -28.0
+    assert -40.0 < level < -30.0
+    assert -44.0 < p2 < -34.0
 
 
 def test_the_thermal_term_is_mellen_1952_eq_3():
