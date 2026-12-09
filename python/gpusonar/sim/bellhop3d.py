@@ -38,6 +38,7 @@ import numpy as np
 
 from . import engine as _engine
 from .propagation import EigenrayProvider
+from .bellhop import _kernel_speed  # sonar-iiql
 
 
 class Bellhop3DError(RuntimeError):
@@ -692,7 +693,7 @@ class Bellhop3DProvider(EigenrayProvider):
         c_surface = self.env.speed_at(0.0)
         out = EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex), launch=np.zeros((s, k, 3)),
                           arrival=np.zeros((s, k, 3)), n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-                          valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
+                          valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src))
         unit = lambda decl, azim: np.stack([np.cos(decl) * np.cos(azim), np.cos(decl) * np.sin(azim), np.sin(decl)], axis=-1)  # noqa: E731
         for i, m in enumerate(nodes):
             amp = m.amplitude

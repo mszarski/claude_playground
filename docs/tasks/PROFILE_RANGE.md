@@ -217,3 +217,39 @@ states the depth ambiguity of a target that is not a ship, and every detection r
 Open after this head: Boston summer (the detector's edge before any modelled arrival), Gulf of Lion winter at 4 km (the
 same, not the mapping), Levantine 6 km (-25 m predicted).
 
+### The 7e543bc runs (L40S, 2026-12-09) and the early leading edge
+
+Measured with the 3 dB margin: the replay's predictions held to the metre. Iceland-Faroe 12 km +251 -> -7 m (6/6 in the
+gate); Levantine 4 / 8 / 10 / 12 km +31 / +68 / +89 / +89 -> -1 / +4 / -6 / -7 m (6/6 each); the three rows predicted
+worse are worse: **Levantine 6 km -24 m, Boston 10 km -61 m, illustrative summer 4 km -16 m** (all 6/6 in the gate: the
+detection's covered ranges reach the ship). Every case with something on the ship's bearing is now 6/6 in the gate at
+every range; Gulf of Lion summer and `flank_env_summer_mud_60m` have nothing on the bearing (before as after).
+
+**Boston summer: the simulator's echo was early (fixed).** Matched-filtering the simulated Boston 8 km ping myself (the
+chain's pulse compression, a beam steered at the ship by hand) put the echo's onset at +154.5 m flat, 49 m before the
+scene's own provider's first eigenray to the ship's nearest point (+203.4 m): the record itself was early, not the
+detector. Cause: the eigenray tier built each arrival's apparent position at the speed at the SOURCE's depth
+(`EigenraySet.sound_speed = c(z_src)`, 1503.71 m/s at 10 m) while the synthesis kernel turns its distance back into time
+with the RECORD's speed (1510.26 m/s, the profile at the reference depth 0): every echo lands early by
+(c_src / c_record - 1) x range (-0.43 %: -35 m at 8 km, -52 m at 12 km). Fix (`sim/bellhop.py` `_kernel_speed`, also
+Bellhop3D): `make_provider` gives the eigenray tiers the record's speed and the apparent positions use it; where the two
+speeds agree (isovelocity water, a source at the reference depth) the source's own value is kept, so those scenes are
+bit for bit as before. After: the onset at +195.6 m (the nearest point's first eigenray +203.4 m; the approaching ship's
+HFM range-Doppler coupling accounts for a few metres). Tests: `tests/python/test_eigenray_kernel_speed.py`.
+
+Scenes the fix moves (eigenray or eigenray3d tier, the array's speed and the record's apart): 24, the largest
+`flank_env_deep_silt_1000m_woa` (-4.5 m per km of range), `flank_12km_woa_boston_mass_bay_summer` (-4.3 m/km),
+`flank_env_summer_mud_60m_woa` (-2.0 m/km), `flank_12km_woa_med_west_gulf_of_lion_summer` (-1.3 m/km), Boston winter
+(+1.0 m/km), `flank_env_summer_mud_60m` (and `_wind`, -0.9 m/km), `flank_env_deep_silt_1000m` (and `_wind`, -0.7 m/km), the
+other WOA twins and `flank_12km_ocean_front` (+/-0.5 m/km or less). Unchanged bit for bit: `flank_12km`, `flank_patrol`,
+`flank_12km_summer_profile` / `_winter_profile`, the trial, target, relief and fjord scenes (their speeds agree), and every
+tier other than eigenray / eigenray3d (the FLS scenes). Before -> after on the moved scenes: the GPU study rerun.
+
+**Gulf of Lion winter at 4 km (-83 m): not a timing error.** The record's echo starts where the eigenrays say (-24.9 m
+against the nearest point's -13.5 m). The detection's leading edge sits at a fixed range (3936 to 3943 m flat in all six
+pings, while the ship closes from 4076 to 3999 m): a stationary bright patch of the scene's bottom reverberation ~130 m
+ahead of the ship at ping 0, 8 to 10 dB over its surroundings, which the hull-scale detector (100 m span) merges with the
+ship's 45 to 58 dB echo into one detection (extent 142 m shrinking to 62 m as the ship reaches it); its leading edge is
+the patch. Not the mapping and not the simulator's timing; a detector grouping matter, left as it is (changing it moves
+every flank result).
+
