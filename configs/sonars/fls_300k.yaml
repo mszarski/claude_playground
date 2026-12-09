@@ -30,18 +30,14 @@ receive:
   sample_rate: 1.25e+6
   adc_bits: 16
   adc_full_scale: 1.0
-  # Receiver self-noise (sonar-lhd7): GENERAL FIGURE, UNCONFIRMED FOR THIS HARDWARE (ours). Mellen (1952) p. 480's factor
-  # F/eta over the thermal floor: a low-noise preamplifier (F 3 dB) and a broadband receive efficiency of 10 %; range
-  # F/eta 3 to 23 dB (F 1-6 dB, eta 0.03-0.5). No open data sheet gave a 100 kHz-1 MHz figure; Mellen's own worked
-  # example is eta = 1 % (20 dB). Used only where a scenario sets receiver.self_noise.
-  # Uncalibrated chain: the self-noise is put in its units through the FLS design source level 210 dB (ours).
-  # Checked 2026-12-09 (sonar-v6ax; docs/tasks/SAS_IMAGE_QUALITY.md section 14): NOT supported by Butler (2018,
-  # NUWC-NPT TD 12,289, p. 25) or Chen et al. (2019, MATEC Web Conf. 283, 05004, Eq. (2)): their hydrophone-plus-
-  # preamplifier equivalent noise pressure is flat in frequency (voltage noise over sensitivity), not thermal-shaped;
-  # a "typical" 20 nV/sqrt(Hz) over -190 dB (as the calibrated sonars; ours) is 36 dB re 1 uPa^2/Hz, +1.5 dB over thermal at 300 kHz
-  # against this figure's +12.8 dB (ours). Neither source reaches this band or prints an efficiency: F and eta stay
-  # `ours, unconfirmed`; Mellen's factor itself is `confirmed`. Not changed (owner's decision).
-  self_noise: {noise_figure_db: 3.0, efficiency: 0.1, reference_source_level_db: 210.0}
+  # Receiver self-noise (sonar-lhd7; owner's decision 2026-12-09): an equivalent input noise density at the hydrophone,
+  # flat in frequency, 36 dB re 1 uPa^2/Hz = a preamplifier voltage noise of 20 nV/sqrt(Hz) (Butler 2018 p. 25, "typical",
+  # confirmed) over the element sensitivity -190 dB re 1 V/uPa (our design figure): 20 log10(20e-9) + 190 = 36 (Butler's
+  # formula, Chen et al. 2019 Eq. (2): docs/references/transducers_butler_2018.md, hydrophone_self_noise_chen_2019.md).
+  # The number is OURS, UNCONFIRMED FOR ANY HARDWARE: replace it with the chosen element's sensitivity and its
+  # preamplifier's input noise when they are known. Mellen's factor form {noise_figure_db, efficiency} stays an option.
+  # Uncalibrated chain: put in its units through the design source level reference_source_level_db (ours).
+  self_noise: {level_db: 36.0, reference_source_level_db: 210.0}
   window: {range: [1.0, 300.0]}
   # Analogue time-varying gain ahead of the ADC. Without it a 300 m echo is below one
   # 16-bit step. Knots are time since transmit (s) and gain (dB), linear in between.
