@@ -53,7 +53,7 @@ scene:
   - type: points
     label: diving_maneuver_sub
     positions: [[1920.0, 120.0, 48.0]]
-    velocities: [[-6.0, 1.5, 2.5]]
+    velocity: [-6.0, 1.5, 2.5]
     target_strength_db: 18.0
 target_pose_ticks:
   "0":

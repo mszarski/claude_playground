@@ -606,6 +606,7 @@ inline uint atomic_fetch_max_explicit(atomic_uint* p, uint v, memory_order) { re
 inline void atomic_store_explicit(atomic_float* p, float v, memory_order) { p->_v = v; }
 inline float atomic_load_explicit(const atomic_float* p, memory_order) { return p->_v; }
 inline void threadgroup_barrier(mem_flags::mem_flag) {}
+template <typename T, typename U> inline T as_type(U v) { T t; __builtin_memcpy(&t, &v, sizeof(T)); return t; }
 
 inline float fma(float a, float b, float c) { return std::fma(a, b, c); }
 inline float sqrt(float a) { return std::sqrt(a); }
@@ -817,7 +818,8 @@ def test_metal_synth_two_stage_zero_atomic_pipeline_and_structs():
     mm = _strip_comments((REPO_ROOT / "libs/sim/src/synth_metal.mm").read_text(encoding="utf-8"))
     assert "atomic_float" not in metal
     assert "atomic_fetch_add_explicit" not in metal
-    for kname in ("synth_prepare_pairs_kernel", "synth_compact_pairs_kernel", "synth_accumulate_tiles_kernel"):
+    for kname in ("synth_prepare_pairs_kernel", "synth_compact_pairs_kernel", "synth_accumulate_tiles_kernel",
+                  "synth_accumulate_tiles_parallel_kernel", "synth_add_partials_kernel"):   # the last two: sonar-7n1z
         assert f"kernel void {kname}(" in metal, kname
         assert f'"{kname}"' in mm, kname
     for struct in ("MetalSynthBatchParams", "MetalPreparedPair"):

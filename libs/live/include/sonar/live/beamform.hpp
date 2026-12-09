@@ -42,6 +42,19 @@ std::vector<float> aperture_weights(const PingRecord& record, const std::string&
 /// element is nearer the source and hears it earlier.
 std::vector<double> steering_delays(const PingRecord& record, const std::vector<double>& bearings);
 
+/// The weights an MVDR map was formed with (MvdrOptions::keep_weights; flank.py MvdrWeights the same), for the detector's
+/// sidelobe rule: what each beam passes of an echo from another bearing (sonar-gw0o).
+struct MvdrWeights {
+  std::int64_t n_sub = 0, n_blocks = 0, n_b = 0, n_el = 0, block = 0;
+  std::vector<std::complex<float>> coeff;  ///< [n_sub][n_blocks][n_b][n_el]: n_el conj(w), as the map applies them
+  std::vector<double> f_abs;               ///< [n_sub] each sub-band's centre frequency, Hz
+  std::vector<double> tau;                 ///< [n_b][n_el] steering delays, s
+  std::vector<double> ranges;              ///< [n_samples] the range of every sample of the record, m
+  /// [n_b]: the power each beam passes of a plane wave from bearing b0 relative to its own look direction, at most 1: the
+  /// largest over the sub-bands, the range blocks of the samples in [r_lo, r_hi] and the bearings b0 - 1 .. b0 + 1.
+  std::vector<double> response(std::int64_t b0, double r_lo, double r_hi) const;
+};
+
 struct BeamMap {
   std::int64_t n_bearings = 0, n_samples = 0;
   std::int64_t n_valid = 0;                ///< columns with a fully overlapped replica; later ones are not usable
@@ -49,6 +62,7 @@ struct BeamMap {
   std::vector<double> bearings;            ///< rad, from the boresight towards increasing element index
   std::vector<double> times;               ///< two-way time of each column, s
   std::vector<double> ranges;              ///< c t / 2, m
+  std::shared_ptr<const MvdrWeights> weights;   ///< mvdr_beamform with MvdrOptions::keep_weights; else empty
 
   const std::complex<float>* row(std::int64_t bearing) const { return data.data() + bearing * n_samples; }
   /// The map without the tail where the matched filter only partly overlaps the data (the
@@ -68,7 +82,31 @@ struct MvdrOptions {
   double loading = 3e-2;          ///< diagonal loading, as a fraction of the mean element power in the training data
   std::int64_t block = 256;       ///< samples per range block
   std::int64_t guard_blocks = 1;  ///< blocks either side of a block that are kept out of its training data
+  /// The loading is at least this many times the sub-band's noise floor (mvdr_noise_floor of its covariance over the
+  /// whole record): weights fitted to a covariance estimated from a few hundred snapshots otherwise have random
+  /// sidelobes some 20 dB below the beam, which the detector's sidelobe rule does not expect (sonar-gw0o, ours). 0: off.
+  double noise_loading = 10.0;
+  /// White-noise-gain constraint (sonar-gw0o): a beam's noise gain n_el |w|^2 may exceed the conventional beam's (1) by
+  /// at most this many dB; a beam that would exceed it gets the least extra loading that meets it. Without it, a strong
+  /// echo in the training data close to a beam's look direction is partly nulled by that beam (signal self-nulling),
+  /// whose weights then grow and whose sidelobes rose to the echo's own level. Infinity: off.
+  double wng_db = 3.0;
+  /// The map keeps its weights (BeamMap::weights), for the live chain's sidelobe rule (sonar-gw0o).
+  bool keep_weights = false;
 };
+
+/// How each frequency bin is shared between the MVDR sub-bands of [lo, hi) (baseband Hz): `band[i]` is the lower of
+/// the two sub-bands bin i falls between (-1: outside the band, dropped) and `weight[i]` its share; sub-band band[i] + 1
+/// takes 1 - weight[i]. Between two sub-band centres the shares are cos^2 and sin^2 of (pi / 2) (f - centre) / width,
+/// which add to one; below the first centre and above the last a bin is its sub-band's alone. Brick-wall sub-bands
+/// gave the beam a gain that steps from sub-band to sub-band, periodic in frequency with the sub-band width, which puts
+/// echoes c / (2 width) apart in range (sonar-gw0o, ours). flank.py mvdr_subband_weights is the same arithmetic.
+void mvdr_subband_weights(std::int64_t n, double sample_rate, double lo, double hi, std::int64_t n_subbands,
+                          std::vector<std::int32_t>& band, std::vector<float>& weight);
+
+/// The noise floor of an element covariance (n_el x n_el, interleaved complex, row major, Hermitian; the lower
+/// triangle is read): the mean of its smallest max(1, n_el / 2) eigenvalues (flank.py mvdr_noise_floor the same).
+double mvdr_noise_floor(const double* covariance, std::int64_t n_el);
 
 /// Adaptive beamformer. In every sub-band and range block the element covariance R comes
 /// from the other range blocks (all but the block and its guards: an echo in its own

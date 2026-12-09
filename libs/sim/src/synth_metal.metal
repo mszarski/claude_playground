@@ -74,6 +74,8 @@ struct MetalSynthBatchParams {
   long path_offset;
   long batch_paths;
   long n_tiles;
+  long n_seg;     // sonar-7n1z: path-order segments of a channel's active list (1: none)
+  long seg_len;   // active pairs a segment
   long pad0;
 };
 
@@ -695,4 +697,151 @@ kernel void synth_accumulate_tiles_kernel(constant MetalSynthParams& params [[bu
   for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) {
     dst[i] = s_tile[i];
   }
+}
+
+// sonar-7n1z (the owner, 2026-12-09: "make GPU as fast as possible (cuda and metal), by default. no need for bit for
+// bit"): the default Stage B, the Metal mirror of synth_cuda.cu `synth_accumulate_tiles_parallel_kernel`. Up to
+// kRowFloats / (512 x stride) pairs of a (tile, channel) threadgroup run at once (8 real passband, 4 baseband: the
+// 32 KB of threadgroup memory), each into its own row; the rows are added into the tile sample by sample in path
+// order. Only pairs overlapping the tile are taken (a scan over the next 128 active pairs, path order). With
+// batch.n_seg > 1, a channel's active list is cut into segments of batch.seg_len pairs (grid z), each summed into a
+// zeroed partial tile, and synth_add_partials_kernel adds the partials to the record in segment order (deterministic;
+// float sums regrouped). Written, never compiled or run (docs/METAL.md).
+kernel void synth_accumulate_tiles_parallel_kernel(constant MetalSynthParams& params [[buffer(0)]],
+                                                   constant MetalSynthBatchParams& batch [[buffer(1)]],
+                                                   device const MetalPreparedPair* prepared [[buffer(2)]],
+                                                   device const int* active_idx [[buffer(3)]],
+                                                   device const int* active_count [[buffer(4)]],
+                                                   device const float2* env_table [[buffer(5)]],
+                                                   device float* out [[buffer(6)]],
+                                                   device float* partial [[buffer(7)]],
+                                                   uint3 group_id [[threadgroup_position_in_grid]],
+                                                   uint tid [[thread_position_in_threadgroup]]) {
+  const long tile_idx = long(group_id.x);
+  const long ic_local = long(group_id.y);
+  const long seg = long(group_id.z);
+  if (ic_local >= batch.batch_chans || tile_idx >= batch.n_tiles) return;
+  const int tid_i = int(tid);
+  const long kTileSamples = 512;
+  const int kThreads = 128;
+  const long kRowFloats = 4096;
+  const long tile_n0 = tile_idx * kTileSamples;
+  if (tile_n0 >= params.n_samples) return;
+  const long tile_n1 = min(tile_n0 + kTileSamples - 1, params.n_samples - 1);
+  const long stride = params.complex_baseband != 0 ? 2 : 1;
+  const long tile_floats = (tile_n1 - tile_n0 + 1) * stride;
+  const long row = kTileSamples * stride;
+  const int at_once = int(kRowFloats / row);
+  const bool segmented = batch.n_seg > 1;
+  device float* dst = segmented
+                          ? partial + ((seg * batch.batch_chans + ic_local) * params.n_samples + tile_n0) * stride
+                          : out + ((batch.chan_offset + ic_local) * params.n_samples + tile_n0) * stride;
+
+  threadgroup float s_tile[1024];
+  threadgroup float s_rows[4096];
+  threadgroup MetalPreparedPair s_pairs[8];
+  threadgroup int s_scan[128];
+  threadgroup int s_sel[8];
+  threadgroup long s_nb[9];
+  threadgroup long s_kf[8];
+  threadgroup int s_nsel;
+  threadgroup long s_next;
+
+  for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) s_tile[i] = segmented ? 0.0f : dst[i];
+  const long cnt = long(active_count[ic_local]);
+  long a0 = 0, a1 = cnt;
+  if (segmented) {
+    a0 = seg * batch.seg_len;
+    a1 = min(cnt, a0 + batch.seg_len);
+  }
+  const ds_float inv_nom_fs = ds_div(ds_float{1.0f, 0.0f}, params.sample_rate);
+  const long block = params.waveform_type == 4 ? long(params.hfm_reseed_interval) : 16;
+  const long step_block = params.waveform_type == 3 ? 16L : block;
+  device const MetalPreparedPair* chan_pairs = prepared + ic_local * batch.batch_paths;
+  device const int* chan_idx = active_idx + ic_local * batch.batch_paths;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+
+  for (long cursor = a0; cursor < a1;) {
+    const long idx = cursor + long(tid_i);
+    int flag = 0;
+    int ip = 0;
+    if (idx < a1) {
+      ip = chan_idx[idx];
+      flag = (chan_pairs[ip].n_last < tile_n0 || chan_pairs[ip].n_first > tile_n1) ? 0 : 1;
+    }
+    s_scan[tid_i] = flag;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (int offset = 1; offset < kThreads; offset <<= 1) {
+      const int add = tid_i >= offset ? s_scan[tid_i - offset] : 0;
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      s_scan[tid_i] += add;
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    const int total = s_scan[kThreads - 1];
+    if (flag != 0 && s_scan[tid_i] <= at_once) s_sel[s_scan[tid_i] - 1] = ip;
+    if (total >= at_once) {
+      if (flag != 0 && s_scan[tid_i] == at_once) s_next = idx + 1;
+    } else if (tid_i == 0) {
+      s_next = cursor + long(kThreads);
+    }
+    if (tid_i == 0) s_nsel = total < at_once ? total : at_once;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const int nsel = s_nsel;
+    if (nsel > 0) {
+      if (tid_i < nsel) s_pairs[tid_i] = chan_pairs[s_sel[tid_i]];
+      for (long i = long(tid_i); i < long(nsel) * row; i += long(kThreads)) s_rows[i] = 0.0f;
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      if (tid_i == 0) {
+        s_nb[0] = 0;
+        for (int j = 0; j < nsel; ++j) {
+          const long ov_first = max(s_pairs[j].n_first, tile_n0);
+          const long ov_last = min(s_pairs[j].n_last, tile_n1);
+          s_kf[j] = (ov_first - s_pairs[j].n_first) / step_block;
+          s_nb[j + 1] = s_nb[j] + ((ov_last - s_pairs[j].n_first) / step_block - s_kf[j] + 1);
+        }
+      }
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      const long items = s_nb[nsel];
+      for (long item = long(tid_i); item < items; item += long(kThreads)) {
+        int j = 0;
+        while (item >= s_nb[j + 1]) ++j;
+        if (params.waveform_type == 3) {
+          synth_accumulate_block_sampled(params, s_pairs[j], env_table, inv_nom_fs, tile_n0, tile_n1,
+                                         item - s_nb[j], s_kf[j], s_rows + long(j) * row);
+        } else {
+          synth_accumulate_block_analytic(params, s_pairs[j], inv_nom_fs, tile_n0, tile_n1,
+                                          item - s_nb[j], s_kf[j], block, s_rows + long(j) * row);
+        }
+      }
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) {
+        float v = s_tile[i];
+        for (int j = 0; j < nsel; ++j) {
+          const float c = s_rows[long(j) * row + i];
+          if (as_type<uint>(c) != 0u) v += c;
+        }
+        s_tile[i] = v;
+      }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    cursor = min(s_next, a1);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+  }
+  for (long i = long(tid_i); i < tile_floats; i += long(kThreads)) dst[i] = s_tile[i];
+}
+
+// out[slab] += partial[0] + partial[1] + ... in segment order (sonar-7n1z; deterministic).
+kernel void synth_add_partials_kernel(constant MetalSynthParams& params [[buffer(0)]],
+                                      constant MetalSynthBatchParams& batch [[buffer(1)]],
+                                      device const float* partial [[buffer(2)]],
+                                      device float* out [[buffer(3)]],
+                                      uint gid [[thread_position_in_grid]]) {
+  const long stride = params.complex_baseband != 0 ? 2 : 1;
+  const long per_seg = batch.batch_chans * params.n_samples * stride;
+  const long i = long(gid);
+  if (i >= per_seg) return;
+  const long at = batch.chan_offset * params.n_samples * stride + i;
+  float v = out[at];
+  for (long s = 0; s < batch.n_seg; ++s) v += partial[s * per_seg + i];
+  out[at] = v;
 }

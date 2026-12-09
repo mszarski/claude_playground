@@ -366,7 +366,9 @@ def test_doppler_bank_eval_and_deep12_eval_record_all_tracks(tmp_path, monkeypat
         cfg = real_loader(name, expand=expand)
         cfg.update(fidelity="free_field", reverberation=[])
         cfg.setdefault("sonar_overrides", {}).setdefault("receive", {}).update(kind="baseband", sample_rate=8000.0)
-        cfg["receiver"] = {"adc": False, "ambient_noise": {"model": "isotropic", "spectrum_level_db": 30.0}}
+        # A flat 30 dB isotropic field. Until the key checker (sonar-6u7a) this read {model: isotropic,
+        # spectrum_level_db: 30.0}: neither is read (model is only tested for `fitted`), so it ran Wenz at 5 m/s.
+        cfg["receiver"] = {"adc": False, "ambient_noise": {"level_db": 30.0, "coherence": "isotropic"}}
         return cfg
 
     monkeypatch.setattr(doppler_bank_eval, "load_scenario_config", fast_free_field)

@@ -31,5 +31,8 @@ scene:
      material: smooth_casing, max_sagitta_m: 1.5e-3}
   - {type: sphere, label: mooring_buoy, centre: [30.0, 1.0, 4.0], radius: 0.6, density: 60.0, mu_db: -8.0, occlude: true}
   - {type: points, label: moored_target, positions: [[62.0, -3.0, 15.0]], target_strength_db: 0.0}
-receiver: {noise_rms: 0.0, adc: false}
+receiver:
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
+  adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping: the environment's
 seed: 3301

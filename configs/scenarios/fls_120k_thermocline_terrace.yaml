@@ -1,0 +1,17 @@
+# fls_120k_thermocline over a terraced bed (sonar-mrjd): the `refracted` tier's curved paths reflect from a bed that is
+# not level (N x 2-D over each bearing's section, sim/refraction_bed.py; docs/tasks/FLS_REFRACTION.md "A sloping bed and
+# real bathymetry"). The same sonar, water, targets, pings and seed (`base: fls_120k_thermocline`); only the bed differs.
+# Bed (ILLUSTRATIVE, ours: no surveyed site): level at 60 m to 90 m ahead, a scarp rising to a terrace at 46 m by 130 m
+# (19 degrees), the terrace to 210 m, then a step down to 52 m by 240 m; the same profile on every bearing about the
+# start point (`bathymetry: {range, depth}`, held level beyond 400 m). The sphere below the thermocline (45 m, 200 m
+# ahead) lies 1 m over the terrace: its one-way bed-bounce path arrives 0.15 ms after the direct one, where over the
+# flat bed it came 3.5 ms after; the sphere above the thermocline gains a second bed path (off the scarp), and the
+# shadow-zone sphere's bed path of the flat bed is gone (its reflection point would lie at the terrace's edge)
+# (tests/python/test_refraction_bed.py `test_the_terrace_scene_moves_the_bottom_bounce_multipath`, measured 2026-12-09).
+# Limits: N x 2-D (no ray leaves its bearing's plane); a depth-only profile; the bottom reverberation lies on the same
+# bed (`geometry: bistatic`), with the paths that touch no bed.
+base: fls_120k_thermocline
+name: fls_120k_thermocline_terrace
+bathymetry: {range: [0.0, 90.0, 130.0, 210.0, 240.0, 400.0], depth: [60.0, 60.0, 46.0, 46.0, 52.0, 52.0], origin: [0.0, 0.0]}
+reverberation:
+  - {mu_db: -27.0, geometry: bistatic}

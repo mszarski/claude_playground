@@ -923,6 +923,10 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
                 prop["absorption"] = {"model": cfg.get("absorption") or env.get("absorption"), "water": list(water(env)),
                                       "frequency": float(sonar.center_frequency)}
                 site.filled.append("propagation.absorption")
+        # sonar-mrjd: the scenario's one bed (`bathymetry`) under the curved paths too (N x 2-D over each bearing's
+        # section, sim/refraction_bed.py). No refracted scene before wave 10 has `bathymetry`, so none moves.
+        if cfg.get("bathymetry") is not None and prop.get("bottom_z") is not None:
+            site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop
     elif tier == "sediment" and (cfg.get("propagation") or {}).get("penetration") in ("fluid", "rough"):
         # Opt-in fluid penetration (G-3; `rough`, G-13, adds roughness scattering): the sediment is the environment's

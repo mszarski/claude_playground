@@ -35,6 +35,7 @@ Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
 
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -45,6 +46,42 @@ import numpy as np
 from .. import _gpusonar as core
 from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
+
+
+MESH_BACKENDS = ("host", "cuda", "auto")
+# sonar-7n1z: where the C++ engine runs the PO and SBR kernels in the ping being simulated (None: the host). Set by
+# simulate_ping from `synthesis.mesh_backend` (opt-in; the host is the default and the reference), read by MeshShape.
+_device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend", default=None)
+
+
+def resolve_mesh_backend(choice, backend) -> "core.Backend | None":
+    """`synthesis.mesh_backend` for a ping simulated on `backend`: "host" (default) -> None (the host kernels, the
+    reference); "cuda" -> CUDA (refused by the binding on a build without it); "auto" -> CUDA when the ping's own
+    synthesis runs on CUDA, else the host."""
+    name = "host" if choice is None else str(choice).lower()
+    if name not in MESH_BACKENDS:
+        raise ValueError(f"synthesis.mesh_backend: {choice!r} (one of {', '.join(MESH_BACKENDS)})")
+    if name == "cuda" or (name == "auto" and backend == core.Backend.Cuda):
+        return core.Backend.Cuda
+    return None
+
+
+def set_device(backend) -> None:
+    """Run the C++ mesh kernels of what follows (this ping) on `backend` (None or Host: the host)."""
+    _device.set(None if backend is None or backend == core.Backend.Host else backend)
+
+
+def set_device_for_ping(backend) -> None:
+    """The simulator's hook (simulate_ping, sonar-7n1z): the C++ mesh kernels of this ping on the ping's own backend when
+    that is CUDA (the owner, 2026-12-09: device paths by default), else on the host. GPUSONAR_MESH_BACKEND=host keeps
+    them on the host whatever the ping's backend (for checking)."""
+    choice = "host" if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "host" else "auto"
+    set_device(resolve_mesh_backend(choice, backend))
+
+
+def _device_kw() -> dict:
+    b = _device.get()
+    return {} if b is None else {"backend": b}
 
 
 def have_cpp_mesh() -> bool:
@@ -1300,6 +1337,9 @@ class MeshShape(Shape):
     sbr_subdivisions: int | None = None
     cast_shadow: bool = True
     roughness_rms_m: float = 0.0
+    edge_diffraction: bool = False
+    edge_min_dihedral_deg: float = 0.5
+    edge_element_m: float | None = None
 
     def __post_init__(self):
         if int(self.sbr_bounces) < 1:
@@ -1312,7 +1352,19 @@ class MeshShape(Shape):
                          if self.sbr_bounces >= 2 else None)
         self.n_po = self.mesh.n_faces
         self.n_sbr = 0 if self.sbr_mesh is None else self.sbr_mesh.n_faces
-        self.n = self.n_po + self.n_sbr
+        self.edges = None
+        self._edge_count_cache: dict = {}
+        if self.edge_diffraction:
+            from .edge_diffraction import mesh_edges
+            self.edges = mesh_edges(self.mesh, float(self.edge_min_dihedral_deg))
+            if self.edge_element_m is None:
+                raise ValueError("MeshShape: edge_diffraction needs edge_element_m (m; about a quarter of the "
+                                 "shortest wavelength, so the edge elements sum coherently)")
+            from .edge_diffraction import edge_element_counts
+            self.n_edge = int(edge_element_counts(self.edges, float(self.edge_element_m)).sum())
+        else:
+            self.n_edge = 0
+        self.n = self.n_po + self.n_edge + self.n_sbr
 
     def _roughness_factor(self, tx: np.ndarray, rx: np.ndarray, k: float) -> np.ndarray | float:
         """Coherent (specular) field factor of a facet with Gaussian height roughness of rms `roughness_rms_m`:
@@ -1329,8 +1381,41 @@ class MeshShape(Shape):
         kc = k * np.einsum("fc,fc->f", s_dir + r_dir, m.normals)
         return np.exp(-0.5 * (kc * self.roughness_rms_m) ** 2)
 
+    def _ga_btm_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                         engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Opt-in `edge_diffraction` (sonar-r6hk): geometric acoustics (each facet's specular image) plus first-order
+        edge diffraction by secondary edge sources (Svensson, Fred and Vanderkooy 1999, J. Acoust. Soc. Am. 106 (5),
+        2331-2344, eqs. (1)-(4), (21), (35), (36), `confirmed`; `sim/edge_diffraction.py`), in place of physical optics
+        for this mesh, so the edges are not counted twice. Returns n_faces image slots (the facet centroid and 0 where
+        a facet has no image) followed by the edge elements. NumPy only (the BVH shadow test may run in C++)."""
+        from .edge_diffraction import edge_sources, facet_images
+        m = self.mesh
+        pts = m.centroids.copy()
+        amp = np.zeros(m.n_faces, dtype=np.complex128)
+        ip, ia, ii = facet_images(m, tx, rx)
+        if len(ii) and self.self_shadow:
+            lift = 1.0e-6 * max(float(m.max_edge.max()), 1.0)
+            q = ip + lift * m.normals[ii] * np.sign(np.einsum("fc,fc->f", tx[None, :] - ip, m.normals[ii]))[:, None]
+            vis = ~(m.bvh.occluded(tx, q, ignore_face=ii, engine=engine) | m.bvh.occluded(rx, q, ignore_face=ii, engine=engine))
+            ip, ia, ii = ip[vis], ia[vis], ii[vis]
+        pts[ii] = ip
+        amp[ii] = ia
+        e_pts, e_amp, e_idx = edge_sources(self.edges, tx, rx, float(self.edge_element_m))
+        if len(e_idx) and self.self_shadow:
+            ed = self.edges
+            tw = ed.theta_w[e_idx]
+            bis = np.cos(0.5 * tw)[:, None] * ed.u1[e_idx] + np.sin(0.5 * tw)[:, None] * ed.n1[e_idx]
+            q = e_pts + 1.0e-5 * bis
+            live = np.nonzero(e_amp != 0.0)[0]
+            if len(live):
+                occ = m.bvh.occluded(tx, q[live], engine=engine) | m.bvh.occluded(rx, q[live], engine=engine)
+                e_amp[live[occ]] = 0.0
+        return np.vstack([pts, e_pts]), np.concatenate([amp, e_amp])
+
     def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
                      engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        if self.edge_diffraction:
+            return self._ga_btm_evaluate(tx, rx, k, engine=engine)
         pts, amp = self._po_evaluate_smooth(tx, rx, k, engine=engine)
         if self.roughness_rms_m > 0.0 and len(amp):
             amp = amp * self._roughness_factor(tx, rx, k)
@@ -1346,7 +1431,7 @@ class MeshShape(Shape):
                 m.bvh._get_cpp_bvh(),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), bool(self.self_shadow),
+                float(k), bool(self.self_shadow), **_device_kw(),
             )
         pts = m.centroids
         s, r = _directions(pts, tx, rx)
@@ -1389,7 +1474,7 @@ class MeshShape(Shape):
                 bool(sm.two_sided),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), int(self.sbr_bounces), bool(self.self_shadow),
+                float(k), int(self.sbr_bounces), bool(self.self_shadow), **_device_kw(),
             )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)
@@ -1539,9 +1624,14 @@ class MeshShape(Shape):
         return np.vstack([po_pts, sbr_pts]), np.concatenate([po_amp, sbr_amp])
 
     def nominal(self):
-        if self.sbr_mesh is None:
-            return self.mesh.centroids.copy()
-        return np.vstack([self.mesh.centroids, self.sbr_mesh.centroids])
+        out = [self.mesh.centroids]
+        if self.edges is not None:
+            from .edge_diffraction import edge_element_counts
+            mid = 0.5 * (self.edges.p0 + self.edges.p1)
+            out.append(np.repeat(mid, edge_element_counts(self.edges, float(self.edge_element_m)), axis=0))
+        if self.sbr_mesh is not None:
+            out.append(self.sbr_mesh.centroids)
+        return np.vstack(out)
 
     def checks(self, tx, rx, k):
         if self.mesh.n_faces == 0:
@@ -1598,7 +1688,8 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
 
 
 MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
-_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "status", "note")
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "edge_diffraction", "status",
+                  "note")
 
 
 def mesh_materials() -> dict:
@@ -1658,14 +1749,55 @@ def mesh_diffuse_settings(item: dict) -> dict | None:
     return out
 
 
+def hull_roughness_rms(condition: str) -> float:
+    """Facet rms roughness (m) of a named hull condition (sonar-h5es): the table `roughness_conditions` of
+    `configs/materials/mesh_materials.yaml` gives Schultz (2007) Table I (Biofouling 23 (5), p. 336, `confirmed`):
+    the average hull roughness Rt50 (maximum peak-to-trough height over a 50 mm sampling length, um), with the
+    equivalent sand roughness ks and the NSTM fouling rating beside it. The rms height the facet model needs is
+    Rt50 x `roughness_rt50_to_rms` (the table's factor; `ours`: Schultz gives no rms and no relation between the
+    measures; see the table's comments and `docs/references/hull_roughness_schultz_2007.md`). ks is not used."""
+    table = mesh_materials()
+    conds = table.get("roughness_conditions") or {}
+    if condition not in conds:
+        raise ValueError(f"hull roughness condition {condition!r} is not in {MESH_MATERIALS_FILE} "
+                         f"(known: {sorted(conds)})")
+    factor = float(table["roughness_rt50_to_rms"])
+    return float(conds[condition]["rt50_um"]) * 1.0e-6 * factor
+
+
+def _own_roughness(d: dict, where: str) -> float | None:
+    """`roughness_rms_m` (m) or `roughness` (a named condition) of one mapping; both at once is an error."""
+    rms, cond = d.get("roughness_rms_m"), d.get("roughness")
+    if rms is not None and cond is not None:
+        raise ValueError(f"{where}: give `roughness_rms_m` or `roughness`, not both")
+    if rms is not None:
+        return float(rms)
+    if cond is not None:
+        return hull_roughness_rms(str(cond))
+    return None
+
+
 def mesh_roughness(item: dict) -> float:
-    """Facet rms roughness (m) of a mesh item: its own `roughness_rms_m`, else its material's, else 0 (smooth)."""
-    if item.get("roughness_rms_m") is not None:
-        return float(item["roughness_rms_m"])
+    """Facet rms roughness (m) of a mesh item: its own `roughness_rms_m` or named `roughness` condition, else its
+    material's, else 0 (smooth). Opt-in: no shipped scene or material sets either (sonar-r6hk, sonar-h5es)."""
+    own = _own_roughness(item, "mesh item")
+    if own is not None:
+        return own
     mat = mesh_material(item)
-    if mat is not None and mat.get("roughness_rms_m") is not None:
-        return float(mat["roughness_rms_m"])
+    if mat is not None:
+        m = _own_roughness(mat, "mesh material")
+        if m is not None:
+            return m
     return 0.0
+
+
+def mesh_edge_diffraction(item: dict) -> bool:
+    """Opt-in first-order edge diffraction of a mesh item (sonar-r6hk): its own `edge_diffraction`, else its
+    material's, else off."""
+    if item.get("edge_diffraction") is not None:
+        return bool(item["edge_diffraction"])
+    mat = mesh_material(item)
+    return bool(mat.get("edge_diffraction", False)) if mat is not None else False
 
 
 def _resolve_obj_path(src):

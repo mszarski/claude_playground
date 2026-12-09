@@ -61,7 +61,7 @@ PingRecord make_full_record(std::int64_t channels, std::int64_t samples, SampleK
   r.environment.salinity = 35.0;
   r.environment.water_depth = 40.0;
   r.environment.profile_depth = {0.0, 10.0, 40.0};
-  r.environment.profile_speed = {1515.0, 1512.0, 1508.0};
+  r.environment.profile_speed = {1514.0, 1512.0, 1508.0};   // 1514 at the array against sound_speed 1512.5: inside the validator's 2 m/s rule (sonar-iiql)
 
   r.metadata.array_id = "flank_32";
   r.metadata.mode = Mode::Flank;

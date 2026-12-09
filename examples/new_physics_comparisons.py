@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENES = ROOT / "configs" / "scenarios"
 CAST = {"depth_m": [0.0, 50.0, 100.0, 200.0, 400.0, 700.0, 1000.0], "temperature_c": [20.0, 19.0, 15.0, 10.0, 7.0, 5.0, 4.5],
         "salinity_psu": [35.0, 35.0, 35.1, 35.0, 34.8, 34.6, 34.6]}
-EQUATIONS = ("chen_millero", "del_grosso", "mackenzie", "teos10_poly")
+EQUATIONS = ("chen_millero", "del_grosso", "mackenzie", "teos10_poly", "leroy_2008")
 SEABED_ROWS = ("medium_sand", "jensen_2011_moraine", "jensen_2011_chalk", "jensen_2011_limestone")
 
 

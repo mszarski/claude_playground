@@ -181,8 +181,9 @@ def test_every_shipped_scenario_states_its_site_once():
                 assert set(typed["propagation"]["bottom"]) <= {"sediment", "speed", "density", "attenuation"}, name
                 continue
             assert key not in (typed.get("propagation") or {}), f"{name}: propagation.{key} is typed; it belongs to the environment"
-        # the ocean block may only hold what the environment cannot: a bed whose depth changes with range
-        assert set((typed.get("propagation") or {}).get("environment") or {}) <= {"depth", "bathymetry"}, name
+        # the ocean block may only hold what the environment cannot: a bed whose depth changes with range, and (sonar-pygu)
+        # how the tracer interpolates the site's profile (`ssp_interpolation`, Bellhop's option letter): not a site value
+        assert set((typed.get("propagation") or {}).get("environment") or {}) <= {"depth", "bathymetry", "ssp_interpolation"}, name
         noise = (typed.get("receiver") or {}).get("ambient_noise") or {}
         assert not any(k in noise for k in site_keys["receiver.ambient_noise"]), name
         for item in typed.get("reverberation") or []:

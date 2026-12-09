@@ -418,7 +418,7 @@ def main(argv=None):
     if out_path.exists() and "class_cases" in json.loads(out_path.read_text()):
         R["class_cases"] = json.loads(out_path.read_text())["class_cases"]          # the other half of the file (--classes): kept, as --classes keeps this half
     R["not_run"] = []
-    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa")))
+    envs = [] if args.no_envs else sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa", "_spline")))   # option twins (sonar-pygu _spline) are not sites
     if args.no_envs:
         R["not_run"].append(f"rows {args.rows}: the flank_env_* environments (left out with --no-envs)")
     for rows in (int(x) for x in args.rows.split(",")):

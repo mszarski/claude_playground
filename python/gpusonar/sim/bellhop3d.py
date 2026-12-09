@@ -478,6 +478,12 @@ class Bellhop3DProvider(EigenrayProvider):
             # sonar-kvjc, finding 9: the 3-D writer has no wave-shape field, so a 2-D altimetry was dropped without a word.
             raise ValueError("eigenray3d: a sea-surface shape (propagation.environment.altimetry) is not supported by the 3-D tier "
                              "(the 2-D eigenray tier takes it); leave it out, or use fidelity: eigenray")
+        if (str(getattr(env, "surface", "vacuum")).lower() != "vacuum" or getattr(env, "bottom_boundary", "halfspace") != "halfspace"
+                or getattr(env, "ssp_interpolation", "C") != "C"):
+            # sonar-pygu: the 2-D tier's opt-in top / bottom options and profile interpolations; the 3-D writer writes
+            # 'CVW' and a half-space, so they would be dropped without a word
+            raise ValueError("eigenray3d: surface, bottom_boundary and ssp_interpolation other than vacuum / halfspace / C are "
+                             "options of the 2-D eigenray tier (sonar-pygu); the 3-D writer does not carry them")
         if getattr(env, "bathymetry", None) is not None:
             raise ValueError("eigenray3d: the bed is `bathymetry` (a 3-D description), not environment.bathymetry (a range profile of the 2-D tier)")
         if n_alpha < 241:
@@ -654,10 +660,14 @@ class Bellhop3DProvider(EigenrayProvider):
         return self.eigenrays(src, pts)
 
     # -- eigenrays -----------------------------------------------------------------------------------------------
+    def _eigenray_label(self) -> str:
+        """What the record names as this tier's eigenray maker (`own3d_numpy` in sim/own_rays3d.py's subclass)."""
+        return "bellhop3d"
+
     def eigenrays(self, source, points):
         from .propagation import EigenraySet
         from .. import acoustics
-        _engine.ran("eigenrays", "bellhop3d")        # one implementation; the record says which (sim/engine.py)
+        _engine.ran("eigenrays", self._eigenray_label())   # the record says which (sim/engine.py)
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         key = self._key(source)

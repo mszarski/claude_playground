@@ -19,5 +19,5 @@ scene:
   - {type: wire, label: wire_0p5m, start: [0.5, 0.00, 0.45], end: [0.5, 0.00, 0.55], spacing: 0.00025, target_strength_db: -60.0}
   - {type: wire, label: wire_1m,   start: [1.0, 0.05, 0.45], end: [1.0, 0.05, 0.55], spacing: 0.00025, target_strength_db: -60.0}
   - {type: wire, label: wire_2m,   start: [2.0, -0.10, 0.45], end: [2.0, -0.10, 0.55], spacing: 0.00025, target_strength_db: -60.0}
-receiver: {noise_rms: 0.0, adc: true}
+receiver: {noise_rms: 3.0e-4, adc: true}     # sonar-lhd7: a little over half an ADC step of noise, as pool_fls_l12_5d (ours; uncalibrated chain)
 seed: 1

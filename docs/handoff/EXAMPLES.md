@@ -967,11 +967,43 @@ headers say what each shows and its limits) and prints, measured here on 2026-12
 bounce: moraine 1.1 dB, medium sand 5.4 dB, limestone 8.1 dB, chalk 9.0 dB per bounce (chalk and limestone lose
 through their slow shear wave; as fluids they would lose under 0.05 dB). The example cast's sound speed by
 Chen-Millero is 0.01-0.31 m/s above Del Grosso, Mackenzie and TEOS-10 (0-1000 m), so its vertical travel time to
-1000 m is 68-82 us shorter; in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
+1000 m is 68-82 us shorter (Leroy et al. 2008, the fifth row of the table, 97 us longer); in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
 Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_examples.py`,
 `test_rain_noise.py`, `test_jensen_seabed_rows.py`, `test_sound_speed_chen_millero.py`; the sources:
 `docs/references/rain_noise_ma_nystuen_lien_2005.md`, `sound_speed_chen_millero_wong_zhu.md`,
 `seabed_jensen_2011_table_1_3.md`.
+
+## 17. Our own tracer through a Bellhop tutorial's sequence (sonar-pygu)
+
+```bash
+python3 examples/own_tracer_walkthrough.py --out $OUT/own_tracer           # figures; --quick for a coarse run
+python3 tools/own_rays_tl.py --scenario flank_12km --max-range 13000 --range-step 25 --depth-step 1 --engine cpp \
+    --out $OUT/flank_12km_tl.png                                          # the 12 km TL field, coherent and incoherent
+```
+
+The walkthrough takes a 25 kHz, 30 m shallow case (a 5-point profile, a sloping bed, a soft bottom) through eigenrays
+and the arrival table at 1 km, the impulse response at 96 kHz, the TL field coherent and incoherent, the same with a
+directional source and with a swell surface, and an N x 2-D fan of a deep Munk 50 Hz case over a seamount to 100 km.
+Every number is our tracer's; nothing needs Bellhop. Measured here (one core, the C++ trace): 26 s for the shallow part,
+188 s for the N x 2-D fan; the tool 17 s for the 12 km field. The figures as committed and the option-by-option
+comparison with Bellhop: `docs/tasks/OWN_TRACER_CAPABILITIES.md`.
+
+![12 km transmission loss with our tracer](../figures/own_tracer/flank_12km_tl.png)
+## 18. Horizontal refraction with our own 3-D tracer (sonar-0r95)
+
+```bash
+PYTHONPATH=python python3 examples/own_rays_3d_wedge.py   # writes docs/figures/own_rays_3d/seamount_horizontal_refraction.png
+```
+
+Over the seamount of `flank_seamount_3d` (ILLUSTRATIVE relief), from a source 50 m deep at 8 kHz: a plan view of rays
+traced in full 3-D by `python/gpusonar/sim/own_rays3d.py` (those that reflect off the flanks leave their vertical plane),
+and the one-way incoherent level at 50 m, full 3-D minus N × 2-D, on a bearing × range grid, both from one provider
+(`OwnRays3DProvider.transmission_loss(..., mode="3d" / "nx2d")`). No external program. Measured here (2026-12-09, C++
+engine, 2 threads on a loaded 4-core machine): 14 s; the difference spans −11.4 to +6.8 dB over 261 cells (blank
+cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flank_seamount_3d` with
+`propagation.paths: own3d`. Physics, validation and the comparison with Bellhop3D: `docs/tasks/OWN_RAYS_3D.md`.
+
+![Horizontal refraction over a seamount](../figures/own_rays_3d/seamount_horizontal_refraction.png)
 
 ## Which example needs what
 
@@ -996,6 +1028,8 @@ Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
 | 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
+| 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
+| 18 Own 3-D tracer, horizontal refraction | yes | no | no (own3d; Bellhop3D only for the comparison tool) | no | no | 14 s (C++ engine) |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

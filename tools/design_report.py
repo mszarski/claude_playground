@@ -68,6 +68,12 @@ WIND = 5.0
 REFERENCE_SNR_DB = 13.0
 
 
+
+# The owner's decision of 2026-12-09 on FLK-3 (wave-10 integration): its status word, ahead of the evidence.
+FLK3_PROFILE_PARTIAL = ("**partly (the owner, 2026-12-09): met on the constant-speed case; with real-site summer profiles the "
+                        "range is 33 to 251 m long at five of six sites before the profile-aware mapping, and two cases are "
+                        "misses** (`docs/RESULTS.md`, \"The 12 km ship over depth-varying water\"; `docs/tasks/PROFILE_RANGE.md`). ")
+
 def sonar_for(name: str) -> SonarModel:
     """The sonar as its scenario uses it (the Flank array is scaled there)."""
     if name.startswith("flank"):
@@ -279,6 +285,12 @@ def requirements(D: dict) -> list:
                     + (("; non-shadow sites held by neither design: " + ", ".join(f"`{s}`" for s in bad)) if bad else "")
                     + "; per site: *The 12 km design point*")
         status = ("met" if scope_ok else "partly met") if design_ok else "not met"
+        if status == "met":
+            # The owner, 2026-12-09: FLK-3 reads "partly met": met on the constant-speed case; with real-site summer
+            # profiles the range is 33 to 251 m long at five of six sites before the profile-aware mapping and two cases
+            # are misses (docs/RESULTS.md, "The 12 km ship over depth-varying water"; docs/tasks/PROFILE_RANGE.md).
+            status = "partly met"
+            met_text = FLK3_PROFILE_PARTIAL + met_text
     else:
         met_text, status = None, ("met" if design_ok else "not met")
     add("FLK-3", "Frequency and source level that take the Flank array to 12 km, for " + rp.requirement_classes_text(),
@@ -288,7 +300,7 @@ def requirements(D: dict) -> list:
         out[-1]["evidence"] = rp.flk3_evidence(X)
     if met_text:
         out[-1]["met_text"] = met_text
-    envs = sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa")))   # sonar-h8wx: the wind and WOA twins are not sites
+    envs = sorted(n for n in list_configs("scenarios") if n.startswith("flank_env_") and not n.endswith(("_wind", "_woa", "_spline")))   # sonar-h8wx, sonar-pygu: the wind, WOA and spline twins are not sites
     seen = set()
     for n in envs:
         e = load_scenario_config(n)["propagation"]["environment"]

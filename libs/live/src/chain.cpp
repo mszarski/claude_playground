@@ -96,7 +96,7 @@ void backprojection_grid(double range_cell_m, const PingRecord& record, double g
 void line_map(const ChainOptions& opt_, const std::vector<double>& bearings, const PingRecord& record,
               std::vector<float>& last_power, std::vector<double>& last_ranges, std::int64_t& n_cells, std::int64_t& cell_samples,
               std::vector<float>* fine_out = nullptr, std::vector<double>* fine_ranges_out = nullptr, double grid_start = kDerive,
-              ImagingProfile* imaging = nullptr) {
+              ImagingProfile* imaging = nullptr, std::vector<std::shared_ptr<const MvdrWeights>>* mvdr_weights = nullptr) {
   const auto n_b = static_cast<std::int64_t>(bearings.size());
   if (opt_.beamformer == "backprojection") {
     std::vector<double> fine;
@@ -122,9 +122,12 @@ void line_map(const ChainOptions& opt_, const std::vector<double>& bearings, con
   } else {
     // The far-field beamformers give every sample of the record: the part with a fully
     // overlapped replica is averaged into range cells of whole samples.
+    MvdrOptions mo = opt_.mvdr;
+    mo.keep_weights = mvdr_weights != nullptr;     // for the detector's sidelobe rule (sonar-gw0o; live.py the same)
     const BeamMap map = opt_.beamformer == "mvdr"
-                            ? mvdr_beamform(record, bearings, opt_.mvdr, opt_.backend, opt_.device)
+                            ? mvdr_beamform(record, bearings, mo, opt_.backend, opt_.device)
                             : farfield_beamform(record, bearings, opt_.hann ? "hann" : "rect", opt_.backend, opt_.device);
+    if (mvdr_weights != nullptr && map.weights) mvdr_weights->push_back(map.weights);
     const double sample_m = map.ranges[1] - map.ranges[0];
     const auto k = std::max<std::int64_t>(std::llround(opt_.range_cell_m / sample_m), 1);
     cell_samples = k;
@@ -912,10 +915,15 @@ Report LiveChain::process(PingRecord& record) {
   stacked = !rows.empty();
   if (multiscale && opt_.cell_peak) throw std::invalid_argument("LiveChain: cell_statistic is one of mean, peak, multiscale");
   const double grid_start = record.samples.start_time;
+  // beamformer mvdr with one map a ping (no bank of several hypotheses): the maps keep their adaptive weights, whose
+  // response the detector's sidelobe rule uses (sonar-gw0o; live.py the same).
+  std::vector<std::shared_ptr<const MvdrWeights>> mvdr_weights;
+  const bool keep_mvdr = opt_.beamformer == "mvdr" && !(bank_on && !(doppler_.rates.size() == 1 && doppler_.zero == 0));
+  auto* const mvdr_out = keep_mvdr ? &mvdr_weights : nullptr;
   const auto map_of = [&](const PingRecord& prepared) {
     if (!stacked) {
       line_map(opt_, bearings, prepared, last_power, last_ranges, n_cells, cell_samples_, &fine_, &fine_ranges_,
-               grid_start, imaging_.get());
+               grid_start, imaging_.get(), mvdr_out);
     } else {
       // Each row beamformed on its own, the rows' power added: a row's bearing response does not
       // depend on the elevation the arrival comes from.
@@ -923,7 +931,7 @@ Report LiveChain::process(PingRecord& record) {
       for (std::size_t k = 0; k < rows.size(); ++k) {
         const PingRecord sub = row_record(prepared, rows[k]);
         line_map(opt_, bearings, sub, k == 0 ? last_power : row_power, last_ranges, n_cells, cell_samples_,
-                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start, imaging_.get());
+                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start, imaging_.get(), mvdr_out);
         if (k > 0) {
           for (std::size_t i = 0; i < last_power.size(); ++i) last_power[i] += row_power[i];
           for (std::size_t i = 0; i < fine_.size(); ++i) fine_[i] += row_fine[i];
@@ -1262,8 +1270,28 @@ Report LiveChain::process(PingRecord& record) {
         group_fine_ptr = fine_.empty() ? nullptr : fine_.data();
       }
     }
+    BearingResponse response;
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<double>> response_cache;
+    if (!mvdr_weights.empty()) {
+      // MVDR's own beams: what each passes of a stronger echo's bearing at a cell's range, the largest over the rows'
+      // weights (MvdrWeights::response; live.py the same).
+      const double half = 0.5 * (last_ranges[1] - last_ranges[0]);
+      response = [&](std::int64_t b0, std::int64_t j) -> const std::vector<double>& {
+        const auto key = std::make_pair(b0, j);
+        auto it = response_cache.find(key);
+        if (it != response_cache.end()) return it->second;
+        const double r = last_ranges[static_cast<std::size_t>(j)];
+        std::vector<double> top;
+        for (const auto& wt : mvdr_weights) {
+          const std::vector<double> v = wt->response(b0, r - half, r + half);
+          if (top.empty()) top = v;
+          else for (std::size_t q = 0; q < v.size(); ++q) top[q] = std::max(top[q], v[q]);
+        }
+        return response_cache.emplace(key, std::move(top)).first->second;
+      };
+    }
     found = multiscale_group(group_fine_ptr, fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
-                             last_ranges, bearings, plan_, statistic, background_);
+                             last_ranges, bearings, plan_, statistic, background_, response);
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
       // Each detection's coarse range rate: the hypothesis of the strongest sample of the maximum map along its nearest

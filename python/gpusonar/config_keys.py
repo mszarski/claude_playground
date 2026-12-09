@@ -83,8 +83,9 @@ POSE_TICK = ("t", "position", "rpy", "velocity", "rates")
 PINGS = ("count", "interval", "start_ns", "transmit")
 RECEIVER = ("noise_rms", "adc")
 AMBIENT_NOISE = ("model", "level_db", "wind_speed", "shipping", "spectrum", "coherence", "components", "extra",
-                 # model: fitted (sim/noise_fit.py, "rain_rate_mm_hr")
-                 "file", "gain_db", "channels", "include_tones", "allow_uncovered")
+                 # model: fitted (sim/noise_fit.py)
+                 "file", "gain_db", "channels", "include_tones", "allow_uncovered",
+                 "rain_rate_mm_hr")   # sonar-z25q: rain noise, Ma, Nystuen and Lien (2005)
 AMBIENT_STATISTICS = ("model", "shape", "alpha", "common", "correlation_time")
 SYNTHESIS = ("beam_floor_db", "per_path_targets", "per_path_shadows", "exact_ray_doppler", "per_path_refracted",
              "hfm_reseed_interval")
@@ -119,6 +120,7 @@ SCENE_ITEM = (                       # one union over the item types (sim/scene.
     "density", "mu_db", "edge_u", "edge_v", "centre", "radius", "caps", "waypoints", "length", "beam", "depth", "keel_down",
     "x_range", "y_range", "radius_range", "size_range", "lambert_mu_db", "model", "slope", "isotropic_db", "coherent",
     "waves", "frozen", "offset_db", "sediment", "sediment_file", "rho", "nu", "delta", "w2", "gamma2", "sigma2",
+    "synthesis",                     # seafloor: points (default) | convolution (sim/fast_seabed.py, sonar-43ov)
     # boat
     "draft", "keel_depth", "keel_density", "propeller_points", "propeller_ts_db",
     # target (sim/targets.py HighlightTarget)
@@ -129,7 +131,9 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "normal", "size", "leg_m", "leg", "height_m", "height", "angle_deg", "edge_m", "edge", "boresight", "apex", "radius_m",
     "n_azimuth", "axis", "radius_bottom_m", "radius_top_m", "length_m", "beam_m", "depth_m", "deckhouse", "cargo_hold",
     "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow",
-    "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position")   # sonar-r6hk
+    "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position",   # sonar-r6hk
+    "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg",           # opt-in edge diffraction (sonar-r6hk)
+    "roughness")                     # a named hull roughness condition (Schultz 2007 Table I; sonar-h5es)
 SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")
 SCENE_RIPPLES = ("amplitude", "wavelength", "direction_deg")
@@ -164,7 +168,8 @@ WAVEFORM_SEGMENT = ("kind", "frequency", "frequencies", "f_start", "f_stop", "du
 RECEIVE = ("kind", "sample_rate", "adc_bits", "adc_full_scale", "board_size", "gain_db", "sensitivity_db",
            # refused by sonar.py with where the model is (NOT_SIMULATED_RECEIVE_KEYS): known here so that its message shows
            "highpass_corner_hz", "bandpass_hz")
-RECEIVE_WINDOW = ("range",)
+SELF_NOISE = ("noise_figure_db", "efficiency", "temperature_k", "level_db", "reference_source_level_db")   # sonar-lhd7
+RECEIVE_WINDOW = ("range", "start", "samples")   # start/samples: sonar.py SonarModel.window, when `range` is absent
 RECEIVE_TVG = ("time", "gain_db")
 RECEIVE_GAIN_RAMP = ("model", "ramp_us", "start_db", "start_us")
 RECEIVE_BOARD = ("first", "count", "clock_drift_ppm", "clock_offset", "jitter_rms", "reference_channel")
@@ -195,7 +200,7 @@ def sonar_schema() -> dict:
                       beams=Delegated("transmit_beams.py validate: a beam's unknown keys are refused"),
                       schedule=Delegated("transmit_beams.py _coded_schedule: CODED_KEYS"),
                       direct_path=Delegated("sim/sources.py direct_path_config: unknown keys are refused")),
-        receive=keys(*RECEIVE, window=window, tvg=keys(*RECEIVE_TVG), gain_ramp=keys(*RECEIVE_GAIN_RAMP),
+        receive=keys(*RECEIVE, self_noise=keys(*SELF_NOISE), window=window, tvg=keys(*RECEIVE_TVG), gain_ramp=keys(*RECEIVE_GAIN_RAMP),
                      boards=Each(keys(*RECEIVE_BOARD)), mux=keys(groups=Each(keys("first", "count"))),
                      reference=keys(*RECEIVE_REFERENCE),
                      overload=Delegated("sim/receiver.py overload_config: OVERLOAD_KEYS, STAGE_KEYS, gain_switch"),
@@ -218,7 +223,8 @@ def _propagation_keys() -> tuple:
     from .sim.bellhop3d import Bellhop3DProvider
     from .sim.own_rays import OwnRaysProvider
     from .sim.refraction import RefractedProvider
-    names = ["environment", "paths", "engine"]
+    # surface_loss: taken out of the block by environment.py _surface_loss_mode before a provider is built
+    names = ["environment", "paths", "engine", "surface_loss"]
     for cls in (prop.ImageSourceProvider, prop.SedimentProvider, RefractedProvider, BellhopProvider, OwnRaysProvider,
                 Bellhop3DProvider):
         for p in inspect.signature(cls.__init__).parameters.values():
@@ -277,7 +283,7 @@ def scenario_schema() -> dict:
                       raster=keys("x", "y"), pose_ticks=tick),
         target_pose_ticks=MapOf(tick),
         pings=keys(*PINGS, cross_ping=Delegated("sonar.py check_cross_ping: CROSS_PING_KEYS")),
-        receiver=keys(*RECEIVER, ambient_noise=keys(*AMBIENT_NOISE, statistics=keys(*AMBIENT_STATISTICS))),
+        receiver=keys(*RECEIVER, self_noise=keys(*SELF_NOISE), ambient_noise=keys(*AMBIENT_NOISE, statistics=keys(*AMBIENT_STATISTICS))),
         synthesis=keys(*SYNTHESIS),
         truth=FREE,
     )
