@@ -2,6 +2,13 @@
 # head-on at 6 m/s, one crossing at 4 m/s, one at anchor, each with a keel and a propeller,
 # the two under way trailing wakes. AUV at 20 m in 60 m of water, 2 m/s. First-order
 # surface and bottom bounces to every object, seabed and surface reverberation, noise.
+# Hull highlights (sonar-lhd7, the owner's approval 2026-12-09): each boat also carries one specular highlight on its hull
+# (a `target` with an aspect table, under the same label), because a Lambert hull alone spreads its echo over about
+# 140 range resolutions and left the closing boat at 400 m too faint once receiver self-noise was in. Values OURS,
+# UNCONFIRMED: 5 dB re 1 m at bow, stern and off-beam (the scene's design intent, the small-boat TS of the link budget,
+# docs/DESIGN.md section 5), rising to 15 dB at beam aspect; the only anchors are Urick's surface-ship values, beam
+# +24.2 / off-beam +14.2 dB re 1 m ("highly uncertain", 20-30 kHz, large ships; docs/references/target_strength_urick.md
+# Table 9.3), taken about 10 dB down for a 9-12 m boat (ours). Aspect-dependent, as a hull's specular return is.
 name: fls_170k_traffic
 sonar: fls_170k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_170k's, record for record
 fidelity: image_source
@@ -19,16 +26,24 @@ platform:
   velocity: [2.0, 0, 0]
 pings: {count: 8, interval: 0.75}
 scene:
+  # hull highlights (see the header): before each boat, so that the boat's outline stays the label's truth
+  - {type: target, label: boat_closing, origin: [400.0, 30.0, 0.4], velocity: [-5.98, 0.52, 0.0], heading_deg: 175.0,
+     highlights: [{position: [0.0, 0.0, 0.0], target_strength_db: 0.0}], aspect_table: &hull_glint {aspect_deg: [0, 30, 60, 90, 120, 150, 180], ts_db: [5.0, 5.0, 8.0, 15.0, 8.0, 5.0, 5.0]}}
   - {type: boat, label: boat_closing, origin: [400.0, 30.0, 0.0], length: 12.0, beam: 3.6, draft: 0.8, keel_depth: 0.0,
      heading_deg: 175.0, velocity: [-5.98, 0.52, 0.0], count: 250, wake: {length: 80.0, count: 150, strength_db_per_m: -22.0}}
+  - {type: target, label: boat_crossing, origin: [300.0, -110.0, 0.3], velocity: [0.35, 3.98, 0.0], heading_deg: 85.0,
+     highlights: [{position: [0.0, 0.0, 0.0], target_strength_db: 0.0}], aspect_table: *hull_glint}
   - {type: boat, label: boat_crossing, origin: [300.0, -110.0, 0.0], length: 10.0, beam: 3.2, draft: 0.6, keel_depth: 1.2,
      heading_deg: 85.0, velocity: [0.35, 3.98, 0.0], count: 250, wake: {length: 60.0, count: 150, strength_db_per_m: -22.0}}
+  - {type: target, label: boat_at_anchor, origin: [330.0, 120.0, 0.3], heading_deg: -30.0,
+     highlights: [{position: [0.0, 0.0, 0.0], target_strength_db: 0.0}], aspect_table: *hull_glint}
   - {type: boat, label: boat_at_anchor, origin: [330.0, 120.0, 0.0], length: 9.0, beam: 3.0, draft: 0.6, keel_depth: 1.0,
      heading_deg: -30.0, count: 200}
 reverberation:
   - {mu_db: -27.0}
   - {model: chapman_harris}      # fitted at 0.4-6.4 kHz: at 170 kHz an extrapolation with no source behind it
 receiver:
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 63

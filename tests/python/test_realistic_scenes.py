@@ -241,6 +241,22 @@ def test_fls_170k_separates_closing_crossing_and_anchored_boats():
     assert t["boat_at_anchor"]["tracked"] and t["boat_at_anchor"]["track_speed_m_s"] < 2.5
 
 
+def test_fls_170k_closing_boat_is_held_on_five_seeds_with_receiver_self_noise():
+    """sonar-lhd7 (the owner's approval 2026-12-09): with the flat 36 dB receiver self-noise the closing boat at about
+    400 m, a Lambert hull seen bow-on, was lost on one seed in five (seed 65). The scene's boats now carry one specular
+    hull highlight each (an aspect table, ours, unconfirmed: the scene header). Held: tracked and closing on all five
+    seeds 63 to 67, quick form, with the self-noise on (the scene's receiver)."""
+    for k in range(5):
+        cfg = load_scenario_config("fls_170k_traffic")
+        gallery.QUICK["fls_170k_traffic"](cfg)
+        assert cfg["receiver"].get("self_noise") is True
+        cfg["seed"] = int(cfg["seed"]) + k
+        fig, m = gallery.RUNNERS["fls_170k_traffic"]("fls_170k_traffic", cfg, HOST, True)[:2]
+        gallery.plt.close(fig)
+        c = m["targets"]["boat_closing"]
+        assert c["tracked"] and c["track_velocity_xy"][0] < -4.5, k
+
+
 def test_fls_170k_false_movers_stay_rare_over_seeds():
     """A guard on the rate, not one draw (sonar-4pon). The full-size gallery's one false mover on this scene (D-251's
     regeneration; 0 before) is a track on the crossing boat's still wake: the wake is many fixed bubble highlights,
