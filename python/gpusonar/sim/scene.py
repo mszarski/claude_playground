@@ -56,6 +56,9 @@ class Scene:
     # plume scatterers in `modifiers` and (when `cast_curtain=True`) attenuates scatterers behind it.
     wakes: list = field(default_factory=list)
     wake_slices: list = field(default_factory=list)
+    # `type: seafloor` items with `synthesis: convolution` (sim/fast_seabed.py, sonar-43ov): their scatterers are kept
+    # here, out of the point list, and synthesised by impulse trains and one convolution per element.
+    fast_beds: list = field(default_factory=list)
     _last_eval_points: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __len__(self) -> int:
@@ -626,6 +629,15 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
                 pts[:, 2] = bed.depth(pts[:, 0], pts[:, 1])
                 normals = bed.normal(pts[:, 0], pts[:, 1])
                 a = a * np.sqrt(bed.area_factor(pts[:, 0], pts[:, 1]))
+            from .fast_seabed import FastBed, check_method
+            if check_method(item) == "convolution":
+                # sonar-43ov: the same scatterers (the same draws above), synthesised by sim/fast_seabed.py.
+                if sediment is not None or mu is None or any(np.asarray(vel, dtype=float)):
+                    raise ValueError("seafloor synthesis: convolution takes a still Lambert bed (lambert_mu_db, no model, no velocity)")
+                if not (np.isfinite(pts).all() and np.isfinite(a).all()):
+                    raise ValueError(f"scene {item.get('label', 'seafloor')!r}: positions and amplitudes must be finite")
+                scene.fast_beds.append(FastBed(pts, a, normals, item.get("label", "seafloor")))
+                continue
             if sediment is not None:
                 scene.modifiers.append((len(scene), len(pts), sediment))
             scene.add_points(pts, a, vel, item.get("label", "seafloor"), lambert=mu is not None, normals=normals)

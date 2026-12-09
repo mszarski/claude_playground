@@ -120,6 +120,7 @@ SCENE_ITEM = (                       # one union over the item types (sim/scene.
     "density", "mu_db", "edge_u", "edge_v", "centre", "radius", "caps", "waypoints", "length", "beam", "depth", "keel_down",
     "x_range", "y_range", "radius_range", "size_range", "lambert_mu_db", "model", "slope", "isotropic_db", "coherent",
     "waves", "frozen", "offset_db", "sediment", "sediment_file", "rho", "nu", "delta", "w2", "gamma2", "sigma2",
+    "synthesis",                     # seafloor: points (default) | convolution (sim/fast_seabed.py, sonar-43ov)
     # boat
     "draft", "keel_depth", "keel_density", "propeller_points", "propeller_ts_db",
     # target (sim/targets.py HighlightTarget)
