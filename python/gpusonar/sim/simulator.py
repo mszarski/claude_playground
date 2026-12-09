@@ -142,6 +142,7 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
         # 10 kHz and above.
         from . import bottom as bottom_model
         item = dict(item, mu_db=bottom_model.default_lambert_mu_db(fc))
+    strength = __import__("gpusonar.sim.laws_cpp", fromlist=["x"]).strength_on_engine(item, fc, env["sound_speed"], strength)   # sonar-7n1z: the C++ laws on the C++ engine
     # `offset_db` moves the boundary's strength up or down whatever its model: what
     # calibration against a real log adjusts (gpusonar/simcal.py).
     offset = float(item.get("offset_db", 0.0))
