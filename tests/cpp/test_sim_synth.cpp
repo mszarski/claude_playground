@@ -489,18 +489,25 @@ TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
 
 TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
   // sonar-7n1z: the default CUDA Stage B (pairs at once, path-order segments when the tiles x channels blocks do not
-  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_KERNEL=ordered) and the host, on a dense
-  // short-record scene (12,000 scatterers x 8 channels, 4 tiles: segments are used). Deterministic run to run; within
-  // the host bound of CudaTiledPipelineIsDeterministicAndMatchesHost (1e-6 of the peak).
+  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_KERNEL=ordered) and the host, on a dense SAS-like
+  // scene: a 2 ms LFM, 4,000 scatterers spread over 360 m of range (about 16 overlap a sample), 8 channels, 8 tiles,
+  // so segments are used. Deterministic run to run; within the host bound of CudaTiledPipelineIsDeterministicAndMatchesHost
+  // (1e-6 of the peak). (A first version used a 2 s pulse over which all 12,000 paths overlapped every sample: its
+  // record cancelled to 6e-14 while each term was far larger, so no summation order met a bound relative to that peak.
+  // The host emulation of this scene, synthesize_tiled_parallel_host_reference with 2 to 64 segments, is within
+  // 1.8e-7 of the peak of the host kernel; with a 10 ms pulse, 80 overlaps, 5.1e-7: the regrouped float32 sums drift
+  // with the number of paths that overlap a sample.)
   if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
-  sim::SynthParams p = hfm_params();
-  p.n_samples = 2000;
+  sim::SynthParams p = hfm_params(1);
+  p.waveform.duration = 0.002;
+  p.start_time = 2.0 * 11900.0 / kC;
+  p.n_samples = 4000;
   std::vector<sim::SynthElement> rx(8);
   for (int i = 0; i < 8; ++i) rx[static_cast<std::size_t>(i)] = element(Vec3d{0.0, 0.15 * i, 10.0}, Vec3d{1.5, 0.0, 0.0});
-  std::vector<sim::SynthPath> paths(12000);
-  for (int ip = 0; ip < 12000; ++ip) {
+  std::vector<sim::SynthPath> paths(4000);
+  for (int ip = 0; ip < 4000; ++ip) {
     auto& sp = paths[static_cast<std::size_t>(ip)];
-    sp.q = Vec3d{700.0 + 0.01 * ip, 11980.0 + 0.02 * (ip % 977), 4.0 + 0.001 * ip};
+    sp.q = Vec3d{40.0 * std::sin(0.013 * ip), 11905.0 + 360.0 * ip / 4000.0, 4.0 + 0.001 * ip};
     sp.p = sp.q;
     sp.amp_re = static_cast<float>(0.5 * std::cos(0.37 * ip));
     sp.amp_im = static_cast<float>(0.5 * std::sin(0.37 * ip));
@@ -515,6 +522,10 @@ TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
   sim::synthesize(Backend::Cuda, p, rx, paths, fast_b.data());
   EXPECT_EQ(fast_a, fast_b);
   EXPECT_GT(peak_of(host), 0.0);
+  std::cout << "dense scene: peak " << peak_of(host) << ", |ordered - host| " << worst_diff(host, ordered)
+            << ", |fast - host| " << worst_diff(host, fast_a) << ", |fast - ordered| " << worst_diff(ordered, fast_a)
+            << "\n";
+  EXPECT_LT(worst_diff(host, ordered), 1e-6 * peak_of(host));
   EXPECT_LT(worst_diff(host, fast_a), 1e-6 * peak_of(host));
   EXPECT_LT(worst_diff(ordered, fast_a), 1e-6 * peak_of(host));
 }

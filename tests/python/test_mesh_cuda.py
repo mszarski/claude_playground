@@ -35,12 +35,16 @@ def _close(host, dev, label):
     (p_h, a_h), (p_d, a_d) = host, dev
     assert p_h.shape == p_d.shape and a_h.shape == a_d.shape, label
     peak = float(np.max(np.abs(a_h)))
-    assert peak > 0.0, label
+    if peak == 0.0:                    # nothing lit on the host (e.g. a dihedral seen only through its SBR bounce)
+        assert np.all(a_d == 0.0), label
+        assert np.max(np.abs(p_d - p_h)) <= 1e-9, label
+        return 0.0
     bad = np.abs(a_d - a_h) > 1e-9 * peak
     assert bad.mean() <= 1e-3, f"{label}: {int(bad.sum())} of {len(bad)} amplitudes differ"
     good = ~bad
     assert np.max(np.abs(p_d[good] - p_h[good])) <= 1e-9, label
     assert abs(a_d.sum() - a_h.sum()) <= 1e-6 * np.abs(a_h).sum(), label
+    return peak
 
 
 @cuda
@@ -52,14 +56,15 @@ def test_po_and_sbr_on_cuda_match_the_host(label, shape_fn, tx, rx):
     t3, r3 = tuple(map(float, tx)), tuple(map(float, rx))
     host = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True)
     dev = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True, backend=core.Backend.Cuda)
-    _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " PO")
+    lit = _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " PO")
     if shape.sbr_bounces >= 2:
         sm = shape.sbr_mesh
         args = (bvh, sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection, bool(sm.two_sided), t3, r3, K,
                 int(shape.sbr_bounces), True)
         host = core.sim_mesh_sbr_evaluate(*args)
         dev = core.sim_mesh_sbr_evaluate(*args, backend=core.Backend.Cuda)
-        _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR")
+        lit += _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR")
+    assert lit > 0.0, f"{label}: nothing lit on the host, PO or SBR: the case tests nothing"
 
 
 def test_mesh_backend_choice_is_resolved_and_checked():
