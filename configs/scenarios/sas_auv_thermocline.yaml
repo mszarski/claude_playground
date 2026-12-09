@@ -7,6 +7,7 @@
 # 20-25 degrees below the horizontal.
 # Twin: sas_auv_thermocline_iso (1505.1 m/s everywhere). Bounces to first order (max_order 1; sas_auv_multipath keeps
 # 3 by the energy rule) to keep the NumPy tier's cost down.
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 name: sas_auv_thermocline
 sonar: sas_auv
 fidelity: refracted

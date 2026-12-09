@@ -10,6 +10,7 @@
 # 13.6 million points: a GPU scene. Two per cell (25,000, 27 million points) was judged too costly. Wenz receiver noise.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 16 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: sas_uhf_mesh_shipwreck
 sonar: sas_uhf_600k
 fidelity: free_field

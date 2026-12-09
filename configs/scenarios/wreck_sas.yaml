@@ -9,6 +9,7 @@
 # (sonar-7r7: it ended at 48 m before, and the last window, with no seabed, tilted the estimated heave).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 15 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: wreck_sas
 sonar: sas_auv
 fidelity: free_field
