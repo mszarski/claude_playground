@@ -375,7 +375,8 @@ What disagrees, worst first:
    in-scene levels are lower (FLS 15.5 to 18.1 dB, harbour 3.4 dB, SAS 2.8 to 3.0 dB, section 7) and within or below
    the nominal range; but any scene with horizontal incidence on a hull would be implausible. The opt-in facet
    roughness reduces exactly this (1 mm rms takes 33 dB from a normal-incidence glint at 330 kHz); no roughness value
-   has a source.
+   has a source (since sonar-h5es: named hull conditions from Schultz 2007, opt-in; they do not
+   close this gap, section 13).
 2. **The diffuse layer is 3 to 5 dB below Urick's lowest mine value, and 16 to 19 dB below the ships' off-beam
    value.** Its expected target strength (mu x sum of lit area x cos^2, shadowing ignored): mines -28.8 to -30.4 dB
    re 1 m (horizontal and 20 degrees grazing) against Urick's mines off-beam +10 to -25 dB re 1 yd (+9.2 to -25.8 re
@@ -641,3 +642,126 @@ display-weighting test's 2.0 +- 0.2 cm -> 2.35 +- 0.15 cm (2.38 measured); the l
 0.2 m < -30 dB -> < -28.5 dB (-29.1 measured; < -30 still pinned with `none`), and the display test's near
 sidelobe < -32.5 dB -> < -29.0 dB (-29.9 measured). `tests/python/test_multigpu.py` spells out the weight in the
 tiled call that is held equal to `sas_image`.
+## 13. Sourced hull roughness, and five target-strength documents (sonar-h5es)
+
+Sources (owner's copies of 2026-12-09, reading notes in `docs/references/`): Schultz (2007), hull coating and fouling
+roughness (`hull_roughness_schultz_2007.md`); Kargl (2015), SERDP MR-2231 final report, Distribution A
+(`munitions_scattering_serdp_mr2231_kargl_2015.md`); Urick and Pryce (1956), AD105842, declassified and approved for
+public release in 1998 (`sonar_parameters_urick_pryce_1956.md`); Kim, Na, Choi and Lim (2010), ICA 2010
+(`cylinder_array_scattering_kim_2010.md`); Blondel (2009), the cover only (`sidescan_handbook_blondel_2009_cover.md`).
+None of the five is the distribution-limited report named in `docs/REFERENCES.md`. Every comparison number below is
+`ours`.
+
+What does not work or is not sourced, worst first:
+
+1. **A sourced roughness does not bring the hulls to Urick's ship value, at any band, by itself.** Urick's ships were
+   measured at 20 to 30 kHz. There our smooth hulls at exact horizontal beam aspect are +12.6 to +21.7 dB above
+   +24.2 dB re 1 m (18 m, 22 m and 14 m hulls; incoherent mean over +-5 degrees +2.6 to +11.3 dB), and no Schultz
+   condition changes that by more than 2.4 dB (heavy calcareous fouling) at 25 kHz: the residual is the flat-sided
+   procedural hull, not roughness. At the scenes' own bands the coherent loss grows as f^2 sigma^2, so the condition
+   that comes nearest Urick changes with the band: medium calcareous fouling gives +5.6 dB (330 kHz FLS hull), +6.2
+   (330 kHz SAS hull) and -4.8 dB (400 kHz), but +30.1 dB at 120 kHz and -52 to -57 dB at 600 and 750 kHz. No single
+   condition fits all bands (the table below).
+2. **The roughness does not reach the in-scene hull level as built.** It acts on the single-bounce physical-optics
+   facets only; the shipped hulls' in-scene echo is carried by their two-bounce SBR returns (deck and deckhouse
+   corners), which the factor does not touch (section 7, item 4). As built, the strongest condition moves the in-scene
+   level by -0.1 to -0.2 dB on the wrecks and -1.1 dB on the harbour hull, and the image-peak proxy not at all. The
+   column "SBR rough" estimates what a per-bounce roughness would do; it is not implemented.
+3. **No rms height has a source.** Schultz gives the average hull roughness Rt50 (maximum peak-to-trough height over
+   50 mm; for fouling the likely maximum) and the hydrodynamic equivalent sand roughness ks, and no relation to an rms.
+   The factor `roughness_rt50_to_rms` = 0.354 (a sinusoid) is `ours, unconfirmed`; its bracket 0.20 to 0.5 scales
+   every loss in dB by 0.32 to 2.0. The ships of the paper are in service: a wreck after years on the bed is beyond
+   its table.
+4. **No diffuse strength anywhere.** None of the five documents gives a diffuse, Lambert or per-area strength of a
+   man-made surface, or data from which one follows with stated assumptions (SERDP levels exist only as colour scales
+   and an uncalibrated image; Kim et al. are 5 mm rods at ka 0.6-2.7; Urick and Pryce are qualitative). The diffuse
+   placeholders (-20 / -20 / -25 dB) stay `ours, unconfirmed`. Once fouling removes the glints (medium or heavy
+   calcareous, with roughness on every bounce), the hull's in-scene level is the diffuse layer's alone (-2.8 to
+   -5.6 dB here), so that placeholder would set it.
+5. **The image peak is a proxy.** "Peak" below is the strongest 10 cm ground cell of the hull's footprint, incoherent
+   energy at the track's middle position, in dB above the bare seabed's mean cell; a focused SAS or FLS image peak is
+   owed to a GPU render of scene copies carrying `roughness:` on the hull (not run; no shipped scene changes).
+
+What was built (opt-in; no shipped scene, material or default changes):
+
+- `roughness_conditions` in `configs/materials/mesh_materials.yaml`: Schultz (2007) Table I (p. 336, `confirmed`) as
+  printed, seven conditions with NSTM rating, ks (um) and Rt50 (um); `roughness_rt50_to_rms: 0.354` (`ours`).
+- `roughness: <condition>` on a `type: mesh` item or a material (`python/gpusonar/sim/mesh_targets.py`
+  `hull_roughness_rms`, `mesh_roughness`): rms = Rt50 x 1e-6 x factor; the item's own value wins over its
+  material's; `roughness` and `roughness_rms_m` together are an error. Key registered in
+  `python/gpusonar/config_keys.py`; `docs/CONFIGURATION.md`.
+- Tests (`tests/python/test_mesh_quality.py`): the table equals Table I; every name sets the model's rms (item,
+  material, precedence, errors) and reaches the `MeshShape` a scene item builds, whose normal-incidence return falls
+  by exp(-2 (k sigma)^2); no shipped scene or material sets a roughness.
+
+Coated and slimed hulls keep their glints: at normal incidence the loss is under 0.5 dB for an as-applied antifouling
+coating and under 2.2 dB for heavy slime below 750 kHz (7.7 dB at 750 kHz); small calcareous fouling 0.55 to 21 dB from
+120 to 750 kHz; medium and heavy calcareous fouling remove the coherent return at 330 kHz and above
+(`hull_roughness_schultz_2007.md` section 1.1).
+
+**For the owner: before -> after of a sourced roughness as the DEFAULT on the shipped hulls** (`ours`; one CPU core;
+each hull item alone, monostatic, 9 positions on the scene's own track as in section 7; rms in um at factor 0.354).
+Level: mean over positions of the incoherent echo energy, path loss removed, dB re 1 m^2, as built (roughness on the
+PO facets) and, in brackets, the change from today. SBR rough: the same if each bounce of a 90-degree corner took the
+roughness factor (estimate, `ours`: for a 90-degree corner the two bounces' C^2 sum to that of a normal-incidence glint,
+so the SBR energy takes the normal-incidence loss; not implemented). Spread: the level's standard deviation over the
+track, as built / SBR rough. Peak: proxy as above, as built / SBR rough. Beam: horizontal beam aspect, far field, PO
+only (as section 9), exact / mean over +-5 degrees, dB re 1 m; and exact beam minus Urick's +24.2 dB re 1 m. Scenes
+ordered by the largest SBR-rough change, worst first. Body (section 7) moves by at most 0.002 in every row: the diffuse
+layer alone keeps 49 to 90 % of the hull cells above the seabed.
+
+| scene | condition (rms um) | level, as built | level, SBR rough | spread | peak | beam exact / +-5 | beam - Urick |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fls_330k_mesh_shipwreck` 330 kHz | smooth (today) (0) | 18.1 (+0.0) | 18.1 (+0.0) | 2.8 / 2.8 | 77.8 / 77.8 | 67.2 / 56.8 | +43.0 |
+|  | AF coating (53) | 18.1 (+0.0) | 18.0 (-0.1) | 2.8 / 2.8 | 77.8 / 77.7 | 67.1 / 56.7 | +42.9 |
+|  | heavy slime (212) | 18.1 (-0.0) | 16.6 (-1.5) | 2.8 / 2.8 | 77.8 / 76.3 | 65.7 / 55.3 | +41.5 |
+|  | small calcareous (354) | 18.0 (-0.0) | 14.0 (-4.1) | 2.8 / 2.8 | 77.8 / 73.7 | 63.1 / 52.6 | +38.9 |
+|  | medium calcareous (1062) | 18.0 (-0.1) | -2.8 (-20.9) | 2.8 / 0.1 | 77.8 / 40.7 | 29.8 / 19.4 | +5.6 |
+|  | heavy calcareous (3540) | 18.0 (-0.1) | -2.9 (-21.0) | 2.8 / 0.1 | 77.8 / 33.9 | -49.8 / -39.9 | -74.0 |
+| `fls_400k_mesh_shipwreck` 400 kHz | smooth (today) (0) | 16.5 (+0.0) | 16.5 (+0.0) | 4.0 / 4.0 | 70.4 / 70.4 | 74.4 / 64.0 | +50.2 |
+|  | AF coating (53) | 16.5 (+0.0) | 16.3 (-0.1) | 4.0 / 4.0 | 70.4 / 70.3 | 74.3 / 63.9 | +50.1 |
+|  | heavy slime (212) | 16.5 (-0.0) | 14.3 (-2.2) | 4.0 / 3.9 | 70.4 / 68.2 | 72.2 / 61.8 | +48.0 |
+|  | small calcareous (354) | 16.4 (-0.0) | 10.6 (-5.9) | 4.0 / 3.8 | 70.4 / 64.3 | 68.3 / 57.9 | +44.1 |
+|  | medium calcareous (1062) | 16.4 (-0.0) | -3.0 (-19.5) | 4.0 / 0.2 | 70.4 / 33.9 | 19.4 / 9.0 | -4.8 |
+|  | heavy calcareous (3540) | 16.4 (-0.0) | -3.0 (-19.5) | 4.0 / 0.2 | 70.4 / 33.9 | -47.6 / -40.9 | -71.8 |
+| `fls_120k_mesh_shipwreck` 120 kHz | smooth (today) (0) | 15.4 (+0.0) | 15.4 (+0.0) | 1.0 / 1.0 | 72.5 / 72.5 | 59.2 / 48.8 | +35.0 |
+|  | AF coating (53) | 15.4 (+0.0) | 15.4 (-0.0) | 1.0 / 1.0 | 72.5 / 72.5 | 59.2 / 48.8 | +35.0 |
+|  | heavy slime (212) | 15.4 (+0.0) | 15.3 (-0.2) | 1.0 / 1.0 | 72.5 / 72.3 | 59.0 / 48.6 | +34.8 |
+|  | small calcareous (354) | 15.4 (-0.0) | 14.9 (-0.5) | 1.0 / 1.0 | 72.5 / 72.0 | 58.7 / 48.3 | +34.5 |
+|  | medium calcareous (1062) | 15.4 (-0.1) | 10.7 (-4.8) | 1.0 / 0.9 | 72.5 / 67.6 | 54.3 / 43.9 | +30.1 |
+|  | heavy calcareous (3540) | 15.3 (-0.1) | -2.8 (-18.3) | 1.0 / 0.1 | 72.5 / 34.5 | 4.1 / -6.3 | -20.1 |
+| `fls_750k_mesh_harbour_hull` 750 kHz | smooth (today) (0) | 3.4 (+0.0) | 3.4 (+0.0) | 5.2 / 5.2 | 70.1 / 70.1 | 75.0 / 64.6 | +50.8 |
+|  | AF coating (53) | 3.4 (-0.1) | 3.1 (-0.4) | 5.3 / 5.1 | 70.1 / 69.7 | 74.5 / 64.1 | +50.3 |
+|  | heavy slime (212) | 2.6 (-0.9) | -1.5 (-5.0) | 5.9 / 3.2 | 70.1 / 62.4 | 67.3 / 56.9 | +43.1 |
+|  | small calcareous (354) | 2.3 (-1.1) | -5.2 (-8.6) | 6.1 / 0.5 | 70.1 / 48.7 | 53.5 / 43.1 | +29.3 |
+|  | medium calcareous (1062) | 2.3 (-1.1) | -5.6 (-9.1) | 6.1 / 0.2 | 70.1 / 35.1 | -32.6 / -33.5 | -56.8 |
+|  | heavy calcareous (3540) | 2.3 (-1.1) | -5.6 (-9.1) | 6.1 / 0.2 | 70.1 / 35.1 | -44.0 / -44.8 | -68.2 |
+| `sas_uhf_mesh_shipwreck` 600 kHz | smooth (today) (0) | 3.0 (+0.0) | 3.0 (+0.0) | 9.8 / 9.8 | 69.9 / 69.9 | 62.5 / 52.1 | +38.3 |
+|  | AF coating (53) | 3.0 (+0.0) | 2.9 (-0.1) | 9.8 / 9.7 | 69.9 / 69.6 | 62.2 / 51.8 | +38.0 |
+|  | heavy slime (212) | 3.0 (-0.1) | 1.5 (-1.5) | 9.8 / 7.9 | 69.9 / 64.9 | 57.5 / 47.1 | +33.3 |
+|  | small calcareous (354) | 2.9 (-0.1) | -0.6 (-3.7) | 9.8 / 4.5 | 69.9 / 56.1 | 48.7 / 38.3 | +24.5 |
+|  | medium calcareous (1062) | 2.9 (-0.1) | -3.1 (-6.1) | 9.8 / 0.2 | 69.9 / 27.5 | -27.6 / -34.3 | -51.8 |
+|  | heavy calcareous (3540) | 2.9 (-0.1) | -3.1 (-6.1) | 9.8 / 0.2 | 69.9 / 27.5 | -50.9 / -40.0 | -75.1 |
+| `sas_minsas_mesh_shipwreck` 330 kHz | smooth (today) (0) | 2.8 (+0.0) | 2.8 (+0.0) | 8.8 / 8.8 | 65.8 / 65.8 | 67.8 / 57.4 | +43.6 |
+|  | AF coating (53) | 2.8 (+0.0) | 2.7 (-0.0) | 8.8 / 8.8 | 65.8 / 65.7 | 67.7 / 57.3 | +43.5 |
+|  | heavy slime (212) | 2.7 (-0.0) | 2.2 (-0.5) | 8.9 / 8.3 | 65.8 / 64.3 | 66.3 / 55.9 | +42.1 |
+|  | small calcareous (354) | 2.6 (-0.1) | 1.4 (-1.4) | 8.9 / 7.4 | 65.8 / 61.7 | 63.6 / 53.2 | +39.4 |
+|  | medium calcareous (1062) | 2.5 (-0.2) | -3.0 (-5.8) | 9.0 / 0.3 | 65.8 / 30.7 | 30.4 / 19.9 | +6.2 |
+|  | heavy calcareous (3540) | 2.5 (-0.2) | -3.1 (-5.8) | 9.0 / 0.2 | 65.8 / 27.7 | -38.5 / -41.4 | -62.7 |
+
+At 25 kHz (Urick's band; PO, far field, exact beam / mean over +-5 degrees, dB re 1 m): 18 m FLS hull 36.8 / 26.8
+smooth, 34.4 / 24.4 heavy calcareous; 22 m SAS hull 45.9 / 35.5 and 43.5 / 33.2; 14 m harbour hull 40.8 / 30.5 and
+38.4 / 28.2; every other condition within 0.2 dB of smooth.
+
+Read plainly (ours): a default `roughness` on the hulls, as built, would move no shipped in-scene result by more than
+1.1 dB (the harbour hull) and leave the image-peak proxy unchanged; it would change only horizontal-aspect cases,
+which no shipped scene has. To matter in-scene it needs roughness on the SBR bounces as well, and then for medium or
+heavy calcareous fouling the hull becomes its unsourced diffuse layer (-3 to -6 dB; spread over the track 1 to 10 dB
+-> 0.1 to 0.3 dB; peak proxy down 35 to 44 dB with heavy calcareous fouling). No default is proposed by this package; the owner chooses.
+
+Other comparisons (`ours`): SERDP MR-2231 Fig. 6, the proud solid 2:1 aluminium cylinder (61 cm x 30.5 cm) at 1-30
+kHz, lies at about -10 to +5 dB (read from figure) between our rigid mesh's free-field broadside value (-10.6 dB at
+5 kHz to -2.6 dB at 30 kHz, equal to Urick's a L^2 / 2 lambda within 0.3 dB) and that plus 12 dB (four bottom paths in
+phase); Kim et al.'s nine 5 mm rods (-23 to -10 dB at ka 0.6-2.7) are outside physical optics. Urick and Pryce (1956)
+report submarine beam-aspect values of 12 to 37 dB re 1 yd and no surface-ship data since the war, consistent with
+Urick's "highly uncertain". No document disagrees with Urick's tables in the repository.
