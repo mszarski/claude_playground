@@ -22,6 +22,10 @@ tier's own range-depth grid (with `ocean_3d`, on the sections of four bearings).
   coherent sums of the eigenrays the tier keeps, dB re 1 m), own minus Bellhop; a two-way echo moves by about twice;
 - seconds: Bellhop's program run against the own tracer's arrivals (one source depth).
 
+An own-only option of a scene (`own_construction`, `own_source_pattern`, ...: a new-physics twin's) is not given to
+Bellhop, whose provider has no form for it; Bellhop runs the scene's default and the record lists the options left out
+(`own_only_options_not_given_to_bellhop`), so such a row measures the option against Bellhop's default run.
+
 The JSON is sorted worst first (largest |coherent level difference at the target|). Nothing here changes a scenario.
 """
 
@@ -62,6 +66,15 @@ def build(name, paths="bellhop", engine=None):
     cfg = site.apply_to_scenario(cfg, env, sonar)
     prop = dict(cfg.get("propagation") or {})
     prop["paths"] = paths
+    if paths == "bellhop":
+        # an own-only option (a new-physics twin's `own_construction: gaussian`, `own_source_pattern`, ...) has no form in
+        # the Bellhop provider's arrival run: Bellhop runs the scene without it, and the record says so
+        # (`own_only_options_not_given_to_bellhop`); such a twin's rows compare its option against Bellhop's default run
+        from gpusonar.sim.own_rays import OWN_ONLY_KEYS
+        dropped = [k for k in OWN_ONLY_KEYS if k in prop]
+        for k in dropped:
+            prop.pop(k)
+        cfg["_own_only_dropped"] = dropped
     provider = make_provider(cfg.get("fidelity"), env["sound_speed"], prop, engine=engine)
     item = next((i for i in cfg.get("scene") or [] if i.get("positions")), None)
     pt = None if item is None else np.asarray(item["positions"], dtype=float)[len(item["positions"]) // 2]
@@ -273,6 +286,7 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
         o["passes"] = all(o["gate"].values())
         rec["own"][c if od == "normal" else f"{c}_full"] = o
     rec["bellhop_program"] = pb.program
+    rec["own_only_options_not_given_to_bellhop"] = cfg.get("_own_only_dropped", [])
     return rec
 
 
