@@ -306,3 +306,62 @@ Urick's mine off-beam range would need mu about -21 dB for a casing (+4 dB on th
 off-beam +14 dB re 1 m would need mu about -4 dB for corroded steel, above a perfectly diffuse (Lambert) surface's
 1/pi (-5 dB), so the ship value cannot be a diffuse-only value. The table keeps -20 / -20 / -25 dB as
 `ours, unconfirmed`, now with this check stated in `configs/materials/mesh_materials.yaml`. No default moved.
+
+## 9. Opt-in edge diffraction (Svensson, Fred and Vanderkooy 1999; sonar-r6hk)
+
+Source: `docs/references/edge_diffraction_svensson_1999.md`. Code: `python/gpusonar/sim/edge_diffraction.py`, the
+`edge_diffraction` mode of `MeshShape`; tests `tests/python/test_edge_diffraction.py`. Off by default: no shipped record
+moves. What is missing or worse, first:
+
+- **First order only.** Edge-to-edge diffraction ([SFV99] eq. (37)) is not built; the paper needs it for plates at
+  large receiver angles and for thick plates. No elastic faces: the wedges are rigid; the faces' `reflection` scales
+  the edge term (`ours`).
+- **It replaces physical optics, it does not add to it.** The paper's field is geometric acoustics plus edge
+  diffraction; physical optics already carries a (Kirchhoff) edge contribution, so adding the edge term to it would
+  count the edges twice. With the option on, a mesh returns each facet's specular image (1 / (m + l)) plus its
+  edges' secondary sources; SBR bounces (second order) stay as they were.
+- **NumPy only** for the edge kernel (the shadow test of images and edge elements uses the mesh BVH, C++ when built):
+  a note for the C++ parity agent.
+- **Cost:** about a quarter-wavelength element (`edge_element_m`) plus 2 x 31 graded elements per edge. The 18 m
+  hull at 120 kHz (9279 facets, edges above 0.5 degrees of dihedral) is 1.14 million edge points against 19,876 PO
+  points (57 times), 3.7 s a ping on one core; the Manta mine at 330 kHz 76,581 against 15,544 (0.1 s a ping).
+
+Validation (`ours`, both mesh engines for the mesh mode):
+
+- **Rigid disc on axis against [SFV99] eq. (47) and Table I** (radius 1 m, 720-gon, its open boundary as edges):
+  -1.2377 / -1.2936 / -1.2487 / -1.1729 / -1.0940 at heights 1.1 / 1.5 / 3 / 5 / 10 m, normalized to the specular
+  reflection: equal to eq. (47) to four digits and -1.37 to -0.10 % from the paper's T-matrix reference, the same
+  errors the paper prints for eq. (47) (Table I is reproduced; the paper bounds them by 2.3 %).
+- **Against the Biot-Tolstoy impulse response eq. (1)** (the paper's Fig. 5(a) geometry, thin plate and a 90-degree
+  solid corner, 0.2 to 10 kHz): within 0.0084 dB and 0.012 degrees (an implementation check).
+- **Reciprocity** (source and receiver swapped, a box): equal to 1e-9; the two branches either side of the apex
+  equal within 2 % ([SFV99] eq. (20)).
+- **Continuity across the reflection boundary** of a half-plane (geometric reflection plus edge, 0.3 degrees either
+  side): the jump is below 5 % of the reflection's amplitude, where geometric acoustics alone jumps by 100 %.
+- **Plates in the far field:** a box's top face at normal incidence gives (A / lambda)^2 of Urick Table 9.1 within
+  0.1 dB (the image of the infinite plane, R / 2, and the four edges cancel); a 0.5 m x 0.3 m plate at 0.5 and 1.2
+  degrees off normal equals the physical-optics form within 0.3 dB. Further off specular the two models part:
+  +0.02 dB at 3.9 degrees, +0.17 dB at 9.8 degrees (plate); +3 to +10 dB and -5 dB on a cylinder and a box at larger
+  angles. No citable reference value there (the paper's plate example, Fig. 12, is a figure); physical optics is the
+  approximation the paper calls wrong off specular, first-order diffraction the one that misses higher orders.
+
+Effect on two scenes with the option on (`ours`; one CPU core; the item alone, monostatic; level = coherent echo,
+referred to the target's centre, dB re 1 m, mean over the track positions; spread = its standard deviation; body =
+share of the target's 10 cm ground cells whose coherent sum exceeds the bare seabed's mean in a cell; these coherent
+metrics differ from section 7's incoherent ones, so the numbers are not comparable with that table):
+
+| scene / item | model | level (dB) | spread (dB) | body |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_mesh_shipwreck` fore mine (9 positions) | PO, no diffuse | -16.0 | 9.5 | 0.22 |
+| | GA + edges, no diffuse | -15.5 | 9.0 | 0.07 |
+| | PO + diffuse (shipped) | -14.7 | 8.7 | 0.47 |
+| | GA + edges + diffuse | -14.5 | 8.6 | 0.43 |
+| `fls_120k_mesh_shipwreck` hull (3 positions) | PO, no diffuse | 21.5 | 1.1 | 0.15 |
+| | GA + edges, no diffuse | 21.5 | 1.0 | 0.12 |
+| | PO + diffuse (shipped) | 21.3 | 1.1 | 0.59 |
+| | GA + edges + diffuse | 21.3 | 1.0 | 0.61 |
+
+Worst first: the specular part's body falls (mine 0.22 -> 0.07, hull 0.15 -> 0.12): the edge sources concentrate the
+off-specular return on the edges, where physical optics spread it over the facets. The echo level moves by at most
+0.5 dB; with the diffuse layer the body barely changes (0.47 -> 0.43, 0.59 -> 0.61). The option does not fix the
+look of the images; the diffuse layer does that.
