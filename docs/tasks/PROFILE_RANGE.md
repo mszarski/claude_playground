@@ -164,3 +164,56 @@ what the table is built for, or in what time the detector reports:
 **So it is not a general fix.** Fixed at every range: the illustrative summer profile, Sydney, Iceland-Faroe to 10 km,
 Levantine at 10-12 km, deep silt from 6 km. Predicted fixed by the 4 m nominal depth: Denmark Strait. Open: Boston
 (over-corrected 20-65 m), deep silt at 4 km, Iceland-Faroe at 12 km, Levantine at 4-6 km.
+
+### The 7be9952 runs (A10G, 2026-12-09; the ship's 4 m) and the next head
+
+Measured (on-bearing strongest / in-gate detection, median over the pings, before = `--range-mapping flat` or the
+earlier flat runs; in-gate pings after):
+
+| case | km | on-bearing before -> after (m) | in-gate after (m) | in gate after |
+| --- | --- | --- | --- | --- |
+| Iceland-Faroe summer | 12 | +251 -> +124 | - | 0/6 |
+| Levantine summer | 8 / 10 / 12 | +68 / +89 / +88 -> +36 / +57 / +56 | - | 0/6 |
+| Levantine summer | 4 | +31 -> +31 | +27 | 1/6 |
+| Gulf of Lion winter | 4 | -83 -> -82 | -82 | 6/6 |
+| Boston summer | 4 / 6 / 8 / 10 / 12 | +71 / +112 / +162 / +196 / +234 -> -19 / -37 / -47 / -44 / -65 | the same | 6/6 |
+| deep silt | 4 | (+360) -> -153 | -13 | 6/6 |
+| Denmark Strait summer | 4 / 6 / 8 / 10 / 12 | +161 / +108 / +83 / +116 / +33 -> -8 / -4 / +2 / +53 / -15 | -8 / -4 / 0 / +4 / -15 | 6/6 each |
+| Iceland-Faroe summer | 4 / 6 / 8 / 10 | +137 / +121 / +120 / +122 -> -5 / -8 / -7 / -5 | -11 / -8 / -7 / -5 | 6/6 |
+| Levantine summer | 6 | +39 -> +8 | +8 | 6/6 |
+| deep silt | 6 / 8 / 10 / 12 | (+300 to +375) -> -11 / -12 / -13 / -14 | the same | 6/6 |
+| Sydney, illustrative summer, winters, control | all | | within 15 m | 6/6 |
+
+The Denmark Strait prediction holds: the ship's 4 m in place of the array's 10 m took it from +83 to +161 m to inside the
+gate at every range (the 10 km on-bearing +53 m is another detection: the in-gate one is +4 m). Deep silt at 4 km is in
+the gate too (-13 m); its on-bearing strongest (-153 m) is another detection.
+
+What the detector times, against the simulator's own eigenrays for the same points (the scene's provider at ping 0; flat
+range minus the ship's mean slant range):
+
+- Iceland-Faroe 12 km: detection +247.5 m; first arrival +127 m at -10 dB (one bottom contact); strongest family +258 m.
+  The detector timed the strongest family, the table the first arrival.
+- Levantine 6 / 8 km: detection +46.8 / +65.7 m; first arrival -0.1 / +31.6 m at -5.7 / -4.8 dB; strongest +64 / +96 m.
+  A later family, not the first arrival.
+- Boston 4 / 8 / 12 km: detection +61.5 / +155.5 / +229.5 m; the simulator's FIRST arrival to the nearest of the ship's
+  points +79 / +203 / +296 m (0 to -2 dB, 3 to 10 bottom contacts). The detection is 18 / 48 / 66 m EARLIER than every
+  modelled arrival, growing with range; its single-sample peaks start 50 to 70 m after its leading edge (a 140 to 164 m
+  wide multiscale detection). No time-to-range table can fix a time before any arrival; the mapping's correction there is
+  the right one for the modelled arrivals (-89 / -209 / -299 m). Not explained; a follow-up on the detector's leading edge
+  of wide hull-scale groups (and the simulator's echo timing at many bottom contacts).
+- Gulf of Lion winter 4 km: -83 m before and after (the mapping's correction is ~0 there); the same kind of early edge
+  (single-sample peaks start 120 m after it, SNR 45 to 51 dB). Not the mapping.
+- Deep silt 4 km in-gate -13 m: fine; the hull's nearest point is 12 m nearer than its mean.
+
+The next head caps the leading-edge margin at 3 dB (`arrival_margin_db`, ours, one value for every site: first arrivals
+4.8 to 10 dB under the strongest family were not timed) and adds the family ambiguity to the sigma. Replaying the 7be9952
+detections' own times through it (table level, the same mapper as the chain): Iceland-Faroe 12 km +123 -> -8 m (sigma
+83 m); Levantine 4 / 8 / 10 / 12 km +31 / +35 / +57 / +56 -> -1 / +3 / -7 / -7 m; **Levantine 6 km +7 -> -25 m (worse)**;
+**Boston 10 km -44 -> -62 m (worse)**; **illustrative summer 4 km -1 -> -17 m (worse, inside the gate)**; Boston, Sydney,
+Denmark Strait, deep silt and the illustrative profile otherwise unchanged; winters closer to zero (Boston winter 12 km
++9 -> +6 m). The flank deployment files' interval is now 2 to 300 m (the ship to the large submerged class), so the sigma
+states the depth ambiguity of a target that is not a ship, and every detection reports the depth it assumed.
+
+Open after this head: Boston summer (the detector's edge before any modelled arrival), Gulf of Lion winter at 4 km (the
+same, not the mapping), Levantine 6 km (-25 m predicted).
+

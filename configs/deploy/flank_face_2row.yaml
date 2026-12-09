@@ -50,11 +50,13 @@ chain:
     own_depth_limits_m: [5.0, 500.0]
     bottom_clearance_m: 10.0
   imaging_profile: {mode: scene}
-  # sonar-iiql: echo time to range through the record's profile is the chain's default; the table is built for the ship
-  # class's depth (coverage.classes ship: 2-6 m, an assumed placeholder): the chain measures no target depth, and in a
-  # surface duct the first arrival at the array's own depth (the code's default) and at 4 m differ by ~85 m of range at
-  # 8 km (WOA23 Denmark Strait summer; docs/tasks/PROFILE_RANGE.md). A submerged target is then mapped as a ship.
-  range_mapping: {target_depth_m: 4.0, depth_interval_m: [2.0, 6.0]}
+  # sonar-iiql: echo time to range through the record's profile is the chain's default. The chain measures no target
+  # depth: the table is built for a ship (target_depth_m: the ship class's 4 m, coverage.classes, an assumed placeholder;
+  # in a surface duct the array's own depth, the code's default, and 4 m differ by ~85 m of range at 8 km, WOA23 Denmark
+  # Strait summer), and its sigma spans every class's depth (2 m to 300 m, the ship to the large submerged class, clamped
+  # to the bed), so a submerged target's range uncertainty is said. Each detection reports the depth it assumed
+  # (range_mapping_depth_m, range_mapping_depth_interval_m). docs/tasks/PROFILE_RANGE.md.
+  range_mapping: {target_depth_m: 4.0, depth_interval_m: [2.0, 300.0]}
   cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 3.5e-05, cell_false_alarms_per_ping: 5.0e-06, hull_false_alarms_per_ping: 2.0e-06,
     tail_span_m: 60.0, background: smallest_of}
 output:
