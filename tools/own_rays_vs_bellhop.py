@@ -99,9 +99,10 @@ def build(name, paths="bellhop", engine=None):
             prop.pop(k)
         cfg["_own_only_dropped"] = dropped
     provider = make_provider(cfg.get("fidelity"), env["sound_speed"], prop, engine=engine)
-    if paths == "bellhop" and name in BELLHOP_STEP_BY_SCENE:
-        # the Bellhop program's own step convergence (sonar-nye6; BELLHOP_STEP_BY_SCENE): the bearing sections copy it
-        provider.env.bellhop_step = BELLHOP_STEP_BY_SCENE[name]
+    if paths == "bellhop" and (name in BELLHOP_STEP_BY_SCENE or BELLHOP_STEP_ALL):
+        # the Bellhop program's own step convergence (sonar-nye6, sonar-qp1m; BELLHOP_STEP_BY_SCENE, or --bellhop-step
+        # for every scene): the bearing sections copy it
+        provider.env.bellhop_step = BELLHOP_STEP_BY_SCENE.get(name, BELLHOP_STEP_ALL)
     item = next((i for i in cfg.get("scene") or [] if i.get("positions")), None)
     pt = None if item is None else np.asarray(item["positions"], dtype=float)[len(item["positions"]) // 2]
     return provider, np.asarray(cfg["platform"]["position"], dtype=float), pt, cfg
@@ -140,10 +141,34 @@ LADDER_BY_SCENE = {
 # Bellhop provider of the scene (its bearing sections copy it), so the gate test uses it too. Measured (this machine,
 # 2026-12-09; ours): on the summer-mud spline the automatic step moved Bellhop's own incoherent TL by 1.14 dB (p90 node by
 # node) against STEP 0.5 m; ours agreed with Bellhop at 0.5 m to 0.51 dB, with the automatic step to 2.30 dB. A row run
-# with a step records it (`bellhop.step_m`). The refracting scenes' arrival share: docs/tasks/HANDOFF_sonar-nye6.md.
+# with a step records it (`bellhop.step_m`).
+# The refracting scenes below (sonar-qp1m): a property of the REFERENCE, not a tuning of the gate (its thresholds do not
+# change): with its automatic step Bellhop's arrival DELAYS in a refracting profile are tens of microseconds off (the
+# gate's delay tolerance is a tenth of a period, 20 us at 5 kHz) while its levels agree. Measured (this machine,
+# 2026-12-09, tools/bellhop_step_ladder.py at each scene's reference beams; clusters own vs Bellhop, automatic -> 2 m;
+# Bellhop vs the exact closed form of the water, sim/refraction.py `solve`, 40 nodes, automatic -> 2 m; ours vs exact):
+#   flank_12km_summer_profile            0.215 -> 0.989   27.1 -> 98.8 %   ours 98.6 %
+#   flank_12km_woa_boston_mass_bay_summer 0.597 -> 0.994   75.9 -> 95.2 %   ours 98.2 %
+#   flank_12km_ocean_front               0.744 -> 0.994 (worst of four sections)   99.1 -> 99.3 % (local water)   ours 99.3 %
+#   flank_env_deep_silt_1000m            0.751 -> 0.998   75.4 -> 100.0 %  ours 100.0 %
+#   flank_deep_chen_millero              0.817 -> 1.000   84.1 -> 100.0 %  ours 100.0 %
+#   flank_env_deep_silt_1000m_woa        0.885 -> 0.989   91.1 -> 98.8 %   ours 99.4 %
+#   flank_12km_woa_giuk_denmark_strait_winter 0.986 -> 0.996; target -0.72 -> -0.27 dB; 100 -> 100 %; ours 100 %
+# Twins whose rays are their bases' (wind, the record's profile knowledge) take their bases' step.
+BELLHOP_STEP_ALL = 0.0      # --bellhop-step: a fixed Bellhop STEP for every scene not in the table (0: its automatic step)
 BELLHOP_STEP_BY_SCENE = {
     "flank_env_summer_mud_60m_spline": 0.5,
     "flank_env_summer_mud_60m_pchip": 0.5,
+    "flank_12km_summer_profile": 2.0,
+    "flank_12km_summer_profile_unmeasured": 2.0,
+    "flank_12km_woa_boston_mass_bay_summer": 2.0,
+    "flank_12km_ocean_front": 2.0,
+    "flank_12km_ocean_front_wind": 2.0,
+    "flank_env_deep_silt_1000m": 2.0,
+    "flank_env_deep_silt_1000m_wind": 2.0,
+    "flank_deep_chen_millero": 2.0,
+    "flank_env_deep_silt_1000m_woa": 2.0,
+    "flank_12km_woa_giuk_denmark_strait_winter": 2.0,
 }
 
 
@@ -338,7 +363,11 @@ def main(argv=None):
     ap.add_argument("--constructions", default="pair,hat", help="own constructions compared (default pair,hat)")
     ap.add_argument("--own-delay", default="normal", choices=("normal", "full", "both"),
                     help="the own tracer's propagation.own_delay (both: each; the full rows keyed <construction>_full)")
+    ap.add_argument("--bellhop-step", type=float, default=0.0,
+                    help="a fixed Bellhop STEP (m) for every scene not in BELLHOP_STEP_BY_SCENE (default 0: its automatic step)")
     args = ap.parse_args(argv)
+    global BELLHOP_STEP_ALL
+    BELLHOP_STEP_ALL = float(args.bellhop_step)
     cons = tuple(args.constructions.split(","))
     delays = ("normal", "full") if args.own_delay == "both" else (args.own_delay,)
     names = args.scenarios.split(",") if args.scenarios else eigenray_scenarios()

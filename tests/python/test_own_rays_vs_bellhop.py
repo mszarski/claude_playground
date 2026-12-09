@@ -188,33 +188,22 @@ GATE_XFAIL: dict = {
                         "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
     "flank_seamount_3d_opening_nx2d": "against Bellhop (12441 beams): clusters 87.5 %: " + _REL + "; verdict against PyRAM: "
                                       "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
-    "flank_12km_ocean_front": "against converged Bellhop (8040 beams): target -0.01 dB, grid p90 0.04 dB, clusters 74.2 %; "
-                               "the shipped 201 beams are 3.70 dB off converged Bellhop at the target; the clusters are "
-                               "judged against the exact closed form of the local water in "
-                               "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
-    "flank_env_deep_silt_1000m": "against Bellhop (11201 beams): clusters 75.1 %: BELLHOP is wrong, its delays up to 20 us "
-                                  "off the exact closed form; verdict: "
-                                  "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
-    # Twins of scenes above: wind and the record's profile do not enter the ray tracing, so they repeat their bases' numbers
-    # and causes (rows of 2026-12-09, docs/own_rays_vs_bellhop.json).
-    "flank_12km_ocean_front_wind": "twin of flank_12km_ocean_front (same rays): target -0.03 dB, grid p90 0.04 dB, clusters 74.2 %",
-    "flank_env_deep_silt_1000m_wind": "twin of flank_env_deep_silt_1000m (same rays): target -0.01 dB, grid p90 0.04 dB, "
-                                       "clusters 75.1 %",
+    # flank_12km_ocean_front, flank_env_deep_silt_1000m and their wind twins left this list in sonar-qp1m: their low
+    # cluster share was Bellhop's automatic STEP (delays tens of us off); at a fixed 2 m step (tools/own_rays_vs_bellhop.py
+    # BELLHOP_STEP_BY_SCENE, applied by `build`, so this test uses it) they meet the gate.
 }
-# OPEN, NOT DIAGNOSED (sonar-qp1m; D-388 item 3): new eigenray scenes of wave 10 whose first Bellhop rows (2026-12-09) do not meet
-# the gate. These are declared failures of NEW scenes, stated with their measured numbers; no cause is known and none is
-# claimed. Each must be diagnosed and either fixed or moved up with its cause and a third-reference verdict.
-# Strict: one that starts to pass fails the run until it is taken off this list.
-_OPEN = "OPEN, cause not found (sonar-qp1m): "
+# sonar-qp1m: the wave-10 scenes declared open (D-388 item 3), diagnosed. Seven met the gate once Bellhop was given a
+# fixed 2 m STEP (BELLHOP_STEP_BY_SCENE; numbers there) and left this list: flank_12km_summer_profile(_unmeasured),
+# flank_12km_woa_boston_mass_bay_summer, flank_deep_chen_millero, flank_env_deep_silt_1000m_woa,
+# flank_12km_woa_giuk_denmark_strait_winter. One stays, with its cause:
 GATE_XFAIL.update({
-    "flank_12km_woa_med_west_gulf_of_lion_summer": _OPEN + "target +2833.6 dB (not physical: Bellhop's reference gives the "
-        "target node almost nothing), grid p90 1.03 dB, clusters 99.2 %, 52804 beams",
-    "flank_12km_summer_profile": _OPEN + "target -0.22 dB, grid p90 0.18 dB, clusters 21.5 %, 26402 beams",
-    "flank_12km_summer_profile_unmeasured": _OPEN + "twin of flank_12km_summer_profile (same rays): clusters 21.5 %",
-    "flank_12km_woa_boston_mass_bay_summer": _OPEN + "target -0.14 dB, grid p90 0.09 dB, clusters 59.4 %, 52804 beams",
-    "flank_deep_chen_millero": _OPEN + "target +0.03 dB, grid p90 0.05 dB, clusters 81.7 %, 10004 beams",
-    "flank_env_deep_silt_1000m_woa": _OPEN + "target -0.08 dB, grid p90 0.07 dB, clusters 86.9 %, 11201 beams",
-    "flank_12km_woa_giuk_denmark_strait_winter": _OPEN + "target -0.71 dB, grid p90 0.04 dB, clusters 98.6 %, 132010 beams",
+    "flank_12km_woa_med_west_gulf_of_lion_summer": "Bellhop's reference has NO arrival at the target node (12 km, 4 m) and "
+        "none with more than 3 bottom bounces anywhere on the grid (ours up to 9; its arrivals end there, at its automatic "
+        "and at a 2 m step alike), so the target difference is not a number (own -166.4 dB against Bellhop's -3000 floor) "
+        "and the grid p90 is 1.19 to 1.21 dB where ours has the weak multi-bounce field; clusters 0.99. Against the exact "
+        "closed form (sim/refraction.py, 30 bounces): the target -165.7 dB (ours -0.7 dB), clusters ours 99.2 %, "
+        "Bellhop 49.6 % (sonar-qp1m); verdict: "
+        "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
 })
 
 
@@ -299,7 +288,10 @@ def _closed_form_cluster_share(env, f, zs, arr, nodes, max_order=14):
 
 
 @needs_bellhop
-@pytest.mark.parametrize("name", ["flank_env_deep_silt_1000m", "flank_env_summer_mud_60m", "flank_12km_ocean_front"])
+@pytest.mark.parametrize("name", ["flank_env_deep_silt_1000m", "flank_env_summer_mud_60m", "flank_12km_ocean_front",
+                                  "flank_12km_summer_profile", "flank_12km_woa_boston_mass_bay_summer",
+                                  "flank_deep_chen_millero", "flank_env_deep_silt_1000m_woa",
+                                  "flank_12km_woa_giuk_denmark_strait_winter", "flank_12km_woa_med_west_gulf_of_lion_summer"])
 def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form(name):
     """The verdict for these scenes is the gate against the EXACT reference (the closed form of their depth-only
     profile over a level bed), not against Bellhop: at least 95 % of the exact arrivals within 10 dB of their node's

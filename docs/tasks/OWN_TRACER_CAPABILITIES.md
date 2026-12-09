@@ -286,7 +286,9 @@ converged by the harness's own rule. The harness now runs these rows to 40x (`LA
 
 ## The arrival share in refracting scenes
 
-Under investigation (sonar-nye6, stopped part way): `docs/tasks/HANDOFF_sonar-nye6.md`.
+Bellhop's automatic STEP puts its arrival delays tens of microseconds off in refracting profiles (levels agree); the
+harness gives those scenes a fixed 2 m step (`tools/own_rays_vs_bellhop.py` `BELLHOP_STEP_BY_SCENE`, with the numbers;
+sonar-qp1m), measured by `tools/bellhop_step_ladder.py`; history in `docs/tasks/HANDOFF_sonar-nye6.md`.
 
 ## Shared with own_rays3d
 

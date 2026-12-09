@@ -1,7 +1,14 @@
-# Handoff: the arrival share of refracting scenes against Bellhop (sonar-nye6, stopped part way)
+# Handoff: the arrival share of refracting scenes against Bellhop (sonar-nye6, continued as sonar-qp1m)
 
-Stopped on 2026-12-09 by the owner's schedule. No code from this investigation is merged: the harness change below was
-measured but not run through the whole gate and the committed table, so it was taken out again.
+Update (sonar-qp1m, 2026-12-09, the owner: "do that"): carried out. `tools/own_rays_vs_bellhop.py` `BELLHOP_STEP_BY_SCENE`
+gives Bellhop a fixed 2 m STEP on eleven refracting scenes (numbers there; `tools/bellhop_step_ladder.py` measures them);
+eight of the nine open or inherited entries of `tests/python/test_own_rays_vs_bellhop.py` left the expected-failure
+list; `flank_12km_woa_med_west_gulf_of_lion_summer` stays with its cause (Bellhop's arrivals end at 3 bottom bounces,
+none reach the target node) and an exact-closed-form verdict. Owed: the 5, 1, 0.5 m rungs of the ladder, the whole
+table at 2 m (no row worse) and the regenerated rows (GPU-box CPU jobs). The text below is the first part, as written.
+
+Stopped on 2026-12-09 by the owner's schedule. No code from this investigation was merged at first: the harness change
+below was measured but not run through the whole gate and the committed table, so it was taken out again.
 
 ## The question
 
