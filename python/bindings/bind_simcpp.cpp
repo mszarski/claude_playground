@@ -864,7 +864,8 @@ void bind_simcpp(py::module_& m) {
   m.def(
       "sim_own_rays3d_trace",
       [](const py::dict& med, const py::dict& bed, const ArrD& bt_g, const ArrD& bt_mag, const ArrD& bt_phase,
-         const ArrD& alpha, const ArrD& beta, double zs, const ArrD& ranges, const py::dict& prm) -> py::dict {
+         const ArrD& alpha, const ArrD& beta, double zs, const ArrD& ranges, const py::dict& prm,
+         const py::object& extras) -> py::dict {
         const auto vec = [](const py::dict& d, const char* key) {
           const auto a = d[key].cast<ArrD>();
           return std::vector<double>(a.data(), a.data() + a.size());
@@ -892,18 +893,48 @@ void bind_simcpp(py::module_& m) {
           if (m.xg.size() < 2 || m.yg.size() < 2 || m.zg.size() < 2 || m.C.size() != m.xg.size() * m.yg.size() * m.zg.size())
             throw std::invalid_argument("sim_own_rays3d_trace: grid tables of inconsistent sizes");
         }
-        sim::own_rays3d::Bed b;
-        b.kind = bed["kind"].cast<int>();
-        b.sx = bed["sx"].cast<double>();
-        b.sy = bed["sy"].cast<double>();
-        b.par = vec(bed, "par");
-        b.h_hess = bed["h_hess"].cast<double>();
-        if (b.kind == 4) {
-          b.gxs = vec(bed, "gxs");
-          b.gys = vec(bed, "gys");
-          b.table = vec(bed, "table");
-          b.step = bed["step"].cast<double>();
-          if (b.table.size() != b.gxs.size() * b.gys.size()) throw std::invalid_argument("sim_own_rays3d_trace: bed grid sizes");
+        const auto make_bed = [&vec](const py::dict& bd) {
+          sim::own_rays3d::Bed b;
+          b.kind = bd["kind"].cast<int>();
+          b.sx = bd["sx"].cast<double>();
+          b.sy = bd["sy"].cast<double>();
+          b.par = vec(bd, "par");
+          b.h_hess = bd["h_hess"].cast<double>();
+          if (b.kind == 4) {
+            b.gxs = vec(bd, "gxs");
+            b.gys = vec(bd, "gys");
+            b.table = vec(bd, "table");
+            b.step = bd["step"].cast<double>();
+            if (b.table.size() != b.gxs.size() * b.gys.size()) throw std::invalid_argument("sim_own_rays3d_trace: bed grid sizes");
+          }
+          return b;
+        };
+        const sim::own_rays3d::Bed b = make_bed(bed);
+        sim::own_rays3d::Extras ex;
+        if (!extras.is_none()) {
+          const auto xd = extras.cast<py::dict>();
+          if (xd.contains("top") && !xd["top"].is_none()) {
+            ex.has_top = true;
+            ex.top = make_bed(xd["top"].cast<py::dict>());
+          }
+          if (xd.contains("top_table") && !xd["top_table"].is_none()) {
+            const auto tt = xd["top_table"].cast<py::dict>();
+            ex.tt_g = vec(tt, "g");
+            ex.tt_mag = vec(tt, "mag");
+            ex.tt_phase = vec(tt, "phase");
+            if (ex.tt_g.size() < 2 || ex.tt_mag.size() != ex.tt_g.size() || ex.tt_phase.size() != ex.tt_g.size())
+              throw std::invalid_argument("sim_own_rays3d_trace: surface table");
+          }
+          if (xd.contains("patches") && !xd["patches"].is_none()) {
+            const auto pd = xd["patches"].cast<py::dict>();
+            ex.px = vec(pd, "x");
+            ex.py = vec(pd, "y");
+            const auto ix = pd["index"].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+            ex.pindex.assign(ix.data(), ix.data() + ix.size());
+            ex.pmag = vec(pd, "mag");
+            ex.pphase = vec(pd, "phase");
+            if (ex.pindex.size() != ex.px.size() * ex.py.size()) throw std::invalid_argument("sim_own_rays3d_trace: patch index");
+          }
         }
         sim::own_rays3d::Params p;
         p.h_max = prm["h_max"].cast<double>();
@@ -919,7 +950,7 @@ void bind_simcpp(py::module_& m) {
         sim::own_rays3d::Crossings c;
         {
           py::gil_scoped_release release;
-          c = sim::own_rays3d::trace(m, b, g, mg, ph, al, be, zs, rr, p);
+          c = sim::own_rays3d::trace(m, b, g, mg, ph, al, be, zs, rr, p, ex);
         }
         const py::ssize_t k = static_cast<py::ssize_t>(c.size());
         py::dict d;
@@ -947,7 +978,7 @@ void bind_simcpp(py::module_& m) {
         return d;
       },
       py::arg("medium"), py::arg("bed"), py::arg("bt_g"), py::arg("bt_mag"), py::arg("bt_phase"), py::arg("alpha"),
-      py::arg("beta"), py::arg("zs"), py::arg("ranges"), py::arg("params"),
+      py::arg("beta"), py::arg("zs"), py::arg("ranges"), py::arg("params"), py::arg("extras") = py::none(),
       "own_rays3d.py `trace3d` in C++ (sonar-0r95): each ray's crossings of every receiver range's cylinder, OpenMP over the fan.");
   m.def(
       "sim_refracted_solve",

@@ -40,6 +40,18 @@ struct Params {
   int max_bounces = 1000, max_crossings = 2;
 };
 
+// Opt-in boundaries: the sea surface's shape (a Bed of its depth, positive down), the surface's reflection table
+// (grazing rad, |R|, phase rad; empty: -1), and a bottom type per (x, y) node (world px x py, index[len(px)][len(py)],
+// per type |R| and phase on bt_g, concatenated).
+struct Extras {
+  bool has_top = false;
+  Bed top;
+  std::vector<double> tt_g, tt_mag, tt_phase;
+  std::vector<double> px, py;
+  std::vector<std::int64_t> pindex;
+  std::vector<double> pmag, pphase;
+};
+
 // One entry per crossing of a receiver range's cylinder (the fields of own_rays3d.py's `cross`).
 struct Crossings {
   std::vector<std::int64_t> ray, ir, m, ns, nb, nc, last_kind;
@@ -54,6 +66,6 @@ struct Crossings {
 // the cylinders of radius `ranges` (sorted). The bottom's coefficient: |R| and unwrapped phase on grazing angles bt_g.
 Crossings trace(const Medium& med, const Bed& bed, const std::vector<double>& bt_g, const std::vector<double>& bt_mag,
                 const std::vector<double>& bt_phase, const std::vector<double>& alpha, const std::vector<double>& beta,
-                double zs, const std::vector<double>& ranges, const Params& prm);
+                double zs, const std::vector<double>& ranges, const Params& prm, const Extras& extras = Extras());
 
 }  // namespace sonar::sim::own_rays3d

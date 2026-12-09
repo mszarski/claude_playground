@@ -84,10 +84,12 @@ class Medium3D:
     face_sides = (-1, +1)
     planar = False
 
-    def __init__(self, z, c, z_max: float, gradient=(0.0, 0.0), origin=(0.0, 0.0)):
+    def __init__(self, z, c, z_max: float, gradient=(0.0, 0.0), origin=(0.0, 0.0), z_min: float = 0.0):
         z, c = np.asarray(z, float), np.asarray(c, float)
         if z[0] > 0.0:
             z, c = np.r_[0.0, z], np.r_[c[0], c]
+        if z_min < z[0]:                                       # a surface shape above z = 0: c held above the profile
+            z, c = np.r_[z_min - 10.0, z], np.r_[c[0], c]
         bottom = max(float(z_max), float(z[-1])) + 10.0
         if bottom > z[-1]:
             z, c = np.r_[z, bottom], np.r_[c, c[-1]]
@@ -240,6 +242,42 @@ class Bed3D:
         self.sx, self.sy = (float(v) for v in source_xy)
         self.flat = bathymetry.flat_depth
         self.h = max(1.0, 4.0 * float(getattr(bathymetry, "step", 0.25)))
+        self.top = None          # the sea surface's shape (a Bed3D of its depth, positive down), or None: z = 0
+        self.top_fn = None       # the surface's coefficient (grazing rad -> complex), or None: -1 (pressure release)
+        self.patches = None      # bottom type per (x, y): (x, y, index[len(x)][len(y)], [coefficient functions])
+
+    # the surface
+    def surface_depth(self, x, y):
+        return np.zeros(np.shape(x)) if self.top is None else self.top.depth(x, y)
+
+    def surface_gradient(self, x, y):
+        return (np.zeros(np.shape(x)), np.zeros(np.shape(x))) if self.top is None else self.top.gradient(x, y)
+
+    def surface_normal(self, x, y):
+        """Unit normal into the water at the surface (-A_x, -A_y, 1) / L (down), and L."""
+        ax, ay = self.surface_gradient(x, y)
+        L = np.sqrt(1.0 + ax * ax + ay * ay)
+        return np.stack([-ax / L, -ay / L, 1.0 / L], axis=-1), L
+
+    def surface_coefficient(self, grazing):
+        if self.top_fn is None:
+            return np.full(np.shape(grazing), -1.0 + 0j)
+        return np.broadcast_to(np.asarray(self.top_fn(grazing), dtype=complex), np.shape(grazing))
+
+    def bottom_coefficient(self, bottom_fn, grazing, x, y):
+        """The bed's coefficient at grazing angles for bounces at run-frame (x, y): `bottom_fn`, or per patch (the
+        type of the nearest node of the patch grid: piecewise constant, ours)."""
+        if self.patches is None:
+            return np.broadcast_to(np.asarray(bottom_fn(grazing), dtype=complex), np.shape(grazing))
+        px, py, index, fns = self.patches
+        ix = np.clip(np.rint(np.interp(x + self.sx, px, np.arange(len(px)))).astype(int), 0, len(px) - 1)
+        iy = np.clip(np.rint(np.interp(y + self.sy, py, np.arange(len(py)))).astype(int), 0, len(py) - 1)
+        k = index[ix, iy]
+        out = np.zeros(np.shape(grazing), dtype=complex)
+        for t in np.unique(k):
+            sel = k == t
+            out[sel] = np.broadcast_to(np.asarray(fns[int(t)](grazing[sel]), dtype=complex), (int(sel.sum()),))
+        return out
 
     def depth(self, x, y):
         if self.flat is not None:
@@ -339,7 +377,8 @@ def _step(med, S, j, h):
 def _clearance(med, bed, S, j):
     """Signed distances (>= 0 in the cell): the cell's faces, then the surface, then the bed (vertical)."""
     f = med.faces(S[:, 0], S[:, 1], S[:, 2], j)
-    return np.concatenate([f, S[None, :, 2], (bed.depth(S[:, 0], S[:, 1]) - S[:, 2])[None, :]])
+    return np.concatenate([f, (S[:, 2] - bed.surface_depth(S[:, 0], S[:, 1]))[None, :],
+                           (bed.depth(S[:, 0], S[:, 1]) - S[:, 2])[None, :]])
 
 
 def _step_limit(med, bed, S, j, h_max, h_bed):
@@ -347,11 +386,14 @@ def _step_limit(med, bed, S, j, h_max, h_bed):
     t = c[:, None] * S[:, _P]
     d = _clearance(med, bed, S, j)
     gx, gy = bed.gradient(S[:, 0], S[:, 1])
+    ax_, ay_ = bed.surface_gradient(S[:, 0], S[:, 1])
     rate = [-sd * t[:, ax] for ax, sd in zip(med.face_axes, med.face_sides)]
-    rate = np.stack(rate + [t[:, 2], gx * t[:, 0] + gy * t[:, 1] - t[:, 2]])
+    rate = np.stack(rate + [t[:, 2] - ax_ * t[:, 0] - ay_ * t[:, 1], gx * t[:, 0] + gy * t[:, 1] - t[:, 2]])
     with np.errstate(divide="ignore", invalid="ignore"):
         reach = np.where(rate < 0.0, d / -rate, np.inf)
     reach[-1] = np.maximum(reach[-1], h_bed)
+    if bed.top is not None:
+        reach[-2] = np.maximum(reach[-2], h_bed)
     return np.maximum(np.minimum(h_max, reach.min(axis=0)), 1e-9)
 
 
@@ -452,7 +494,8 @@ def _fan(env, med2d_env, source_depth, angles, n_alpha, beta_deg, n_beta, bottom
 def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-30.0, 30.0), n_alpha=241,
             beta_deg=(-60.0, 60.0), n_beta=181, step: float | None = None, ssp_gradient=(0.0, 0.0), bottom=None,
             max_crossings: int = 2, min_coefficient: float = 1e-6, max_bounces: int = 1000, r_box: float | None = None,
-            keep_paths=None, tol: float = 1e-8, ssp_grid=None, mode: str = "3d", engine: str = "numpy"):
+            keep_paths=None, tol: float = 1e-8, ssp_grid=None, mode: str = "3d", engine: str = "numpy",
+            altimetry=None, surface_reflection=None, bottom_patches=None):
     """Trace a fan of rays from `source` (x, y, z; world frame, x north, y east, z down) and keep each ray's
     crossings of the cylinders of radius `ranges` about the source (module docstring).
 
@@ -465,18 +508,26 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     {x, y, z, c[len(x)][len(y)][len(z)]} (world frame, m and m/s; GridMedium3D) in place of the profile and gradient;
     `mode`: "3d" (default) or "nx2d" (each ray stays in its launch azimuth's vertical plane: N x 2-D through the same
     machinery, section 2.7); `engine`: "numpy" (default) or "cpp" (libs/sim/src/own_rays3d.cpp, the same algorithm ray
-    by ray, OpenMP over the fan; `cpp_support` says what it carries).
+    by ray, OpenMP over the fan; `cpp_support` says what it carries); `altimetry`: the sea surface's shape, a
+    sim/bathymetry.py description of its depth (m, positive down; a crest is negative), world frame (Bellhop3D's 3-D
+    altimetry file, user guide III.B); `surface_reflection`: {grazing_deg, magnitude, phase_deg} the surface's
+    coefficient in place of -1 (Bellhop's top reflection file), exp(+i omega t), linear in the angle; `bottom_patches`:
+    {x, y, index[len(x)][len(y)], bottoms: [half-space dicts]}: a bottom type per (x, y) node, world frame, the type of
+    the nearest node (Bellhop3D's long `.bty`, guide III.D).
 
     Returns a dict: alpha, beta (rad), the crossings (`cross`: flat arrays, one entry per crossing: ray, ir, m, x, y,
     z, tau, t [k, 3], c, J, dxa, dxb, dpa, dpb [k, 3], ns, nb, nc, refl, last_kind, last_coef), c_source, the
     medium, the bed, the bottom table, `paths` (when asked), `seconds`."""
     t_start = time.perf_counter()
-    if str(getattr(env, "ssp_interpolation", "C")) != "C":
-        raise OwnRays3DError(f"paths: own3d: ssp_interpolation {env.ssp_interpolation!r} is not carried (only C, c-linear)")
+    interp_kind = str(getattr(env, "ssp_interpolation", "C"))
+    if interp_kind not in profile_interpolations():
+        raise OwnRays3DError(f"paths: own3d: ssp_interpolation {interp_kind!r} is not carried here (this module carries "
+                             f"{profile_interpolations()}; S and P come with the 2-D tracer's `resample_profile`)")
     if str(env.surface).lower() != "vacuum":
         raise OwnRays3DError(f"paths: own3d: surface {env.surface!r}: only a pressure-release (vacuum) surface is carried")
     if getattr(env, "altimetry", None) is not None:
-        raise OwnRays3DError("paths: own3d: a sea-surface shape (altimetry) is not carried")
+        raise OwnRays3DError("paths: own3d: the 2-D tier's altimetry (a range profile) is not taken; give `altimetry`, "
+                             "a 3-D description of the surface")
     if getattr(env, "ssp_range", None) is not None:
         raise OwnRays3DError("paths: own3d: water that changes with range (ssp_range) is not carried; use ssp_gradient")
     from .bathymetry import make_bathymetry
@@ -486,6 +537,15 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     bed = Bed3D(bathy, src[:2])
     if r_box is None:
         r_box = 1.05 * float(ranges.max()) + 100.0
+    z_min = 0.0
+    if altimetry is not None:
+        bed.top = Bed3D(make_bathymetry(altimetry), src[:2])
+        g_ = np.linspace(-r_box, r_box, 241)
+        z_min = float(min(0.0, np.min(bed.top.depth(g_[None, :], g_[:, None]))))
+    if surface_reflection is not None:
+        bed.top_fn = reflection_table(surface_reflection)
+    if bottom_patches is not None:
+        bed.patches = _patches(env, frequency, bottom_patches)
     if mode not in ("3d", "nx2d"):
         raise ValueError(f"own3d: mode {mode!r}: 3d or nx2d")
     if ssp_grid is not None:
@@ -493,12 +553,12 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
             raise OwnRays3DError("own3d: give ssp_grid or ssp_gradient, not both")
         med = GridMedium3D(ssp_grid["x"], ssp_grid["y"], ssp_grid["z"], ssp_grid["c"], src[:2], bed.max_depth(r_box))
     else:
-        z, c = env.profile()
-        med = Medium3D(z, c, bed.max_depth(r_box), ssp_gradient, origin=(-src[0], -src[1]))
+        z, c = resample(*env.profile(), interp_kind)
+        med = Medium3D(z, c, bed.max_depth(r_box), ssp_gradient, origin=(-src[0], -src[1]), z_min=z_min)
     med.planar = mode == "nx2d"
     bottom_fn = bottom if bottom is not None else BottomTable(env, frequency)
     zs = float(src[2])
-    if not (0.0 < zs < float(bed.depth(np.zeros(1), np.zeros(1))[0])):
+    if not (float(bed.surface_depth(np.zeros(1), np.zeros(1))[0]) < zs < float(bed.depth(np.zeros(1), np.zeros(1))[0])):
         raise OwnRays3DError(f"paths: own3d: the source depth {zs:g} m is not in the water at the source")
     env2 = env
     if getattr(env, "bathymetry", None) is not None:
@@ -511,7 +571,7 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     n = len(A)
     h_max_ = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
     if engine == "cpp":
-        why = cpp_support(bathy, bottom_fn, keep_paths)
+        why = cpp_support(bathy, bottom_fn, keep_paths, bed)
         if why:
             raise OwnRays3DError(f"own3d on the C++ engine: {why}; use engine='numpy'")
         from . import engine as _engine
@@ -522,8 +582,15 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
                "r_box": float(r_box), "tau_max": 3.0 * r_box / med.c_min, "max_bounces": int(max_bounces),
                "max_crossings": int(max_crossings)}
         c0 = float(med.c_at(0.0, 0.0, zs)[0])
+        extras = {"top": None if bed.top is None else _bed_table(bed.top, bed.top.bed),
+                  "top_table": None if bed.top_fn is None else {"g": bed.top_fn.g, "mag": bed.top_fn.mag, "phase": bed.top_fn.phase},
+                  "patches": None}
+        if bed.patches is not None:
+            px, py, index, fns = bed.patches
+            extras["patches"] = {"x": px, "y": py, "index": np.ascontiguousarray(index, dtype=np.int64),
+                                 "mag": np.concatenate([fn.mag for fn in fns]), "phase": np.concatenate([fn.phase for fn in fns])}
         cross = _engine.call("sim_own_rays3d_trace", _medium_table(med), _bed_table(bed, bathy), bottom_fn.g, bottom_fn.mag,
-                             bottom_fn.phase, alpha, beta, zs, ranges, prm)
+                             bottom_fn.phase, alpha, beta, zs, ranges, prm, extras)
         return {"alpha": alpha, "beta": beta, "n_alpha": na, "n_beta": nbeta, "cross": dict(cross), "c_source": c0,
                 "source": src, "ranges": ranges, "medium": med, "bed": bed, "bottom": bottom_fn, "paths": None,
                 "seconds": time.perf_counter() - t_start, "n_rays": n, "frequency": float(frequency),
@@ -575,7 +642,7 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
         _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, tol)
         r = np.hypot(S[idx, 0], S[idx, 1])
         gone = (r > r_box) | (np.abs(refl[idx]) < min_coefficient) | (ns[idx] + nb[idx] > max_bounces)
-        gone |= (S[idx, _TAU] > tau_max) | (stuck[idx] > 50) | (S[idx, 2] < -1.0)
+        gone |= (S[idx, _TAU] > tau_max) | (stuck[idx] > 50) | (S[idx, 2] < bed.surface_depth(S[idx, 0], S[idx, 1]) - 1.0)
         gone |= S[idx, 2] > bed.depth(S[idx, 0], S[idx, 1]) + 1.0
         alive[idx[gone]] = False
     cross = _concat(rec)
@@ -585,9 +652,80 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
             "mode": mode}
 
 
-def cpp_support(bathymetry, bottom_fn, keep_paths=None) -> str:
-    """Why the C++ engine cannot run this trace ("" when it can): it evaluates the bed's closed forms (plane, seamount,
-    ridge, rectilinear grid) and the bottom's table (BottomTable), and keeps no polylines."""
+def profile_interpolations() -> tuple:
+    """The profile interpolations carried: C (c-linear) and N (n2-linear) here; S (cubic spline) and P (PCHIP) when
+    sim/own_rays.py has `resample_profile` (the 2-D tracer's, sonar-pygu), whose definitions both tracers then share."""
+    from . import own_rays
+    return ("C", "N", "S", "P") if hasattr(own_rays, "resample_profile") else ("C", "N")
+
+
+def resample(z, c, kind: str, step: float = 0.5):
+    """The profile as fine c-linear layers (`step` m at most): 'C' as given; 'N' linear in 1 / c^2 between the knots
+    (n2-linear, Jensen et al. ch. 3: via secondary; Bellhop's 'N' option, confirmed as an option in the BELLHOP manual);
+    'S' and 'P' by sim/own_rays.py `resample_profile` when it exists (one definition for both tracers)."""
+    z, c = np.asarray(z, float), np.asarray(c, float)
+    if kind == "C":
+        return z, c
+    if kind in ("S", "P"):
+        from .own_rays import resample_profile
+        return resample_profile(z, c, kind)
+    zs, cs = [z[0]], [c[0]]
+    for k in range(len(z) - 1):
+        n = max(1, int(np.ceil((z[k + 1] - z[k]) / step)))
+        w = np.arange(1, n + 1) / n
+        u2 = (1.0 - w) / c[k] ** 2 + w / c[k + 1] ** 2
+        zs.extend(z[k] + w * (z[k + 1] - z[k]))
+        cs.extend(1.0 / np.sqrt(u2))
+    return np.array(zs), np.array(cs)
+
+
+class ReflectionTable:
+    """A boundary's plane-wave coefficient from (grazing deg, |R|, phase deg) rows, exp(+i omega t), |R| and phase
+    linear in the angle and held beyond the ends (the form of Bellhop's top / bottom reflection-coefficient files, the
+    BELLHOP manual's `.trc` / `.brc`: confirmed as options; the interpolation is ours)."""
+
+    def __init__(self, grazing_deg, magnitude, phase_deg):
+        g = np.radians(np.asarray(grazing_deg, float))
+        if g.ndim != 1 or len(g) < 2 or np.any(np.diff(g) <= 0):
+            raise ValueError("reflection table: increasing grazing angles (deg), at least two")
+        self.g, self.mag, self.phase = g, np.asarray(magnitude, float), np.radians(np.asarray(phase_deg, float))
+        if self.mag.shape != g.shape or self.phase.shape != g.shape:
+            raise ValueError("reflection table: one magnitude and one phase per angle")
+
+    def __call__(self, grazing):
+        grazing = np.clip(grazing, 0.0, 0.5 * np.pi)
+        return np.interp(grazing, self.g, self.mag) * np.exp(1j * np.interp(grazing, self.g, self.phase))
+
+
+def reflection_table(spec) -> ReflectionTable:
+    return spec if isinstance(spec, ReflectionTable) else ReflectionTable(spec["grazing_deg"], spec["magnitude"], spec["phase_deg"])
+
+
+def _patches(env, frequency, spec):
+    """(x, y, index, [BottomTable]) of a bottom type per (x, y) node (`bottom_patches`)."""
+    import dataclasses
+    x, y = np.asarray(spec["x"], float), np.asarray(spec["y"], float)
+    index = np.asarray(spec["index"], int)
+    if index.shape != (len(x), len(y)) or np.any(np.diff(x) <= 0) or np.any(np.diff(y) <= 0):
+        raise OwnRays3DError("bottom_patches: index must be [len(x)][len(y)] on increasing x and y")
+    fns = []
+    for b in spec["bottoms"]:
+        kw = {"bottom_speed": float(b["speed"]), "bottom_density": float(b["density"]),
+              "bottom_attenuation": float(b["attenuation"]),
+              "bottom_shear_speed": float(b.get("shear_speed", 0.0) or 0.0),
+              "bottom_shear_attenuation": float(b.get("shear_attenuation", 0.0) or 0.0)}
+        fns.append(BottomTable(dataclasses.replace(env, **kw), frequency))
+    if index.min() < 0 or index.max() >= len(fns):
+        raise OwnRays3DError("bottom_patches: an index names no bottom")
+    return x, y, index, fns
+
+
+def cpp_support(bathymetry, bottom_fn, keep_paths=None, bed=None) -> str:
+    """Why the C++ engine cannot run this trace ("" when it can): it evaluates the bed's and the surface's closed forms
+    (plane, seamount, ridge, rectilinear grid), the bottom's table (BottomTable, per patch too) and the surface's
+    reflection table, and keeps no polylines."""
+    if bed is not None and bed.top is not None and bed.top.flat is None and getattr(bed.top.bed, "form", None) is None:
+        return "this altimetry form (a function or a polar table) is evaluated by the NumPy engine only"
     if keep_paths is not None:
         return "ray polylines (keep_paths) are kept by the NumPy engine only"
     if not isinstance(bottom_fn, BottomTable):
@@ -688,6 +826,35 @@ def _record(rec, ranges, idx, S0, S1, h, ji, med, crossings, max_crossings, ns, 
                     "last_kind": last_kind[rows].copy(), "last_coef": last_coef[rows].copy()})
 
 
+def _in_plane(med, s, n):
+    """The boundary normal the ray reflects off: n, or in N x 2-D its part in the ray's plane (unit), and that part's
+    length (1 in 3-D)."""
+    if not med.planar:
+        return n, np.ones(len(n))
+    e = s[:, _E]
+    v = n - e * _dot(e, n)[:, None]
+    Lp = np.linalg.norm(v, axis=1)
+    return v / Lp[:, None], Lp
+
+
+def _normal_change(med, s, n, L, nu, Lp, hxx, hxy, hyy):
+    """dn_of for a boundary with unit normal n = m / L, dm = (hxx dx + hxy dy, hxy dx + hyy dy, 0) (the bed: +D's
+    Hessian; the surface: -A's), projected for N x 2-D (section 2.7)."""
+    eh = s[:, _E] if med.planar else None
+
+    def dn_of(dxh, isb):
+        dm = np.stack([hxx * dxh[:, 0] + hxy * dxh[:, 1], hxy * dxh[:, 0] + hyy * dxh[:, 1], np.zeros(len(dxh))], axis=1)
+        dn = (dm - n * _dot(n, dm)[:, None]) / L[:, None]
+        if eh is None:
+            return dn
+        dv = dn - eh * _dot(eh, dn)[:, None]
+        if isb:
+            de = np.stack([-eh[:, 1], eh[:, 0], np.zeros(len(eh))], axis=1)
+            dv = dv - de * _dot(eh, n)[:, None] - eh * _dot(de, n)[:, None]
+        return (dv - nu * _dot(nu, dv)[:, None]) / Lp[:, None]
+    return dn_of
+
+
 def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, tol):
     """At the end of a step: the surface or the bed reflects a ray that stands on it moving into it (direction
     mirrored, paraxial rays carried, coefficient and count); a cell face moves the ray into the next cell and kicks
@@ -701,16 +868,30 @@ def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, 
     c, g, _ = med.eval(s[:, 0], s[:, 1], s[:, 2], jj)
     g = _effective(med, s, g)
     t = c[:, None] * s[:, _P]
-    # the surface (flat, pressure release)
-    hit = np.flatnonzero(edge[nf] & (t[:, 2] < 0.0))
+    # the surface (flat and pressure release by default; a shape and a coefficient table opt-in)
+    if bed.top is None:
+        nt = np.tile([0.0, 0.0, 1.0], (len(s), 1))
+        hit = np.flatnonzero(edge[nf] & (t[:, 2] < 0.0))
+    else:
+        nt, Lt = bed.surface_normal(s[:, 0], s[:, 1])
+        ntu, Ltp = _in_plane(med, s, nt)
+        hit = np.flatnonzero(edge[nf] & (_dot(t, ntu) < 0.0))
     if len(hit):
-        nrm = np.tile([0.0, 0.0, 1.0], (len(hit), 1))
-        _transform(s, hit, nrm, lambda dxh, isb: np.zeros_like(dxh), -g[hit] / (c[hit] ** 2)[:, None], True)
+        if bed.top is None:
+            nu = nt[hit]
+            dn_of = lambda dxh, isb: np.zeros_like(dxh)        # noqa: E731
+        else:
+            nu = ntu[hit]
+            axx, axy, ayy = bed.top.hessian(s[hit, 0], s[hit, 1])
+            dn_of = _normal_change(med, s[hit], nt[hit], Lt[hit], nu, Ltp[hit], -axx, -axy, -ayy)
+        sin_g = np.clip(-_dot(t[hit], nu), 0.0, 1.0)
+        _transform(s, hit, nu, dn_of, -g[hit] / (c[hit] ** 2)[:, None], True)
+        rs = bed.surface_coefficient(np.arcsin(sin_g))
         rows = idx[hit]
         ns[rows] += 1
-        refl[rows] *= -1.0
+        refl[rows] *= rs
         last_kind[rows] = 1
-        last_coef[rows] = -1.0
+        last_coef[rows] = rs
         t[hit] = c[hit, None] * s[hit, 3:6]
     # the bed
     nw, L = bed.normal(s[:, 0], s[:, 1])
@@ -740,8 +921,7 @@ def _events(med, bed, S, idx, j, ns, nb, refl, last_kind, last_coef, bottom_fn, 
                 dv = dv - de * _dot(eh, nh)[:, None] - eh * _dot(de, nh)[:, None]
             return (dv - nu * _dot(nu, dv)[:, None]) / Lph[:, None]
         _transform(s, hit, nu, dn_of, -g[hit] / (c[hit] ** 2)[:, None], True)
-        rb = bottom_fn(np.arcsin(sin_g))
-        rb = np.broadcast_to(np.asarray(rb, dtype=complex), sin_g.shape)
+        rb = bed.bottom_coefficient(bottom_fn, np.arcsin(sin_g), s[hit, 0], s[hit, 1])
         rows = idx[hit]
         nb[rows] += 1
         refl[rows] *= rb
@@ -794,17 +974,17 @@ def _images(cr, tr, scale: float = 1.0):
     reach = reach * scale
     zb = bed.depth(cr["x"], cr["y"])
     extra = []
-    for zbound, kind, toward in ((np.zeros(len(key)), 1, cr["t"][:, 2] < 0.0), (zb, 2, cr["t"][:, 2] > 0.0)):
+    zt = bed.surface_depth(cr["x"], cr["y"])
+    for zbound, kind, toward in ((zt, 1, cr["t"][:, 2] < 0.0), (zb, 2, cr["t"][:, 2] > 0.0)):
         near = np.abs(cr["z"] - zbound) < reach
         for sel, sign in ((near & toward, +1), (near & ~toward & (cr["last_kind"] == kind), -1)):
             if not sel.any():
                 continue
             e = {k: v[sel].copy() for k, v in cr.items()}
-            if kind == 1:
-                nrm = np.tile([0.0, 0.0, 1.0], (int(sel.sum()), 1))
-            else:
-                nrm, _ = bed.normal(e["x"], e["y"])      # the bed's tangent plane under the corner
-                if tr.get("mode") == "nx2d":                # N x 2-D: the bed of the ray's own plane
+            if True:
+                # the boundary's tangent plane over / under the corner
+                nrm = bed.surface_normal(e["x"], e["y"])[0] if kind == 1 else bed.normal(e["x"], e["y"])[0]
+                if tr.get("mode") == "nx2d":                # N x 2-D: the boundary of the ray's own plane
                     bb = tr["beta"][e["ray"] % tr["n_beta"]]
                     ev = np.stack([-np.sin(bb), np.cos(bb), np.zeros(len(bb))], axis=1)
                     nrm = nrm - ev * _dot(ev, nrm)[:, None]
@@ -827,11 +1007,11 @@ def _images(cr, tr, scale: float = 1.0):
             name = "ns" if kind == 1 else "nb"
             e[name] = e[name] + sign
             if sign > 0:
+                sin_g = np.clip(np.abs(_dot(cr["t"][sel], nrm)), 0.0, 1.0)
                 if kind == 1:
-                    coef = np.full(int(sel.sum()), -1.0 + 0j)
+                    coef = bed.surface_coefficient(np.arcsin(sin_g))
                 else:
-                    sin_g = np.clip(np.abs(_dot(cr["t"][sel], nrm)), 0.0, 1.0)
-                    coef = np.broadcast_to(np.asarray(tr["bottom"](np.arcsin(sin_g)), dtype=complex), sin_g.shape)
+                    coef = bed.bottom_coefficient(tr["bottom"], np.arcsin(sin_g), cr["x"][sel], cr["y"][sel])
                 e["refl"] = e["refl"] * coef
             else:
                 lc = e["last_coef"]
@@ -1300,7 +1480,8 @@ PATHS3D = ("bellhop3d", "own3d")
 # keys of Bellhop3D's run that `own3d` does not take (refused, so nobody thinks they act)
 BELLHOP3D_ONLY_KEYS = ("n_alpha", "n_beta", "grid_step", "max_file_mb", "timeout", "tl_run_type")
 OWN3D_KEYS = ("own3d_alpha", "own3d_beta", "own3d_step", "own3d_tube", "own3d_caustic_clip", "own3d_crossings",
-              "own3d_ssp_gradient", "own3d_ssp_grid", "own3d_mode", "own3d_construction", "own3d_source_pattern")
+              "own3d_ssp_gradient", "own3d_ssp_grid", "own3d_mode", "own3d_construction", "own3d_source_pattern",
+              "own3d_altimetry", "own3d_surface_reflection", "own3d_bottom_patches")
 
 
 class OwnRays3DProvider(Bellhop3DProvider):
@@ -1319,12 +1500,17 @@ class OwnRays3DProvider(Bellhop3DProvider):
     the profile; Bellhop3D's 'H' option), `own3d_mode` ("3d", default, or "nx2d": every ray kept in the vertical plane
     of its bearing, N x 2-D through the same machinery; `transmission_loss(..., mode=...)` gives either from one
     provider, and so their difference), `own3d_construction` ("triangle", default; "hat" or "gaussian": geometric
-    beams), `own3d_source_pattern` ({angles_deg, levels_db}: a beam pattern in launch declination, Bellhop's `.sbp`)."""
+    beams), `own3d_source_pattern` ({angles_deg, levels_db}: a beam pattern in launch declination, Bellhop's `.sbp`),
+    `own3d_altimetry` (the sea surface's shape: a sim/bathymetry.py description of its depth, positive down),
+    `own3d_surface_reflection` ({grazing_deg, magnitude, phase_deg}: the surface's coefficient, Bellhop's top
+    reflection file), `own3d_bottom_patches` ({x, y, index, bottoms}: a bottom type per (x, y) node, the nearest
+    node's)."""
 
     def __init__(self, env, frequency: float, max_range: float, *, own3d_alpha: int = 241, own3d_beta: int = 241,
                  own3d_step: float | None = None, own3d_tube: str = "fd", own3d_caustic_clip: float = 10.0,
                  own3d_crossings: int = 2, own3d_ssp_gradient=None, own3d_ssp_grid=None, own3d_mode: str = "3d",
-                 own3d_construction: str = "triangle", own3d_source_pattern=None, engine: str | None = None, **kw):
+                 own3d_construction: str = "triangle", own3d_source_pattern=None, own3d_altimetry=None,
+                 own3d_surface_reflection=None, own3d_bottom_patches=None, engine: str | None = None, **kw):
         for key in BELLHOP3D_ONLY_KEYS:
             if key in kw:
                 raise ValueError(f"propagation.{key} is a key of Bellhop3D's run (`paths: bellhop3d`); `paths: own3d` "
@@ -1369,8 +1555,15 @@ class OwnRays3DProvider(Bellhop3DProvider):
         self.program_args = []
         self.bottom_table = BottomTable(env, frequency)
         # refuse now what the tracer does not carry
-        if getattr(env, "ssp_interpolation", "C") != "C" or str(env.surface).lower() != "vacuum":
-            raise OwnRays3DError("paths: own3d: only a c-linear profile and a pressure-release surface are carried")
+        if getattr(env, "ssp_interpolation", "C") not in profile_interpolations() or str(env.surface).lower() != "vacuum":
+            raise OwnRays3DError(f"paths: own3d: profile interpolations {profile_interpolations()} and a pressure-release "
+                                 "surface (or own3d_surface_reflection) are carried")
+        from .bathymetry import make_bathymetry
+        self.own3d_altimetry = None if own3d_altimetry is None else make_bathymetry(own3d_altimetry)
+        self.own3d_surface_reflection = None if own3d_surface_reflection is None else reflection_table(own3d_surface_reflection)
+        if own3d_bottom_patches is not None:
+            _patches(env, frequency, own3d_bottom_patches)                       # refuse a bad table now
+        self.own3d_bottom_patches = own3d_bottom_patches
 
     def _engine_name(self) -> str:
         """'cpp' or 'numpy' (sim/engine.py `resolve`). The C++ engine carries the closed-form beds (plane, seamount,
@@ -1386,6 +1579,9 @@ class OwnRays3DProvider(Bellhop3DProvider):
                 name = "numpy"
             else:
                 why = cpp_support(self.bed, self.bottom_table)
+                if not why and self.own3d_altimetry is not None and self.own3d_altimetry.flat_depth is None \
+                        and getattr(self.own3d_altimetry, "form", None) is None:
+                    why = "this altimetry form (a function or a polar table) is evaluated by the NumPy engine only"
                 if why:
                     if self.engine == "cpp":
                         raise OwnRays3DError(f"own3d on the C++ engine: {why}")
@@ -1409,7 +1605,9 @@ class OwnRays3DProvider(Bellhop3DProvider):
         tr = trace3d(self.env, self.frequency, source, ranges, bathymetry=self.bed, angles=self.angles,
                      n_alpha=self.own3d_alpha, beta_deg=(centre - half, centre + half), n_beta=fan_b,
                      step=self.own3d_step, ssp_gradient=self.own3d_ssp_gradient, bottom=self.bottom_table,
-                     max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode, engine=self._engine_used)
+                     max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode, engine=self._engine_used,
+                     altimetry=self.own3d_altimetry, surface_reflection=self.own3d_surface_reflection,
+                     bottom_patches=self.own3d_bottom_patches)
         arr = arrivals3d(tr, bearings, depths, tube=self.own3d_tube, caustic_clip=self.own3d_caustic_clip,
                          reflection_phase=self.reflection_phase, centre_deg=centre, construction=self.own3d_construction)
         if self.own3d_source_pattern is not None:

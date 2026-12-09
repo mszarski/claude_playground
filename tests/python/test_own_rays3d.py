@@ -631,7 +631,7 @@ def _cpp_or_skip():
         pytest.skip("the C++ engine (sim_own_rays3d_trace) is not built in this module")
 
 
-@pytest.mark.parametrize("case", ["profile_level", "seamount", "grid_gradient", "nx2d_wedge", "ridge"])
+@pytest.mark.parametrize("case", ["profile_level", "seamount", "grid_gradient", "nx2d_wedge", "ridge", "surface_patches"])
 def test_cpp_engine_equals_numpy(case):
     """The C++ engine (libs/sim/src/own_rays3d.cpp, OpenMP over the fan) against the NumPy one, crossing by crossing
     (keyed by ray, range and crossing number): the same crossings, positions, delays, directions, paraxial rays, tube,
@@ -652,6 +652,15 @@ def test_cpp_engine_equals_numpy(case):
         zg = np.array([0.0, 60.0, 210.0])
         c = 1500.0 + 0.004 * xg[:, None, None] - 0.002 * yg[None, :, None] + 0.05 * zg[None, None, :]
         extra = {"ssp_grid": {"x": xg, "y": yg, "z": zg, "c": c}}
+    elif case == "surface_patches":
+        # a swell-like ridge of the surface (its crest 1 m deep, 4 m elsewhere), a surface table, two bottom types
+        bed = seamount(200.0, 60.0, (0.0, 1800.0), 400.0)
+        extra = {"altimetry": ridge(4.0, 3.0, (0.0, 0.0), 0.0, 60.0),
+                 "surface_reflection": {"grazing_deg": [0.0, 30.0, 90.0], "magnitude": [0.9, 0.7, 0.5],
+                                        "phase_deg": [180.0, 170.0, 160.0]},
+                 "bottom_patches": {"x": [-500.0, 500.0], "y": [0.0, 3000.0], "index": [[0, 1], [1, 0]],
+                                    "bottoms": [{"speed": 1550.0, "density": 1.5, "attenuation": 1.0},
+                                                {"speed": 1900.0, "density": 2.0, "attenuation": 0.3}]}}
     elif case == "nx2d_wedge":
         th = math.radians(6.0)
         xs = 200.0 / math.tan(th)
@@ -680,3 +689,120 @@ def test_cpp_engine_equals_numpy(case):
         brg = [80.0, 90.0, 100.0]
     fa, fb = o3.field(o3.arrivals3d(a, brg, [30.0, 120.0]), "C"), o3.field(o3.arrivals3d(b, brg, [30.0, 120.0]), "C")
     assert np.allclose(fa, fb, rtol=1e-8, atol=0.0)
+
+
+# --- a shaped surface, a surface reflection table, bottom types per (x, y) (Bellhop3D's rows, the owner 2026-12-08) ---
+
+def test_tilted_surface_over_a_level_bed_against_the_images():
+    """`altimetry`: a sea surface sloping 6 degrees (a plane, its depth growing to the south) over a level pressure-
+    release bed 200 m deep is the ideal wedge of the image test turned upside down (apex where the surface meets the
+    bed): every image path with up to 4 reflections, at 2 bearings x 2 depths x 2 ranges along the slope, against the
+    images (surface and bed counts swap). Measured (ours): see the wedge test; bounds 1e-6 s, 0.25 dB, 0.5 deg."""
+    th = math.radians(6.0)
+    xa = -200.0 / math.tan(th)              # the apex: the surface reaches the bed's depth there
+    env = bh.OceanEnvironment(depth=200.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    alt = plane(0.0, (-math.tan(th), 0.0), (0.0, 0.0))          # depth of the surface: 0 at x = 0, 200 m at the apex
+    zs = 100.0
+    rr, brg, rd = np.array([1000.0, 2500.0]), np.array([85.0, 95.0]), np.array([60.0, 160.0])
+    tr = o3.trace3d(env, 1000.0, (0.0, 0.0, zs), rr, altimetry=alt, angles=(-60.0, 60.0), n_alpha=121,
+                    beta_deg=(30.0, 150.0), n_beta=121, bottom=lambda g: -np.ones(np.shape(g), complex), max_bounces=40)
+    a3 = o3.arrivals3d(tr, brg, rd)
+    worst, n, miss = np.zeros(3), 0, []
+    for ib, b in enumerate(brg):
+        for iz, zr in enumerate(rd):
+            for ir, R in enumerate(rr):
+                x, y = R * math.cos(math.radians(b)), R * math.sin(math.radians(b))
+                # primed frame: apex at the origin, x' away from it, z' height above the bed
+                xs_p, zs_p, xr_p, zr_p = 0.0 - xa, 200.0 - zs, x - xa, 200.0 - zr
+                if zr_p >= xr_p * math.tan(th) or zr <= float(alt.depth(x, y)):
+                    continue
+                key = (ib, iz, ir)
+                for xi, zi, nb_, ns_ in _wedge_images(xs_p, zs_p, xr_p, zr_p):
+                    if ns_ + nb_ > 4:
+                        continue
+                    d = math.sqrt((xr_p - xi) ** 2 + y ** 2 + (zr_p - zi) ** 2)
+                    m = (a3.n_surface[key] == ns_) & (a3.n_bottom[key] == nb_)
+                    if not m.any():
+                        miss.append((key, ns_, nb_))
+                        continue
+                    j = np.flatnonzero(m)[np.argmin(np.abs(a3.delay[key][m] - d / 1500.0))]
+                    a = a3.amplitude[key][j]
+                    worst = np.maximum(worst, [abs(a3.delay[key][j] - d / 1500.0), abs(20 * math.log10(abs(a) * d)),
+                                               abs(math.degrees(np.angle(a * d * (-1.0) ** (ns_ + nb_))))])
+                    n += 1
+    assert n > 40 and not miss, (n, miss[:5])
+    assert worst[0] < 1e-6 and worst[1] < 0.25 and worst[2] < 0.5, worst
+
+
+def test_surface_reflection_table_and_bottom_patches():
+    """`surface_reflection`: a table of |R| = 0.5, phase 180 deg at every angle scales each arrival of the default run
+    (R = -1) by 0.5^ns exactly (1e-12; no ray is dropped for a small coefficient in either run). `bottom_patches`: every node of type 1 gives the run whose environment's bottom is
+    type 1 (1e-12); split at x = 0 (north of it a hard bottom, south a soft one), each one-bottom-bounce arrival carries
+    the coefficient of the type under its bounce point (the image path's, computed here; measured 0.012 dB, the
+    triangle tube's obliquity error; bound 0.02 dB)."""
+    from gpusonar.sim.propagation import rayleigh_reflection
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5)
+    rr, brg, rd = np.array([700.0, 1500.0]), [0.0, 180.0, 90.0], [30.0, 70.0]
+    # one explicit fan for every run (the refined default fan depends on the environment's bottom speed)
+    kw = dict(n_alpha=np.linspace(-60.0, 60.0, 121), beta_deg=(-100.0, 280.0), n_beta=191, min_coefficient=1e-30)
+    base = o3.arrivals3d(o3.trace3d(env, 1000.0, (0.0, 0.0, 50.0), rr, **kw), brg, rd)
+    tab = o3.arrivals3d(o3.trace3d(env, 1000.0, (0.0, 0.0, 50.0), rr, surface_reflection={
+        "grazing_deg": [0.0, 90.0], "magnitude": [0.5, 0.5], "phase_deg": [180.0, 180.0]}, **kw), brg, rd)
+    for k in base.keys():
+        assert np.allclose(tab.amplitude[k], base.amplitude[k] * 0.5 ** base.n_surface[k], rtol=1e-12, atol=0.0)
+    hard = {"speed": 1900.0, "density": 2.0, "attenuation": 0.3}
+    soft = {"speed": 1550.0, "density": 1.5, "attenuation": 1.0}
+    one = {"x": [-3000.0, 3000.0], "y": [-3000.0, 3000.0], "index": [[1, 1], [1, 1]], "bottoms": [soft, hard]}
+    pat = o3.arrivals3d(o3.trace3d(env, 1000.0, (0.0, 0.0, 50.0), rr, bottom_patches=one, **kw), brg, rd)
+    env_h = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1900.0, bottom_density=2.0, bottom_attenuation=0.3)
+    ref = o3.arrivals3d(o3.trace3d(env_h, 1000.0, (0.0, 0.0, 50.0), rr, **kw), brg, rd)
+    for k in ref.keys():
+        assert np.allclose(pat.amplitude[k], ref.amplitude[k], rtol=1e-12, atol=0.0)
+    split = {"x": [-1.0, 1.0], "y": [-5000.0, 5000.0], "index": [[0, 0], [1, 1]], "bottoms": [soft, hard]}
+    arr = o3.arrivals3d(o3.trace3d(env, 1000.0, (0.0, 0.0, 50.0), rr, bottom_patches=split, **kw), brg, rd)
+    n = 0
+    for (ib, iz, ir) in arr.keys():
+        key = (ib, iz, ir)
+        b = math.radians(brg[ib])
+        r, zr = rr[ir], rd[iz]
+        m = (arr.n_surface[key] == 0) & (arr.n_bottom[key] == 1)
+        if not m.any():
+            continue
+        # the bottom image at 2 D - zs: the bounce at the fraction (D - zs) / (2 D - zs - zr) of the range
+        xb = r * (100.0 - 50.0) / (200.0 - 50.0 - zr) * math.cos(b)
+        d = math.hypot(r, 200.0 - 50.0 - zr)
+        g = math.atan2(200.0 - 50.0 - zr, r)
+        sp = hard if xb > 0.0 else soft
+        rb = complex(rayleigh_reflection(np.array([g]), 1500.0, sp["speed"], sp["density"], sp["attenuation"])[0])
+        a = arr.amplitude[key][np.flatnonzero(m)][0]
+        if abs(math.cos(b)) < 1e-9:
+            continue
+        assert abs(20 * math.log10(abs(a) * d / abs(rb))) < 0.02, (key, abs(a) * d, abs(rb))
+        n += 1
+    assert n >= 6
+
+
+def test_n2_linear_profile_rays_are_parabolas():
+    """`ssp_interpolation: N` (1 / c^2 linear in depth between the knots; Bellhop's 'N', confirmed as an option in the
+    BELLHOP manual; resampled into 0.5 m c-linear layers, ours): with u^2 = 1/c^2 = a + b z, the slowness along x is
+    constant and p_z^2 = u^2 - p_x^2 grows linearly with z, so a ray is a parabola z(x) and its delay is
+    int (a + b z) / p_x dx (ours, closed form in the test). One knot pair, c from 1500 to 1530 m/s over 0 to 2000 m, deep
+    water: every crossing within 0.05 m in depth and 2e-6 s in delay of the closed form (the 0.5 m layers' error)."""
+    env = bh.OceanEnvironment(depth=6000.0, ssp_depth=[0.0, 2000.0, 6000.0], ssp_speed=[1500.0, 1530.0, 1530.0],
+                              bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5, ssp_interpolation="N")
+    zs = 1000.0
+    tr = o3.trace3d(env, 1000.0, (0.0, 0.0, zs), [1000.0, 3000.0], n_alpha=np.array([-3.0, -1.0, 1.0, 3.0]),
+                    n_beta=[0.0], step=20.0)
+    cr = tr["cross"]
+    a, b = 1.0 / 1500.0 ** 2, (1.0 / 1530.0 ** 2 - 1.0 / 1500.0 ** 2) / 2000.0
+    u0 = math.sqrt(a + b * zs)
+    worst = np.zeros(2)
+    for k in range(len(cr["ray"])):
+        al = math.radians([-3.0, -1.0, 1.0, 3.0][cr["ray"][k]])
+        px, pz0 = u0 * math.cos(al), u0 * math.sin(al)
+        x = math.hypot(cr["x"][k], cr["y"][k])
+        # p_z(x) = pz0 + (b / 2 / px) x;  z(x) = zs + (pz0 x + b x^2 / (4 px)) / px
+        z = zs + (pz0 * x + b * x * x / (4.0 * px)) / px
+        tau = (a * x + b * (zs * x + (pz0 * x * x / 2.0 + b * x ** 3 / (12.0 * px)) / px)) / px
+        worst = np.maximum(worst, [abs(z - cr["z"][k]), abs(tau - cr["tau"][k])])
+    assert len(cr["ray"]) == 8 and worst[0] < 0.05 and worst[1] < 2e-6, worst

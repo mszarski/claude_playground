@@ -33,6 +33,15 @@ double interp(const std::vector<double>& xp, const std::vector<double>& fp, doub
   return slope * (x - xp[j]) + fp[j];
 }
 
+double interp_p(const std::vector<double>& xp, const double* fp, double x) {
+  const std::size_t n = xp.size();
+  if (x <= xp[0]) return fp[0];
+  if (x >= xp[n - 1]) return fp[n - 1];
+  const std::size_t j = static_cast<std::size_t>(std::upper_bound(xp.begin(), xp.end(), x) - xp.begin()) - 1;
+  const double slope = (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j]);
+  return slope * (x - xp[j]) + fp[j];
+}
+
 // --- the medium ---------------------------------------------------------------------------------------------------
 
 struct Med {
@@ -243,6 +252,38 @@ struct Tracer {
   const BedEval& bed;
   const std::vector<double>&bt_g, &bt_mag, &bt_phase;
   const Params& prm;
+  const BedEval& top;
+  bool has_top;
+  const Extras& ex;
+
+  std::complex<double> surface_coef(double grazing) const {
+    if (ex.tt_g.empty()) return std::complex<double>(-1.0, 0.0);
+    const double g = std::min(std::max(grazing, 0.0), 0.5 * M_PI);
+    const double mag = interp(ex.tt_g, ex.tt_mag, g), ph = interp(ex.tt_g, ex.tt_phase, g);
+    return std::complex<double>(mag, 0.0) * std::complex<double>(std::cos(ph), std::sin(ph));
+  }
+  std::complex<double> bottom_at(double grazing, double x, double y) const {
+    if (ex.px.empty()) return bottom(grazing);
+    // the nearest node: numpy.rint(numpy.interp(v, a, arange(len(a)))) clipped
+    const auto node = [](const std::vector<double>& a, double v) -> std::size_t {
+      const std::size_t n = a.size();
+      double f;
+      if (v <= a[0]) f = 0.0;
+      else if (v >= a[n - 1]) f = static_cast<double>(n - 1);
+      else {
+        const std::size_t j = static_cast<std::size_t>(std::upper_bound(a.begin(), a.end(), v) - a.begin()) - 1;
+        f = (1.0 / (a[j + 1] - a[j])) * (v - a[j]) + static_cast<double>(j);
+      }
+      f = std::nearbyint(f);
+      return static_cast<std::size_t>(std::min(std::max(f, 0.0), static_cast<double>(n - 1)));
+    };
+    const std::size_t ix = node(ex.px, x + bed.b.sx), iy = node(ex.py, y + bed.b.sy);
+    const std::int64_t type = ex.pindex[ix * ex.py.size() + iy];
+    const std::size_t nn = bt_g.size();
+    const double g = std::min(std::max(grazing, 0.0), 0.5 * M_PI);
+    const double m = interp_p(bt_g, ex.pmag.data() + type * nn, g), p = interp_p(bt_g, ex.pphase.data() + type * nn, g);
+    return std::complex<double>(m, 0.0) * std::complex<double>(std::cos(p), std::sin(p));
+  }
 
   void effective(const State& S, double* g) const {
     if (!med.m.planar) return;
@@ -312,7 +353,7 @@ struct Tracer {
   int clearance(const State& S, std::int64_t j, double* d) const {
     med.faces(S[0], S[1], S[2], j, d);
     const int nf = med.n_faces;
-    d[nf] = S[2];
+    d[nf] = has_top ? S[2] - top.depth(S[0], S[1]) : S[2];
     d[nf + 1] = bed.depth(S[0], S[1]) - S[2];
     return nf + 2;
   }
@@ -329,16 +370,17 @@ struct Tracer {
     const double t[3] = {c * S[3], c * S[4], c * S[5]};
     double d[8];
     const int n = clearance(S, j, d);
-    double gx, gy;
+    double gx, gy, ax_ = 0.0, ay_ = 0.0;
     bed.gradient(S[0], S[1], gx, gy);
+    if (has_top) top.gradient(S[0], S[1], ax_, ay_);
     double reach = std::numeric_limits<double>::infinity();
     for (int r = 0; r < n; ++r) {
       double rate;
       if (r < med.n_faces) rate = -med.sides[r] * t[med.axes[r]];
-      else if (r == med.n_faces) rate = t[2];
+      else if (r == med.n_faces) rate = t[2] - ax_ * t[0] - ay_ * t[1];
       else rate = gx * t[0] + gy * t[1] - t[2];
       double rc = rate < 0.0 ? d[r] / -rate : std::numeric_limits<double>::infinity();
-      if (r == n - 1) rc = std::max(rc, prm.h_bed);
+      if (r == n - 1 || (r == n - 2 && has_top)) rc = std::max(rc, prm.h_bed);
       reach = std::min(reach, rc);
     }
     return std::max(std::min(prm.h_max, reach), 1e-9);
@@ -446,37 +488,32 @@ struct Tracer {
     effective(s, g);
     double t[3] = {c * s[3], c * s[4], c * s[5]};
     const double gu[3] = {-g[0] / (c * c), -g[1] / (c * c), -g[2] / (c * c)};
-    if (edge[nf] && t[2] < 0.0) {
-      const double nrm[3] = {0.0, 0.0, 1.0};
-      transform(s, nrm, [](const double*, bool, double* o) { o[0] = o[1] = o[2] = 0.0; }, gu, nullptr, true);
-      ns += 1;
-      refl *= -1.0;
-      last_kind = 1;
-      last_coef = std::complex<double>(-1.0, 0.0);
-      for (int k = 0; k < 3; ++k) t[k] = c * s[3 + k];
-    }
-    double gxb, gyb;
-    bed.gradient(s[0], s[1], gxb, gyb);
-    const double L = std::sqrt(1.0 + gxb * gxb + gyb * gyb);
-    const double nw[3] = {gxb / L, gyb / L, -1.0 / L};
-    double nuse[3] = {nw[0], nw[1], nw[2]};
-    double Lp = 1.0;
     const double* e = &s[E0];
-    double ev[3] = {e[0], e[1], e[2]};
-    if (med.m.planar) {
-      const double en = dot3(ev, nw);
-      double v[3];
-      for (int k = 0; k < 3; ++k) v[k] = nw[k] - ev[k] * en;
-      Lp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-      for (int k = 0; k < 3; ++k) nuse[k] = v[k] / Lp;
-    }
-    if (edge[nf + 1] && dot3(t, nuse) < 0.0) {
+    const double ev[3] = {e[0], e[1], e[2]};
+    const bool planar = med.m.planar;
+    for (int which = 0; which < 2; ++which) {  // the surface, then the bed
+      const bool has = which == 1 || has_top;
+      const BedEval& bd = which == 0 ? top : bed;
+      const double sg = which == 0 ? -1.0 : 1.0;
+      double gxb = 0.0, gyb = 0.0;
+      if (has) bd.gradient(s[0], s[1], gxb, gyb);
+      const double L = std::sqrt(1.0 + gxb * gxb + gyb * gyb);
+      const double nw[3] = {sg * gxb / L, sg * gyb / L, -sg / L};
+      double nuse[3] = {nw[0], nw[1], nw[2]};
+      double Lp = 1.0;
+      if (planar) {
+        const double en = dot3(ev, nw);
+        double v[3];
+        for (int k = 0; k < 3; ++k) v[k] = nw[k] - ev[k] * en;
+        Lp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        for (int k = 0; k < 3; ++k) nuse[k] = v[k] / Lp;
+      }
+      if (!(edge[nf + which] && dot3(t, nuse) < 0.0)) continue;
       const double sin_g = std::min(std::max(-dot3(t, nuse), 0.0), 1.0);
-      double dxx, dxy, dyy;
-      bed.hessian(s[0], s[1], dxx, dxy, dyy);
-      const bool planar = med.m.planar;
+      double hxx = 0.0, hxy = 0.0, hyy = 0.0;
+      if (has) bd.hessian(s[0], s[1], hxx, hxy, hyy);
       auto dn_of = [&](const double* dxh, bool isb, double* out) {
-        const double dm[3] = {dxx * dxh[0] + dxy * dxh[1], dxy * dxh[0] + dyy * dxh[1], 0.0};
+        const double dm[3] = {sg * (hxx * dxh[0] + hxy * dxh[1]), sg * (hxy * dxh[0] + hyy * dxh[1]), 0.0};
         const double ndm = dot3(nw, dm);
         double dn[3];
         for (int k = 0; k < 3; ++k) dn[k] = (dm[k] - nw[k] * ndm) / L;
@@ -495,12 +532,16 @@ struct Tracer {
         const double ndv = dot3(nuse, dv);
         for (int k = 0; k < 3; ++k) out[k] = (dv[k] - nuse[k] * ndv) / Lp;
       };
-      transform(s, nuse, dn_of, gu, nullptr, true);
-      const std::complex<double> rb = bottom(std::asin(sin_g));
-      nb += 1;
-      refl *= rb;
-      last_kind = 2;
-      last_coef = rb;
+      if (which == 0 && !has_top)
+        transform(s, nuse, [](const double*, bool, double* o) { o[0] = o[1] = o[2] = 0.0; }, gu, nullptr, true);
+      else
+        transform(s, nuse, dn_of, gu, nullptr, true);
+      const double gr = std::asin(sin_g);
+      const std::complex<double> rc = which == 0 ? surface_coef(gr) : bottom_at(gr, s[0], s[1]);
+      if (which == 0) ns += 1; else nb += 1;
+      refl *= rc;
+      last_kind = which == 0 ? 1 : 2;
+      last_coef = rc;
       for (int k = 0; k < 3; ++k) t[k] = c * s[3 + k];
     }
     bool done = edge[nf];
@@ -544,10 +585,12 @@ void Crossings::append(const Crossings& o) {
 
 Crossings trace(const Medium& medium, const Bed& bed_desc, const std::vector<double>& bt_g, const std::vector<double>& bt_mag,
                 const std::vector<double>& bt_phase, const std::vector<double>& alpha, const std::vector<double>& beta,
-                double zs, const std::vector<double>& ranges, const Params& prm) {
+                double zs, const std::vector<double>& ranges, const Params& prm, const Extras& ex) {
   const Med med(medium);
   const BedEval bed(bed_desc);
-  const Tracer tr{med, bed, bt_g, bt_mag, bt_phase, prm};
+  const BedEval topev(ex.top);
+  const bool has_top = ex.has_top;
+  const Tracer tr{med, bed, bt_g, bt_mag, bt_phase, prm, topev, has_top, ex};
   const std::int64_t na = static_cast<std::int64_t>(alpha.size()), nbeta = static_cast<std::int64_t>(beta.size());
   const std::int64_t n = na * nbeta;
   const std::size_t nr = ranges.size();
@@ -642,7 +685,7 @@ Crossings trace(const Medium& medium, const Bed& bed_desc, const std::vector<dou
       tr.events(S, j, ns, nb, refl, last_kind, last_coef);
       const double r = std::hypot(S[0], S[1]);
       bool gone = (r > prm.r_box) || (std::abs(refl) < prm.min_coefficient) || (ns + nb > prm.max_bounces);
-      gone = gone || (S[TAU] > prm.tau_max) || (stuck > 50) || (S[2] < -1.0);
+      gone = gone || (S[TAU] > prm.tau_max) || (stuck > 50) || (S[2] < (has_top ? topev.depth(S[0], S[1]) : 0.0) - 1.0);
       gone = gone || S[2] > bed.depth(S[0], S[1]) + 1.0;
       if (gone) break;
     }
