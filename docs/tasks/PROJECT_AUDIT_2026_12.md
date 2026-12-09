@@ -30,6 +30,28 @@ scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 
 unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
 surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
 Rayleigh surface from a K bottom where they overlap.
+**The fitted shape was high by a systematic +0.2 to +0.7; fixed by `sonar-s9mc` (follow-on).** Cause, tested: the
+texture band reaches rows where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude
+makes a row read as texture s tau + 1 - s (s the bottom's share), which looks less spiky (shape about nu / s^2;
+derivation in `k_clutter_fit.nu_from_log_variance_mixed`, ours). Controlled synthetic (shape 2.5, 6 pings, 3 seeds,
+measured): uncorrected log / moment estimates 2.61 / 2.58 at s 1, 3.06 / 2.87 at 0.95, 3.56 / 3.21 at 0.9, 4.78 / 4.10 at
+0.8 (nu / s^2: 2.77, 3.09, 3.91); with the row shares 2.61-2.65. The hidden-K scene, seeds 99, 1, 2, 3, 4 (measured):
+
+| band (share >=) | uncorrected | corrected with each row's share | band |
+| --- | --- | --- | --- |
+| 0.8 | 2.96, 3.20, 3.03, 2.87, 2.73 (mean 2.96) | 2.53, 2.73, 2.58, 2.43, 2.30 (mean 2.51) | 72-200 m |
+| 0.9 | 2.81, 3.06, 2.87, 2.78, 2.58 (mean 2.82) | 2.52, 2.75, 2.57, 2.48, 2.29 (mean 2.52) | 74-178 m |
+| 0.95 | 2.71, 2.93, 2.80, 2.72, 2.51 (mean 2.73) | 2.51, 2.72, 2.59, 2.52, 2.31 (mean 2.53) | 78-160 m |
+
+(truth 2.5). `tools/run_box_calibration.py` now passes each row's fitted share to the texture fit (`row_share`): the
+summary's `k_shape` is the corrected value and `k_shape_uncorrected` the old one. The 95 % interval is a block
+bootstrap over tiles four texture correlation lengths wide, all pings together (before: over pings and bearing blocks,
+which treated pings sharing one texture as independent; seed 99: 2.62-3.47 around 2.96). `test_hidden_k_texture_comes_back`
+runs all five seeds and asks for the interval to cover 2.5 and the shape within 0.5 of it (tightened from [1.8, 3.5]);
+a Rayleigh log is still reported as Rayleigh. **Worse:** the larger median correction that follows the lower shape
+moves the bottom from +4.43 to +4.63 dB (uncorrected shape) to +4.57 to +4.80 dB (seeds 99, 1, 2, 3, 4: 4.73, 4.57,
+4.74, 4.75, 4.80; truth 4.5), still inside the 0.6 dB bound; intervals 2.23-2.93, 2.42-3.04, 2.39-2.84, 2.26-2.60,
+2.11-2.59 all cover 2.5.
 
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
