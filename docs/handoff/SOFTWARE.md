@@ -704,7 +704,12 @@ D-31).
 Not implemented: along-track surge estimation (the paper's reference [9]; `sonar-7k2`).
 
 FLS: `recon.fan_image` (`recon/fls.py`); what "resolution within 10 % of theory" is measured
-against is D-26. SAS with known navigation: `recon.sas_image`, D-29. Batch chain stages
+against is D-26. SAS with known navigation: `recon.sas_image`, D-29. Since `sonar-v6rn` it applies the along-track
+ambiguity weight by default (`ambiguity_suppression: weight`, level -20 dB; `none` is the image before, bit for bit):
+`ambiguity_weight` in `backproject_kernel.hpp`, applied per ping and pixel on host, CUDA and Metal
+(`backproject_metal.metal` mirrors it); it lowers the receive array's grating-lobe copies about 5 dB and widens the
+along-track main lobe to about 1.1 x D/2; an array whose predicted main lobe would exceed 1.2 x D/2 (`sas_auv`) is
+left as it was (`docs/tasks/SAS_IMAGE_QUALITY.md` section 9). Batch chain stages
 (`pipeline._stage`): `prepare`, `calibrate`, `tvg`, `whiten`, `median_tvg`, `motion`,
 `sas_image`, `fan_image`, `volume`, `drc`. A step passes on only the keys it is given; the
 default of every other parameter is the default of the function it calls.
