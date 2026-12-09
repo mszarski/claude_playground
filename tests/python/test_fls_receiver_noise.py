@@ -77,6 +77,8 @@ def test_each_fls_scene_has_the_noise_of_its_sonar_kind(fls_rows):
         rx = cfg["receiver"]
         calibrated = sonar.source_level_db_rms is not None and sonar.config["receive"].get("sensitivity_db") is not None
         base_sonar = cfg["sonar"].removesuffix("_cross")
+        if not (base_sonar in POOL_LEVELS):           # every sea FLS scene takes its sonar's self-noise (sonar-lhd7)
+            assert rx.get("self_noise") is True and sonar.config["receive"].get("self_noise"), name
         if name in LEFT_SILENT:
             assert not rx.get("noise_rms") and not rx.get("ambient_noise"), name
         elif name in KEPT_WHITE:
