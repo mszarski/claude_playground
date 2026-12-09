@@ -1,4 +1,9 @@
 # Stage 5b SAS: one projector and an along-track receive array on an AUV.
+# GENERIC ARRAY FOR UNIT TESTS ONLY, NOT THE OWNER'S SONAR (sonar-v6rn, 2026-12-09): no shipped scenario uses it since
+# its eight scenes and three twins took the MINSAS 120 model (configs/sonars/sas_minsas120.yaml; the owner: "Model a
+# kraken minsas120"). Kept for the tests that load it by name. Its element, pitch and projector are all 4 cm, so its
+# phase centres are D/2 apart and its along-track copies stand at about -16 dB (docs/tasks/SAS_IMAGE_QUALITY.md
+# section 14).
 name: sas_auv
 mode: sas
 nominal_sound_speed: 1500.0

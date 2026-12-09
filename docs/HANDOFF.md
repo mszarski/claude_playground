@@ -90,6 +90,13 @@ Set by the owner since (each is in `docs/DECISIONS.md`):
   no single-ping range rate, range-Doppler coupling `f_stop T / B = 6 m` per m/s corrected from ownship nav +
   fitted track velocity by default (`range_doppler: full`). The scenes and tests made for the 1 s linear sweep
   (the three elevation scenes, the bank's scene `flank_12km_large_submerged`, the 0.1 s builds) state it.
+- **SAS sonar and ghosts (`sonar-v6rn`, the owner 2026-12-08 and 2026-12-09):** the SAS reconstruction applies the
+  along-track ambiguity weight by default (`ambiguity_suppression: weight`, level -20 dB, guard `max_widening: 1.2`;
+  "use ambiguity suppression"); the adaptive blend stays opt-in and the remaining ghosts stay in ("keep it opt-in,
+  leave ghosts in"); the eight scenes that used the generic 200 kHz 4 cm array `sas_auv` (and their three twins) use
+  the MINSAS 120 model `sas_minsas120` since 2026-12-09 ("Model a kraken minsas120"; "scenes moving is fine - make
+  them render as minsas120"). `configs/sonars/sas_auv.yaml` stays as a generic array for unit tests only, not the
+  owner's sonar (`docs/tasks/SAS_IMAGE_QUALITY.md` sections 12, 14, 15).
 - **Left opt-in on purpose** (each measured better on some scenes and worse on others):
   the per-axis outlier test `classify.outlier_alpha` (D-159), the classification rules from
   detections (D-152), planar-wall and short-delay bed multipath ghost classification (`classify.multipath.walls`, `bed_static`, `D-292`), the sub-grid Flank bearing (D-176), merging FLS detections before tracking (D-135), a board clock's
