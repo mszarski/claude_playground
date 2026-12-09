@@ -48,7 +48,10 @@ summary's `k_shape` is the corrected value and `k_shape_uncorrected` the old one
 bootstrap over tiles four texture correlation lengths wide, all pings together (before: over pings and bearing blocks,
 which treated pings sharing one texture as independent; seed 99: 2.62-3.47 around 2.96). `test_hidden_k_texture_comes_back`
 runs all five seeds and asks for the interval to cover 2.5 and the shape within 0.5 of it (tightened from [1.8, 3.5]);
-a Rayleigh log is still reported as Rayleigh.
+a Rayleigh log is still reported as Rayleigh. **Worse:** the larger median correction that follows the lower shape
+moves the bottom from +4.43 to +4.63 dB (uncorrected shape) to +4.57 to +4.80 dB (seeds 99, 1, 2, 3, 4: 4.73, 4.57,
+4.74, 4.75, 4.80; truth 4.5), still inside the 0.6 dB bound; intervals 2.23-2.93, 2.42-3.04, 2.39-2.84, 2.26-2.60,
+2.11-2.59 all cover 2.5.
 
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
