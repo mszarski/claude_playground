@@ -40,6 +40,12 @@ receive:
   # F/eta over the thermal floor: a low-noise preamplifier (F 3 dB) and a broadband receive efficiency of 10 %; range
   # F/eta 3 to 23 dB (F 1-6 dB, eta 0.03-0.5). No open data sheet gave a 100 kHz-1 MHz figure; Mellen's own worked
   # example is eta = 1 % (20 dB). Used only where a scenario sets receiver.self_noise.
+  # Checked 2026-12-09 (sonar-v6ax; docs/tasks/SAS_IMAGE_QUALITY.md section 14): NOT supported by Butler (2018,
+  # NUWC-NPT TD 12,289, p. 25) or Chen et al. (2019, MATEC Web Conf. 283, 05004, Eq. (2)): their hydrophone-plus-
+  # preamplifier equivalent noise pressure is flat in frequency (voltage noise over sensitivity), not thermal-shaped;
+  # a "typical" 20 nV/sqrt(Hz) over our design -190 dB is 36 dB re 1 uPa^2/Hz, +9.4 dB over thermal at 120 kHz
+  # against this figure's +12.8 dB (ours). Neither source reaches this band or prints an efficiency: F and eta stay
+  # `ours, unconfirmed`; Mellen's factor itself is `confirmed`. Not changed (owner's decision).
   self_noise: {noise_figure_db: 3.0, efficiency: 0.1}
   gain_db: 20.0
   window: {range: [5.0, 300.0]}

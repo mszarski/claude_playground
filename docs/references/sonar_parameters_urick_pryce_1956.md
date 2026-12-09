@@ -40,6 +40,23 @@ layer (an OCR layer of poor quality) on that basis. Issue `sonar-h5es`.
   than more principles (pp. 7-8).
 - Table I lists the sonar parameters by passive and active use; no values (p. 2).
 
+## 1a. Background noise, added on a second reading (`sonar-v6ax`, 2026-12-09)
+
+The owner supplied the same file again (byte-identical to the first copy); the cover is the one above. What the first
+note left out, on noise (`confirmed`, pp. 5-6, Fig. 4):
+
+- Fig. 4 ("Types of background noise", p. 5) lists thermal noise among the AMBIENT noises (with sea-surface,
+  biological, man-made, rain, breakers, turbulence, terrestrial and hydrostatic noise) and "circuit noise" among the
+  SELF noises (with machinery and vibration, propeller, hydrodynamic, miscellaneous and crew activity).
+- Self-noise (pp. 5-6): known "piecemeal", mostly as by-products of field trials; prediction is possible only for
+  conventional transducers and mountings; a clean undamaged dome is required; "rush noise" of hydrodynamic origin is the
+  principal source at high speed in deep water. Ship platform noise only: no electronic or hydrophone self-noise level,
+  no frequency above the wartime bands, no number.
+- Ambient noise (p. 5): the deep-water mean level is "reasonably well established" (Knudsen curves); shallow-water and
+  harbour levels cannot be predicted in advance.
+
+Nothing here bears on the receiver self-noise option's figure (`docs/tasks/SAS_IMAGE_QUALITY.md` section 14).
+
 ## 2. What [UP56] does not give
 
 - No target strength against aspect or frequency, no mine, wreck or hull value except the submarine spread above.

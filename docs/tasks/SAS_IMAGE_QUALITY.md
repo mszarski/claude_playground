@@ -765,3 +765,115 @@ kHz, lies at about -10 to +5 dB (read from figure) between our rigid mesh's free
 phase); Kim et al.'s nine 5 mm rods (-23 to -10 dB at ka 0.6-2.7) are outside physical optics. Urick and Pryce (1956)
 report submarine beam-aspect values of 12 to 37 dB re 1 yd and no surface-ship data since the war, consistent with
 Urick's "highly uncertain". No document disagrees with Urick's tables in the repository.
+
+## 14. Receiver self-noise and diffuse strength against four more documents (sonar-v6ax)
+
+Sources (owner's copies of 2026-12-09, reading notes in `docs/references/`): Butler (2018), NUWC-NPT TD 12,289,
+transducers, hydrophones, preamplifiers and self-noise, approved for public release (`transducers_butler_2018.md`);
+Chen et al. (2019), MATEC Web of Conferences 283, 05004, hydrophone-plus-preamplifier self-noise, CC BY
+(`hydrophone_self_noise_chen_2019.md`); Olson, Lyons and Saebo (2016), arXiv:1601.06078, rock outcrop scattering at
+100 kHz (`rock_outcrop_scattering_olson_2016.md`); Haghighat et al. (2016), forward-scan image segmentation
+(`fls_image_segmentation_haghighat_2016.md`). Urick and Pryce (1956) came again, byte-identical; its noise passage was
+added to `sonar_parameters_urick_pryce_1956.md` (qualitative, nothing for these questions). None is the
+distribution-limited report named in `docs/REFERENCES.md` (Olson et al. cite it; it was not opened). Every comparison
+number below is `ours`. No value, default, scene or code moved.
+
+What the sources do not support, worst first:
+
+1. **The self-noise figure's frequency shape is not the sources'.** The tree adds thermal x (F/eta - 1), +12.8 dB over
+   Mellen's floor at every band, so it rises 20 dB a decade. Butler (p. 25) and Chen et al. (Eq. (2)) refer a
+   hydrophone's and preamplifier's noise to the water through the sensitivity: below resonance, with a flat
+   sensitivity and a preamplifier voltage noise flat above a few kHz (Butler Fig. 33, Chen Figs. 5-6), the equivalent
+   noise pressure is FLAT. Neither source has data above about 200 kHz (Butler's smallest sphere) or 100 kHz (Chen,
+   and Butler's self-noise curve), and neither prints a receive efficiency, so neither can set F/eta for our bands.
+2. **With our own design sensitivity the sources put self-noise far under the tree's above 120 kHz.** Butler's formula
+   with `receive.sensitivity_db: -190.0` (ours, design) and his "typical" 20 nV/sqrt(Hz) preamplifier gives 36 dB re
+   1 uPa^2/Hz; 7 nV/sqrt(Hz) (his H56 above 10 kHz, read from figure) 27 dB; 2 nV/sqrt(Hz) ("as low as") 16 dB; an
+   insensitive element (F42C on 30 m of cable, -206 dB, p. 23) with 20 nV 52 dB. Self-noise over thermal, against the
+   tree's +12.8 dB:
+
+   | band | thermal (dB re 1 uPa^2/Hz) | 2 nV, -190 dB | 20 nV, -190 dB | 20 nV, -206 dB | tree (F 3 dB, eta 0.1) | tree minus the 20 nV, -190 dB case |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 120 kHz (`fls_120k`) | 26.6 | -10.6 | +9.4 | +25.4 | +12.8 | +3.4 |
+   | 170 kHz (`fls_170k`) | 29.6 | -13.6 | +6.4 | +22.4 | +12.8 | +6.4 |
+   | 300 kHz (`fls_300k`) | 34.5 | -18.5 | +1.5 | +17.5 | +12.8 | +11.3 |
+   | 330 kHz (`fls_330k`, `sas_minsas120`) | 35.4 | -19.4 | +0.6 | +16.6 | +12.8 | +12.2 |
+   | 400 kHz (`fls_400k`) | 37.0 | -21.0 | -1.0 | +15.0 | +12.8 | +13.8 |
+   | 600 kHz (`sas_uhf_600k`) | 40.6 | -24.6 | -4.6 | +11.4 | +12.8 | +17.4 |
+   | 750 kHz (`fls_750k`) | 42.5 | -26.5 | -6.5 | +9.5 | +12.8 | +19.3 |
+   | 2.72 MHz (`sas_rail`) | 53.7 | -37.7 | -17.7 | -1.7 | +12.8 | +30.5 |
+
+   Verdict per band (ours): 13 dB is **not supported and too high** for a -190 dB element with any preamplifier the
+   sources name: by 3 dB at 120 kHz, 6 at 170, 11-14 at 300-400, 17-19 at 600-750 kHz and 30 dB on the rail (20 nV
+   case; 23 to 50 dB with 2 nV). It would be **too low** at 120 to 600 kHz only for an element 16 dB less sensitive
+   than our design (-206 dB). The sources cannot fix which: our element sensitivity, capacitance and preamplifier are
+   design values or unknown (`docs/handoff/HARDWARE.md` item 8). The hydrophone's own dielectric-loss noise (Butler
+   p. 24, tan delta 0.006-0.01, 100 pF to 1 nF) is 14 dB or more under the thermal floor at every band: negligible.
+   Near resonance Butler's H56 reaches the thermal floor (F/eta about 0.3 dB near 65 kHz, 3.8 dB at 30 kHz, 13 dB at
+   10 kHz, from Fig. 34): the 13 dB of the sonar files is what that hydrophone shows a decade below its resonance.
+3. **No diffuse strength of a man-made surface, again.** Olson et al. measured rock: glacially abraded (smooth, rms
+   2.0-2.1 mm at the 1 m scale, 13.1 mm at 2 m, slope 0.32-0.37; spectrum phi_2 4.847e-8, gamma_2 2.73) at -33 to -26
+   dB at 20 degrees, not Lambertian, agreeing with the small-slope model; glacially plucked (rms 45.6 mm, slope 5.2;
+   phi_2 6.083e-3, gamma_2 4.36) at -30 to -20 dB at 20 degrees, Lambert fits mu -19.0 / -17.4 / -13.7 / -12.3 dB, where
+   perturbation theory (+8 dB) and the small-slope model (+19 dB) overpredict. All at 100 kHz, 7 to 50 degrees, with a
+   model-based calibration (+2/-4 dB). The mesh layer's monostatic strength mu + 20 log10 sin(theta) is their Lambert
+   law, so mu compares directly; a strength S at grazing theta is mu_eq = S - 20 log10 sin(theta) (+9.3 dB at 20 deg).
+   Abraded: mu_eq -23.7 to -16.7 dB at 20 deg (read from figure: -20 to -13 at 10 deg, -25 to -19 at 30 deg); plucked
+   fits -19.0 to -12.3 dB.
+   Verdict: `corroded_steel` and `concrete` at -20 dB lie **inside** the rock bracket, at the rough end of the smooth
+   rock and 1 to 7 dB under the rough rock's fits; `smooth_casing` at -25 dB lies **below all rock** (1.3 dB under the
+   smoothest at 20 degrees, 5 to 12 dB under the plucked fits), consistent with a smoother surface but not supported by
+   any measurement. The bracket holds for 7 to 50 degrees grazing at 100 kHz only. It cannot say anything about steel
+   (denser and stiffer: the paper finds the level below the critical angle "more sensitive to the density contrast",
+   p. 12, but no steel case), thin elastic plates, rust scale, concretion or fouling roughness, or frequency (one band;
+   first-order k^(4 - gamma_2) scaling would add 6.6 dB at 330 kHz for the abraded rock but kh is then about 2.8, outside
+   the regime the paper trusts).
+4. **FLS image statistics and shadows: qualitative only.** Haghighat et al. print no sonar, frequency or level; they
+   find lognormal speckle in DISPLAYED forward-scan images (after normalisation and two-frame log averaging), where our
+   synthesis is Rayleigh/K by construction, and show surface multipath streaks inside shadows in shallow water. No
+   shadow contrast or depth; nothing adopted. Their multipath statement agrees with section 8, item 2.
+
+**For the owner: before -> after, if the self-noise were taken from these sources** (not done; the sources do not fix
+the number). Proposal A: the flat form the code already has, `receive.self_noise: {level_db: 36.0}` (Butler p. 25's
+20 nV/sqrt(Hz) "typical" preamplifier over our -190 dB design sensitivity) on the calibrated sonars (`fls_120k`,
+`fls_170k`, `fls_330k`, `fls_330k_3d`, `fls_400k`, `sas_minsas120`, `sas_uhf_600k`), and the same 36 dB with their
+`reference_source_level_db` on the uncalibrated ones. Self-noise level and total noise (Wenz at 5 m/s plus self-noise),
+dB re 1 uPa^2/Hz, ours:
+
+| band | self-noise now -> A | total now -> A | total change |
+| --- | --- | --- | --- |
+| 120 kHz | 39.4 -> 36.0 | 39.7 -> 36.8 | -3.0 |
+| 170 kHz | 42.4 -> 36.0 | 42.7 -> 37.0 | -5.6 |
+| 200 kHz (`sas_auv`) | 43.8 -> 36.0 | 44.1 -> 37.3 | -6.8 |
+| 300 kHz | 47.3 -> 36.0 | 47.6 -> 38.4 | -9.2 |
+| 330 kHz | 48.2 -> 36.0 | 48.4 -> 38.7 | -9.7 |
+| 400 kHz | 49.8 -> 36.0 | 50.1 -> 39.6 | -10.5 |
+| 600 kHz | 53.4 -> 36.0 | 53.6 -> 41.9 | -11.7 |
+| 750 kHz | 55.3 -> 36.0 | 55.5 -> 43.4 | -12.1 |
+| 2.72 MHz | 66.5 -> 36.0 | 66.7 -> 53.8 | -12.9 |
+
+Expected effect on shadows (ours, an estimate from the measured with/without numbers, assuming noise-limited shadows
+before and after; not run): the shadows go back most of the way to their Wenz-only depth. MinSAS (section 11): image
+noise floor -15.8 -> about -25.5 dB re the bed mean, the box shadow -15.1 -> about -21.7 dB (now sidelobe-limited again,
+-24.0 dB without self-noise); `sas_auv` floor -34.5 -> about -41 dB (its shadows were sidelobe-limited and stay so);
+the rail's objects over the image median back up by most of the 7.7 dB they lost. FLS darkest 2 % re the image median
+(`docs/tasks/VISUAL_REVIEW.md` item 6; without self-noise -> now -> A): `fls_330k_mesh_shipwreck` -32.7 -> -20.7 ->
+about -29.4; `fls_400k_mesh_shipwreck` -34.7 -> -23.1 -> about -32.2; `fls_120k_mesh_shipwreck` -38.8 -> -28.9 -> about
+-30.9; `fls_750k_mesh_harbour_hull` -22.4 -> -11.4 -> about -21.5; `harbour_fls_750k` -16.3 -> -6.4 -> about -15.4. So A
+would undo most of the owner's "dont keep shadows dark" at 300 kHz and above, which is the direct consequence of the
+sources' lower noise for a -190 dB element: the shadows of real sonars at these bands would then be filled by
+multipath, volume and reverberation rather than by the receiver (section 8, item 2). The six FLS scenes left without
+self-noise (a detection got worse) would see 3 to 10 dB less noise than they were tested with; whether they could then
+take it is untested. Proposal B (keep 13 dB as a deliberately pessimistic general figure, now stated as not supported
+by these sources) leaves everything as it is. This package recommends B until the owner names hardware, and if a
+source-shaped figure is wanted, A with the element's real sensitivity in place of -190 dB (each 1 dB less sensitive is
+1 dB more noise).
+
+**Diffuse placeholders:** no change proposed. If the owner wanted `corroded_steel` and `concrete` set to the rough rock's
+middle (-16 dB, the plucked fits' centre and the `rock` seabed row's mu), the diffuse-only target strengths of section 9
+would rise by 4.0 dB (hulls -1.3 to -4.7 -> +2.7 to -0.7 dB re 1 m), the fouled-hull in-scene level of section 13 (the
+diffuse layer alone) -2.8 to -5.6 -> +1.2 to -1.6 dB, and the hulls' total in-scene level (section 7) by under 0.1 dB
+on the three FLS wrecks (16 to 18 dB, carried by specular facets and SBR), about +1.4 dB on the SAS pair's hull (3.0
+dB, about half of it diffuse by section 13) and about +2.0 dB on the harbour hull (3.4 dB, of which 1.2 dB specular)
+(ours, estimate from those tables, power sums). Not proposed: rock is not steel, and -20 dB already sits
+in the rock bracket. `smooth_casing` (-25 dB) has no source either way.
