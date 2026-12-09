@@ -12395,5 +12395,1471 @@
     }
    ]
   }
+ },
+ "woa_wind_row1_38e195c": {
+  "bellhop": true,
+  "eigenray_cases_run": true,
+  "surface": "site wind (--wind)",
+  "ship": "five points of +18 dB over 120 m at 4 m depth, crossing at 6 m/s (the flank_12km scenario's)",
+  "cases": {
+   "flank_12km_woa_boston_mass_bay_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 575.4,
+     "chain_seconds_per_ping": 0.10600136650009517,
+     "per_ping": [
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 18.58277812,
+       "on_bearing_range_error_m": 230.10231825509618
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 19.63442628,
+       "on_bearing_range_error_m": 230.97290056332895
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 20.8182534,
+       "on_bearing_range_error_m": 233.27995898158588
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 22.0853363,
+       "on_bearing_range_error_m": 235.47128850593253
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 22.91917567,
+       "on_bearing_range_error_m": 236.57244396340138
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 21.08075665,
+       "on_bearing_range_error_m": 237.7794656795195
+      }
+     ],
+     "pings_detected": 0,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 20.949505025,
+     "median_on_bearing_range_error_m": 234.3756237437592,
+     "median_snr_db": null,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_boston_mass_bay_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 1869.9,
+     "chain_seconds_per_ping": 0.10631830400006947,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 28.90864626,
+       "detections": 1,
+       "range_error_m": -5.125861744903887,
+       "bearing_error_deg": -0.2454503854001815,
+       "first_range_error_m": -1.9215132909066597,
+       "extent_m": 108,
+       "on_bearing_snr_db": 28.90864626,
+       "on_bearing_range_error_m": -5.125861744903887
+      },
+      {
+       "detected": true,
+       "snr_db": 31.68040254,
+       "detections": 1,
+       "range_error_m": -3.260239436671327,
+       "bearing_error_deg": -0.254636046458419,
+       "first_range_error_m": -1.6587638420242001,
+       "extent_m": 106,
+       "on_bearing_snr_db": 31.68040254,
+       "on_bearing_range_error_m": -3.260239436671327
+      },
+      {
+       "detected": true,
+       "snr_db": 30.76950954,
+       "detections": 1,
+       "range_error_m": -1.4473310184130241,
+       "bearing_error_deg": -0.3052188110202936,
+       "first_range_error_m": 0.7544871970076201,
+       "extent_m": 104,
+       "on_bearing_snr_db": 30.76950954,
+       "on_bearing_range_error_m": -1.4473310184130241
+      },
+      {
+       "detected": true,
+       "snr_db": 31.91641197,
+       "detections": 1,
+       "range_error_m": -0.5218414940682123,
+       "bearing_error_deg": -0.2587014953303908,
+       "first_range_error_m": 1.3152753808062698,
+       "extent_m": 104,
+       "on_bearing_snr_db": 31.91641197,
+       "on_bearing_range_error_m": -0.5218414940682123
+      },
+      {
+       "detected": true,
+       "snr_db": 29.9892364,
+       "detections": 1,
+       "range_error_m": 1.8151939634008158,
+       "bearing_error_deg": -0.27788825255237826,
+       "first_range_error_m": 2.021488686732482,
+       "extent_m": 104,
+       "on_bearing_snr_db": 29.9892364,
+       "on_bearing_range_error_m": 1.8151939634008158
+      },
+      {
+       "detected": true,
+       "snr_db": 30.24256613,
+       "detections": 1,
+       "range_error_m": 2.796805679519821,
+       "bearing_error_deg": -0.29689715563702024,
+       "first_range_error_m": 2.8718723962410877,
+       "extent_m": 106,
+       "on_bearing_snr_db": 30.24256613,
+       "on_bearing_range_error_m": 2.796805679519821
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 30.506037835,
+     "median_on_bearing_range_error_m": -0.9845862562406182,
+     "median_snr_db": 30.506037835,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.082054174,
+       "vx": -6.081870912,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.08205417464933618,
+      "heading_error_deg": -0.4447854366630722,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 0,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_sydney_shelf_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 620.4,
+     "chain_seconds_per_ping": 0.09832061299994166,
+     "per_ping": [
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 20.85999036,
+       "on_bearing_range_error_m": 49.84826825509481
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 19.65910163,
+       "on_bearing_range_error_m": 51.86056056332927
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 22.10807159,
+       "on_bearing_range_error_m": 53.621038981586025
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 21.43412608,
+       "on_bearing_range_error_m": 55.81954850593138
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 22.39488617,
+       "on_bearing_range_error_m": 44.62473396340101
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 21.44777999,
+       "on_bearing_range_error_m": 46.35666567952103
+      }
+     ],
+     "pings_detected": 0,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 21.440953035,
+     "median_on_bearing_range_error_m": 50.85441440921204,
+     "median_snr_db": null,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_sydney_shelf_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 661.3,
+     "chain_seconds_per_ping": 0.10691117999976996,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 27.96854347,
+       "detections": 1,
+       "range_error_m": -1.1534417449038301,
+       "bearing_error_deg": -0.24884116740018136,
+       "first_range_error_m": 2.0784867090933403,
+       "extent_m": 100,
+       "on_bearing_snr_db": 27.96854347,
+       "on_bearing_range_error_m": -1.1534417449038301
+      },
+      {
+       "detected": true,
+       "snr_db": 29.290241,
+       "detections": 1,
+       "range_error_m": 0.4925305633278185,
+       "bearing_error_deg": -0.2344473334584194,
+       "first_range_error_m": 2.3412361579758,
+       "extent_m": 108,
+       "on_bearing_snr_db": 29.290241,
+       "on_bearing_range_error_m": 0.4925305633278185
+      },
+      {
+       "detected": true,
+       "snr_db": 28.87335346,
+       "detections": 1,
+       "range_error_m": 3.037668981585739,
+       "bearing_error_deg": -0.24451560202029343,
+       "first_range_error_m": 4.75448719700762,
+       "extent_m": 102,
+       "on_bearing_snr_db": 28.87335346,
+       "on_bearing_range_error_m": 3.037668981585739
+      },
+      {
+       "detected": true,
+       "snr_db": 30.57820663,
+       "detections": 1,
+       "range_error_m": 4.223248505932133,
+       "bearing_error_deg": -0.2899457943303907,
+       "first_range_error_m": 5.31527538080627,
+       "extent_m": 114,
+       "on_bearing_snr_db": 30.57820663,
+       "on_bearing_range_error_m": 4.223248505932133
+      },
+      {
+       "detected": true,
+       "snr_db": 31.29414704,
+       "detections": 1,
+       "range_error_m": 5.814073963400006,
+       "bearing_error_deg": -0.2849986254523783,
+       "first_range_error_m": 6.021488686732482,
+       "extent_m": 114,
+       "on_bearing_snr_db": 31.29414704,
+       "on_bearing_range_error_m": 5.814073963400006
+      },
+      {
+       "detected": true,
+       "snr_db": 29.6373602,
+       "detections": 1,
+       "range_error_m": 7.046775679520579,
+       "bearing_error_deg": -0.2970592464170202,
+       "first_range_error_m": 6.871872396241088,
+       "extent_m": 118,
+       "on_bearing_snr_db": 29.6373602,
+       "on_bearing_range_error_m": 7.046775679520579
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 29.4638006,
+     "median_on_bearing_range_error_m": 3.630458743758936,
+     "median_snr_db": 29.4638006,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.131959621,
+       "vx": -6.131736649,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.13195962056707078,
+      "heading_error_deg": -0.4886119070475288,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 0,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_giuk_denmark_strait_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 72.3,
+     "chain_seconds_per_ping": 0.10382870499961427,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 16.99295424,
+       "detections": 2,
+       "range_error_m": 4.083898255095846,
+       "bearing_error_deg": -0.3226412824001814,
+       "first_range_error_m": 6.07848670909334,
+       "extent_m": 156,
+       "on_bearing_snr_db": 16.99295424,
+       "on_bearing_range_error_m": 4.083898255095846
+      },
+      {
+       "detected": true,
+       "snr_db": 18.0502086,
+       "detections": 2,
+       "range_error_m": 11.297540563327857,
+       "bearing_error_deg": 0.031815145541580936,
+       "first_range_error_m": 14.3412361579758,
+       "extent_m": 146,
+       "on_bearing_snr_db": 18.0502086,
+       "on_bearing_range_error_m": 11.297540563327857
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 16.64940338,
+       "on_bearing_range_error_m": 52.79135898158711
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 20.15837212,
+       "on_bearing_range_error_m": 31.724578505933096
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 19.89612158,
+       "on_bearing_range_error_m": 34.076713963400834
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 2,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 16.70286872,
+       "on_bearing_range_error_m": 135.9712056795197
+      }
+     ],
+     "pings_detected": 2,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 17.52158142,
+     "median_on_bearing_range_error_m": 32.900646234666965,
+     "median_snr_db": 17.52158142,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_giuk_denmark_strait_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 762.9,
+     "chain_seconds_per_ping": 0.1053022605001388,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 28.6331705,
+       "detections": 2,
+       "range_error_m": -9.65355174490469,
+       "bearing_error_deg": -0.28328789340018146,
+       "first_range_error_m": -5.92151329090666,
+       "extent_m": 50,
+       "on_bearing_snr_db": 28.6331705,
+       "on_bearing_range_error_m": -9.65355174490469
+      },
+      {
+       "detected": true,
+       "snr_db": 27.98709935,
+       "detections": 2,
+       "range_error_m": -6.257119436671928,
+       "bearing_error_deg": -0.220378920458419,
+       "first_range_error_m": -3.6587638420242,
+       "extent_m": 120,
+       "on_bearing_snr_db": 27.98709935,
+       "on_bearing_range_error_m": -6.257119436671928
+      },
+      {
+       "detected": true,
+       "snr_db": 28.41532001,
+       "detections": 2,
+       "range_error_m": -3.202421018413588,
+       "bearing_error_deg": -0.17341402902029346,
+       "first_range_error_m": -1.2455128029923799,
+       "extent_m": 118,
+       "on_bearing_snr_db": 28.41532001,
+       "on_bearing_range_error_m": -3.202421018413588
+      },
+      {
+       "detected": true,
+       "snr_db": 30.90688932,
+       "detections": 2,
+       "range_error_m": -5.260971494068144,
+       "bearing_error_deg": -0.18946008833039074,
+       "first_range_error_m": -4.68472461919373,
+       "extent_m": 122,
+       "on_bearing_snr_db": 30.90688932,
+       "on_bearing_range_error_m": -5.260971494068144
+      },
+      {
+       "detected": true,
+       "snr_db": 30.81218225,
+       "detections": 3,
+       "range_error_m": -2.8938060365999263,
+       "bearing_error_deg": -0.3445917745523782,
+       "first_range_error_m": -3.978511313267518,
+       "extent_m": 122,
+       "on_bearing_snr_db": 30.81218225,
+       "on_bearing_range_error_m": -2.8938060365999263
+      },
+      {
+       "detected": true,
+       "snr_db": 31.03839911,
+       "detections": 2,
+       "range_error_m": -1.4219043204793707,
+       "bearing_error_deg": -0.4067687905870202,
+       "first_range_error_m": -3.1281276037589123,
+       "extent_m": 122,
+       "on_bearing_snr_db": 31.03839911,
+       "on_bearing_range_error_m": -1.4219043204793707
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 29.722676375,
+     "median_on_bearing_range_error_m": -4.231696256240866,
+     "median_snr_db": 29.722676375,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.297887908,
+       "vx": -6.297778672,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.29788790781141383,
+      "heading_error_deg": -0.3374607863430998,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1,
+      "multipath": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 1
+     }
+    }
+   },
+   "flank_12km_woa_giuk_iceland_faroe_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 117.5,
+     "chain_seconds_per_ping": 0.10287162199983868,
+     "per_ping": [
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 16.27984585,
+       "on_bearing_range_error_m": 246.6725382550958
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 17.16955794,
+       "on_bearing_range_error_m": 251.21199056332807
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 19.32524461,
+       "on_bearing_range_error_m": 252.79810898158576
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 19.08459084,
+       "on_bearing_range_error_m": 254.2031085059316
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 20.03061373,
+       "on_bearing_range_error_m": 255.05446396340085
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 17.09362047,
+       "on_bearing_range_error_m": 256.5222656795195
+      }
+     ],
+     "pings_detected": 0,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 18.12707439,
+     "median_on_bearing_range_error_m": 253.50060874375868,
+     "median_snr_db": null,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_giuk_iceland_faroe_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 328.2,
+     "chain_seconds_per_ping": 0.10262080500069715,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 27.28662543,
+       "detections": 1,
+       "range_error_m": -8.156621744905351,
+       "bearing_error_deg": -0.2691226794001813,
+       "first_range_error_m": -3.9215132909066597,
+       "extent_m": 110,
+       "on_bearing_snr_db": 27.28662543,
+       "on_bearing_range_error_m": -8.156621744905351
+      },
+      {
+       "detected": true,
+       "snr_db": 27.237449,
+       "detections": 3,
+       "range_error_m": -5.75178943667197,
+       "bearing_error_deg": -0.259183872458419,
+       "first_range_error_m": -3.6587638420242,
+       "extent_m": 106,
+       "on_bearing_snr_db": 27.237449,
+       "on_bearing_range_error_m": -5.75178943667197
+      },
+      {
+       "detected": true,
+       "snr_db": 28.02475448,
+       "detections": 2,
+       "range_error_m": -4.720831018414174,
+       "bearing_error_deg": -0.29072653802029347,
+       "first_range_error_m": -3.24551280299238,
+       "extent_m": 108,
+       "on_bearing_snr_db": 28.02475448,
+       "on_bearing_range_error_m": -4.720831018414174
+      },
+      {
+       "detected": true,
+       "snr_db": 28.70725731,
+       "detections": 1,
+       "range_error_m": -2.776711494067058,
+       "bearing_error_deg": -0.2897085893303908,
+       "first_range_error_m": -0.6847246191937302,
+       "extent_m": 198,
+       "on_bearing_snr_db": 28.70725731,
+       "on_bearing_range_error_m": -2.776711494067058
+      },
+      {
+       "detected": true,
+       "snr_db": 27.92995313,
+       "detections": 2,
+       "range_error_m": -0.921946036598456,
+       "bearing_error_deg": -0.19598602045237823,
+       "first_range_error_m": 0.021488686732482165,
+       "extent_m": 246,
+       "on_bearing_snr_db": 27.92995313,
+       "on_bearing_range_error_m": -0.921946036598456
+      },
+      {
+       "detected": true,
+       "snr_db": 27.96838055,
+       "detections": 2,
+       "range_error_m": 0.5207656795209914,
+       "bearing_error_deg": -0.4626350187870202,
+       "first_range_error_m": 0.8718723962410877,
+       "extent_m": 326,
+       "on_bearing_snr_db": 27.96838055,
+       "on_bearing_range_error_m": 0.5207656795209914
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 27.94916684,
+     "median_on_bearing_range_error_m": -3.748771256240616,
+     "median_snr_db": 27.94916684,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.229539955,
+       "vx": -6.229343497,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.22953995493796953,
+      "heading_error_deg": -0.4550358086690382,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1,
+      "multipath": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 1
+     }
+    }
+   },
+   "flank_12km_woa_med_west_gulf_of_lion_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 8.2,
+     "chain_seconds_per_ping": 0.0934426235007777,
+     "per_ping": [
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 0,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": null,
+       "on_bearing_range_error_m": null
+      }
+     ],
+     "pings_detected": 0,
+     "pings_on_bearing": 0,
+     "median_on_bearing_snr_db": null,
+     "median_on_bearing_range_error_m": null,
+     "median_snr_db": null,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {},
+     "later_arrivals": {
+      "tracks": 0,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_med_west_gulf_of_lion_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 175.7,
+     "chain_seconds_per_ping": 0.10314841049967072,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 44.24747589,
+       "detections": 1,
+       "range_error_m": -8.148481744905439,
+       "bearing_error_deg": -0.21721258340018146,
+       "first_range_error_m": -3.9215132909066597,
+       "extent_m": 54,
+       "on_bearing_snr_db": 44.24747589,
+       "on_bearing_range_error_m": -8.148481744905439
+      },
+      {
+       "detected": true,
+       "snr_db": 43.04297319,
+       "detections": 1,
+       "range_error_m": -7.135989436672389,
+       "bearing_error_deg": -0.24667492245841904,
+       "first_range_error_m": -3.6587638420242,
+       "extent_m": 52,
+       "on_bearing_snr_db": 43.04297319,
+       "on_bearing_range_error_m": -7.135989436672389
+      },
+      {
+       "detected": true,
+       "snr_db": 42.87314554,
+       "detections": 1,
+       "range_error_m": -5.456041018413089,
+       "bearing_error_deg": -0.2441864210202933,
+       "first_range_error_m": -3.24551280299238,
+       "extent_m": 46,
+       "on_bearing_snr_db": 42.87314554,
+       "on_bearing_range_error_m": -5.456041018413089
+      },
+      {
+       "detected": true,
+       "snr_db": 42.81121001,
+       "detections": 1,
+       "range_error_m": -4.528701494067718,
+       "bearing_error_deg": -0.2373218013303906,
+       "first_range_error_m": -2.68472461919373,
+       "extent_m": 54,
+       "on_bearing_snr_db": 42.81121001,
+       "on_bearing_range_error_m": -4.528701494067718
+      },
+      {
+       "detected": true,
+       "snr_db": 45.83981075,
+       "detections": 1,
+       "range_error_m": -1.6661860365984467,
+       "bearing_error_deg": -0.1593464481523783,
+       "first_range_error_m": 0.021488686732482165,
+       "extent_m": 52,
+       "on_bearing_snr_db": 45.83981075,
+       "on_bearing_range_error_m": -1.6661860365984467
+      },
+      {
+       "detected": true,
+       "snr_db": 45.27863615,
+       "detections": 1,
+       "range_error_m": -0.7197443204804586,
+       "bearing_error_deg": -0.4277583947870202,
+       "first_range_error_m": -1.1281276037589123,
+       "extent_m": 56,
+       "on_bearing_snr_db": 45.27863615,
+       "on_bearing_range_error_m": -0.7197443204804586
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 43.64522454,
+     "median_on_bearing_range_error_m": -4.9923712562404035,
+     "median_snr_db": 43.64522454,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.231333153,
+       "vx": -6.23115533,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.23133315355193318,
+      "heading_error_deg": -0.4328553781170528,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 0,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_med_east_levantine_summer: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 626.8,
+     "chain_seconds_per_ping": 0.09743453600003704,
+     "per_ping": [
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 23.23682582,
+       "on_bearing_range_error_m": 88.38286825509567
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 21.54729284,
+       "on_bearing_range_error_m": 89.02689056332929
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 21.85529757,
+       "on_bearing_range_error_m": 105.5077689815862
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 23.36173954,
+       "on_bearing_range_error_m": 92.67707850593251
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 23.21145846,
+       "on_bearing_range_error_m": 76.89074396340038
+      },
+      {
+       "detected": false,
+       "snr_db": null,
+       "detections": 1,
+       "range_error_m": null,
+       "bearing_error_deg": null,
+       "first_range_error_m": null,
+       "extent_m": null,
+       "on_bearing_snr_db": 22.10580214,
+       "on_bearing_range_error_m": 93.77505567951994
+      }
+     ],
+     "pings_detected": 0,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 22.6586303,
+     "median_on_bearing_range_error_m": 90.8519845346309,
+     "median_snr_db": null,
+     "track_confirmed_at_ping": null,
+     "track_on_ship": [],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 1,
+      "classified_multipath": 0
+     }
+    }
+   },
+   "flank_12km_woa_med_east_levantine_winter: WOA23 site, own paths": {
+    "1": {
+     "rows": 1,
+     "pings": 6,
+     "ping_interval_s": 19.9,
+     "simulate_seconds": 824.9,
+     "chain_seconds_per_ping": 0.10758164050002961,
+     "per_ping": [
+      {
+       "detected": true,
+       "snr_db": 37.82826435,
+       "detections": 1,
+       "range_error_m": -10.147981744905337,
+       "bearing_error_deg": -0.21401728640018147,
+       "first_range_error_m": -5.92151329090666,
+       "extent_m": 102,
+       "on_bearing_snr_db": 37.82826435,
+       "on_bearing_range_error_m": -10.147981744905337
+      },
+      {
+       "detected": true,
+       "snr_db": 37.32043605,
+       "detections": 1,
+       "range_error_m": -9.144079436671745,
+       "bearing_error_deg": -0.26688615345841926,
+       "first_range_error_m": -5.6587638420242,
+       "extent_m": 104,
+       "on_bearing_snr_db": 37.32043605,
+       "on_bearing_range_error_m": -9.144079436671745
+      },
+      {
+       "detected": true,
+       "snr_db": 35.34373537,
+       "detections": 1,
+       "range_error_m": -7.459861018412994,
+       "bearing_error_deg": -0.2208108090202936,
+       "first_range_error_m": -5.24551280299238,
+       "extent_m": 104,
+       "on_bearing_snr_db": 35.34373537,
+       "on_bearing_range_error_m": -7.459861018412994
+      },
+      {
+       "detected": true,
+       "snr_db": 37.19660459,
+       "detections": 1,
+       "range_error_m": -5.0251314940669545,
+       "bearing_error_deg": -0.2796423043303906,
+       "first_range_error_m": -2.68472461919373,
+       "extent_m": 102,
+       "on_bearing_snr_db": 37.19660459,
+       "on_bearing_range_error_m": -5.0251314940669545
+      },
+      {
+       "detected": true,
+       "snr_db": 38.87003324,
+       "detections": 1,
+       "range_error_m": -3.679556036599024,
+       "bearing_error_deg": -0.2444397877523783,
+       "first_range_error_m": -1.9785113132675178,
+       "extent_m": 102,
+       "on_bearing_snr_db": 38.87003324,
+       "on_bearing_range_error_m": -3.679556036599024
+      },
+      {
+       "detected": true,
+       "snr_db": 36.78116751,
+       "detections": 1,
+       "range_error_m": -2.2298643204794644,
+       "bearing_error_deg": -0.4666804529870202,
+       "first_range_error_m": -1.1281276037589123,
+       "extent_m": 118,
+       "on_bearing_snr_db": 36.78116751,
+       "on_bearing_range_error_m": -2.2298643204794644
+      }
+     ],
+     "pings_detected": 6,
+     "pings_on_bearing": 6,
+     "median_on_bearing_snr_db": 37.25852032,
+     "median_on_bearing_range_error_m": -6.242496256239974,
+     "median_snr_db": 37.25852032,
+     "track_confirmed_at_ping": 3,
+     "track_on_ship": [
+      {
+       "kind": "mover",
+       "speed_m_s": 6.371614732,
+       "vx": -6.371390115,
+       "depth_m": null
+      }
+     ],
+     "true_velocity_m_s": [
+      -6.0,
+      0.0,
+      0.0
+     ],
+     "own_depth_m": 10.0,
+     "true_depth_m": 4.0,
+     "track": {
+      "kind": "mover",
+      "speed_error_m_s": 0.3716147322308565,
+      "heading_error_deg": -0.48110036526591105,
+      "depth_m": null,
+      "depth_sigma_m": null,
+      "depth_profile_source": null,
+      "true_depth_within_two_sigma": null
+     },
+     "pings_with_several_possible_elevations": 0,
+     "depth_profile_sources": [],
+     "track_kinds": {
+      "mover": 1
+     },
+     "later_arrivals": {
+      "tracks": 0,
+      "classified_multipath": 0
+     }
+    }
+   }
+  },
+  "not_run": [
+   "2 rows: flank_12km_woa_boston_mass_bay_summer: WOA23 site, own paths, flank_12km_woa_boston_mass_bay_winter: WOA23 site, own paths, flank_12km_woa_sydney_shelf_summer: WOA23 site, own paths, flank_12km_woa_sydney_shelf_winter: WOA23 site, own paths, flank_12km_woa_giuk_denmark_strait_summer: WOA23 site, own paths, flank_12km_woa_giuk_denmark_strait_winter: WOA23 site, own paths, flank_12km_woa_giuk_iceland_faroe_summer: WOA23 site, own paths, flank_12km_woa_giuk_iceland_faroe_winter: WOA23 site, own paths, flank_12km_woa_med_west_gulf_of_lion_summer: WOA23 site, own paths, flank_12km_woa_med_west_gulf_of_lion_winter: WOA23 site, own paths, flank_12km_woa_med_east_levantine_summer: WOA23 site, own paths, flank_12km_woa_med_east_levantine_winter: WOA23 site, own paths (each Bellhop case takes 1 to 10 minutes here)",
+   "3 rows: flank_12km_woa_boston_mass_bay_summer: WOA23 site, own paths, flank_12km_woa_boston_mass_bay_winter: WOA23 site, own paths, flank_12km_woa_sydney_shelf_summer: WOA23 site, own paths, flank_12km_woa_sydney_shelf_winter: WOA23 site, own paths, flank_12km_woa_giuk_denmark_strait_summer: WOA23 site, own paths, flank_12km_woa_giuk_denmark_strait_winter: WOA23 site, own paths, flank_12km_woa_giuk_iceland_faroe_summer: WOA23 site, own paths, flank_12km_woa_giuk_iceland_faroe_winter: WOA23 site, own paths, flank_12km_woa_med_west_gulf_of_lion_summer: WOA23 site, own paths, flank_12km_woa_med_west_gulf_of_lion_winter: WOA23 site, own paths, flank_12km_woa_med_east_levantine_summer: WOA23 site, own paths, flank_12km_woa_med_east_levantine_winter: WOA23 site, own paths (each Bellhop case takes 1 to 10 minutes here)"
+  ],
+  "worst_first": [
+   {
+    "case": "flank_12km_woa_boston_mass_bay_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 0,
+    "pings": 6,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 20.949505025,
+    "median_on_bearing_range_error_m": 234.3756237437592
+   },
+   {
+    "case": "flank_12km_woa_giuk_iceland_faroe_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 0,
+    "pings": 6,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 18.12707439,
+    "median_on_bearing_range_error_m": 253.50060874375868
+   },
+   {
+    "case": "flank_12km_woa_med_east_levantine_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 0,
+    "pings": 6,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 22.6586303,
+    "median_on_bearing_range_error_m": 90.8519845346309
+   },
+   {
+    "case": "flank_12km_woa_med_west_gulf_of_lion_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 0,
+    "pings": 6,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 0,
+    "median_on_bearing_snr_db": null,
+    "median_on_bearing_range_error_m": null
+   },
+   {
+    "case": "flank_12km_woa_sydney_shelf_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 0,
+    "pings": 6,
+    "median_snr_db": null,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 21.440953035,
+    "median_on_bearing_range_error_m": 50.85441440921204
+   },
+   {
+    "case": "flank_12km_woa_giuk_denmark_strait_summer: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 2,
+    "pings": 6,
+    "median_snr_db": 17.52158142,
+    "track_confirmed_at_ping": null,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 17.52158142,
+    "median_on_bearing_range_error_m": 32.900646234666965
+   },
+   {
+    "case": "flank_12km_woa_giuk_iceland_faroe_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 27.94916684,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 27.94916684,
+    "median_on_bearing_range_error_m": -3.748771256240616
+   },
+   {
+    "case": "flank_12km_woa_sydney_shelf_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 29.4638006,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 29.4638006,
+    "median_on_bearing_range_error_m": 3.630458743758936
+   },
+   {
+    "case": "flank_12km_woa_giuk_denmark_strait_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 29.722676375,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 29.722676375,
+    "median_on_bearing_range_error_m": -4.231696256240866
+   },
+   {
+    "case": "flank_12km_woa_boston_mass_bay_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 30.506037835,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 30.506037835,
+    "median_on_bearing_range_error_m": -0.9845862562406182
+   },
+   {
+    "case": "flank_12km_woa_med_east_levantine_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 37.25852032,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 37.25852032,
+    "median_on_bearing_range_error_m": -6.242496256239974
+   },
+   {
+    "case": "flank_12km_woa_med_west_gulf_of_lion_winter: WOA23 site, own paths",
+    "rows": 1,
+    "role": "real site (WOA23)",
+    "pings_detected": 6,
+    "pings": 6,
+    "median_snr_db": 43.64522454,
+    "track_confirmed_at_ping": 3,
+    "error": null,
+    "pings_on_bearing": 6,
+    "median_on_bearing_snr_db": 43.64522454,
+    "median_on_bearing_range_error_m": -4.9923712562404035
+   }
+  ]
  }
 }

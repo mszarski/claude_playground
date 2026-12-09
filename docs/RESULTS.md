@@ -415,18 +415,18 @@ range in the window (new in this package), its median SNR and median range error
 
 | case (12 km, row 1, flat) | in the gate | on its bearing | SNR on bearing (dB) | range error (m) |
 | --- | --- | --- | --- | --- |
-| WOA Gulf of Lion summer | 0/6 | 0/6 | — | — |
-| WOA Denmark Strait summer | 2/6 | 6/6 | 18.5 | +33 |
-| WOA Iceland-Faroe summer | 0/6 | 6/6 | 20.6 | +251 |
-| WOA Boston (Mass. Bay) summer | 0/6 | 6/6 | 22.1 | +234 |
-| WOA Sydney shelf summer | 0/6 | 6/6 | 24.8 | +48 |
-| WOA Levantine summer | 0/6 | 6/6 | 25.2 | +89 |
-| WOA Iceland-Faroe winter | 6/6 | 6/6 | 28.0 | -4 |
-| WOA Denmark Strait winter | 6/6 | 6/6 | 31.9 | -5 |
-| WOA Sydney shelf winter | 6/6 | 6/6 | 33.0 | +4 |
-| WOA Boston winter | 6/6 | 6/6 | 38.3 | -2 |
-| WOA Levantine winter | 6/6 | 6/6 | 42.2 | -6 |
-| WOA Gulf of Lion winter | 6/6 | 6/6 | 44.0 | -5 |
+| WOA Gulf of Lion summer | 0/6 | 0/6 | — (wind: 0/6 on bearing) | — |
+| WOA Denmark Strait summer | 2/6 | 6/6 | 18.5 (wind 17.5) | +33 (wind +33) |
+| WOA Iceland-Faroe summer | 0/6 | 6/6 | 20.6 (wind 18.1) | +251 (wind +254) |
+| WOA Boston (Mass. Bay) summer | 0/6 | 6/6 | 22.1 (wind 20.9) | +234 (wind +234) |
+| WOA Sydney shelf summer | 0/6 | 6/6 | 24.8 (wind 21.4) | +48 (wind +51) |
+| WOA Levantine summer | 0/6 | 6/6 | 25.2 (wind 22.7) | +89 (wind +91) |
+| WOA Iceland-Faroe winter | 6/6 | 6/6 | 28.0 (wind 27.9) | -4 |
+| WOA Denmark Strait winter | 6/6 | 6/6 | 31.9 (wind 29.7) | -5 |
+| WOA Sydney shelf winter | 6/6 | 6/6 | 33.0 (wind 29.5) | +4 |
+| WOA Boston winter | 6/6 | 6/6 | 38.3 (wind 30.5) | -2 |
+| WOA Levantine winter | 6/6 | 6/6 | 42.2 (wind 37.3) | -6 |
+| WOA Gulf of Lion winter | 6/6 | 6/6 | 44.0 (wind 43.6) | -5 |
 | `flank_env_summer_mud_60m` at 12 km | 0/6 | 0/6 | — | — |
 | illustrative summer profile (`flank_12km_summer_profile`) | 0/6 | 6/6 | 25.2 (wind 23.0) | +188 (wind +187) |
 | `flank_env_deep_silt_1000m` at 12 km | 0/6 | 6/6 | 27.1 (wind 28.9) | +291 (wind +291) |
@@ -442,8 +442,8 @@ gate on 6 of 6 pings at 4, 6, 8 and 10 km; Sydney summer is in it on 5, 2, 2, 0 
 at 4, 6, 8, 10 km, every other summer site on none, all of them (but the Gulf of Lion) on their bearing on 6 of 6; the
 illustrative summer profile on its bearing at 32.7 / 34.1 / 30.8 / 29.4 dB with +64 / +88 / +122 / +155 m, deep silt at
 19.9 to 26.4 dB with +300 to +375 m. The wind (row 1, 5 m/s at every site: the environments' figure, not a measurement) costs
-the constant-speed control 6.2 dB of on-bearing SNR and the illustrative winter profile 5.9 dB; the WOA wind run is not in
-this file yet. Each "wind" case took 8 to 12 minutes on an L40S against under a minute flat.
+the constant-speed control 6.2 dB of on-bearing SNR and the illustrative winter profile 5.9 dB; at the WOA sites it costs 0.0
+(Iceland-Faroe winter) to 7.8 dB (Boston winter) of on-bearing SNR and changes no in-gate count (row 1). Each "wind" case took up to 31 minutes on an L40S (most 8 to 14) against under two minutes flat.
 
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
