@@ -155,19 +155,13 @@ def test_caustic_phase_counts_every_passage_in_a_channel():
 
 
 def test_unsupported_features_are_refused():
-    with pytest.raises(orr.OwnRaysError, match="ssp_interpolation"):
-        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="S",
+    # S, N and P are carried since sonar-pygu (test_own_rays_options.py); the analytic profile 'A' is refused (no data form)
+    with pytest.raises(ValueError, match="ssp_interpolation"):
+        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="A",
                                        bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5), 100.0)
     with pytest.raises(ValueError, match="vacuum"):
-        bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="rigid")
-    env = bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, bathymetry=[[0.0, 40.0], [500.0, 50.0]],
-                              geoacoustics_by_range=["medium_sand", "fine_silt"], sediment="medium_sand")
-    with pytest.raises(orr.OwnRaysError, match="geoacoustics_by_range"):
-        make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand",
-                                                           "bathymetry": [[0.0, 40.0], [500.0, 50.0]],
-                                                           "geoacoustics_by_range": ["medium_sand", "fine_silt"]},
-                                           "frequency": 1000.0, "max_range": 400.0, "paths": "own"})
-    del env
+        bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="acousto-elastic")
+    # geoacoustics_by_range was refused here until sonar-pygu; it is carried since (test_own_rays_boundaries.py)
     with pytest.raises(ValueError, match="paths"):
         make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
                                            "frequency": 1000.0, "max_range": 400.0, "paths": "owm"})
@@ -388,11 +382,19 @@ def test_one_reflection_off_a_sloping_bed_against_its_image():
 
 def test_the_bellhop_tier_refuses_a_surface_it_does_not_write():
     """Before sonar-1b94 `OceanEnvironment(surface=...)` other than vacuum was written to Bellhop as vacuum without a
-    word (found by this package). It is refused now, for both programs of the tier; vacuum (any case) still runs, and
-    no shipped scenario sets the field."""
-    for value in ("rigid", "acousto-elastic"):
+    word (found by this package). An unknown value is refused, for both programs of the tier; vacuum (any case) still
+    runs, and no shipped scenario sets the field. Since sonar-pygu rigid, halfspace and table are carried (changed here:
+    'rigid' was one of the refused values)."""
+    for value in ("acousto-elastic", "pressure-release"):
         with pytest.raises(ValueError, match="surface"):
             bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface=value)
+    # since sonar-pygu 'rigid' (and halfspace, table) are carried and written as Bellhop's top letter, not refused
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        bh.write_env(os.path.join(tmp, "r.env"), bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand",
+                                                                    surface="rigid"), 1000.0, 10.0, [20.0], [100.0])
+        assert open(os.path.join(tmp, "r.env")).read().split("\n")[3] == "'CRW'"
     assert bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="Vacuum").surface == "Vacuum"
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[2] / "configs"

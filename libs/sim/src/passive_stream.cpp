@@ -186,6 +186,49 @@ RayKnots evaluate_ray_knots(const PassivePath& path, const std::vector<SynthElem
   return rk;
 }
 
+/// sonar-7n1z: the fields every device job shares (passive_cuda.cu).
+PassiveDeviceJob device_job_base(const PingRecord& record, const std::vector<SynthElement>& rx, const KnotPlan& plan,
+                                 std::int64_t n_paths) {
+  const Samples& smp = record.samples;
+  PassiveDeviceJob job;
+  job.baseband = smp.kind == SampleKind::ComplexBaseband;
+  job.n = smp.n_samples;
+  job.n_ch = static_cast<std::int64_t>(rx.size());
+  job.n_knots = static_cast<std::int64_t>(plan.knots.size());
+  job.n_paths = n_paths;
+  job.start = smp.start_time;
+  job.fs = smp.sample_rate;
+  job.fc = smp.center_frequency;
+  job.knots = plan.knots;
+  for (const SynthElement& el : rx) {
+    job.clock_offset.push_back(el.clock_offset);
+    job.inv_rate.push_back(1.0 / (smp.sample_rate * (1.0 + el.clock_drift)));
+  }
+  return job;
+}
+
+void run_device_job(const PassiveDeviceJob& job, const PassiveStreamOptions& options, double* out_real,
+                    std::complex<double>* out_complex) {
+#if SONAR_HAVE_CUDA
+  passive_run_cuda(job, out_real, out_complex, options.device);
+#else
+  (void)job;
+  (void)options;
+  (void)out_real;
+  (void)out_complex;
+  throw std::runtime_error("passive sources: built without the CUDA backend");
+#endif
+}
+
+void check_backend(const PassiveStreamOptions& options) {
+  if (options.backend == Backend::Metal) {
+    throw std::runtime_error("passive sources: no Metal version (the per-sample phase needs double precision)");
+  }
+#if !SONAR_HAVE_CUDA
+  if (options.backend == Backend::Cuda) throw std::runtime_error("passive sources: built without the CUDA backend");
+#endif
+}
+
 }  // namespace
 
 PassiveStreamResult synthesize_passive_tones(const PingRecord& record,
@@ -199,6 +242,7 @@ PassiveStreamResult synthesize_passive_tones(const PingRecord& record,
   if (smp.kind == SampleKind::ComplexAnalytic) {
     throw std::invalid_argument("synthesize_passive_tones: analytic output is not supported");
   }
+  check_backend(options);
   if (baseband ? (out_complex == nullptr) : (out_real == nullptr)) {
     throw std::invalid_argument("synthesize_passive_tones: output buffer does not match sample kind");
   }
@@ -226,6 +270,45 @@ PassiveStreamResult synthesize_passive_tones(const PingRecord& record,
 
   const auto n_ch = static_cast<std::int64_t>(rx.size());
   const auto n_knots = static_cast<std::int64_t>(plan.knots.size());
+
+  if (options.backend == Backend::Cuda) {
+    // sonar-7n1z: the knot tables here, the per-sample sums on the device (passive_cuda.cu).
+    PassiveDeviceJob job = device_job_base(record, rx, plan, static_cast<std::int64_t>(paths.size()));
+    job.tones = true;
+    job.analytic_tones = options.analytic_tones;
+    job.time_zero = options.time_zero;
+    job.n_tones = static_cast<std::int64_t>(active.size());
+    for (const PassiveTone& tone : active) {
+      job.tone_freq.push_back(tone.frequency);
+      job.tone_phase.push_back(tone.phase);
+    }
+    for (const PassivePath& path : paths) {
+      const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);
+      job.delay.insert(job.delay.end(), rk.delay.begin(), rk.delay.end());
+      job.amplitude.push_back(path.amplitude);
+      for (const PassiveTone& tone : active) {
+        job.tone_scale.push_back(tone.peak_amplitude * std::pow(10.0, -tone.absorption_db_per_m * rk.mean_range / 20.0));
+      }
+      for (std::int64_t ch = 0; ch < n_ch; ++ch) {
+        const SynthElement& el = rx[static_cast<std::size_t>(ch)];
+        const auto kbase = static_cast<std::size_t>(ch * n_knots);
+        if (!directional) {
+          job.gain.insert(job.gain.end(), rk.gain_pat.begin() + static_cast<std::ptrdiff_t>(kbase),
+                          rk.gain_pat.begin() + static_cast<std::ptrdiff_t>(kbase + static_cast<std::size_t>(n_knots)));
+          continue;
+        }
+        for (const PassiveTone& tone : active) {
+          const double ratio = tone.frequency / fc;
+          for (std::int64_t jk = 0; jk < n_knots; ++jk) {
+            const auto at = kbase + static_cast<std::size_t>(jk);
+            job.gain.push_back(rk.gain[at] * directivity(el.axes, el.beamwidth_az, el.beamwidth_el, rk.direction[at], ratio));
+          }
+        }
+      }
+    }
+    run_device_job(job, options, out_real, out_complex);
+    return result;
+  }
 
   for (const PassivePath& path : paths) {
     const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);
@@ -338,6 +421,7 @@ PassiveStreamResult synthesize_passive_stream(const PingRecord& record,
   if (smp.kind == SampleKind::ComplexAnalytic) {
     throw std::invalid_argument("synthesize_passive_stream: analytic output is not supported");
   }
+  check_backend(options);
   if (baseband ? (out_complex == nullptr) : (out_real == nullptr)) {
     throw std::invalid_argument("synthesize_passive_stream: output buffer does not match sample kind");
   }
@@ -424,6 +508,43 @@ PassiveStreamResult synthesize_passive_stream(const PingRecord& record,
                        tf * kaiser_table[static_cast<std::size_t>(ti + 1)];
     return win * sinc;
   };
+
+  if (options.backend == Backend::Cuda) {
+    // sonar-7n1z: each ray's knot tables and shaped series here, the per-sample interpolation on the device.
+    PassiveDeviceJob job = device_job_base(record, rx, plan, static_cast<std::int64_t>(paths.size()));
+    job.tones = false;
+    job.series_is_complex = series_is_complex;
+    job.kaiser = kaiser;
+    job.taps = taps;
+    job.kaiser_table = kaiser_table;
+    job.series_len = series_len;
+    job.series_first = series_first;
+    job.series_rate = series_rate;
+    job.series_carrier = series_carrier;
+    job.series.reserve(paths.size() * m_size);
+    for (const PassivePath& path : paths) {
+      const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);
+      job.delay.insert(job.delay.end(), rk.delay.begin(), rk.delay.end());
+      job.gain.insert(job.gain.end(), rk.gain_pat.begin(), rk.gain_pat.end());
+      job.amplitude.push_back(path.amplitude);
+      if (has_absorption) {
+        for (std::size_t m = 0; m < m_size; ++m) {
+          shaped_c[m] = spectrum[m] * std::pow(10.0, -absorption_db_per_m[m] * rk.mean_range / 20.0);
+        }
+        pocketfft::c2c(fft_shape, fft_stride, fft_stride, {0}, false, shaped_c.data(), shaped_c.data(),
+                       1.0 / static_cast<double>(series_len));
+        for (std::size_t m = 0; m < m_size; ++m) {
+          job.series.push_back(series_is_complex ? shaped_c[m] : Cd{shaped_c[m].real(), 0.0});
+        }
+      } else {
+        for (std::size_t m = 0; m < m_size; ++m) {
+          job.series.push_back(series_is_complex ? shaped_c[m] : Cd{shaped_r[m], 0.0});
+        }
+      }
+    }
+    run_device_job(job, options, out_real, out_complex);
+    return result;
+  }
 
   for (const PassivePath& path : paths) {
     const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);

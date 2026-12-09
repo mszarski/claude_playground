@@ -643,6 +643,21 @@ def test_composite_model_with_shadowing_is_used_at_the_bistatic_azimuth():
         assert float(on) == pytest.approx(float(off - rough_off + rough_off * shade), rel=1e-12)
 
 
+def _item_law(item, engine):
+    """The law `reverberation_item_strength` makes of `item` on `engine` (sonar-7n1z: the C++ laws on the C++ engine)."""
+    import os
+    from gpusonar.sim.simulator import reverberation_item_strength
+    before = os.environ.get("GPUSONAR_SIM_ENGINE")
+    os.environ["GPUSONAR_SIM_ENGINE"] = engine
+    try:
+        return reverberation_item_strength(dict(item), F, {"sound_speed": C})[1]
+    finally:
+        if before is None:
+            os.environ.pop("GPUSONAR_SIM_ENGINE", None)
+        else:
+            os.environ["GPUSONAR_SIM_ENGINE"] = before
+
+
 def test_williams_jackson_1998_roughness_in_a_bistatic_fluid_sediment_item():
     """[WJ] 5.1 of docs/references/bottom_bistatic_williams_jackson_1998.md: a `geometry: bistatic` `fluid_sediment`
     item with `roughness_model: williams_jackson_1998` (the published bistatic model, opt-in) is evaluated at each
@@ -653,10 +668,12 @@ def test_williams_jackson_1998_roughness_in_a_bistatic_fluid_sediment_item():
     par = bottom.sediment("medium_sand")
     item = dict({"model": "fluid_sediment", "boundary_z": 0.0, "geometry": "bistatic", "roughness_model": "williams_jackson_1998"},
                 **par)
-    _, law, _ = reverberation_item_strength(item, F, {"sound_speed": C})
     g1, g2, az = np.radians([8.0, 20.0, 35.0]), np.radians([12.0, 20.0, 10.0]), np.radians([30.0, 90.0, 170.0])
     want = bottom.strength(g1, g2, F, C, azimuth=az, roughness_model="williams_jackson_1998", **par)
-    assert np.array_equal(law(g1, g2, az), want)
+    # Re-pinned (sonar-7n1z): the item's law is bottom.strength to the bit on the NumPy engine; on the C++ engine it is
+    # the C++ law (sim/laws_cpp.py), equal to rounding (before: the Python law on both engines, np.array_equal).
+    assert np.array_equal(_item_law(item, "numpy")(g1, g2, az), want)
+    assert np.allclose(_item_law(item, "cpp")(g1, g2, az), want, rtol=1e-10, atol=0.0)
     assert np.all(want < bottom.strength(g1, g2, F, C, azimuth=az, **par))     # below small-slope here (the note Sec. 4)
     sonar = SonarModel.load("flank_8", {
         "receive": {"kind": "baseband", "sample_rate": 20e3, "window": {"range": [25.0, 230.0]}, "sensitivity_db": None},
@@ -693,7 +710,13 @@ def test_williams_jackson_1998_volume_in_a_bistatic_fluid_sediment_item():
         row = bottom.sediment("williams_jackson_1998_panama_city")
     block = bottom.volume_spectral("williams_jackson_1998_panama_city")
     g1, g2, az = np.radians([8.0, 20.0, 35.0]), np.radians([12.0, 20.0, 10.0]), np.radians([30.0, 90.0, 170.0])
-    assert np.array_equal(law(g1, g2, az), bottom.strength(g1, g2, F, C, azimuth=az, **row, **both, **block))
+    want = bottom.strength(g1, g2, F, C, azimuth=az, **row, **both, **block)
+    # Re-pinned (sonar-7n1z), as above: exact on the NumPy engine, to rounding on the C++ engine.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert np.array_equal(_item_law(item, "numpy")(g1, g2, az), want)
+        assert np.allclose(_item_law(item, "cpp")(g1, g2, az), want, rtol=1e-10, atol=0.0)
+    del law
     vol = bottom.volume_strength(g1[:1], g2[:1], F, C, azimuth=np.radians([30.0, 120.0]), volume_model="williams_jackson_1998",
                                  **row, **block)
     assert abs(10 * np.log10(vol[0] / vol[1])) > 0.5                   # depends on the azimuth

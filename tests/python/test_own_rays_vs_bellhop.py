@@ -67,6 +67,16 @@ def test_canonical_waters_against_bellhop(case):
     assert m["phase_deg_p50"] < BOUNDS["phase_deg_p50"] and m["matched_share"] > BOUNDS["matched_share"], m
 
 
+def _new_physics_twin(name) -> bool:
+    """A new-physics twin (sonar-pygu): a shipped scene with one opt-in option of the own tracer on (Gaussian beams, a
+    source pattern, a non-linear profile interpolation). The parity gate against Bellhop's default run does not apply to
+    it; tests/python/test_own_rays_twins.py, test_own_rays_options.py and test_own_rays_tl.py judge those options."""
+    from gpusonar.config import load_scenario_config
+    prop = load_scenario_config(name, None, expand=False).get("propagation") or {}
+    return (prop.get("own_construction") == "gaussian" or prop.get("own_source_pattern") is not None
+            or (prop.get("environment") or {}).get("ssp_interpolation", "C") != "C")
+
+
 def test_the_committed_table_covers_every_eigenray_scene():
     """docs/own_rays_vs_bellhop.json holds a row for each scenario at the `eigenray` tier (a refusal is a row with its
     error), with Bellhop's beam ladder and the own tracer's gate numbers for both constructions; every scene the gate
@@ -74,7 +84,7 @@ def test_the_committed_table_covers_every_eigenray_scene():
     from eigenray_tl_check import eigenray_scenarios
     doc = json.loads((ROOT / "docs" / "own_rays_vs_bellhop.json").read_text())
     rows = doc["scenarios"]
-    assert sorted(r["scenario"] for r in rows) == sorted(eigenray_scenarios())
+    assert sorted(r["scenario"] for r in rows) == sorted(n for n in eigenray_scenarios() if not _new_physics_twin(n))
     for r in rows:
         assert "error" not in r, r
         assert len(r["bellhop"]["beams"]) >= 3 and r["bellhop"]["reference_beams"] in r["bellhop"]["beams"]
@@ -157,7 +167,7 @@ def test_over_a_ridge_the_pair_tube_follows_the_parabolic_equation():
 
 def _scenes():
     from eigenray_tl_check import eigenray_scenarios
-    return eigenray_scenarios()
+    return [n for n in eigenray_scenarios() if not _new_physics_twin(n)]
 
 
 def _committed():
