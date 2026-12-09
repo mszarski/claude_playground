@@ -698,6 +698,13 @@ def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficien
     boundary coefficient falls below `min_coefficient`."""
     s = {key: v[idx] for key, v in st.items()}
     ki, ji = k[idx].copy(), j[idx].copy()
+    if med.resampled:
+        # sonar-pygu: a ray that turns within 1e-8 m of a fine layer's edge (a spline's knot) can stand just outside its
+        # layer moving along the edge, where no step can land it and no crossing moves it (it stalled to the iteration
+        # cap): its depth is put back on the layer's edge (a move of at most 1e-8 m). Only for the S / N / P profiles'
+        # fine layers, so the default c-linear path is as before (where the same stall is possible; a follow-up).
+        zc = np.clip(s["z"], med.zg[ji], med.zg[ji + 1])
+        s["z"] = np.where(np.abs(zc - s["z"]) <= 1e-6, zc, s["z"])
     d = _distances(med, s, ki, ji)
     edge = d <= 10.0 * tol
     c, cr, cz, crz = med.eval(s["r"], s["z"], ki, ji)
@@ -1674,6 +1681,8 @@ def _medium_tables(med: Medium, bottom: BottomTable) -> dict:
               "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
               "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
               "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
+    if med.resampled:
+        tables["reseat"] = 1                     # sonar-pygu: see `_events`
     if bottom.pt_r is not None or bottom.top is not None:
         # sonar-pygu: range-dependent geoacoustics (one table a bathymetry point) and a surface table; absent: as before
         tables.update({"n_bt": int(len(bottom.pt_r)) if bottom.pt_r is not None else 1,

@@ -405,6 +405,11 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
         if (q1_at_zero(s0, s1) < 0.0) ++nbr;
       }
       st = s1;
+      // a ray standing just outside its layer (the fine layers of S / N / P profiles; sonar-pygu): back onto its edge
+      if (med.reseat) {
+        const double zc = std::min(std::max(st.z, med.zg[j]), med.zg[j + 1]);
+        if (std::abs(zc - st.z) <= 1e-6) st.z = zc;
+      }
       // events at the end of the step
       const auto d = distances(med, st, k, j);
       std::array<bool, 6> edge{};

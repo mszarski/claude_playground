@@ -222,9 +222,9 @@ def test_the_cpp_engine_equals_numpy_on_the_new_options(case):
     else:
         env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0], **BOTTOM)
         plane = True
-    rr = np.arange(250.0, 3001.0, 250.0)
-    a = orr.trace(env, 1000.0, 30.0, rr, n_rays=401, plane_wave=plane)
-    b = orr.trace_cpp(env, 1000.0, 30.0, rr, n_rays=401, plane_wave=plane)
+    rr = np.arange(250.0, 2001.0, 250.0)          # a +-30 deg fan to 2 km: the NumPy trace through fine layers is slow
+    a = orr.trace(env, 1000.0, 30.0, rr, angles=(-30.0, 30.0), n_rays=201, plane_wave=plane)
+    b = orr.trace_cpp(env, 1000.0, 30.0, rr, angles=(-30.0, 30.0), n_rays=201, plane_wave=plane)
     assert np.allclose(a["alpha"], b["alpha"], rtol=0.0, atol=1e-15)
     ca, cb = a["cross"], b["cross"]
     assert np.array_equal(ca["have"], cb["have"])

@@ -32,6 +32,8 @@ struct Medium {
   std::vector<double> bt_pt_r;
   // the surface (sonar-pygu): tt_kind 0 a pressure-release surface (-1 exactly), 1 the table tt_mag / tt_phase on bt_g
   int tt_kind = 0;
+  // put a ray standing just outside its depth layer back into the layer it is in (the S / N / P profiles' fine layers)
+  bool reseat = false;
   std::vector<double> tt_mag, tt_phase;
 };
 
