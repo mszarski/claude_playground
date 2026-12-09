@@ -48,7 +48,7 @@ from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
 
 
-MESH_BACKENDS = ("host", "cuda", "auto")
+MESH_BACKENDS = ("host", "cuda", "metal", "auto")
 # sonar-7n1z: where the C++ engine runs the PO and SBR kernels in the ping being simulated (None: the host). Set by
 # simulate_ping from `synthesis.mesh_backend` (opt-in; the host is the default and the reference), read by MeshShape.
 _device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend", default=None)
@@ -56,13 +56,15 @@ _device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend"
 
 def resolve_mesh_backend(choice, backend) -> "core.Backend | None":
     """`synthesis.mesh_backend` for a ping simulated on `backend`: "host" (default) -> None (the host kernels, the
-    reference); "cuda" -> CUDA (refused by the binding on a build without it); "auto" -> CUDA when the ping's own
-    synthesis runs on CUDA, else the host."""
+    reference); "cuda" -> CUDA, "metal" -> Metal (sonar-jc0k; each refused by the binding on a build without it);
+    "auto" -> the ping's own backend when that is CUDA or Metal, else the host."""
     name = "host" if choice is None else str(choice).lower()
     if name not in MESH_BACKENDS:
         raise ValueError(f"synthesis.mesh_backend: {choice!r} (one of {', '.join(MESH_BACKENDS)})")
     if name == "cuda" or (name == "auto" and backend == core.Backend.Cuda):
         return core.Backend.Cuda
+    if name == "metal" or (name == "auto" and backend == core.Backend.Metal):
+        return core.Backend.Metal
     return None
 
 
@@ -73,13 +75,16 @@ def set_device(backend) -> None:
 
 def set_device_for_ping(backend) -> None:
     """The simulator's hook (simulate_ping, sonar-7n1z): the C++ mesh kernels of this ping on the ping's own backend when
-    that is CUDA (the owner, 2026-12-09: device paths by default), else on the host. GPUSONAR_MESH_BACKEND=host keeps
-    them on the host whatever the ping's backend (for checking)."""
+    that is CUDA or Metal (the owner, 2026-12-09: device paths by default; Metal: sonar-jc0k), else on the host.
+    GPUSONAR_MESH_BACKEND=host keeps them on the host whatever the ping's backend (for checking);
+    GPUSONAR_MESH_BACKEND=metal_emulation runs the Metal kernels' arithmetic on the host (a test hook)."""
     choice = "host" if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "host" else "auto"
     set_device(resolve_mesh_backend(choice, backend))
 
 
 def _device_kw() -> dict:
+    if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "metal_emulation":
+        return {"metal_arithmetic": True}
     b = _device.get()
     return {} if b is None else {"backend": b}
 

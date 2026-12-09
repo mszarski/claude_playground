@@ -820,10 +820,14 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
 
 def _device_kw(backend) -> dict:
     """sonar-7n1z: the C++ passive kernels on the ping's CUDA device (the owner, 2026-12-09: device paths by default);
-    the host otherwise (no Metal version: their per-sample phase needs double precision), or with
-    GPUSONAR_PASSIVE_BACKEND=host."""
+    sonar-jc0k: on the ping's Metal device likewise (double-single phases, passive_float.hpp); the host otherwise, or with
+    GPUSONAR_PASSIVE_BACKEND=host. GPUSONAR_PASSIVE_BACKEND=metal_emulation runs the Metal kernel's arithmetic on the
+    host whatever the ping's backend (a test hook: tests/python/test_metal_emulation.py)."""
     import os
-    if backend is not None and backend == core.Backend.Cuda and os.environ.get("GPUSONAR_PASSIVE_BACKEND", "").lower() != "host":
+    choice = os.environ.get("GPUSONAR_PASSIVE_BACKEND", "").lower()
+    if choice == "metal_emulation":
+        return {"metal_arithmetic": True}
+    if backend is not None and backend in (core.Backend.Cuda, core.Backend.Metal) and choice != "host":
         return {"backend": backend}
     return {}
 

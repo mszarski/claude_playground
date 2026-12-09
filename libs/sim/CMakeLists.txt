@@ -1,4 +1,4 @@
-set(_sim_sources src/synth.cpp src/conv_seabed.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp src/occluders.cpp)
+set(_sim_sources src/synth.cpp src/conv_seabed.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp src/occluders.cpp src/mesh_float.cpp)
 if(SONAR_HAVE_CUDA)
   list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu src/passive_cuda.cu src/conv_seabed_cuda.cu)
 endif()
@@ -6,7 +6,13 @@ if(SONAR_HAVE_METAL)
   sonar_embed_metal_shader(kSynthMetalSource "${CMAKE_CURRENT_BINARY_DIR}/synth_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/synth_metal.metal")
   sonar_embed_metal_shader(kReverbMetalSource "${CMAKE_CURRENT_BINARY_DIR}/reverb_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/reverb_metal.metal")
   sonar_embed_metal_shader(kConvSeabedMetalSource "${CMAKE_CURRENT_BINARY_DIR}/conv_seabed_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/conv_seabed_metal.metal")
-  list(APPEND _sim_sources src/synth_metal.mm src/reverb_metal.mm src/conv_seabed_metal.mm)
+  # sonar-jc0k: shaders whose arithmetic lives in a header shared with the host emulation (inlined, see
+  # cmake/SonarEmbedMetal.cmake).
+  sonar_embed_metal_shader(kPassiveMetalSource "${CMAKE_CURRENT_BINARY_DIR}/passive_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/passive_metal.metal"
+    "sonar/sim/passive_float.hpp=${CMAKE_CURRENT_SOURCE_DIR}/include/sonar/sim/passive_float.hpp")
+  sonar_embed_metal_shader(kMeshMetalSource "${CMAKE_CURRENT_BINARY_DIR}/mesh_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/mesh_metal.metal"
+    "sonar/sim/mesh_float.hpp=${CMAKE_CURRENT_SOURCE_DIR}/include/sonar/sim/mesh_float.hpp")
+  list(APPEND _sim_sources src/synth_metal.mm src/reverb_metal.mm src/conv_seabed_metal.mm src/passive_metal.mm src/mesh_metal.mm)
 endif()
 add_library(sonar_sim ${_sim_sources})
 add_library(sonar::sim ALIAS sonar_sim)

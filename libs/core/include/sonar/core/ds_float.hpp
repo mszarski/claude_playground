@@ -132,6 +132,41 @@ SONAR_DS_INLINE bool ds_isfinite_f(float a) {
 #endif
 }
 
+// sonar-jc0k: FP32 functions of the shared Metal arithmetic headers (passive_float.hpp, mesh_float.hpp). On Metal the
+// precise variants are named explicitly (metal::precise, MSL Specification 4.1 section 6.6, confirmed: <= 4 ulp, Table
+// 8.1), so their accuracy does not depend on the library's compile options; on the host, the C library's float versions.
+SONAR_DS_INLINE float ds_sin_f(float a) {
+#ifdef __METAL_VERSION__
+  return metal::precise::sin(a);
+#else
+  return std::sin(a);
+#endif
+}
+
+SONAR_DS_INLINE float ds_cos_f(float a) {
+#ifdef __METAL_VERSION__
+  return metal::precise::cos(a);
+#else
+  return std::cos(a);
+#endif
+}
+
+SONAR_DS_INLINE float ds_exp_f(float a) {
+#ifdef __METAL_VERSION__
+  return metal::precise::exp(a);
+#else
+  return std::exp(a);
+#endif
+}
+
+SONAR_DS_INLINE float ds_fabs_f(float a) {
+#ifdef __METAL_VERSION__
+  return metal::fabs(a);
+#else
+  return std::fabs(a);
+#endif
+}
+
 SONAR_DS_INLINE ds_float ds_from_float(float a) { return {a, 0.0f}; }
 SONAR_DS_INLINE float ds_to_float(ds_float a) { return a.hi + a.lo; }
 SONAR_DS_INLINE bool ds_isfinite(ds_float a) { return ds_isfinite_f(a.hi) && ds_isfinite_f(a.lo); }

@@ -221,6 +221,8 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
         ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", False),
         ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm", False),
         ("libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm", False),
+        ("libs/sim/src/passive_metal.metal", "libs/sim/src/passive_metal.mm", False),   # sonar-jc0k
+        ("libs/sim/src/mesh_metal.metal", "libs/sim/src/mesh_metal.mm", False),         # sonar-jc0k
     ]
 
     ds_header = (REPO_ROOT / "libs/core/include/sonar/core/ds_float.hpp").read_text(encoding="utf-8")
@@ -530,7 +532,16 @@ _ALL_METAL_PAIRS = [
     ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm"),
     ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm"),
     ("libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm"),
+    ("libs/sim/src/passive_metal.metal", "libs/sim/src/passive_metal.mm"),
+    ("libs/sim/src/mesh_metal.metal", "libs/sim/src/mesh_metal.mm"),
 ]
+
+# sonar-jc0k: shaders whose structs and arithmetic live in one header shared with the host emulation (no second copy
+# of a struct in the .mm to compare field for field; the .mm static_asserts the size instead).
+_SHARED_HEADER_SHADERS = {
+    "libs/sim/src/passive_metal.metal": "libs/sim/include/sonar/sim/passive_float.hpp",
+    "libs/sim/src/mesh_metal.metal": "libs/sim/include/sonar/sim/mesh_float.hpp",
+}
 
 _CANONICAL_STRUCT_TYPES = {
     "int": "i32",
@@ -634,6 +645,13 @@ inline float pow(float a, float b) { return std::pow(a, b); }
 inline float ldexp(float a, int e) { return std::ldexp(a, e); }
 inline bool isfinite(float a) { return std::isfinite(a); }
 inline bool isnan(float a) { return std::isnan(a); }
+// sonar-jc0k: the explicit precise variants (MSL Specification 4.1 section 6.6, "metal::precise and metal::fast nested
+// namespaces"), used by ds_float.hpp's ds_sin_f / ds_cos_f / ds_exp_f.
+namespace precise {
+inline float sin(float a) { return std::sin(a); }
+inline float cos(float a) { return std::cos(a); }
+inline float exp(float a) { return std::exp(a); }
+}  // namespace precise
 
 template <typename T> inline T min(T a, T b) { return a < b ? a : b; }
 template <typename T> inline T max(T a, T b) { return a > b ? a : b; }
@@ -683,6 +701,9 @@ def test_metal_all_shared_structs_address_spaces_and_constant_offsets():
         ms = _parse_all_structs((REPO_ROOT / metal_rel).read_text(encoding="utf-8"))
         mms = _parse_all_structs((REPO_ROOT / mm_rel).read_text(encoding="utf-8"))
         shared = sorted(set(ms) & set(mms))
+        if metal_rel in _SHARED_HEADER_SHADERS:
+            assert not shared, f"{metal_rel}: a struct copied into {mm_rel}; the shared header holds the one copy"
+            continue
         assert shared, f"no shared structs in {metal_rel}"
         for s in shared:
             assert ms[s] == mms[s], f"{s} layout mismatch between {metal_rel} and {mm_rel}"
@@ -705,6 +726,9 @@ def test_metal_all_shared_structs_address_spaces_and_constant_offsets():
 
     checked_params = 0
     sources = [("libs/core/include/sonar/core/ds_float.hpp", ds_msl)] + [
+        (h, _strip_comments((REPO_ROOT / h).read_text(encoding="utf-8").split("// BEGIN_SONAR_DS_HOST_ONLY", 1)[0]))
+        for h in sorted(set(_SHARED_HEADER_SHADERS.values()))
+    ] + [
         (m_rel, _strip_comments((REPO_ROOT / m_rel).read_text(encoding="utf-8"))) for m_rel, _ in _ALL_METAL_PAIRS
     ]
     for rel, code in sources:
@@ -766,8 +790,10 @@ def test_metal_shaders_host_cxx14_syntax_and_const_check():
                     "-Wall",
                     "-Wno-unused-parameter",
                     "-Wno-unused-variable",
+                    "-Wno-unknown-pragmas",   # `#pragma METAL fp contract(off)` (ds_float.hpp, sonar-jc0k)
                     f"-I{td_path}",
                     f"-I{REPO_ROOT / 'libs/core/include'}",
+                    f"-I{REPO_ROOT / 'libs/sim/include'}",
                     str(tu),
                 ],
                 capture_output=True,
@@ -831,3 +857,49 @@ def test_metal_synth_two_stage_zero_atomic_pipeline_and_structs():
 
 
 
+
+
+def test_every_embedded_metal_shader_is_self_contained(tmp_path):
+    """sonar-jc0k: the run-time Metal compiler (`newLibraryWithSource:`) has no include path, so each shader must reach
+    it with every repository header inlined. Run cmake/SonarEmbedMetal.cmake in script mode on every
+    `sonar_embed_metal_shader` call of libs/*/CMakeLists.txt, as the Apple build does, and compile each generated source
+    under the host C++14 syntax check with ONLY the mock `<metal_stdlib>` on the include path (no repository headers):
+    a header left as `#include "..."`, or one not listed in the CMake call, fails here instead of at the first dispatch
+    on a Mac."""
+    import shutil
+    import subprocess
+
+    cmake = shutil.which("cmake")
+    cxx = shutil.which("g++") or shutil.which("clang++")
+    if cmake is None or cxx is None:
+        pytest.skip("no cmake or host C++ compiler on PATH")
+    call_re = re.compile(r'sonar_embed_metal_shader\((\w+)\s+"([^"]+)"\s+"([^"]+)"((?:\s+"[^"]+")*)\s*\)')
+    calls = []
+    for cm in sorted((REPO_ROOT / "libs").glob("*/CMakeLists.txt")):
+        def sub(s, cm=cm):
+            return s.replace("${CMAKE_CURRENT_BINARY_DIR}", str(tmp_path)).replace("${CMAKE_CURRENT_SOURCE_DIR}",
+                                                                                  str(cm.parent))
+        for m in call_re.finditer(cm.read_text(encoding="utf-8")):
+            calls.append((m.group(1), sub(m.group(2)), sub(m.group(3)), [sub(e) for e in re.findall(r'"([^"]+)"', m.group(4))]))
+    shaders = {Path(c[2]).resolve().relative_to(REPO_ROOT).as_posix() for c in calls}
+    assert shaders == {m for m, _ in _ALL_METAL_PAIRS}, "every .metal is embedded, and only those"
+    driver = tmp_path / "drive.cmake"
+    lines = [f'include("{REPO_ROOT}/cmake/SonarEmbedMetal.cmake")']
+    for name, out, shader, extras in calls:
+        lines.append(f'sonar_embed_metal_shader({name} "{out}" "{shader}" ' + " ".join(f'"{e}"' for e in extras) + ")")
+    driver.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    res = subprocess.run([cmake, f"-DSONAR_REPO_ROOT={REPO_ROOT}", "-P", str(driver)], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+    mock = tmp_path / "mock"
+    mock.mkdir()
+    (mock / "metal_stdlib").write_text(_MOCK_METAL_STDLIB, encoding="utf-8")
+    for name, out, shader, _ in calls:
+        text = Path(out).read_text(encoding="utf-8")
+        msl = text.split('R"SONAR_MSL(', 1)[1].rsplit(')SONAR_MSL"', 1)[0]
+        assert re.search(r'#include\s+"', msl) is None, f"{shader}: a repository header is still included"
+        tu = tmp_path / f"{name}.cpp"
+        tu.write_text("#define __METAL_VERSION__ 300\n" + re.sub(r"\[\[[A-Za-z0-9_]+(?:\([^)]*\))?\]\]", "", msl),
+                      encoding="utf-8")
+        res = subprocess.run([cxx, "-fsyntax-only", "-std=c++14", "-Wno-unknown-pragmas", f"-I{mock}", str(tu)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"{shader} (embedded as {name}) does not compile alone:\n{res.stderr[:4000]}"
