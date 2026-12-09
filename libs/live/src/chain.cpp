@@ -338,7 +338,8 @@ RangeDoppler chain_range_doppler(const ChainOptions& c) {
 }
 
 LiveChain::LiveChain(const ChainOptions& options)
-    : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage) {
+    : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage),
+      range_map_(options.range_mapping) {
   bearings = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.bearing_step_deg);
   if (opt_.elevation.ssp_depth.size() != opt_.elevation.ssp_speed.size()) {
     throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
@@ -1718,11 +1719,29 @@ Report LiveChain::process(PingRecord& record) {
     if (bank_on) return std::isfinite(h.range_rate) ? -h.range_rate : 0.0;
     return v_own.x * ux + v_own.y * uy + v_own.z * uz;
   };
+  // sonar-iiql: echo time to horizontal range through the record's sound-speed profile (range_map.hpp), the default
+  // (`range_mapping: auto`) for a record that carries a profile of more than one speed; a record without one, or mode
+  // flat, keeps the record's one speed, bit for bit. The bed: range_mapping.water_depth_m, elevation.water_depth, the
+  // record's, coverage.water_depth_m, in that order. Where the map was imaged through a profile (D-353) and the detection
+  // took a curved path there, its range is that path's already and is left. live.py the same.
+  double rm_water = opt_.range_mapping.water_depth;
+  if (!(std::isfinite(rm_water) && rm_water > 0.0)) {
+    if (eo.water_depth > 0.0) rm_water = eo.water_depth;
+    else if (std::isfinite(record.environment.water_depth) && record.environment.water_depth > 0.0) rm_water = record.environment.water_depth;
+    else if (std::isfinite(opt_.coverage.water_depth) && opt_.coverage.water_depth > 0.0) rm_water = opt_.coverage.water_depth;
+    else rm_water = kNaN;
+  }
+  const bool rm_on = !hits.empty() && range_map_.prepare(record, f.origin.z - eo.surface_z, rm_water);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     const Detection& h = hits[i];
     const double sb = std::sin(h.bearing), cb = std::cos(h.bearing);
     const double lx = sb * axis.x + cb * broadside.x, ly = sb * axis.y + cb * broadside.y;
-    const double h_range = rd_factor != 0.0 ? h.range + rd_factor * closing(h, lx, ly, 0.0) : h.range;
+    RangeMapResult rm;
+    rm.range = h.range;
+    if (rm_on && !(imaging_ && imaging_->sample_range(sample_ref_rec, h.range, h.bearing) != h.range)) rm = range_map_.map(h.range);
+    const bool rm_mapped = rm.status == RangeMapStatus::Profile;
+    const double h_base = rm_mapped ? rm.range : h.range;
+    const double h_range = rd_factor != 0.0 ? h_base + rd_factor * closing(h, lx, ly, 0.0) : h_base;
     double px = f.origin.x - origin_.x + h_range * lx;
     double py = f.origin.y - origin_.y + h_range * ly;
     ReportDetection d{h_range, h.bearing / kDeg, h.snr_db};
@@ -1787,7 +1806,8 @@ Report LiveChain::process(PingRecord& record) {
       // the curved path's: the elevation replaces neither (it gives elevation and depth). live.py the same.
       if (eo.correct_bearing && !e.ambiguous && !imaging_) {
         // The line array gave the cone angle; with the elevation the horizontal bearing follows.
-        const double e_range = rd_factor != 0.0 ? e.range + rd_factor * closing(h, u.x, u.y, u.z) : e.range;   // sonar-fyj
+        const double e_base = rm_mapped ? e.range + rm.correction : e.range;   // sonar-iiql: the profile's part, as the row's
+        const double e_range = rd_factor != 0.0 ? e_base + rd_factor * closing(h, u.x, u.y, u.z) : e_base;   // sonar-fyj
         px = f.origin.x - origin_.x + e_range * u.x;
         py = f.origin.y - origin_.y + e_range * u.y;
         if (placed_by_elevation) {
@@ -1836,6 +1856,12 @@ Report LiveChain::process(PingRecord& record) {
           for (const Vec3d& alt : e.alternatives) m.depth_alternatives.push_back(f.origin.z + e.range * alt.z);
         }
       }
+    }
+    if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
+      std::ostringstream ms;
+      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_flat_m\": " << h.range;
+      if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
+      d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }
     // The tracker measures (range, bearing) about the frame origin; its state is (east, north).
     m.range = std::hypot(px, py);

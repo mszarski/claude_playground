@@ -159,6 +159,16 @@ DEFAULTS = {
     # libs/live ChainOptions::imaging_profile is the same rule (chain_imaging_profile); both build their tables with
     # core.LiveImagingProfile (libs/live imaging_profile.hpp).
     "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0},
+    # sonar-iiql (the owner, 2026-12-08: "flat only when no profile is present, otherwise use it"): echo time to horizontal
+    # range. "auto": through the record's sound-speed profile (environment.profile_depth / profile_speed) when it carries one
+    # of more than one speed: the first arrival's two-way time against horizontal range at the nominal target depth
+    # target_depth_m (None: the array's own, the plane D-353's imaging takes), from the array's depth, with a bed
+    # (water_depth_m; None: elevation.water_depth, the record's, coverage.water_depth_m), and the spread over
+    # depth_interval_m ([lo, hi] m; None: the surface to the bed) reported as range_mapping_sigma_m; a record without a
+    # profile, or one of one speed, keeps the record's one speed bit for bit. "flat": always the one speed (the chain before
+    # sonar-iiql). libs/live range_map.hpp (RangeMappingOptions, the one class both engines map with) is the same; the method
+    # and its limits are docs/tasks/PROFILE_RANGE.md.
+    "range_mapping": {"mode": "auto", "water_depth_m": None, "target_depth_m": None, "depth_interval_m": None},
     "dead_channels": [],                       # channel rows (after synchronisation) left out of every stage
     "classify": {"min_speed": 1.0, "static_speed": 1.0, "max_fit_rms": None,
                  # Opt-in: through the measured positions at most one point the per-axis deleted-residual test finds an
@@ -713,7 +723,7 @@ def check_keys(cfg: dict) -> None:
     key=value options (options.cpp) refuse an unknown key in the same way."""
     from .elevation import DEFAULTS as EL
     _refuse_unknown(cfg, CHAIN_KEYS, "chain.")
-    for name in ("cfar", "sbl", "tracker", "classify", "doppler", "imaging_profile"):
+    for name in ("cfar", "sbl", "tracker", "classify", "doppler", "imaging_profile", "range_mapping"):
         if isinstance(cfg.get(name), dict):
             _refuse_unknown(cfg[name], DEFAULTS[name], f"chain.{name}.")
     if isinstance((cfg.get("classify") or {}).get("multipath"), dict):
@@ -903,6 +913,15 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
             o["imaging_profile_water_depth_m"] = float(ip["water_depth_m"])
         o["imaging_profile_anchor_local"] = bool(ip["anchor_local"])
         o["imaging_profile_anchor_decay_m"] = float(ip["anchor_decay_m"])
+    rm = range_mapping_options(cfg)
+    if rm != DEFAULTS["range_mapping"]:                 # sonar-iiql: said only when not the default, so that every other line is as before
+        o["range_mapping"] = rm["mode"]
+        if rm["water_depth_m"] is not None:
+            o["range_mapping_water_depth_m"] = float(rm["water_depth_m"])
+        if rm["target_depth_m"] is not None:
+            o["range_mapping_target_depth_m"] = float(rm["target_depth_m"])
+        if rm["depth_interval_m"] is not None:
+            o["range_mapping_depth_interval_m"] = [float(v) for v in rm["depth_interval_m"]]
     if decimate_options(cfg.get("decimate")) is not None:
         o["decimate"] = decimate_options(cfg["decimate"])
     if cfg.get("blanking") is not None:
@@ -1692,6 +1711,37 @@ def apply_environment(record, sound_speed=float("nan"), water_depth=float("nan")
     record.environment = e
 
 
+def _positive(v):
+    """A depth that is a finite number above 0, else None (sonar-iiql: the bed's sources, as libs/live chain.cpp tests them)."""
+    if v is None:
+        return None
+    v = float(v)
+    return v if np.isfinite(v) and v > 0.0 else None
+
+
+def range_mapping_options(cfg: dict) -> dict:
+    """The (merged) chain's `range_mapping` section, checked (sonar-iiql; libs/live RangeMapper refuses the same)."""
+    rm = cfg.get("range_mapping")
+    if rm is None:
+        rm = {}
+    if not isinstance(rm, dict):
+        raise ValueError(f"chain.range_mapping: {rm!r} (a section: mode, water_depth_m, target_depth_m, depth_interval_m)")
+    rm = {**DEFAULTS["range_mapping"], **rm}
+    if rm["mode"] not in ("auto", "flat"):
+        raise ValueError(f"chain.range_mapping.mode: {rm['mode']!r} (auto or flat)")
+    wd = rm["water_depth_m"]
+    if wd is not None and _positive(wd) is None:
+        raise ValueError(f"chain.range_mapping.water_depth_m: {wd!r} (metres above 0; None: elevation.water_depth, the record's, coverage.water_depth_m)")
+    td = rm["target_depth_m"]
+    if td is not None and not (np.isfinite(float(td)) and float(td) >= 0.0):
+        raise ValueError(f"chain.range_mapping.target_depth_m: {td!r} (metres, 0 or more; None: the array's depth)")
+    di = rm["depth_interval_m"]
+    if di is not None and not (isinstance(di, (list, tuple)) and len(di) == 2 and all(v is not None and np.isfinite(float(v)) for v in di)
+                               and 0.0 <= float(di[0]) <= float(di[1])):
+        raise ValueError(f"chain.range_mapping.depth_interval_m: {di!r} ([lo, hi] metres, 0 <= lo <= hi; None: the surface to the bed)")
+    return rm
+
+
 def _finite(v):
     """A number for the report line, None (null) when it is not finite (libs/live chain.cpp num())."""
     return float(v) if np.isfinite(v) else None
@@ -1774,6 +1824,14 @@ class LiveChain:
                                                     float("nan") if choice["water_depth"] is None else choice["water_depth"],
                                                     choice["surface_z"], choice["anchor_local"], choice["anchor_decay_m"])
         self._imaging_fallbacks = 0            # map points held straight this ping (the report's imaging_fallback_pixels)
+        rm_cfg = range_mapping_options(self.cfg)        # sonar-iiql: refused here as libs/live refuses it
+        self._range_map = None                 # the record's profile's time-to-range table, Python engine (the C++ engine runs its own)
+        if self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
+            nan = float("nan")
+            di = rm_cfg["depth_interval_m"] or (nan, nan)
+            self._range_map = core.LiveRangeMapper(rm_cfg["mode"], nan if rm_cfg["water_depth_m"] is None else float(rm_cfg["water_depth_m"]),
+                                                   nan if rm_cfg["target_depth_m"] is None else float(rm_cfg["target_depth_m"]),
+                                                   float(di[0]), float(di[1]))
         self.tracker = None                    # built at the first ping, once its sigmas are known (Python engine)
         self._multipath = None                 # hook: depth from multipath timing, Python engine (the C++ engine runs it itself)
         if self.cfg.get("multipath_depth") is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
@@ -1861,6 +1919,14 @@ class LiveChain:
         if self._imaging_static:
             return int(self._imaging.builds) if self._imaging is not None else 0
         return int(self._evicted_imaging_builds + sum(int(p.builds) for _, p in self._imaging_dynamic_cache))
+
+    @property
+    def range_map_builds(self) -> int:
+        """sonar-iiql: time-to-range tables built from the records' profiles so far (0: none carried one of more than one speed,
+        or range_mapping mode flat)."""
+        if self._cpp is not None:
+            return int(self._cpp.range_map_builds)
+        return int(self._range_map.builds) if self._range_map is not None else 0
 
     def _resolve_dynamic_imaging(self, record) -> None:
         if self._imaging_static:
@@ -2919,9 +2985,34 @@ class LiveChain:
         # relative to the first ping's origin), and its velocity over ground (navigation's; not finite: the rate is not used).
         tr_cfg = cfg["tracker"]
         own_xy = origin[:2] - self._origin[:2]
+        # sonar-iiql: echo time to horizontal range through the record's sound-speed profile (libs/live range_map.hpp, the
+        # one class both engines map with), the default (`range_mapping: auto`) for a record that carries a profile of more
+        # than one speed; without one, or mode flat, the record's one speed, bit for bit. The bed: range_mapping.water_depth_m,
+        # elevation.water_depth, the record's, coverage.water_depth_m. A detection the profile's map (D-353) placed on a
+        # curved path keeps that range. libs/live chain.cpp the same.
+        rm_on = False
+        rm_extra = [None] * len(hits)
+        if self._range_map is not None and hits:
+            rm_water = _positive(self.cfg["range_mapping"]["water_depth_m"])
+            if rm_water is None and self._elevation is not None:
+                rm_water = _positive(self._elevation.get("water_depth"))
+            if rm_water is None:
+                rm_water = _positive(record.environment.water_depth)
+            if rm_water is None and self.cfg.get("coverage") is not None:
+                rm_water = _positive(self.cfg["coverage"].get("water_depth_m"))
+            rm_surface = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
+            rm_on = bool(self._range_map.prepare(record, float(origin[2]) - rm_surface, float("nan") if rm_water is None else rm_water))
+        rm_ref = subs[0] if (self._imaging is not None and subs and hits) else record
         for i, h in enumerate(hits):
             look = np.sin(h.bearing) * axis + np.cos(h.bearing) * broadside
-            h_range = h.range + rd_factor * closing(h, look[:2]) if rd_factor else h.range
+            rm = None
+            if rm_on and not (self._imaging is not None and self._sample_range(rm_ref, h.range, h.bearing) != h.range):
+                rm = self._range_map.map(float(h.range))           # (range, correction, sigma, status)
+                rm_extra[i] = {"range_mapping": rm[3], "range_flat_m": float(h.range),
+                               **({"range_mapping_sigma_m": rm[2]} if rm[3] == "profile" else {})}
+            rm_mapped = rm is not None and rm[3] == "profile"
+            h_base = rm[0] if rm_mapped else h.range
+            h_range = h_base + rd_factor * closing(h, look[:2]) if rd_factor else h_base
             out_range[i] = h_range
             p = origin[:2] - self._origin[:2] + h_range * look
             depth = depth_sigma = float("nan")
@@ -2938,7 +3029,8 @@ class LiveChain:
                     # The line array gave the cone angle; with the elevation the horizontal bearing follows. Through the
                     # profile (D-353) the map's bearing is the horizontal one already and its range the curved path's: the
                     # elevation replaces neither (libs/live chain.cpp the same).
-                    e_range = e.range + rd_factor * closing(h, u) if rd_factor else e.range    # sonar-fyj, along its own line
+                    e_base = e.range + rm[1] if rm_mapped else e.range     # sonar-iiql: the profile's part, as the row's
+                    e_range = e_base + rd_factor * closing(h, u) if rd_factor else e_base    # sonar-fyj, along its own line
                     p = origin[:2] - self._origin[:2] + e_range * u[:2]
                     if placed_by_elevation:
                         # D-158: placed at the elevation's range (the earliest arrival of the window searched about the
@@ -3116,6 +3208,7 @@ class LiveChain:
             "detections": [dict({"range_m": out_range[i_], "bearing_deg": float(np.degrees(h.bearing)), "snr_db": h.snr_db},
                                 **({"extent_m": h.extent, "first_range_m": h.first_range} if np.isfinite(h.extent) else {}),
                                 **({"arrivals": [list(a) for a in h.arrivals]} if h.arrivals and len(h.arrivals) > 1 else {}), **(x or {}),
+                                **(rm_extra[i_] or {}),                    # sonar-iiql: only where the record's profile was used or failed
                                 # opt-in (D4; owner question 6): the bank's coarse range rate and its resolution
                                 **({"range_rate_m_s": _finite(h.range_rate), "range_rate_step_m_s": _finite(h.range_rate_step)}
                                    if (bank is not None or tone_run_) and cfg["doppler"]["report"] else {}),

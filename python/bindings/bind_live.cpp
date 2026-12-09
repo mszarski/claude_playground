@@ -22,6 +22,7 @@
 #include "sonar/live/elevation.hpp"
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/options.hpp"
+#include "sonar/live/range_map.hpp"
 #include "sonar/live/sbl_kernel.hpp"
 #include "sonar/live/sync.hpp"
 #include "sonar/live/udp_source.hpp"
@@ -1632,6 +1633,60 @@ void bind_live(py::module_& m) {
       py::arg("dzs") = live::kProfileDzs, py::arg("max_turns") = 2, py::arg("tol") = 1e-11, py::arg("jump_tol") = live::kProfileJumpTol,
       py::arg("allow_exact") = true,
       "recon/profile.py `profile_table` in C++ (libs/live imaging_profile.hpp; water_depth NaN: no bed): the live chain's tables.");
+  // sonar-iiql: echo time to horizontal range through the record's profile (libs/live range_map.hpp); the Python engine's
+  // LiveChain and the C++ chain map with this one class.
+  py::class_<live::RangeMapper>(
+      m, "LiveRangeMapper",
+      "The live chain's echo-time to horizontal-range mapping through the record's sound-speed profile (sonar-iiql; libs/live\n"
+      "range_map.hpp). `prepare(record, receive_depth, water_depth)` once a ping (True: mapped; the table cached), then\n"
+      "`map(r_flat)` -> (range, correction, sigma, status) with status 'off', 'profile', 'flat_shadow' or 'flat_outside_table'.")
+      .def(py::init([](const std::string& mode, double water_depth, double target_depth, double depth_lo, double depth_hi, double step,
+                       double max_angle_deg, std::int64_t rays, int max_bounces) {
+             live::RangeMappingOptions o;
+             o.mode = mode;
+             o.water_depth = water_depth;
+             o.target_depth = target_depth;
+             o.depth_lo = depth_lo;
+             o.depth_hi = depth_hi;
+             o.step = step;
+             o.max_angle_deg = max_angle_deg;
+             o.rays = rays;
+             o.max_bounces = max_bounces;
+             return live::RangeMapper(o);
+           }),
+           py::arg("mode") = "auto", py::arg("water_depth") = kNaN, py::arg("target_depth") = kNaN, py::arg("depth_lo") = kNaN,
+           py::arg("depth_hi") = kNaN, py::arg("step") = 10.0, py::arg("max_angle_deg") = 30.0, py::arg("rays") = 2001,
+           py::arg("max_bounces") = 400)
+      .def(
+          "prepare",
+          [](live::RangeMapper& r, const PingRecord& record, double receive_depth, double water_depth) {
+            py::gil_scoped_release release;
+            return r.prepare(record, receive_depth, water_depth);
+          },
+          py::arg("record"), py::arg("receive_depth"), py::arg("water_depth") = kNaN)
+      .def(
+          "map",
+          [](const live::RangeMapper& r, double r_flat) {
+            const live::RangeMapResult x = r.map(r_flat);
+            return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
+          },
+          py::arg("r_flat"))
+      .def_property_readonly("active", &live::RangeMapper::active)
+      .def_property_readonly("builds", &live::RangeMapper::builds)
+      .def(
+          "table",
+          [](const live::RangeMapper& r) -> py::object {
+            const live::RangeMapTable* t = r.table();
+            if (t == nullptr) return py::none();
+            py::dict d;
+            d["c_rec"] = t->c_rec;
+            d["receive_depth"] = t->z_r;
+            d["depths"] = t->depths;
+            d["ranges"] = t->ranges;
+            d["t1"] = t->t1;
+            return d;
+          },
+          "The last prepared table (None when off): depths (nominal first), ranges, one-way first-arrival times [depth][range].");
   py::class_<live::ImagingProfile, std::shared_ptr<live::ImagingProfile>>(
       m, "LiveImagingProfile",
       "The live chain's sound-speed profile for its map (D-353; libs/live imaging_profile.hpp): `table(record, points)` gives the\n"
@@ -2130,6 +2185,20 @@ void bind_live(py::module_& m) {
         get("imaging_profile_water_depth_m", o.imaging_profile.water_depth);
         if (kw.contains("imaging_profile_anchor_local")) o.imaging_profile.anchor_local = kw["imaging_profile_anchor_local"].cast<bool>();
         get("imaging_profile_anchor_decay_m", o.imaging_profile.anchor_decay_m);
+        // sonar-iiql: echo time to range through the record's profile (range_map.hpp); said only when not the default.
+        if (kw.contains("range_mapping")) {
+          const auto mode = kw["range_mapping"].cast<std::string>();
+          if (mode != "auto" && mode != "flat") throw py::value_error("range_mapping: auto or flat");
+          o.range_mapping.mode = mode;
+        }
+        get("range_mapping_water_depth_m", o.range_mapping.water_depth);
+        get("range_mapping_target_depth_m", o.range_mapping.target_depth);
+        if (kw.contains("range_mapping_depth_interval_m")) {
+          const auto q = kw["range_mapping_depth_interval_m"].cast<std::vector<double>>();
+          if (q.size() != 2 || !(q[0] >= 0.0) || !(q[1] >= q[0])) throw py::value_error("range_mapping_depth_interval_m: [lo, hi] with 0 <= lo <= hi");
+          o.range_mapping.depth_lo = q[0];
+          o.range_mapping.depth_hi = q[1];
+        }
         if (kw.contains("dead_channels")) o.dead_channels = kw["dead_channels"].cast<std::vector<std::int64_t>>();
         if (kw.contains("elevation")) {
           const Keys e(kw["elevation"].cast<py::dict>());
@@ -2337,6 +2406,7 @@ void bind_live(py::module_& m) {
       })
       .def_property_readonly("imaging_profile", &live::LiveChain::imaging_profile,
                              "D-353 / D-362: True when the map is imaged through a sound-speed profile (static, or the last ping's record cast under mode 'scene').")
+      .def_property_readonly("range_map_builds", &live::LiveChain::range_map_builds, "sonar-iiql: time-to-range tables built so far")
       .def_property_readonly("imaging_table_builds", &live::LiveChain::imaging_table_builds,
                              "D-353 / D-362: profile tables the chain has built (0 when off).")
       .def_property_readonly(

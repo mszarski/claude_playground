@@ -39,6 +39,8 @@
 //   elevation_ssp_depth elevation_ssp_speed (comma-separated lists) elevation_row_tolerance_m
 //   imaging_profile (auto | on | off | scene) imaging_profile_ssp_depth imaging_profile_ssp_speed
 //   imaging_profile_water_depth_m imaging_profile_anchor_local (0 | 1) imaging_profile_anchor_decay_m
+//   range_mapping (auto | flat: echo time to range through the record's profile, sonar-iiql) range_mapping_water_depth_m
+//   range_mapping_target_depth_m range_mapping_depth_interval_m (two numbers)
 //   dead_channels (comma-separated channel rows)
 //   blanking of the projector's own sound: blanking (0 | 1) blanking_recovery_s blanking_taper_s
 //   blanking_mode (zero | ignore); sync_min_quality (a reference burst below it is not used, the board flagged)
