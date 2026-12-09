@@ -659,10 +659,14 @@ class Bellhop3DProvider(EigenrayProvider):
         return self.eigenrays(src, pts)
 
     # -- eigenrays -----------------------------------------------------------------------------------------------
+    def _eigenray_label(self) -> str:
+        """What the record names as this tier's eigenray maker (`own3d_numpy` in sim/own_rays3d.py's subclass)."""
+        return "bellhop3d"
+
     def eigenrays(self, source, points):
         from .propagation import EigenraySet
         from .. import acoustics
-        _engine.ran("eigenrays", "bellhop3d")        # one implementation; the record says which (sim/engine.py)
+        _engine.ran("eigenrays", self._eigenray_label())   # the record says which (sim/engine.py)
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         key = self._key(source)
