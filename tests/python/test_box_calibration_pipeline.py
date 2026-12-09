@@ -156,6 +156,7 @@ def start_cfg():
     cfg = load_scenario_config("fls_120k_transit", {"environment": {"water_depth_m": 45.0}})
     cfg["fidelity"] = "free_field"
     cfg.pop("propagation")
+    cfg["receiver"].pop("self_noise", None)      # the scene's receiver self-noise (sonar-lhd7) is not a term the box fits
     return cfg
 
 
