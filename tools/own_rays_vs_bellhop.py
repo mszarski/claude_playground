@@ -26,6 +26,9 @@ An own-only option of a scene (`own_construction`, `own_source_pattern`, ...: a 
 Bellhop, whose provider has no form for it; Bellhop runs the scene's default and the record lists the options left out
 (`own_only_options_not_given_to_bellhop`), so such a row measures the option against Bellhop's default run.
 
+Rows that are not scenario files (`HARNESS_VARIANTS`, sonar-nye6) run when named with `--scenarios`:
+`flank_env_summer_mud_60m_pchip` is the spline twin with the PCHIP profile ('P') given to both programs.
+
 The JSON is sorted worst first (largest |coherent level difference at the target|). Nothing here changes a scenario.
 """
 
@@ -53,6 +56,14 @@ def eigenray_scenarios():
     return names()
 
 
+# Comparison rows that are not scenario files (sonar-nye6): name -> (the scenario it is built from, {dotted key: value}).
+# Run only when named (`--scenarios`); not in the committed table, which holds the eigenray scenes.
+HARNESS_VARIANTS = {
+    # the spline twin's profile with Bellhop's PCHIP option ('P') on both sides
+    "flank_env_summer_mud_60m_pchip": ("flank_env_summer_mud_60m_spline", {"propagation.environment.ssp_interpolation": "P"}),
+}
+
+
 def build(name, paths="bellhop", engine=None):
     """(provider, platform position, target point, cfg) as sim/simulator.py builds them, with `paths` set."""
     from gpusonar import acoustics
@@ -60,7 +71,19 @@ def build(name, paths="bellhop", engine=None):
     from gpusonar.config import load_scenario_config
     from gpusonar.sim.propagation import make_provider
     from gpusonar.sonar import SonarModel
-    cfg = acoustics.resolve_sea_state(load_scenario_config(name, None, expand=False))
+    if name in HARNESS_VARIANTS:
+        base, edits = HARNESS_VARIANTS[name]
+        cfg = copy.deepcopy(load_scenario_config(base, None, expand=False))
+        cfg["name"] = name
+        for dotted, value in edits.items():
+            node = cfg
+            *path, last = dotted.split(".")
+            for key in path:
+                node = node.setdefault(key, {})
+            node[last] = value
+        cfg = acoustics.resolve_sea_state(cfg)
+    else:
+        cfg = acoustics.resolve_sea_state(load_scenario_config(name, None, expand=False))
     sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
     env = site.resolve(cfg.get("environment"), strict=True)
     cfg = site.apply_to_scenario(cfg, env, sonar)
@@ -105,6 +128,18 @@ LADDER = (1, 4, 10)
 LADDER_BY_SCENE = {
     "flank_12km_ocean_front": (1, 10, 40, 100),
     "fjord_testauv_trial_1row": (1, 4, 10, 20, 40, 80),
+    # sonar-nye6: at STEP 0.5 m Bellhop's 4x -> 10x still moves its target 0.53 dB and its grid 0.81 dB (p90)
+    "flank_env_summer_mud_60m_spline": (1, 4, 10, 20, 40),
+    "flank_env_summer_mud_60m_pchip": (1, 4, 10, 20, 40),
+}
+
+# The Bellhop program's STEP (m) where its automatic step is not converged (sonar-nye6): on the summer-mud spline the
+# automatic step moved Bellhop's own incoherent TL by 1.14 dB (90th percentile node by node) against STEP 0.5 m at the
+# shipped beam count; ours (the cubic traced as it is) agreed with Bellhop at 0.5 m to 0.51 dB, with the automatic step
+# to 2.30 dB. A row run with a step records it (`bellhop.step_m`).
+BELLHOP_STEP_BY_SCENE = {
+    "flank_env_summer_mud_60m_spline": 0.5,
+    "flank_env_summer_mud_60m_pchip": 0.5,
 }
 
 
@@ -222,6 +257,8 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
     own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
     ladder = ladder or LADDER_BY_SCENE.get(name, LADDER)
     pb, src, pt, cfg = build(name)
+    if name in BELLHOP_STEP_BY_SCENE:
+        pb.env.bellhop_step = BELLHOP_STEP_BY_SCENE[name]
     rec = {"scenario": name, "frequency_hz": pb.frequency, "max_range_m": float(pb.ranges[-1]),
            "grid": [int(len(pb.depths)), int(len(pb.ranges))], "source_depth_m": float(src[2]),
            "target": None if pt is None else pt.tolist(), "engine": engine}
@@ -239,7 +276,8 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
         g, t = _grid(pk, src)
         rungs.append((k, pk, g, t))
     bh = {"beams": [k * n0 for k, *_ in rungs], "seconds": [t for *_, t in rungs],
-          "target_incoherent_db": [_target_levels(p, src, pt)[0] for _, p, _, _ in rungs], "step": []}
+          "target_incoherent_db": [_target_levels(p, src, pt)[0] for _, p, _, _ in rungs], "step": [],
+          "step_m": float(pb.env.bellhop_step)}
     ti = bh["target_incoherent_db"]
     for n in range(len(rungs) - 1):
         (k1, _, g1, _), (k2, _, g2, _) = rungs[n], rungs[n + 1]

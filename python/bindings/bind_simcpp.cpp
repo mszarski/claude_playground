@@ -804,6 +804,11 @@ void bind_simcpp(py::module_& m) {
     m.bed_ra = vec("bed_ra");
     m.depth = med["depth"].cast<double>();
     m.r_box = med["r_box"].cast<double>();
+    if (med.contains("am")) {  // sonar-nye6: a curved ('S' / 'P') profile, a cubic in each knot interval
+      m.curved = true;
+      m.am = vec("am");
+      m.bm = vec("bm");
+    }
     m.bt_g = vec("bt_g");
     m.bt_mag = vec("bt_mag");
     m.bt_phase = vec("bt_phase");

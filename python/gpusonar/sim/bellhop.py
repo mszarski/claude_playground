@@ -336,6 +336,9 @@ class OceanEnvironment:
     attenuation_units: str = "W"                   # the typed attenuations' unit: W N F M Q L (converted to W)
     attenuation_frequency: float = None            # Hz: needed by the per-metre units N and M to become dB per wavelength
     geoacoustics_rule: str = "left"                # geoacoustics_by_range between two points (own tracer): left (Bellhop's, black box) | linear
+    # The Bellhop program's STEP (m; 0: its automatic step, the default, written as before). Opt-in, for the oracle's own
+    # step convergence (sonar-nye6: on the summer-mud spline the automatic step is not converged; tools/own_rays_vs_bellhop.py)
+    bellhop_step: float = 0.0
 
     def __post_init__(self):
         if str(self.surface).lower() not in SURFACES:
@@ -685,7 +688,8 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
     lines += [f"{len(rd)}", " ".join(f"{v:.6f}" for v in rd) + " /",
               f"{len(rr)}", " ".join(f"{v / 1000.0:.9f}" for v in rr) + " /",
               f"'{run_type}'", f"{n_beams}", f"{angles[0]:.3f} {angles[1]:.3f} /",
-              f"0.0  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
+              (f"{float(env.bellhop_step):g}" if env.bellhop_step else "0.0") +
+              f"  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
     with open(path, "w", encoding="ascii") as f:
         f.write("\n".join(lines) + "\n")
 

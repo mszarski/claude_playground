@@ -321,7 +321,7 @@ Bellhop's documentation in `docs/tasks/OWN_TRACER_CAPABILITIES.md`; sources in `
 | Paraxial (Cerveny) Gaussian beams | complex p-q with p(0) = 1, q(0) = i eps, space-filling eps, point-source weights | confirmed (Porter and Bucker 1987, Eqs. 2-19); eps per graded-fan ray: ours |
 | Surface options, rigid / vacuum bottom, attenuation units, range-dependent geoacoustics, line source | Bellhop's documented options; the undocumented choices (left point between 'LL' points, 'L' as delta, line source K = 16 pi) found against Bellhop as a black box | options: confirmed (documentation); the choices: ours (black box) |
 | Source beam pattern | `.sbp`-style angle-level table, linear in dB between rows | table form: confirmed (manual Sec. 5); interpolation: ours |
-| n2-linear, spline, PCHIP profiles | 32 c-linear layers a knot interval; not-a-knot spline; HLS-2021-01 PCHIP | n2-linear: via secondary; spline ends: ours (matched to Bellhop 'S'); PCHIP: confirmed |
+| n2-linear, spline, PCHIP profiles | n2-linear as 32 c-linear layers a knot interval; not-a-knot spline and HLS-2021-01 PCHIP traced as their cubics, step at most a 16th of sqrt(c_min / max abs(c_zz)) (sonar-nye6) | n2-linear: via secondary; spline ends: ours (matched to Bellhop 'S'; the manual names no end condition, HLS-2010-1, confirmed); PCHIP: confirmed; the step rule: ours |
 
 ---
 

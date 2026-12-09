@@ -181,7 +181,8 @@ def test_spline_through_the_munk_knots_follows_the_analytic_munk_profile():
     integrals by quadrature, R = 2 int xi c / sqrt(1 - xi^2 c^2) dz between the turning depths (the textbook ray
     integral, JKPS ch. 3: via secondary). Measured (ours, sonar-pygu): the (not-a-knot) spline's worst loop error 0.85 m
     and turning depth 0.006 m over 3, 6, 9, 12 deg (a natural spline: 12.1 m and 0.3 m); c-linear through the same
-    knots 100.5 m and 3.8 m. Bounds (set after measuring): spline within 5 m and 0.1 m; nearer than c-linear."""
+    knots 100.5 m and 3.8 m. Since sonar-nye6 (the cubic traced itself, not 32 c-linear layers a knot interval): 0.16 m
+    and 0.008 m. Bounds (set after measuring, unchanged): spline within 5 m and 0.1 m; nearer than c-linear."""
     from scipy.integrate import quad
     from scipy.optimize import brentq
     zk, ck = bh.munk_profile(5000.0, 51)
@@ -245,7 +246,9 @@ def test_pchip_against_bellhop():
     profile (4 knots, 5 kHz, source 10 m): median -0.68 dB, p90 2.80 dB (c-linear 1.48 dB; scipy's Fritsch-Butland PCHIP
     -0.07 / 1.22 dB): Bellhop's PCHIP there differs from the report's algorithm as we read it (our knot slopes -0.40 and
     -0.20 s^-1 are the de Boor-Swartz caps); the cause is not found (its source is not read). Bounds (set after
-    measuring) on the two-layer case: median within 0.1 dB, p90 within 0.5 dB."""
+    measuring) on the two-layer case: median within 0.1 dB, p90 within 0.5 dB. Found since (sonar-nye6): the summer-mud
+    gap was Bellhop's unconverged automatic step and beam count; at STEP 0.5 m and 80000 beams ours is +0.017 dB, p90
+    0.26 dB (test_profile_interpolation_against_bellhop)."""
     env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 30.0, 100.0], ssp_speed=[1510.0, 1505.0, 1490.0],
                               ssp_interpolation="P", bottom_speed=1500.0, bottom_density=1.5, bottom_attenuation=0.2)
     rd, rr = np.arange(2.0, 100.0, 4.0), np.arange(200.0, 4001.0, 50.0)
@@ -256,20 +259,28 @@ def test_pchip_against_bellhop():
 
 
 @needs_bellhop
-@pytest.mark.parametrize("kind", ["S", "N"])
+@pytest.mark.parametrize("kind", ["S", "P", "N"])
 def test_profile_interpolation_against_bellhop(kind):
     """The summer-mud profile (1522, 1520, 1492, 1490 m/s at 0, 15, 30, 60 m) over mud, 5 kHz, source 10 m, with Bellhop
-    given the same `ssp_interpolation` ('S' cubic spline, 'N' n2-linear; black box), incoherent TL range-averaged over
-    depth to 4 km. Bellhop's spline end conditions are not documented: with the natural spline ours was -3.60 dB median
-    (p90 6.70 dB) off Bellhop's 'S', with clamped ends -5.70 dB, with not-a-knot ends -0.07 dB (p90 0.71 dB), so ours is
-    the not-a-knot spline (on these four knots it dips to 1471 m/s at 50 m, below every knot: a spline's overshoot,
-    which both codes then trace). 'N' measured -0.007 dB (p90 0.16 dB). Bounds (set after measuring): median within
-    0.3 dB, p90 within 1.0 dB."""
+    given the same `ssp_interpolation` ('S' cubic spline, 'P' PCHIP, 'N' n2-linear; black box), incoherent TL averaged
+    over depth at each range to 4 km. Bellhop's spline end conditions are not documented: with the natural spline ours
+    was -3.60 dB median (p90 6.70 dB) off Bellhop's 'S', with clamped ends -5.70 dB, so ours is the not-a-knot spline
+    (on these four knots it dips to 1470.5 m/s at 47.3 m, below every knot: a spline's overshoot, which both codes then
+    trace). Since sonar-nye6 Bellhop is given STEP 0.5 m and 80000 beams for 'S' and 'P' (its automatic step and beam
+    count are not converged on these cubics: they moved Bellhop by 2.5 dB p90 here) and ours traces the cubic itself.
+    Measured (sonar-nye6, ours at its default fan): S +0.023 dB median, p90 0.51 dB (before, ours as 32 c-linear
+    layers a knot interval: +0.67 / 1.83 dB against the same Bellhop; -0.07 / 0.71 dB against Bellhop's automatic step,
+    the agreement of two unconverged answers); P +0.017 / 0.26 dB (before +0.009 / 0.35 dB; -0.68 / 2.80 dB against
+    the automatic step); N, Bellhop's defaults, -0.007 dB (p90 0.16 dB). Bounds (set after measuring, unchanged for S
+    and N; P new here): median within 0.3 dB, p90 within 1.0 dB."""
     env = bh.OceanEnvironment(depth=60.0, ssp_depth=[0.0, 15.0, 30.0, 60.0], ssp_speed=[1522.0, 1520.0, 1492.0, 1490.0],
                               ssp_interpolation=kind, bottom_speed=1500.0, bottom_density=1.5, bottom_attenuation=0.2)
     rd, rr = np.arange(2.0, 60.0, 4.0), np.arange(200.0, 4001.0, 50.0)
     o = orr.transmission_loss(env, 5000.0, 10.0, rd, rr, modes=("incoherent",))
-    d = ravg(o["incoherent"]) - ravg(bh.run_bellhop_tl(env, 5000.0, 10.0, rd, rr, "I"))
+    n_beams = 0
+    if kind in ("S", "P"):
+        env.bellhop_step, n_beams = 0.5, 80000
+    d = ravg(o["incoherent"]) - ravg(bh.run_bellhop_tl(env, 5000.0, 10.0, rd, rr, "I", n_beams=n_beams))
     print(kind, "median", np.median(d), "p90", np.percentile(np.abs(d), 90))
     assert abs(np.median(d)) < 0.3 and np.percentile(np.abs(d), 90) < 1.0
 
