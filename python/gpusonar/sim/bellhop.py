@@ -242,6 +242,20 @@ def find_bellhop() -> str | None:
     return bhc_on_path("Bellhop", why)
 
 
+def _kernel_speed(provider, c_src: float) -> float:
+    """The speed an eigenray set's apparent positions are built with (EigenraySet.sound_speed). The synthesis kernel turns
+    an apparent position's distance back into time with the RECORD's sound speed (libs/sim synth.cpp), so the two must be
+    the same or every echo lands early or late by (c_src / c_record - 1) x range: Boston summer, array at 10 m where the
+    water is 6.5 m/s slower than the record's 1510.26 m/s, put the ship 35 m early at 8 km and 52 m at 12 km (sonar-iiql;
+    found 2026-12-09 by matched-filtering a simulated ping against the provider's own first eigenray). `make_provider`
+    sets `kernel_sound_speed` to the record's speed; a provider built without it (tools, tests) keeps the source's speed,
+    as before."""
+    k = getattr(provider, "__dict__", {}).get("kernel_sound_speed")
+    # Where the two agree (the source at the record's reference depth, or isovelocity water) the source's own value is
+    # kept, so those scenes' records are unchanged bit for bit.
+    return float(k) if k is not None and abs(float(k) - c_src) > 1e-9 * c_src else c_src
+
+
 SURFACES = ("vacuum", "rigid", "halfspace", "table")
 BOTTOM_BOUNDARIES = ("halfspace", "rigid", "vacuum")
 ATTENUATION_UNITS = ("W", "N", "F", "M", "Q", "L")
@@ -1230,7 +1244,7 @@ class BellhopProvider(EigenrayProvider):
                     delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
                     launch=np.zeros((0, k0, 3)), arrival=np.zeros((0, k0, 3)),
                     n_surface=np.zeros((0, k0), dtype=int), n_bottom=np.zeros((0, k0), dtype=int),
-                    valid=np.zeros((0, k0), dtype=bool), sound_speed=c_src,
+                    valid=np.zeros((0, k0), dtype=bool), sound_speed=_kernel_speed(self, c_src),
                 )
             horiz = points[:, :2] - source[:2]
             psi = np.arctan2(horiz[:, 1], horiz[:, 0])
@@ -1262,7 +1276,7 @@ class BellhopProvider(EigenrayProvider):
                 delay=np.zeros((s, k_max)), amplitude=np.zeros((s, k_max), dtype=complex),
                 launch=np.zeros((s, k_max, 3)), arrival=np.zeros((s, k_max, 3)),
                 n_surface=np.zeros((s, k_max), dtype=int), n_bottom=np.zeros((s, k_max), dtype=int),
-                valid=np.zeros((s, k_max), dtype=bool), sound_speed=c_src,
+                valid=np.zeros((s, k_max), dtype=bool), sound_speed=_kernel_speed(self, c_src),
             )
             for idx, es_b in sector_sets:
                 kb = es_b.delay.shape[1]
@@ -1316,7 +1330,7 @@ class BellhopProvider(EigenrayProvider):
             delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
             launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
             n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-            valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
+            valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src))
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (s, 1)), where=rng[:, None] > 0)
         if s > 0:
             if self.env.ssp_range is None:

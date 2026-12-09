@@ -1437,7 +1437,10 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         from .own_rays import make_eigenray_provider
         opts = dict(options)
         env = OceanEnvironment(**opts.pop("environment"))
-        return make_eigenray_provider(env, opts, engine=engine)
+        provider = make_eigenray_provider(env, opts, engine=engine)
+        # sonar-iiql: apparent positions at the speed the synthesis kernel times them with (sim/bellhop.py _kernel_speed)
+        provider.kernel_sound_speed = float(sound_speed)
+        return provider
     if tier == "eigenray3d":
         # Bellhop3D (`paths: bellhop3d`, the default; sim/bellhop3d.py) or our own 3-D tracer (`paths: own3d`, opt-in,
         # sonar-0r95; sim/own_rays3d.py). Keys are checked there: a misspelt one is refused with the nearest.
@@ -1447,7 +1450,9 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         if "environment" not in opts:
             raise ValueError("propagation.environment: required for fidelity eigenray3d")
         env = OceanEnvironment(**opts.pop("environment"))
-        return make_eigenray3d_provider(env, opts, engine=engine)
+        provider = make_eigenray3d_provider(env, opts, engine=engine)
+        provider.kernel_sound_speed = float(sound_speed)     # sonar-iiql: as the eigenray tier (sim/bellhop.py _kernel_speed)
+        return provider
     raise ValueError(f"unknown fidelity tier {tier!r}")
 
 

@@ -1894,6 +1894,10 @@ Report LiveChain::process(PingRecord& record) {
       std::ostringstream ms;
       ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
       if (!range_map_.bed_source().empty()) ms << ", \"range_mapping_bed\": \"" << range_map_.bed_source() << "\"";
+      if (range_map_.table() != nullptr) {                // the depth it assumed (a line array measures none) and its interval
+        const auto& dz = range_map_.table()->depths;
+        ms << ", \"range_mapping_depth_m\": " << dz[0] << ", \"range_mapping_depth_interval_m\": [" << dz[1] << ", " << dz[2] << "]";
+      }
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }
