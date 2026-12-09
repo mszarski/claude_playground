@@ -24,8 +24,12 @@ K = 2.0 * np.pi * 120e3 / 1500.0
 CASES = [
     ("box_po", lambda: mt.MeshShape(mt.TriangleMesh.box(2.0, 1.0, 0.6), sbr_bounces=1),
      np.array([-6.0, 3.0, -2.0]), np.array([-5.8, 3.1, -2.0])),
-    ("dihedral_2bounce", lambda: mt.MeshShape(mt.TriangleMesh.dihedral(1.0, 0.8), sbr_bounces=2),
-     np.array([-8.7, 4.2, -5.0]), np.array([-8.7, 4.2, -5.0])),
+    # The geometry of test_mesh_targets.py's dihedral case (opening towards +x; a first version put the sonar behind
+    # it, at x = -8.7, where nothing is lit on the host or the device).
+    ("dihedral_2bounce", lambda: mt.MeshShape(mt.TriangleMesh.dihedral(0.45, 0.35), sbr_bounces=2, sbr_max_edge_m=0.03),
+     np.array([18.0, 3.2, -1.5]), np.array([18.0, 3.2, -1.5])),
+    ("trihedral_3bounce_bistatic", lambda: mt.MeshShape(mt.TriangleMesh.trihedral(0.40), sbr_bounces=3, sbr_subdivisions=3),
+     np.array([22.0, 2.5, -3.0]), np.array([22.0, 2.1, -2.8])),
     ("ship_hull_3bounce", lambda: mt.MeshShape(mt.TriangleMesh.ship_hull().subdivide(0.55), sbr_bounces=3),
      np.array([-4.5, -45.0, -14.0]), np.array([-3.8, -44.6, -13.9])),
 ]
@@ -57,13 +61,16 @@ def test_po_and_sbr_on_cuda_match_the_host(label, shape_fn, tx, rx):
     host = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True)
     dev = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True, backend=core.Backend.Cuda)
     lit = _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " PO")
+    sbr_lit = 0.0
     if shape.sbr_bounces >= 2:
         sm = shape.sbr_mesh
         args = (bvh, sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection, bool(sm.two_sided), t3, r3, K,
                 int(shape.sbr_bounces), True)
         host = core.sim_mesh_sbr_evaluate(*args)
         dev = core.sim_mesh_sbr_evaluate(*args, backend=core.Backend.Cuda)
-        lit += _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR")
+        sbr_lit = _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR")
+        assert sbr_lit > 0.0, f"{label}: the multi-bounce return is zero on the host: the case does not exercise SBR"
+        lit += sbr_lit
     assert lit > 0.0, f"{label}: nothing lit on the host, PO or SBR: the case tests nothing"
 
 
