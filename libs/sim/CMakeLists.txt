@@ -1,6 +1,6 @@
-set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp)
+set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp)
 if(SONAR_HAVE_CUDA)
-  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu)
+  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu)
 endif()
 if(SONAR_HAVE_METAL)
   sonar_embed_metal_shader(kSynthMetalSource "${CMAKE_CURRENT_BINARY_DIR}/synth_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/synth_metal.metal")
@@ -15,5 +15,5 @@ target_link_libraries(sonar_sim PUBLIC sonar::core PRIVATE sonar::dsp sonar_warn
 # penetration.cpp, refraction.cpp, own_rays.cpp, mesh_targets.cpp and acoustic_laws.cpp follow NumPy's operation order
 # (G-13 engine parity; sonar-xp9i, sonar-1b94, sonar-c0gl, sonar-wn94): no fused multiply-adds.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set_source_files_properties(src/penetration.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+  set_source_files_properties(src/penetration.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()

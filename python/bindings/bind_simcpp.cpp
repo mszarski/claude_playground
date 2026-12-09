@@ -18,6 +18,7 @@
 #include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
 #include "sonar/sim/reverb_batched.hpp"
+#include "sonar/sim/reverb_components.hpp"
 #include "vec_caster.hpp"
 
 namespace py = pybind11;
@@ -564,6 +565,52 @@ void bind_simcpp(py::module_& m) {
       "Kernel paths for every (outbound, return) eigenray pair: (q [P, 3], p [P, 3], amplitude [P], velocity [P, 3] or None).\n"
       "With `out_range_rate` / `back_range_rate` or `exact_ray_doppler=True`, returns (q, p, amplitude, q_velocity, p_velocity).");
   m.attr("SIM_PATHS_RANGE_RATE") = true;
+
+  m.def(
+      "sim_component_sum_add",
+      [](py::array_t<double, py::array::c_style> power, py::array_t<double, py::array::c_style> weight,
+         py::array_t<double, py::array::c_style> moment, py::array_t<double, py::array::c_style> variance_table,
+         py::array_t<double, py::array::c_style> cell_sum, py::array_t<std::uint8_t, py::array::c_style> cell_mark,
+         py::array_t<double, py::array::c_style> comp_sum, py::array_t<std::uint8_t, py::array::c_style> comp_mark,
+         std::int64_t n_t, const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& comp,
+         const ArrD& time_position, const ArrD& power_in, const ArrD& direction, const ArrD& shift,
+         const py::object& variance) {
+        const py::ssize_t cap = weight.size();
+        if (n_t < 1 || power.size() != cap * n_t || moment.size() != 4 * cap || variance_table.size() != cap ||
+            cell_sum.size() != cap * n_t || cell_mark.size() != cap * n_t || comp_sum.size() != 5 * cap ||
+            comp_mark.size() != cap) {
+          throw std::invalid_argument("sim_component_sum_add: tables of inconsistent sizes");
+        }
+        const py::ssize_t n = comp.size();
+        if (time_position.size() != n || power_in.size() != n || shift.size() != n || direction.size() != 3 * n) {
+          throw std::invalid_argument("sim_component_sum_add: contributions of inconsistent sizes");
+        }
+        ArrD var;
+        if (!variance.is_none()) {
+          var = ArrD::ensure(variance);
+          if (!var || var.size() != n) throw std::invalid_argument("sim_component_sum_add: variance must have one value a contribution");
+        }
+        sim::ComponentTables t;
+        t.capacity = cap;
+        t.n_t = n_t;
+        t.power = power.mutable_data();
+        t.weight = weight.mutable_data();
+        t.moment = moment.mutable_data();
+        t.variance = variance_table.mutable_data();
+        t.cell_sum = cell_sum.mutable_data();
+        t.cell_mark = cell_mark.mutable_data();
+        t.comp_sum = comp_sum.mutable_data();
+        t.comp_mark = comp_mark.mutable_data();
+        py::gil_scoped_release release;
+        sim::component_sum_add(t, n, comp.data(), time_position.data(), power_in.data(), direction.data(), shift.data(),
+                               variance.is_none() ? nullptr : var.data());
+      },
+      py::arg("power"), py::arg("weight"), py::arg("moment"), py::arg("variance_table"), py::arg("cell_sum"),
+      py::arg("cell_mark"), py::arg("comp_sum"), py::arg("comp_mark"), py::arg("n_t"), py::arg("comp"),
+      py::arg("time_position"), py::arg("power_in"), py::arg("direction"), py::arg("shift"),
+      py::arg("variance") = py::none(),
+      "reverb_bistatic.ComponentSum.add's accumulation in C++ (sonar-7n1z), in place on the tables, bit for bit NumPy's "
+      "bincount sums. The scratch arrays are zero on entry and left zero.");
 
   m.def(
       "sim_two_way_paths_by_pair",
@@ -1222,30 +1269,51 @@ void bind_simcpp(py::module_& m) {
       py::arg("ignore_face") = py::none(),
       "Batched closest LBVH ray intersection in C++ + OpenMP: (hit [N], t [N], face [N], points [N, 3]).");
 
+  // sonar-7n1z: the mesh kernels on CUDA (libs/sim/src/mesh_cuda.cu). True for CUDA; Host is false; anything else, or
+  // CUDA on a build without it, is refused with a message (no silent fallback, as the synthesis).
+  const auto mesh_device = [](Backend backend, const char* what) {
+    if (backend == Backend::Host) return false;
+    if (backend == Backend::Cuda) {
+#if SONAR_HAVE_CUDA
+      return true;
+#else
+      throw std::runtime_error(std::string(what) + ": built without the CUDA backend");
+#endif
+    }
+    throw std::runtime_error(std::string(what) + ": the mesh kernels run on the host or CUDA only (no Metal version)");
+  };
   m.def(
       "sim_mesh_po_evaluate",
-      [](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
-         bool self_shadow) {
+      [mesh_device](const sim::MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k,
+         bool self_shadow, Backend backend, int device) {
         const py::ssize_t f = bvh.n_faces();
         std::vector<double> pts(static_cast<std::size_t>(3 * f), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(f), cd{0.0, 0.0});
+        const bool on_cuda = mesh_device(backend, "sim_mesh_po_evaluate");
         if (f > 0) {
           py::gil_scoped_release release;
-          bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
+          if (on_cuda) {
+#if SONAR_HAVE_CUDA
+            sim::mesh_po_evaluate_cuda(bvh, tx, rx, k, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else {
+            bvh.po_evaluate(tx, rx, k, self_shadow, pts.data(), amp.data());
+          }
         }
         return py::make_tuple(to_array(std::move(pts), {f, 3}),
                               to_array(std::move(amp), {f}));
       },
       py::arg("bvh"), py::arg("tx"), py::arg("rx"), py::arg("k"),
-      py::arg("self_shadow") = true,
-      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP: (points [F, 3], amp [F]).");
+      py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      "1-bounce Kirchhoff physical-optics mesh evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, "
+      "sonar-7n1z: equal to the host to a float tolerance): (points [F, 3], amp [F]).");
 
   m.def(
       "sim_mesh_sbr_evaluate",
-      [](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
+      [mesh_device](const sim::MeshBvh& bvh, const ArrD& sbr_v0, const ArrD& sbr_v1, const ArrD& sbr_v2,
          const ArrD& sbr_normals, const ArrD& sbr_centroids, const ArrC& sbr_reflection,
          bool sbr_two_sided, const Vec3d& tx, const Vec3d& rx, double k, int sbr_bounces,
-         bool self_shadow) {
+         bool self_shadow, Backend backend, int device) {
         require_points(sbr_v0, "sbr_v0");
         require_points(sbr_v1, "sbr_v1");
         require_points(sbr_v2, "sbr_v2");
@@ -1269,9 +1337,16 @@ void bind_simcpp(py::module_& m) {
 
         std::vector<double> pts(static_cast<std::size_t>(3 * m_faces), 0.0);
         std::vector<cd> amp(static_cast<std::size_t>(m_faces), cd{0.0, 0.0});
+        const bool on_cuda = mesh_device(backend, "sim_mesh_sbr_evaluate");
         if (m_faces > 0) {
           py::gil_scoped_release release;
-          bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+          if (on_cuda) {
+#if SONAR_HAVE_CUDA
+            sim::mesh_sbr_evaluate_cuda(bvh, sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data(), device);
+#endif
+          } else {
+            bvh.sbr_evaluate(sm, tx, rx, k, sbr_bounces, self_shadow, pts.data(), amp.data());
+          }
         }
         return py::make_tuple(to_array(std::move(pts), {m_faces, 3}),
                               to_array(std::move(amp), {m_faces}));
@@ -1279,8 +1354,9 @@ void bind_simcpp(py::module_& m) {
       py::arg("bvh"), py::arg("sbr_v0"), py::arg("sbr_v1"), py::arg("sbr_v2"),
       py::arg("sbr_normals"), py::arg("sbr_centroids"), py::arg("sbr_reflection"),
       py::arg("sbr_two_sided"), py::arg("tx"), py::arg("rx"), py::arg("k"),
-      py::arg("sbr_bounces"), py::arg("self_shadow") = true,
-      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP: (points [M, 3], amp [M]).");
+      py::arg("sbr_bounces"), py::arg("self_shadow") = true, py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP (backend Host) or CUDA (backend Cuda, sonar-7n1z): "
+      "(points [M, 3], amp [M]).");
   m.attr("SIM_MESH_TARGETS") = true;
 
   // --- C++20 coarse seafloor, sea-surface, time-spread acoustic laws & ReverbPower builder (RTSIM-5 / sonar-wn94) ---

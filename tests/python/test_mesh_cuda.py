@@ -1,0 +1,83 @@
+"""The mesh physical-optics and SBR kernels on CUDA (sonar-7n1z) against the host kernels they mirror.
+
+libs/sim/src/mesh_cuda.cu repeats MeshBvh::po_evaluate / sbr_evaluate (mesh_targets.cpp) for the device, one thread a
+facet or a ray tube, in double precision. It is not the host to the bit: the device contracts multiply-adds and has its
+own sin/cos, so a few last bits differ, and a ray that grazes a triangle edge to within those bits can be judged
+blocked on one and clear on the other. Stated tolerance (ours): the scattering points to 1e-9 m; every facet's or
+tube's amplitude within 1e-9 of the largest, except at most 0.1 % of them (edge-grazing occlusion decisions); the
+coherent sum of all amplitudes within 1e-6 relative. The device tests skip without a CUDA device (they run in the GPU
+job); the selection tests run everywhere.
+"""
+
+import copy
+
+import numpy as np
+import pytest
+
+import gpusonar as gs
+from gpusonar.sim import mesh_targets as mt
+
+core = gs.core
+cuda = pytest.mark.skipif(not core.cuda_available(), reason="no CUDA device")
+K = 2.0 * np.pi * 120e3 / 1500.0
+
+CASES = [
+    ("box_po", lambda: mt.MeshShape(mt.TriangleMesh.box(2.0, 1.0, 0.6), sbr_bounces=1),
+     np.array([-6.0, 3.0, -2.0]), np.array([-5.8, 3.1, -2.0])),
+    ("dihedral_2bounce", lambda: mt.MeshShape(mt.TriangleMesh.dihedral(1.0, 0.8), sbr_bounces=2),
+     np.array([-8.7, 4.2, -5.0]), np.array([-8.7, 4.2, -5.0])),
+    ("ship_hull_3bounce", lambda: mt.MeshShape(mt.TriangleMesh.ship_hull().subdivide(0.55), sbr_bounces=3),
+     np.array([-4.5, -45.0, -14.0]), np.array([-3.8, -44.6, -13.9])),
+]
+
+
+def _close(host, dev, label):
+    (p_h, a_h), (p_d, a_d) = host, dev
+    assert p_h.shape == p_d.shape and a_h.shape == a_d.shape, label
+    peak = float(np.max(np.abs(a_h)))
+    assert peak > 0.0, label
+    bad = np.abs(a_d - a_h) > 1e-9 * peak
+    assert bad.mean() <= 1e-3, f"{label}: {int(bad.sum())} of {len(bad)} amplitudes differ"
+    good = ~bad
+    assert np.max(np.abs(p_d[good] - p_h[good])) <= 1e-9, label
+    assert abs(a_d.sum() - a_h.sum()) <= 1e-6 * np.abs(a_h).sum(), label
+
+
+@cuda
+@pytest.mark.parametrize("label,shape_fn,tx,rx", CASES, ids=[c[0] for c in CASES])
+def test_po_and_sbr_on_cuda_match_the_host(label, shape_fn, tx, rx):
+    shape = shape_fn()
+    m = shape.mesh
+    bvh = m.bvh._get_cpp_bvh()
+    t3, r3 = tuple(map(float, tx)), tuple(map(float, rx))
+    host = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True)
+    dev = core.sim_mesh_po_evaluate(bvh, t3, r3, K, True, backend=core.Backend.Cuda)
+    _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " PO")
+    if shape.sbr_bounces >= 2:
+        sm = shape.sbr_mesh
+        args = (bvh, sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection, bool(sm.two_sided), t3, r3, K,
+                int(shape.sbr_bounces), True)
+        host = core.sim_mesh_sbr_evaluate(*args)
+        dev = core.sim_mesh_sbr_evaluate(*args, backend=core.Backend.Cuda)
+        _close(tuple(map(np.asarray, host)), tuple(map(np.asarray, dev)), label + " SBR")
+
+
+def test_mesh_backend_choice_is_resolved_and_checked():
+    assert mt.resolve_mesh_backend(None, core.Backend.Cuda) is None              # default: the host kernels
+    assert mt.resolve_mesh_backend("host", core.Backend.Cuda) is None
+    assert mt.resolve_mesh_backend("auto", core.Backend.Host) is None
+    assert mt.resolve_mesh_backend("auto", core.Backend.Cuda) == core.Backend.Cuda
+    assert mt.resolve_mesh_backend("cuda", core.Backend.Host) == core.Backend.Cuda
+    with pytest.raises(ValueError, match="mesh_backend"):
+        mt.resolve_mesh_backend("gpu", core.Backend.Host)
+
+
+@pytest.mark.skipif(core.cuda_available(), reason="checks the refusal on a build or machine without CUDA")
+def test_cuda_mesh_kernels_are_refused_without_cuda_not_run_on_the_host():
+    shape = mt.MeshShape(mt.TriangleMesh.box(2.0, 1.0, 0.6), sbr_bounces=1)
+    with pytest.raises(RuntimeError):
+        core.sim_mesh_po_evaluate(shape.mesh.bvh._get_cpp_bvh(), (-6.0, 3.0, -2.0), (-5.8, 3.1, -2.0), K, True,
+                                  backend=core.Backend.Cuda)
+    with pytest.raises(RuntimeError, match="no Metal version"):
+        core.sim_mesh_po_evaluate(shape.mesh.bvh._get_cpp_bvh(), (-6.0, 3.0, -2.0), (-5.8, 3.1, -2.0), K, True,
+                                  backend=core.Backend.Metal)

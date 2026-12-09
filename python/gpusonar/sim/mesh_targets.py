@@ -35,6 +35,7 @@ Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
 
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -45,6 +46,34 @@ import numpy as np
 from .. import _gpusonar as core
 from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
+
+
+MESH_BACKENDS = ("host", "cuda", "auto")
+# sonar-7n1z: where the C++ engine runs the PO and SBR kernels in the ping being simulated (None: the host). Set by
+# simulate_ping from `synthesis.mesh_backend` (opt-in; the host is the default and the reference), read by MeshShape.
+_device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend", default=None)
+
+
+def resolve_mesh_backend(choice, backend) -> "core.Backend | None":
+    """`synthesis.mesh_backend` for a ping simulated on `backend`: "host" (default) -> None (the host kernels, the
+    reference); "cuda" -> CUDA (refused by the binding on a build without it); "auto" -> CUDA when the ping's own
+    synthesis runs on CUDA, else the host."""
+    name = "host" if choice is None else str(choice).lower()
+    if name not in MESH_BACKENDS:
+        raise ValueError(f"synthesis.mesh_backend: {choice!r} (one of {', '.join(MESH_BACKENDS)})")
+    if name == "cuda" or (name == "auto" and backend == core.Backend.Cuda):
+        return core.Backend.Cuda
+    return None
+
+
+def set_device(backend) -> None:
+    """Run the C++ mesh kernels of what follows (this ping) on `backend` (None or Host: the host)."""
+    _device.set(None if backend is None or backend == core.Backend.Host else backend)
+
+
+def _device_kw() -> dict:
+    b = _device.get()
+    return {} if b is None else {"backend": b}
 
 
 def have_cpp_mesh() -> bool:
@@ -1346,7 +1375,7 @@ class MeshShape(Shape):
                 m.bvh._get_cpp_bvh(),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), bool(self.self_shadow),
+                float(k), bool(self.self_shadow), **_device_kw(),
             )
         pts = m.centroids
         s, r = _directions(pts, tx, rx)
@@ -1389,7 +1418,7 @@ class MeshShape(Shape):
                 bool(sm.two_sided),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), int(self.sbr_bounces), bool(self.self_shadow),
+                float(k), int(self.sbr_bounces), bool(self.self_shadow), **_device_kw(),
             )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)

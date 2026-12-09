@@ -36,6 +36,28 @@ struct MeshFacetView {
   bool two_sided = false;
 };
 
+/// Read-only pointers to a MeshBvh's arrays (for the CUDA kernels of mesh_cuda.cu, sonar-7n1z).
+struct MeshBvhArrays {
+  std::int64_t n_faces = 0;
+  std::int64_t leaf_base = 1;
+  bool two_sided = false;
+  double max_edge_max = 0.0;
+  const std::int64_t* order = nullptr;      ///< [F] original face of each leaf
+  const Vec3d* leaf_v0 = nullptr;           ///< [F] by leaf
+  const Vec3d* leaf_e1 = nullptr;
+  const Vec3d* leaf_e2 = nullptr;
+  const double* leaf_edge_prod = nullptr;
+  const Vec3d* bmin = nullptr;              ///< [2 * leaf_base] heap
+  const Vec3d* bmax = nullptr;
+  const Vec3d* v0 = nullptr;                ///< [F] by original face
+  const Vec3d* v1 = nullptr;
+  const Vec3d* v2 = nullptr;
+  const double* areas = nullptr;
+  const Vec3d* normals = nullptr;
+  const Vec3d* centroids = nullptr;
+  const std::complex<double>* reflection = nullptr;
+};
+
 /// 30-bit Morton-sorted complete binary AABB hierarchy + mesh facet geometry.
 class MeshBvh {
  public:
@@ -57,6 +79,30 @@ class MeshBvh {
   bool two_sided() const { return two_sided_; }
 
   const std::vector<std::int64_t>& order() const { return order_; }
+
+  /// Pointers to the arrays (valid while this object lives and is not changed).
+  MeshBvhArrays arrays() const {
+    MeshBvhArrays a;
+    a.n_faces = n_faces_;
+    a.leaf_base = leaf_base_;
+    a.two_sided = two_sided_;
+    a.max_edge_max = max_edge_max_;
+    a.order = order_.data();
+    a.leaf_v0 = leaf_v0_.data();
+    a.leaf_e1 = leaf_e1_.data();
+    a.leaf_e2 = leaf_e2_.data();
+    a.leaf_edge_prod = leaf_edge_prod_.data();
+    a.bmin = bmin_.data();
+    a.bmax = bmax_.data();
+    a.v0 = mesh_v0_.data();
+    a.v1 = mesh_v1_.data();
+    a.v2 = mesh_v2_.data();
+    a.areas = mesh_areas_.data();
+    a.normals = mesh_normals_.data();
+    a.centroids = mesh_centroids_.data();
+    a.reflection = mesh_reflection_.data();
+    return a;
+  }
 
   /// Single-segment occlusion query: true if `origin + t * (target - origin)` hits any
   /// triangle (other than `ignore_face`, when >= 0) for `t in (t_min, t_max)`.
@@ -117,5 +163,15 @@ class MeshBvh {
   std::vector<Vec3d> bmin_;
   std::vector<Vec3d> bmax_;
 };
+
+/// The CUDA versions of MeshBvh::po_evaluate and MeshBvh::sbr_evaluate (libs/sim/src/mesh_cuda.cu, sonar-7n1z): one
+/// device thread a facet (PO) or a ray tube (SBR), the same steps as the host's in double precision; equal to the host
+/// to a float tolerance, not to the bit (tests/python/test_mesh_cuda.py). Outputs are host memory. Defined only when
+/// the build has CUDA (SONAR_HAVE_CUDA); callers check.
+void mesh_po_evaluate_cuda(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx, double k, bool self_shadow,
+                           double* out_points, std::complex<double>* out_amp, int device = 0);
+void mesh_sbr_evaluate_cuda(const MeshBvh& bvh, const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
+                            double k, int sbr_bounces, bool self_shadow, double* out_points,
+                            std::complex<double>* out_amp, int device = 0);
 
 }  // namespace sonar::sim
