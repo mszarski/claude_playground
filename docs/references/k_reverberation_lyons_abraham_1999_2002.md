@@ -24,7 +24,7 @@ printed number. Scratch scripts are not committed.
    it reports (via secondary, Joughin et al. 1993) that maximum likelihood is best for small alpha and the
    two-moment MME for large alpha. Our estimator (`k_clutter_fit`, log-intensity variance) is neither, and the
    +0.46 high k_shape of the hidden-K test (2.96 against 2.5) is **not** explained or corrected by anything
-   printed here (section 4).
+   printed here; its cause was found afterwards (ours, section 4).
 3. **No scatterer or patch density per square metre is printed** for any seabed, in either paper. [AL02] says
    (p. 804) such values must for now be estimated from reverberation data. So the papers settle the *rule* (shape
    proportional to cell area or beamwidth) but give no number a scene could use for `scatterers_per_m2` /
@@ -151,7 +151,10 @@ is in independent samples; our bootstrap resamples pings and bearing blocks, but
 by all pings and is correlated over 10 m, so the effective number of independent texture samples is far smaller
 than the pixel count and the CI is too narrow (ours); (b) the shape estimate is a non-linear function of a sample
 statistic, so it is biased for finite samples ([AL02] p. 809 makes the Jensen argument for a ratio of estimates).
-Measured over seeds, see `docs/tasks/PROJECT_AUDIT_2026_12.md` item K.
+Measured over seeds, see `docs/tasks/PROJECT_AUDIT_2026_12.md` item K. **Cause found and fixed afterwards, not from
+these papers (ours):** the Rayleigh noise share of the band's rows (shape about nu / s^2); the row-share correction
+brings the five-seed mean from 2.96 to 2.51. [AL02] Sec. III-B's remark that K is closed under addition only for
+equal scale parameters is the qualitative form of this: K plus Rayleigh is not K of the same shape.
 
 ## 5. What our scenes and the calibration should cover
 

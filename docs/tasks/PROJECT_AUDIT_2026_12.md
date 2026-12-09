@@ -30,16 +30,25 @@ scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 
 unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
 surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
 Rayleigh surface from a K bottom where they overlap.
-**Still open: the fitted shape is high by a systematic +0.2 to +0.7** (`sonar-s9mc`, measured on the same scene with
-seeds 1, 2, 3, 4 and 99: `k_shape` 3.20, 3.03, 2.87, 2.73, 2.96, mean 2.96, every one above the truth 2.5; bottom
-+4.43 to +4.63 dB, noise 42.08 to 42.33 dB, correlation 9.6 to 10.3 m, fit RMS 0.23 to 0.32 dB, all within the
-test's bounds). Neither supplied paper corrects it (`docs/references/k_reverberation_lyons_abraham_1999_2002.md`
-section 4: no finite-sample bias correction is printed). Likely cause (ours, not tested): the texture band runs to
-where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude turns the texture tau into
-s tau + (1 - s) (s the bottom's share), whose shape is nu / s^2; over the band's shares (0.79 to 0.99, 6-ping run)
-the mean of s^2 is about 0.88, and 2.96 x 0.88 = 2.61. Proposed, not made (an estimator change of ours, no source):
-divide the fitted shape by the band's mean s^-2, or raise the band's share threshold. Checked and ruled out: the
-speckle's own log variance is not below psi'(1) (the Rayleigh run's band gives nu 58, i.e. slightly above).
+**The fitted shape was high by a systematic +0.2 to +0.7; fixed by `sonar-s9mc` (follow-on).** Cause, tested: the
+texture band reaches rows where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude
+makes a row read as texture s tau + 1 - s (s the bottom's share), which looks less spiky (shape about nu / s^2;
+derivation in `k_clutter_fit.nu_from_log_variance_mixed`, ours). Controlled synthetic (shape 2.5, 6 pings, 3 seeds,
+measured): uncorrected log / moment estimates 2.61 / 2.58 at s 1, 3.06 / 2.87 at 0.95, 3.56 / 3.21 at 0.9, 4.78 / 4.10 at
+0.8 (nu / s^2: 2.77, 3.09, 3.91); with the row shares 2.61-2.65. The hidden-K scene, seeds 99, 1, 2, 3, 4 (measured):
+
+| band (share >=) | uncorrected | corrected with each row's share | band |
+| --- | --- | --- | --- |
+| 0.8 | 2.96, 3.20, 3.03, 2.87, 2.73 (mean 2.96) | 2.53, 2.73, 2.58, 2.43, 2.30 (mean 2.51) | 72-200 m |
+| 0.9 | 2.81, 3.06, 2.87, 2.78, 2.58 (mean 2.82) | 2.52, 2.75, 2.57, 2.48, 2.29 (mean 2.52) | 74-178 m |
+| 0.95 | 2.71, 2.93, 2.80, 2.72, 2.51 (mean 2.73) | 2.51, 2.72, 2.59, 2.52, 2.31 (mean 2.53) | 78-160 m |
+
+(truth 2.5). `tools/run_box_calibration.py` now passes each row's fitted share to the texture fit (`row_share`): the
+summary's `k_shape` is the corrected value and `k_shape_uncorrected` the old one. The 95 % interval is a block
+bootstrap over tiles four texture correlation lengths wide, all pings together (before: over pings and bearing blocks,
+which treated pings sharing one texture as independent; seed 99: 2.62-3.47 around 2.96). `test_hidden_k_texture_comes_back`
+runs all five seeds and asks for the interval to cover 2.5 and the shape within 0.5 of it (tightened from [1.8, 3.5]);
+a Rayleigh log is still reported as Rayleigh.
 
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
