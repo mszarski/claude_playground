@@ -367,6 +367,64 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
   });
 }
 
+std::vector<float> conv_fft_twiddles(std::int64_t n) {
+  std::vector<float> tw(static_cast<std::size_t>(std::max<std::int64_t>(n, 2)), 0.0f);
+  for (std::int64_t k = 0; k < n / 2; ++k) {
+    const double a = -kConvTwoPi * static_cast<double>(k) / static_cast<double>(n);
+    tw[static_cast<std::size_t>(2 * k)] = static_cast<float>(std::cos(a));
+    tw[static_cast<std::size_t>(2 * k + 1)] = static_cast<float>(std::sin(a));
+  }
+  return tw;
+}
+
+void conv_fft_float_host(float* data, float* scratch, std::int64_t n, std::int64_t rows, bool inverse, const float* tw) {
+  if (n < 2 || (n & (n - 1)) != 0) throw std::invalid_argument("conv_fft_float_host: n must be a power of two >= 2");
+  float* src = data;
+  float* dst = scratch;
+  for (std::int64_t ns = 1; ns < n; ns *= 2) {
+    const ConvFftParams p{n, rows, ns, inverse ? 1 : 0, 0};
+    const std::int64_t total = rows * (n / 2);
+    parallel_for_host((total + 4095) / 4096, [&](std::int64_t blk) {
+      const std::int64_t t1 = std::min(total, (blk + 1) * 4096);
+      for (std::int64_t t = blk * 4096; t < t1; ++t) conv_fft_butterfly(p, t, src, dst, tw);
+    });
+    std::swap(src, dst);
+  }
+  if (src != data) std::copy(src, src + 2 * rows * n, data);
+}
+
+void conv_seabed_template_samples(const ConvScalars& s, double kappa_bin, float* P) {
+  const std::int64_t n_fft = s.n_fft;
+  const int K = s.n_knots;
+  std::fill(P, P + 2 * K * n_fft, 0.0f);
+  const std::int64_t margin = conv_template_margin(s, kappa_bin);
+  const auto j_hi = static_cast<std::int64_t>(std::floor(s.duration * s.fu)) + margin;
+  for (std::int64_t j = -margin; j <= j_hi; ++j) {
+    double v[2 * kConvMaxKnots];
+    conv_template_value(s, kappa_bin, j, v);
+    const std::int64_t at = ((j % n_fft) + n_fft) % n_fft;
+    for (int k = 0; k < K; ++k) {
+      P[2 * (k * n_fft + at)] = static_cast<float>(v[2 * k]);
+      P[2 * (k * n_fft + at) + 1] = static_cast<float>(v[2 * k + 1]);
+    }
+  }
+}
+
+void conv_seabed_decimate_row(const ConvScalars& s, std::int64_t m, const float* time_row, float* out_real,
+                              std::complex<float>* out_complex) {
+  const double inv_n = 1.0 / static_cast<double>(s.n_fft);
+  for (std::int64_t i = 0; i < s.n; ++i) {
+    const std::int64_t at = s.offset + i * s.U;
+    const Cd v(static_cast<double>(time_row[2 * at]) * inv_n, static_cast<double>(time_row[2 * at + 1]) * inv_n);
+    if (s.baseband) {
+      out_complex[m * s.n + i] = std::complex<float>(static_cast<float>(v.real()), static_cast<float>(v.imag()));
+    } else {
+      const double ang = kConvTwoPi * s.fc * (s.start + static_cast<double>(i) / s.fs);
+      out_real[m * s.n + i] = static_cast<float>(v.real() * std::cos(ang) - v.imag() * std::sin(ang));
+    }
+  }
+}
+
 void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
                                  std::complex<float>* out_complex, ConvStats* stats) {
   const ConvScalars& s = in.s;
@@ -380,9 +438,13 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
   std::vector<ConvFloatPoint> pts;
   conv_seabed_float_setup(bed, in, kept, bins, prep, fp, fe, pts);
   const int K = s.n_knots;
-  std::vector<Cd> spec(static_cast<std::size_t>(M * n_fft), Cd(0.0, 0.0));
+  // sonar-jc0k: everything after the pairs in float too, as the Metal path (conv_fft_float.hpp).
+  std::vector<float> spec(static_cast<std::size_t>(2 * M * n_fft), 0.0f);
   std::vector<std::complex<float>> trains(static_cast<std::size_t>(K * M * n_fft));
-  std::vector<Cd> P(static_cast<std::size_t>(K * n_fft));
+  std::vector<float> scratch(static_cast<std::size_t>(2 * K * M * n_fft));
+  std::vector<float> P(static_cast<std::size_t>(2 * K * n_fft));
+  const std::vector<float> tw = conv_fft_twiddles(n_fft);
+  const ConvMacParams mac{n_fft, M, K, 0};
   std::vector<std::int64_t> counts(static_cast<std::size_t>(M), 0);
   std::int64_t n_bins = 0;
   for (std::size_t o0 = 0; o0 < bins.size();) {
@@ -403,11 +465,21 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
         }
       }
     });
-    conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data());
-    conv_seabed_add_bin_host(s, M, trains.data(), P.data(), spec.data());
+    float* tr = reinterpret_cast<float*>(trains.data());
+    conv_fft_float_host(tr, scratch.data(), n_fft, K * M, false, tw.data());
+    conv_seabed_template_samples(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data());
+    conv_fft_float_host(P.data(), scratch.data(), n_fft, K, false, tw.data());
+    parallel_for_host(M, [&](std::int64_t m) {
+      for (std::int64_t j = 0; j < n_fft; ++j) conv_fft_mac(mac, m * n_fft + j, tr, P.data(), spec.data());
+    });
     o0 = o1;
   }
-  parallel_for_host(M, [&](std::int64_t m) { conv_seabed_finish_row(s, m, spec.data() + m * n_fft, out_real, out_complex); });
+  if (M > 0) {
+    conv_fft_float_host(spec.data(), scratch.data(), n_fft, M, true, tw.data());
+    parallel_for_host(M, [&](std::int64_t m) {
+      conv_seabed_decimate_row(s, m, spec.data() + 2 * m * n_fft, out_real, out_complex);
+    });
+  }
   if (stats != nullptr) {
     stats->points += bed.size();
     stats->kept += static_cast<std::int64_t>(kept.size());

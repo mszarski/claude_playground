@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "sonar/core/platform.hpp"
+#include "sonar/sim/conv_fft_float.hpp"
 #include "sonar/sim/conv_seabed_float.hpp"
 #include "sonar/sim/occluders.hpp"
 
@@ -141,8 +142,20 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
                              ConvFloatParams& params, std::vector<ConvFloatElement>& elements,
                              std::vector<ConvFloatPoint>& points);
 
-/// The Metal path's arithmetic on the host (the pairs in single precision, conv_float_pair; the rest as the host
-/// path): how the Metal kernel's numbers are checked without Apple hardware.
+/// sonar-jc0k, the Metal path's FFT stage (conv_fft_float.hpp): the twiddle table exp(-2 pi i k / n), k < n / 2
+/// (interleaved float, formed in double); the float Stockham FFT of `rows` rows of n in place (scratch: the same size;
+/// no 1/n scaling) on the host; the bin's pulse samples before their FFT [n_knots, n_fft] (interleaved float); and the
+/// decimation and carrier of one element's inverse transform (unscaled) into row m of the output.
+std::vector<float> conv_fft_twiddles(std::int64_t n);
+void conv_fft_float_host(float* data, float* scratch, std::int64_t n, std::int64_t rows, bool inverse,
+                         const float* tw);
+void conv_seabed_template_samples(const ConvScalars& s, double kappa_bin, float* P);
+void conv_seabed_decimate_row(const ConvScalars& s, std::int64_t m, const float* time_row, float* out_real,
+                              std::complex<float>* out_complex);
+
+/// The Metal path's arithmetic on the host (the pairs in single precision, conv_float_pair; the FFTs, the products
+/// and the sum over bins in single precision, conv_fft_float.hpp; the cull, the preparation, the pulse samples and the
+/// decimation as the host path): how the Metal kernels' numbers are checked without Apple hardware.
 void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
                                  std::complex<float>* out_complex, ConvStats* stats);
 
@@ -155,8 +168,9 @@ void conv_seabed_ping_cuda(ConvBedCuda& dev, const ConvPingInput& in, float* out
 #endif
 
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
-/// Metal: stages 1, 2 and 4 on the host (OpenMP, unified memory), the pairs (stage 3) on the device in float with
-/// relative delays and float atomics (conv_seabed_metal.mm; never compiled or run here).
+/// Metal: stages 1 and 2 and the pulse samples on the host (OpenMP, unified memory); the pairs (stage 3, float with
+/// relative delays and float atomics), the FFTs, the products and the sum over bins on the device (float, sonar-jc0k);
+/// the decimation on the host (conv_seabed_metal.mm; never compiled or run here).
 void conv_seabed_ping_metal(const ConvBed& bed, const ConvPingInput& in, float* out_real, std::complex<float>* out_complex,
                             ConvStats* stats, int device);
 #endif

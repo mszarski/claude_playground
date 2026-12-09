@@ -727,7 +727,7 @@ def test_metal_all_shared_structs_address_spaces_and_constant_offsets():
     checked_params = 0
     sources = [("libs/core/include/sonar/core/ds_float.hpp", ds_msl)] + [
         (h, _strip_comments((REPO_ROOT / h).read_text(encoding="utf-8").split("// BEGIN_SONAR_DS_HOST_ONLY", 1)[0]))
-        for h in sorted(set(_SHARED_HEADER_SHADERS.values()))
+        for h in sorted(set(_SHARED_HEADER_SHADERS.values()) | {"libs/sim/include/sonar/sim/conv_fft_float.hpp"})
     ] + [
         (m_rel, _strip_comments((REPO_ROOT / m_rel).read_text(encoding="utf-8"))) for m_rel, _ in _ALL_METAL_PAIRS
     ]

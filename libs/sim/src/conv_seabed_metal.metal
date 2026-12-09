@@ -3,11 +3,14 @@
 // no double, so the arithmetic is libs/sim/include/sonar/sim/conv_seabed_float.hpp `conv_float_pair` (relative delays:
 // the host keeps each point's arrival at the array centre in double; the device adds the element's small difference),
 // compiled and tested on the host as `conv_seabed_ping_float_host` (tests/python/test_conv_seabed_cpp.py: 3.2e-6 of the
-// peak against the double path). The cull, the preparation, the pulse spectra and the FFTs are host C++ on unified
-// memory (conv_seabed_metal.mm). Float atomics: the sum order varies run to run (float rounding, about 1e-7 of the local
+// peak against the double path). sonar-jc0k: the FFTs of the trains and of the pulse, their products summed over bins
+// and the inverse FFT are on the device too (conv_fft_stage_kernel, conv_mac_kernel; float, libs/sim/include/sonar/sim/
+// conv_fft_float.hpp, shared with the host emulation); the cull, the preparation, the pulse's samples and the
+// decimation stay host C++ on unified memory (conv_seabed_metal.mm). Float atomics: the sum order varies run to run (float rounding, about 1e-7 of the local
 // level). Written to the same interface as the CUDA path; never compiled or run on Apple hardware.
 #include <metal_stdlib>
 #include "sonar/core/ds_float.hpp"
+#include "sonar/sim/conv_fft_float.hpp"
 
 using namespace metal;
 using namespace sonar;
@@ -169,4 +172,26 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
       conv_metal_add(trains, (kk * s.M + m) * s.n_fft + j, w[2 * kk] * L[t], w[2 * kk + 1] * L[t]);
     }
   }
+}
+
+// sonar-jc0k: one radix-2 Stockham stage over a batch of rows (conv_fft_float.hpp), one thread a butterfly.
+kernel void conv_fft_stage_kernel(constant ConvFftParams& p [[buffer(0)]],
+                                  device const float* src [[buffer(1)]],
+                                  device float* dst [[buffer(2)]],
+                                  device const float* tw [[buffer(3)]],
+                                  uint gid [[thread_position_in_grid]]) {
+  const long t = static_cast<long>(gid);
+  if (t >= p.rows * (p.n / 2)) return;
+  conv_fft_butterfly(p, t, src, dst, tw);
+}
+
+// sonar-jc0k: spec[m, j] += sum_k F[k, m, j] P[k, j], one thread a (element, bin of the FFT).
+kernel void conv_mac_kernel(constant ConvMacParams& p [[buffer(0)]],
+                            device const float* F [[buffer(1)]],
+                            device const float* P [[buffer(2)]],
+                            device float* spec [[buffer(3)]],
+                            uint gid [[thread_position_in_grid]]) {
+  const long t = static_cast<long>(gid);
+  if (t >= p.M * p.n) return;
+  conv_fft_mac(p, t, F, P, spec);
 }

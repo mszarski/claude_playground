@@ -5,7 +5,8 @@ endif()
 if(SONAR_HAVE_METAL)
   sonar_embed_metal_shader(kSynthMetalSource "${CMAKE_CURRENT_BINARY_DIR}/synth_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/synth_metal.metal")
   sonar_embed_metal_shader(kReverbMetalSource "${CMAKE_CURRENT_BINARY_DIR}/reverb_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/reverb_metal.metal")
-  sonar_embed_metal_shader(kConvSeabedMetalSource "${CMAKE_CURRENT_BINARY_DIR}/conv_seabed_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/conv_seabed_metal.metal")
+  sonar_embed_metal_shader(kConvSeabedMetalSource "${CMAKE_CURRENT_BINARY_DIR}/conv_seabed_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/conv_seabed_metal.metal"
+    "sonar/sim/conv_fft_float.hpp=${CMAKE_CURRENT_SOURCE_DIR}/include/sonar/sim/conv_fft_float.hpp")
   # sonar-jc0k: shaders whose arithmetic lives in a header shared with the host emulation (inlined, see
   # cmake/SonarEmbedMetal.cmake).
   sonar_embed_metal_shader(kPassiveMetalSource "${CMAKE_CURRENT_BINARY_DIR}/passive_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/passive_metal.metal"

@@ -135,10 +135,11 @@ MESH_CASES = [
 
 def _shifted(shape, offset):
     """The shape's mesh moved by `offset` (so the BVH and every coordinate are thousands of metres from the origin)."""
+    import dataclasses
     m = shape.mesh
-    return mt.MeshShape(mt.TriangleMesh(np.asarray(m.vertices) + offset, np.asarray(m.faces)),
-                        sbr_bounces=shape.sbr_bounces,
-                        **({"sbr_max_edge_m": shape.sbr_max_edge_m} if hasattr(shape, "sbr_max_edge_m") else {}))
+    moved = mt.TriangleMesh(np.asarray(m.vertices) + offset, np.asarray(m.faces), reflection=m.reflection,
+                            two_sided=m.two_sided)
+    return dataclasses.replace(shape, mesh=moved)
 
 
 def _mesh_close(host, emu, label):
@@ -209,3 +210,65 @@ def test_metal_pings_select_the_metal_kernels(monkeypatch):
     assert sources._device_kw(core.Backend.Host) == {"metal_arithmetic": True}
     monkeypatch.setenv("GPUSONAR_MESH_BACKEND", "metal_emulation")
     assert mt._device_kw() == {"metal_arithmetic": True}
+
+
+# --- On a Mac (device-gated; never run: there is no Apple GPU here) --------------------------------------------------
+# The same comparisons with the Metal device in place of the host emulation, at the same bounds. Run these first on
+# the Mac builder (docs/METAL.md, "Mac builder checklist"); a failure here with the emulation tests above passing
+# points at the compiler or the device (contraction, math library, atomics), not at the arithmetic.
+metal_device = pytest.mark.skipif(not (core.metal_compiled() and core.metal_available()), reason="no Metal device")
+
+
+@metal_device
+@pytest.mark.parametrize("label,shape_fn,tx,rx,k", MESH_CASES, ids=[c[0] for c in MESH_CASES])
+def test_mesh_po_and_sbr_on_metal_match_the_host(label, shape_fn, tx, rx, k):
+    shape = shape_fn()
+    bvh = shape.mesh.bvh._get_cpp_bvh()
+    t3, r3 = tuple(map(float, tx)), tuple(map(float, rx))
+    host = core.sim_mesh_po_evaluate(bvh, t3, r3, k, True)
+    dev = core.sim_mesh_po_evaluate(bvh, t3, r3, k, True, backend=core.Backend.Metal)
+    _mesh_close(host, dev, label + " PO on Metal")
+    if shape.sbr_bounces >= 2:
+        sm = shape.sbr_mesh
+        args = (bvh, sm.v0, sm.v1, sm.v2, sm.normals, sm.centroids, sm.reflection, bool(sm.two_sided), t3, r3, k,
+                int(shape.sbr_bounces), True)
+        _mesh_close(core.sim_mesh_sbr_evaluate(*args), core.sim_mesh_sbr_evaluate(*args, backend=core.Backend.Metal),
+                    label + " SBR on Metal")
+
+
+@metal_device
+def test_passive_tones_and_series_on_metal_match_the_host(passive_record):
+    rec = passive_record
+    p, amp, v = _rays(rec)
+    fc, fs = float(rec.samples.center_frequency), float(rec.samples.sample_rate)
+    tones = [(fc - 0.11 * fs, 1.0, 2.0, 1e-4), (fc + 0.07 * fs, 1.0, -1.1, 1e-4)]
+    ref = core.synthesize_passive_tones(rec, p, amp, v, tones, time_zero=3600.0)
+    dev = core.synthesize_passive_tones(rec, p, amp, v, tones, time_zero=3600.0, backend=core.Backend.Metal)
+    err = _rel_err(dev, ref)
+    print(f"PASSIVE tones on Metal: max |metal - host| / peak = {err:.3g}")
+    assert err <= 2e-6
+    n = int((float(rec.samples.n_samples) / fs + 14.0) * fs)
+    series = np.random.default_rng(3).normal(size=n) + 0j
+    args = (rec, p, amp, v, series, fs, float(rec.samples.start_time) - 12.0, fc)
+    err = _rel_err(core.synthesize_passive_stream(*args, backend=core.Backend.Metal), core.synthesize_passive_stream(*args))
+    print(f"PASSIVE series on Metal: max |metal - host| / peak = {err:.3g}")
+    assert err <= 2e-6
+
+
+@metal_device
+def test_convolution_seabed_on_metal_matches_the_host():
+    from gpusonar.sim import fast_seabed, simulator
+    from gpusonar.sim.scene import build_scene
+    from test_conv_seabed_device import _small_cfg
+    cfg = _small_cfg()
+    scene = build_scene(copy.deepcopy(cfg["scene"]), np.random.default_rng(0))
+    records = simulator.run_scenario(copy.deepcopy(cfg), engine="cpp").records
+    prov = simulator.make_provider("free_field", 1500.0)
+    for rec in records:
+        kw = dict(tx_position=np.array(rec.tx_position()), rx_reference=rec.rx_positions().mean(axis=0),
+                  absorption=(300.0e+3, 360.0e+3, list(np.linspace(0.07, 0.11, 16))), beam_floor_db=None, engine="cpp")
+        host = fast_seabed.add_fast_beds(rec, scene, prov, backend=core.Backend.Host, **kw)
+        dev = fast_seabed.add_fast_beds(rec, scene, prov, backend=core.Backend.Metal, **kw)
+        err = _rel_err(dev, host)
+        print(f"CONVMETAL: max |metal - host| / peak = {err:.3g}")
+        assert err <= 1e-4
