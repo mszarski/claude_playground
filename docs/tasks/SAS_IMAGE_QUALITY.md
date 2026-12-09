@@ -271,3 +271,39 @@ Changed: `tests/python/test_sas_image_quality.py` (its no-noise deck test now dr
 says), `tests/python/test_surface_frame.py` (`wreck_sas` thinned to 0.005 of its density, 25 per square metre: cost
 only; the bound is unchanged).
 
+## 8. Receiver self-noise in the SAS scenes (`sonar-2djs`, owner 2026-12-08: shadows are not to stay dark)
+
+The option is `sonar-lhd7`'s (`receive.self_noise` on the sonar, `receiver.self_noise` on the scene; `self_noise_level_db` in
+`python/gpusonar/sim/noise.py`, the reading note `docs/references/thermal_noise_mellen_1952.md`). Approved default move.
+
+**Unsourced, first.** The figure is a GENERAL one, `ours` and `unconfirmed` for every SAS sonar here: amplifier noise
+figure F = 3 dB and broadband receive efficiency eta = 10 %, so F/eta = 13.0 dB and the self-noise is
+10 log10(F/eta - 1) = 12.8 dB over Mellen's (1952) thermal floor (`confirmed`: his p. 480 factor and Eq. (3), read by
+`sonar-lhd7`). No open source gave a figure for 20 kHz to 2.7 MHz; the plausible range is F/eta 3 to 23 dB. The
+uncalibrated chains (`sas_auv`, `sas_rail`) take `reference_source_level_db: 215.0`, the SAS design source level
+their Wenz-rule noise already uses (`ours`). The subbottom pair (`buried_cylinder`, `buried_objects`) is left
+without it: at 20 kHz wind noise dominates and self-noise would add 0.1 dB.
+
+**What it did (CPU, reduced, ours):**
+
+| measure | Wenz only | Wenz + self-noise |
+| --- | --- | --- |
+| MinSAS image noise floor re bed mean, 50 m (`sas_minsas_survey` strip) | -28.5 dB | -15.8 dB |
+| `wreck_sas` image noise floor re bed mean | -46.9 dB | -34.5 dB |
+| box shadow re bed mean, survey strip (5000 per m^2) | -24.0 dB (sidelobes) | -15.1 dB (noise: the floor is -15.0 dB) |
+| box over bed mean | +17.0 dB | +16.9 dB |
+| along-track copy over bed mean | +2.8 dB | +2.8 dB |
+| bed intensity std / mean | 1.19 | 1.18 |
+
+So on MinSAS the shadows now sit at the noise, about 15 dB under the bed at 50 m and less at the far edge; on
+`sas_auv` they stay sidelobe-limited (noise 34.5 dB under the bed). On the rail (2.72 MHz, uncalibrated) the
+thinned gallery image's median is noise and rises 7.7 dB, so every object's level over the median falls 7.7 dB
+(pipe 37.8 -> 30.0, brick 34.3 -> 26.6, ball 30.8 -> 23.1, pebbles 32.2 -> 24.5) while objects over the floor do not
+move (pipe 2.7 dB over the floor before and after): no object is lost, so the rail keeps the self-noise; in ADC terms
+the total noise (1.3e-4) is still a quarter of a 12-bit step. Re-pinned: `test_rail_sas_over_a_floor_with_objects`
+(30/28/25/25 -> 22/20/17/17, the measured shift with the margins kept).
+
+**Still owed.** The dense full-scene figures: the 8-scene gallery job hit the L4's 3 h limit before finishing the survey
+(over about 2.5 h alone); they wait for the dense-seabed speed work (`sasfast`). The along-track copies of section 7
+wait for the ambiguity suppression in the reconstruction (`sasambig`, owner's decision). Neither is in this package.
+
