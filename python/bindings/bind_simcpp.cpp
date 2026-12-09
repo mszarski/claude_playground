@@ -565,6 +565,137 @@ void bind_simcpp(py::module_& m) {
       "With `out_range_rate` / `back_range_rate` or `exact_ray_doppler=True`, returns (q, p, amplitude, q_velocity, p_velocity).");
   m.attr("SIM_PATHS_RANGE_RATE") = true;
 
+  m.def(
+      "sim_two_way_paths_by_pair",
+      [](const ArrD& out_delay, const ArrC& out_amplitude, const ArrD& out_launch, const ArrD& out_arrival,
+         const ArrB& out_valid, double out_sound_speed, const ArrD& back_delay, const ArrC& back_amplitude,
+         const ArrD& back_launch, const ArrD& back_arrival, const ArrB& back_valid, double back_sound_speed,
+         const Vec3d& tx_position, const Vec3d& rx_reference, const ArrC& pair_amplitudes, const ArrB& run,
+         const py::object& velocities, const py::object& lambert, const py::object& normals,
+         const py::object& out_range_rate, const py::object& back_range_rate, const py::object& out_rate_cols,
+         const py::object& back_rate_cols, bool exact_ray_doppler, const py::object& out_n_surface,
+         const py::object& out_n_bottom, const py::object& back_n_surface, const py::object& back_n_bottom,
+         const py::object& target_sound_speed) -> py::tuple {
+        sim::EigenrayView out = set_view(out_delay, out_amplitude, out_launch, out_arrival, out_valid, out_sound_speed);
+        sim::EigenrayView back =
+            set_view(back_delay, back_amplitude, back_launch, back_arrival, back_valid, back_sound_speed);
+        const py::ssize_t s = out.n_points, ko = out.n_rays, kb = back.n_rays;
+        if (back.n_points != s) throw std::invalid_argument("the two eigenray sets must cover the same points");
+        if (pair_amplitudes.ndim() != 3 || pair_amplitudes.shape(0) != s || pair_amplitudes.shape(1) != ko ||
+            pair_amplitudes.shape(2) != kb) {
+          throw std::invalid_argument("pair_amplitudes must have shape [points, rays out, rays back]");
+        }
+        if (run.ndim() != 2 || run.shape(0) != ko || run.shape(1) != kb) {
+          throw std::invalid_argument("run must have shape [rays out, rays back]");
+        }
+        const auto ints = [](const py::object& a, py::ssize_t rows, py::ssize_t cols, const char* what, ArrI& keep) -> const std::int64_t* {
+          if (a.is_none()) return nullptr;
+          keep = ArrI::ensure(a);
+          if (!keep || keep.ndim() != 2 || keep.shape(0) != rows || keep.shape(1) != cols) {
+            throw std::invalid_argument(std::string(what) + " must have the shape of its set's delay");
+          }
+          return keep.data();
+        };
+        ArrI ons, onb, bns, bnb;
+        out.n_surface = ints(out_n_surface, s, ko, "out_n_surface", ons);
+        out.n_bottom = ints(out_n_bottom, s, ko, "out_n_bottom", onb);
+        back.n_surface = ints(back_n_surface, s, kb, "back_n_surface", bns);
+        back.n_bottom = ints(back_n_bottom, s, kb, "back_n_bottom", bnb);
+        ArrD vel, nrm, c_tgt, rate_out, rate_back;
+        ArrB lam, cols_out, cols_back;
+        if (!velocities.is_none()) {
+          vel = ArrD::ensure(velocities);
+          if (!vel || vel.ndim() != 2 || vel.shape(0) != s || vel.shape(1) != 3) throw std::invalid_argument("velocities must have shape [points, 3]");
+        }
+        if (!lambert.is_none()) {
+          lam = ArrB::ensure(lambert);
+          if (!lam || lam.ndim() != 1 || lam.shape(0) != s) throw std::invalid_argument("lambert must have shape [points]");
+        }
+        if (!normals.is_none()) {
+          nrm = ArrD::ensure(normals);
+          if (!nrm || nrm.ndim() != 2 || nrm.shape(0) != s || nrm.shape(1) != 3) throw std::invalid_argument("normals must have shape [points, 3]");
+        }
+        const double* c_tgt_ptr = nullptr;
+        if (!target_sound_speed.is_none()) {
+          c_tgt = ArrD::ensure(target_sound_speed);
+          if (!c_tgt || c_tgt.ndim() != 1 || c_tgt.shape(0) != s) throw std::invalid_argument("target_sound_speed must have shape [points]");
+          c_tgt_ptr = c_tgt.data();
+        }
+        sim::RangeRates rates;
+        const std::uint8_t* oc = nullptr;
+        const std::uint8_t* bc = nullptr;
+        if (!out_range_rate.is_none()) {
+          rate_out = ArrD::ensure(out_range_rate);
+          cols_out = ArrB::ensure(out_rate_cols);
+          if (!rate_out || rate_out.ndim() != 2 || rate_out.shape(0) != s || rate_out.shape(1) != ko || !cols_out ||
+              cols_out.ndim() != 1 || cols_out.shape(0) != ko) {
+            throw std::invalid_argument("out_range_rate [points, rays out] needs out_rate_cols [rays out]");
+          }
+          rates.out = rate_out.data();
+          oc = reinterpret_cast<const std::uint8_t*>(cols_out.data());
+        }
+        if (!back_range_rate.is_none()) {
+          rate_back = ArrD::ensure(back_range_rate);
+          cols_back = ArrB::ensure(back_rate_cols);
+          if (!rate_back || rate_back.ndim() != 2 || rate_back.shape(0) != s || rate_back.shape(1) != kb || !cols_back ||
+              cols_back.ndim() != 1 || cols_back.shape(0) != kb) {
+            throw std::invalid_argument("back_range_rate [points, rays back] needs back_rate_cols [rays back]");
+          }
+          rates.back = rate_back.data();
+          bc = reinterpret_cast<const std::uint8_t*>(cols_back.data());
+        }
+        const double* v_in = velocities.is_none() ? nullptr : vel.data();
+        const bool moving = sim::any_moving(v_in, s);
+        // Does any pair that runs carry a velocity (the Python loop's result had one then; else None)?
+        const auto* run_ptr = reinterpret_cast<const std::uint8_t*>(run.data());
+        bool with_velocity = false;
+        for (py::ssize_t jo = 0; jo < ko && !with_velocity; ++jo) {
+          for (py::ssize_t jb = 0; jb < kb && !with_velocity; ++jb) {
+            if (run_ptr[jo * kb + jb] == 0) continue;
+            with_velocity = moving || (exact_ray_doppler && moving) || (oc != nullptr && oc[jo] != 0) ||
+                            (bc != nullptr && bc[jb] != 0);
+          }
+        }
+        py::ssize_t room = 0;
+        for (py::ssize_t k = 0; k < ko * kb; ++k) room += run_ptr[k] != 0 ? s : 0;
+        py::array_t<double> q({room, py::ssize_t{3}}), p({room, py::ssize_t{3}});
+        py::array_t<cd> amp(room);
+        py::array_t<double> vq({with_velocity ? room : py::ssize_t{0}, py::ssize_t{3}});
+        py::array_t<double> vp({with_velocity ? room : py::ssize_t{0}, py::ssize_t{3}});
+        py::array_t<std::int64_t> pt(room), jo_out(room), jb_out(room);
+        py::ssize_t n = 0;
+        {
+          py::gil_scoped_release release;
+          n = sim::two_way_paths_by_pair(
+              out, back, tx_position, rx_reference, pair_amplitudes.data(), run_ptr, moving ? v_in : nullptr,
+              lambert.is_none() ? nullptr : reinterpret_cast<const std::uint8_t*>(lam.data()),
+              normals.is_none() ? nullptr : nrm.data(), rates, oc, bc, exact_ray_doppler, c_tgt_ptr, q.mutable_data(),
+              p.mutable_data(), amp.mutable_data(), with_velocity ? vq.mutable_data() : nullptr,
+              with_velocity ? vp.mutable_data() : nullptr, pt.mutable_data(), jo_out.mutable_data(),
+              jb_out.mutable_data());
+        }
+        py::object v_q = py::none(), v_p = py::none();
+        if (with_velocity) {
+          v_q = first_rows(vq, n, 3);
+          v_p = first_rows(vp, n, 3);
+        }
+        return py::make_tuple(first_rows(q, n, 3), first_rows(p, n, 3), first_rows(amp, n, 0), v_q, v_p,
+                              first_rows(pt, n, 0), first_rows(jo_out, n, 0), first_rows(jb_out, n, 0));
+      },
+      py::arg("out_delay"), py::arg("out_amplitude"), py::arg("out_launch"), py::arg("out_arrival"), py::arg("out_valid"),
+      py::arg("out_sound_speed"), py::arg("back_delay"), py::arg("back_amplitude"), py::arg("back_launch"),
+      py::arg("back_arrival"), py::arg("back_valid"), py::arg("back_sound_speed"), py::arg("tx_position"),
+      py::arg("rx_reference"), py::arg("pair_amplitudes"), py::arg("run"), py::arg("velocities") = py::none(),
+      py::arg("lambert") = py::none(), py::arg("normals") = py::none(), py::arg("out_range_rate") = py::none(),
+      py::arg("back_range_rate") = py::none(), py::arg("out_rate_cols") = py::none(),
+      py::arg("back_rate_cols") = py::none(), py::arg("exact_ray_doppler") = false,
+      py::arg("out_n_surface") = py::none(), py::arg("out_n_bottom") = py::none(),
+      py::arg("back_n_surface") = py::none(), py::arg("back_n_bottom") = py::none(),
+      py::arg("target_sound_speed") = py::none(),
+      "perpath.per_path_two_way's pairing loop in one call (sonar-7n1z): every (outbound ray, return ray) pair with "
+      "run[jo, jb] set, each with its own scatterer amplitudes pair_amplitudes[:, jo, jb], rows in the loop's order "
+      "(jo, jb, point). Returns (q, p, amplitude, q_velocity or None, p_velocity or None, point, out_ray, back_ray).");
+
   const auto reverb_params = [](double sample_rate, std::int64_t n_samples, double start_time, double time0,
                                 double center_frequency, double sound_speed, std::int64_t n_azimuth,
                                 std::int64_t decimation, std::int64_t n_low, const Vec3d& velocity, bool carrier,
