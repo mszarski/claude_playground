@@ -2,6 +2,16 @@
 
 ## Current Status
 
+- **`sonar-jc0k` (2026-12-09), read first.** (1) Two compile settings the host emulation assumed were not what the build
+  asked for: `MTLMathModeSafe` still lets the compiler fuse a multiply and an add within one statement, and on the macOS 15
+  path it left `sin`/`cos`/`exp` on their fast variants (error up to 2^-13). Both are fixed in source (`#pragma METAL fp
+  contract(off)` in the error-free transformations; `MTLMathFloatingPointFunctionsPrecise`), never compiled. (2) New Metal
+  kernels, written and host-emulated, never compiled: the passive tones and series (`passive_metal.metal`, `ds_float`
+  phases), the mesh PO and SBR (`mesh_metal.metal`, float in a local frame) and the convolution bed's FFTs and per-bin
+  products (`conv_seabed_metal.metal`). A default `backend: metal` ping no longer runs those two (passive, mesh) on the
+  host. (3) What still has no Metal device version, each announced once on stderr when reached: the convolution bed's
+  cull and preparation, the motion delays (before: silently on the host), two opt-in synthesis Stage B variants. The
+  inventory, the precision decision per path and the Mac builder checklist: the three sections after this one.
 - **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), compile the `__METAL_VERSION__` branch of `ds_float.hpp` and all six `.metal` shaders under a host C++14 compiler (`-fsyntax-only -std=c++14` with a minimal `<metal_stdlib>` stub) to check C++14 syntax, struct fields, arity, and `const` qualification, check all 55 shared structs field-for-field and type-for-type between `.metal` and `.mm`, check that every pointer and reference parameter in `ds_float.hpp` (MSL section) and all six `.metal` files carries an explicit MSL address-space qualifier and no `constant` kernel buffer is bound with a dynamic byte offset, and check the Linux build's refusals. That is what "verified on Linux" means below; this document said "CI-verified" before.
 - **Implemented, host-tested on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks (including `doa_gate` reporting `"metal"` when `!fallback`), and Python `gpusonar` bindings are written, and `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` check them on Linux as described above. The Objective-C++ runtime and dispatchers have never been compiled on macOS, and the shaders have never been compiled by `xcrun metal` or run on an Apple GPU.
 - **The sound-speed profile correction is in the Metal kernels, written and host-checked, never compiled or run on
@@ -46,6 +56,155 @@
   narrow-mode scene (`fls_120k_cross_narrow_avoidance`) on Metal against the host.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
+
+---
+
+## Device path inventory, CUDA against Metal (`sonar-jc0k`, read from the tree 2026-12-09)
+
+**Read first.** Nothing below has been compiled by `xcrun metal` or run on an Apple GPU. "Wired" means the C++
+dispatch, the Python selection and the CMake `SONAR_HAVE_METAL` sources reach the Metal code on an Apple build; on
+Linux the Metal sources are checked as text, under a host C++14 compiler with a mock `<metal_stdlib>`, and (for the
+shared-header kernels) by running their arithmetic on the x86 CPU. Every `.cu` file in the tree is covered: 13 files
+(`find libs -name '*.cu'`). Worst gaps first.
+
+### Gaps: a CUDA device path with no Metal device version
+
+| CUDA file: entry | what it computes | default? | on a Metal run | precision (CUDA) | why not ported |
+| --- | --- | --- | --- | --- | --- |
+| `libs/sim/src/conv_seabed_cuda.cu`: `PrepKernel`, `HistKernel`, `ScatterKernel` | convolution seabed: cull (zero amplitude, caller mask, beam floor), straight-line shadow tests of spheres, boxes and capsules, per-point preparation (Lambert, outbound leg, bin), counting sort by time-compression bin | no (`synthesis: convolution` is opt-in) | host C++ (`conv_seabed_cull_prep`, OpenMP on unified memory) with **one stderr warning a process** naming it (new, `sonar-jc0k`) | double | not done in this package (follow-up): a port needs the cull and occluder tests in a local float frame, an MSL counting sort, and a host emulation like the mesh's |
+| `libs/sim/src/conv_seabed_cuda.cu`: `TemplateKernel`, `OutKernel` | the bin's compressed-pulse samples; decimation and carrier into the record | no | host C++ (`conv_seabed_template_samples`, `conv_seabed_decimate_row`) | double | by choice: a few thousand samples a bin and the record's carrier phase `fc t` (double on the host; would need `ds_float` on the device for no gain) |
+| `libs/motion/src/delay_cuda.cu`: `estimate_delays_cuda` (`CorrelateKernel`, `PickKernel`) | SAS motion estimation: windowed cross-correlation and sub-sample pick | no (`motion.delay_backend`, NumPy by the owner's choice) | host C++ with **one stderr warning** (new; before `sonar-jc0k` a `delay_backend: metal` ran the host silently) | double sums | not done (follow-up): float sums would do (correlation of float samples); no Metal kernel written |
+| `libs/sim/src/synth_cuda.cu`: `synth_fixed_scale_kernel`, `synth_accumulate_tiles_fixed_kernel`, `synth_fixed_finish_kernel` (`GPUSONAR_SYNTH_KERNEL=fixed`), `synth_accumulate_tiles_lanes_kernel` (`=lanes`) | Stage B variants kept for checking (fixed-point exact sums; per-warp lanes) | no | the Metal default Stage B (rows) with **one stderr warning** (new) | int64 atomics / float | `fixed` needs a 64-bit atomic add, which MSL does not have (section "Language facts"); `lanes` was measured slower on CUDA |
+| `libs/live/src/beamform.cpp`: `backprojection_power_cuda_graph` | the live chain's plain backprojection captured as a CUDA graph | CUDA option | the resident Metal path (`backprojection_power_metal_resident`), same numbers | - | Metal has no graph path; launch overhead only |
+
+### Present: a Metal device version exists
+
+| CUDA file: entry | Metal file: kernel(s) | wired: C++ / Python / CMake | precision CUDA -> Metal | device test (Mac, gated) | host stand-in here |
+| --- | --- | --- | --- | --- | --- |
+| `libs/sim/src/passive_cuda.cu`: `PassiveKernel` (tones; series through the windowed sinc) | `libs/sim/src/passive_metal.metal`: `passive_sample_kernel` (**new**, `sonar-jc0k`) | `passive_stream.cpp` `run_device_job` (Metal, before: refused) / `sim/sources.py` `_device_kw` (a Metal ping runs it; `GPUSONAR_PASSIVE_BACKEND=host` keeps the host) / `passive_metal.mm` + `passive_float.hpp` embedded | double -> `ds_float` times, delays, phases, series positions; float gains, weights, sums | `test_metal_emulation.py::test_passive_tones_and_series_on_metal_match_the_host` | `test_metal_emulation.py` passive tests (`metal_arithmetic=True`, `GPUSONAR_PASSIVE_BACKEND=metal_emulation`) |
+| `libs/sim/src/mesh_cuda.cu`: `PoKernel`, `SbrKernel` | `libs/sim/src/mesh_metal.metal`: `mesh_po_kernel`, `mesh_sbr_kernel` (**new**) | bindings `sim_mesh_po_evaluate` / `sim_mesh_sbr_evaluate` (`backend=Metal`, before: refused) / `sim/mesh_targets.py` `resolve_mesh_backend` (`auto` and `metal`) / `mesh_metal.mm` + `mesh_float.hpp` | double -> float in a local frame; points and SBR spreading in double on the host | `test_mesh_po_and_sbr_on_metal_match_the_host` | `test_mesh_po_and_sbr_metal_arithmetic_against_the_host` (10 cases, near and 4.7 km from the origin) |
+| `libs/sim/src/conv_seabed_cuda.cu`: `PairKernel`; cuFFT; `MacKernel` | `libs/sim/src/conv_seabed_metal.metal`: `conv_seabed_pairs_kernel` (before), `conv_fft_stage_kernel`, `conv_mac_kernel` (**new**) | `SimConvSeabed.ping(backend=Metal)` / `fast_seabed.conv_backend` / `conv_seabed_metal.mm` + `conv_fft_float.hpp` | int64 fixed-point sums + double FFT -> float atomics + float radix-2 Stockham FFT | `test_convolution_seabed_on_metal_matches_the_host` | `test_conv_seabed_cpp.py::test_the_metal_kernel_s_single_precision_pairs_on_the_host` (now also the float FFTs) |
+| `libs/sim/src/synth_cuda.cu`: `synth_prepare_pairs_kernel`, `synth_compact_pairs_kernel`, `synth_accumulate_tiles_kernel` (ordered), `synth_accumulate_tiles_parallel_kernel` (rows, default), `synth_add_partials_kernel` | `libs/sim/src/synth_metal.metal`: the same five names | `synth.cpp` / `run_scenario(backend=Metal)` / yes | double arrival and phase -> `ds_float` (`ds_arrival_time_core`, `ds_frac_cycles`); float sums; HFM phasor float32, re-seed 4 | `test_metal_backend.py::test_metal_backend_error_on_unavailable_or_end_to_end_on_macos` (1e-4) | `MetalDsFloat.*` (`ctest -R Metal`), `test_metal_float32_hfm_stepping_error_at_each_interval` |
+| `libs/sim/src/reverb_cuda.cu`: `reverb_accumulate_cuda`, `reverb_finish_cuda` (shared `reverb_kernel.hpp`) | `libs/sim/src/reverb_metal.metal`: `reverb_shape_kernel`, `reverb_pulse_kernel`, `reverb_product_kernel`, `reverb_steer_kernel`, `reverb_pad_kernel`, `reverb_window_kernel` + vDSP FFT | `reverb.cpp` / yes / yes | float -> float | `test_k_reverberation.py` (Metal-gated) | none (text and syntax checks) |
+| `libs/dsp/src/dsp_cuda.cu`: `baseband_cuda`, `pulse_compress_cuda` (+cuFFT) | `libs/dsp/src/pulse_compression_metal.metal`: `dsp_*` (6) + vDSP | `baseband.cpp`, `pulse_compression.cpp` / `pipeline` / yes | float -> float | end-to-end test above | none |
+| `libs/recon/src/backproject_cuda.cu`: `BpKernel` | `libs/recon/src/backproject_metal.metal`: `cull_points_kernel`, `backproject_points_kernel` | `backproject.cpp` / `recon.multigpu` / yes | double -> `ds_float` | `test_recon_profile.py::test_profile_correction_metal_equals_host` | `MetalDsFloat.ProfileCorrectionParityWithDoubleKernel`, `core.debug_delays(arithmetic="metal")` |
+| `libs/detect/src/cfar_cuda.cu`: `cfar_cuda` | `libs/detect/src/cfar_metal.metal`: `cell_averaging_cfar_kernel` | `cfar.cpp` / yes / yes | double factors -> `ds_float` sums | end-to-end (not separately) | none |
+| `libs/live/src/beamform_cuda.cu`: `farfield_cuda`, `mvdr_cuda`, resident plain backprojection | `libs/live/src/live_metal.metal`: `farfield_sum_kernel`, `mvdr_*` (8), `live_bp_row_power_kernel`, `live_bp_cell_reduce_kernel`, `complex_to_power_kernel` | `beamform.cpp`, `chain.cpp` / `LiveChain(backend="metal")` both engines / yes | double -> `ds_float` where delays and sums | `test_metal_backend.py` (Mac) | `test_metal_live_resident_bp_profile_text_and_struct_parity` (text) |
+| `libs/live/src/detector_cuda.cu`: median, row, cell, given-cell, hull kernels | `live_metal.metal`: `detector_median_kernel`, `detector_row_kernel`, `detector_cell_kernel`, `detector_given_cell_kernel`, `detector_hull_kernel` | `detector.cpp` / yes / yes | double -> `ds_float` | Mac only | none |
+| `libs/live/src/doa_cuda.cu`: `sbl_cuda_*` | `live_metal.metal`: `sbl_cov_kernel`, `sbl_factor_kernel`, `sbl_update_kernel` | `doa.cpp` / yes / yes | double -> `ds_float` | Mac only | none |
+| `libs/live/src/doppler_cuda.cu`: `sweep_bank_cuda`, `compress_with_cached_filter_cuda`, `tone_bank_cuda` | `live_metal.metal`: `bank_*` (11), `tone_*` (5) | `doppler.cpp`, `doppler_batched.cpp` / yes / yes | float/double -> float/`ds_float` | Mac only | none |
+
+**Counts.** 13 `.cu` files; 9 `.metal` shaders (3 new or extended here: `passive_metal`, `mesh_metal`, `conv_seabed_metal`).
+Device paths that run on a default `backend: metal` ping and were on the host before this package: passive tones
+and series, mesh PO and SBR. Device paths still without Metal: 4 (the convolution bed's cull/preparation, motion
+delays, two opt-in synth Stage B variants), each now announced once on stderr when a Metal run reaches it; the
+convolution bed's pulse samples and decimation stay on the host by choice.
+
+## Double precision on Metal, path by path (`sonar-jc0k`)
+
+Metal has no `double` (MSL Specification 4.1, section 2.1: "Metal does not support the double, long long, unsigned
+long long, and long double data types"; confirmed). There are three ways round it, and each path takes one:
+**(a)** float is enough, shown by an error bound and a host test that runs the float arithmetic against the double
+path; **(b)** double-single (`ds_float`, two floats, error-free transformations); **(c)** 64-bit integer fixed point.
+(c) is available for *storage and arithmetic* (`long`/`ulong` are 64-bit since Metal 2.2, section 2.1, confirmed) but
+**not for atomic sums**: the only 64-bit atomics are `atomic_max_explicit` / `atomic_min_explicit` on `atomic_ulong`
+(section 6.16.4.6, Apple silicon only, confirmed); `atomic_fetch_add_explicit` exists for `atomic_int`, `atomic_uint`
+and (device memory) `atomic_float` (section 6.16.4.5, confirmed). An exact order-free 64-bit sum could be built from two
+32-bit `atomic_uint` adds with a carry (ours; not written).
+
+| path | decision | where the double was needed | bound (ours) | host emulation measured (x86, this package) |
+| --- | --- | --- | --- | --- |
+| passive tones | (b) `ds_float` for `f (T0 + u)`, the receive time, the ray delay; float elsewhere | the tone phase at an hour of scenario time is ~1e7 cycles (float spacing 1-2 cycles; `test_float32_alone_cannot_hold_a_tone_phase`) | record within 2e-6 of its peak | MEAS_PASSIVE_TONES |
+| passive series | (b) `ds_float` for the series position `(u - first) rate` (split into an exact integer and a float fraction) and the carrier | a series index of 1e6-1e7 samples with a 1e-6 fraction | 2e-6 of the peak | MEAS_PASSIVE_SERIES |
+| mesh PO | (a) float in a local frame (origin: the root box's centre); facet vertices relative to their centroid formed in double on the host; points (centroids) written by the host | none once no absolute phase is formed: the echo's phase `k |path|` is the synthesis kernel's (`ds_float`) | amplitudes 1e-4 of the largest except <= 1 % (edge-grazing ray decisions in float), coherent sum 1e-4 | MEAS_MESH_PO |
+| mesh SBR | (a) as PO; the virtual bounce point and spreading formed in double on the host from the device's exit point and inside path | the exit point carries the frame's float spacing (2^-24 of the mesh size) | as PO; points 1e-4 m | MEAS_MESH_SBR |
+| convolution bed pairs | (a) float with relative delays (before this package, `sonar-lnnh`) | delays of 0.07 s to 1e-10 s; handled by subtracting each point's arrival at the array centre on the host | 1e-4 of the peak | with the float FFTs: MEAS_CONV |
+| convolution bed FFTs and products | (a) float radix-2 Stockham (new) | none: the trains are float already; FFT rounding ~ log2(n) x 6e-8 of the RMS | 1e-4 of the peak (same test) | as above |
+| synthesis, backprojection, live chain, CFAR, SBL | (b) `ds_float` (before this package) | arrival times to 1e-13 s at 16 s; carrier phase reduced mod 1 | `docs/METAL.md` sections 2 and "The Sound-Speed Profile Correction" | `ctest -R Metal` (unchanged) |
+| motion delays (no Metal kernel) | (a) would do (float correlation sums) | - | - | not written |
+
+**What the error-free transformations need from the Metal compiler, and how the build sets it.** `two_sum`,
+`quick_two_sum` and `two_prod` are exact only if the compiler neither reassociates nor contracts them. (1) Reassociation:
+`MTLMathModeSafe` "disables unsafe floating-point optimizations by preventing the compiler from making any
+transformations that might affect the results" (MSL Specification 4.1 section 1.6.3; Apple API `MTLCompileOptions.mathMode`,
+macOS 15; confirmed), set in `metal_runtime.mm` (`fastMathEnabled = NO` on older SDKs). (2) Contraction: the same section
+says safe mode "sets the FP contract to on", i.e. a multiply and an add *within one statement* may still be fused
+(confirmed). The ds code writes every product it needs exact as an explicit `fma` (`two_prod`), but to remove the risk
+`SONAR_DS_NO_CONTRACT` now expands on Metal to `#pragma METAL fp contract(off)` (section 1.6.3 names the pragma,
+confirmed; its placement at the start of a compound statement is stated there for `#pragma METAL fp math_mode`, and
+is unconfirmed for `fp contract` specifically) at the top of every error-free transformation (`sonar-jc0k`; before it was
+empty on Metal). (3) Math functions: `mathMode` alone leaves the FP32 functions on their **fast** variants (section 1.6.3,
+`-fmetal-math-fp32-functions`, default fast; fast `sin`/`cos` err by up to 2^-13 absolute on [-pi, pi], Table 8.2,
+confirmed), which the old `fastMathEnabled = NO` had switched to precise. `metal_runtime.mm` now also sets
+`mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise` (Apple API, macOS 15, confirmed), and the new
+shared headers call `metal::precise::sin/cos/exp` explicitly (section 6.6, confirmed; <= 4 ulp, Table 8.1). `fma` is
+correctly rounded (Table 8.1, confirmed). **Cost** (ours, not measured on a device): a `ds_float` add is about 20 float
+operations and a multiply about 10 with one `fma` (the counts of `ds_float.hpp`); the passive kernel does ~6 ds
+operations a (sample, ray) plus 4 `two_prod` a tone for the phase, against ~40 float operations a tone: roughly 2-3x the
+float work of a naive float kernel, which could not hold the phase at all.
+
+## Mac builder checklist (`sonar-jc0k`)
+
+Nothing here has run. In order; stop at the first failure and send back what the step says.
+
+1. **Build.**
+   ```bash
+   xcode-select --install; brew install cmake ninja libomp hdf5 eigen pybind11
+   cmake -S . -B build-metal -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONAR_ENABLE_METAL=ON -DSONAR_ENABLE_CUDA=OFF \
+     -DSONAR_BUILD_TESTS=ON -DSONAR_BUILD_PYTHON=ON -DSONAR_BUILD_BELLHOP=OFF -DOpenMP_ROOT="$(brew --prefix libomp)"
+   cmake --build build-metal -j4 2>&1 | tee build-metal.log
+   ```
+   Objective-C++ (`*.mm`) compiles here for the first time ever. Send `build-metal.log` if it fails.
+2. **Shaders compile offline** (faster to read than a run-time failure). For each generated source:
+   ```bash
+   for h in build-metal/libs/*/*_metal_shader_src.hpp; do
+     python3 -c "import sys;t=open(sys.argv[1]).read();print(t.split('R\"SONAR_MSL(',1)[1].rsplit(')SONAR_MSL\"',1)[0])" "$h" > /tmp/$(basename "$h" .hpp).metal
+     xcrun -sdk macosx metal -std=metal3.0 -fno-fast-math -c /tmp/$(basename "$h" .hpp).metal -o /tmp/$(basename "$h" .hpp).air || echo "FAILED $h"
+   done
+   ```
+   Send every compiler message (warnings too: an address-space or narrowing warning is a likely bug).
+3. **C++ tests**: `ctest --test-dir build-metal -R Metal --output-on-failure` (`MetalRuntime.QueriesAndDispatchContracts`
+   runs the device; the shaders are compiled at their first dispatch, `metal_get_pipeline`).
+4. **Host emulation still passes on the Mac CPU** (arm64 libm, Apple clang: catches a host-compiler difference before blaming
+   the GPU): `python3 -m pytest tests/python/test_metal_emulation.py -q -p no:cacheprovider -k "not on_metal"`.
+5. **Device against host, new kernels** (each prints its measured number):
+   `python3 -m pytest tests/python/test_metal_emulation.py -q -s -p no:cacheprovider -k on_metal`
+   - mesh PO/SBR on Metal vs host: amplitudes 1e-4 of the peak except <= 1 %, coherent sum 1e-4, points 1e-4 m;
+   - passive tones and series on Metal vs host: 2e-6 of the peak;
+   - convolution bed on Metal vs host: 1e-4 of the peak.
+   A failure here with step 4 passing means the compiler or device differs from the emulation (contraction, math
+   library, atomics): rerun with `GPUSONAR_PASSIVE_BACKEND=metal_emulation` / `GPUSONAR_MESH_BACKEND=metal_emulation`
+   to confirm the emulation's number, and send both.
+6. **The rest of the Metal suite**: `python3 -m pytest tests/python/test_metal_backend.py tests/python/test_recon_profile.py
+   tests/python/test_k_reverberation.py tests/python/test_sas_ambiguity.py -q -s -p no:cacheprovider`
+   (end-to-end `stripmap_points` record, baseband, pulse compression and backprojection at 1e-4; the profile-corrected
+   FLS image at 1e-4 of the peak).
+7. **Scenes** (one ping each, Metal against host, the record's max |difference| / peak and the wall time a ping):
+   `flank_passive_moving_ships` (passive kernels), `fls_120k_mesh_shipwreck` (mesh + synthesis),
+   `sas_minsas_speckle` (synthesis), `flank_12km` (HFM re-seed: the section above), with
+   `GPUSONAR_SIM_TIMINGS=1 python3 tools/sim_stage_timing.py --scene NAME --pings 1 --sim-backend metal` and the same with
+   `--sim-backend host`.
+
+**Known risks, most likely first (why).**
+1. *Objective-C++ that has never been compiled* (`*.mm`, about 4,000 lines): API spellings, ARC, `id<MTLBuffer>`
+   lifetimes. Nothing on Linux checks it.
+2. *`_Pragma("METAL fp contract(off)")` inside function bodies* (`ds_float.hpp`): the placement is unconfirmed for the
+   contract pragma (above). If rejected, delete the expansion (leave `SONAR_DS_NO_CONTRACT` empty on Metal) and pass
+   `-ffp-contract=off` instead: `MTLCompileOptions` has no field for it, so the fallback is the offline compile of step 2.
+3. *Thread-space structs of `device const` pointers* (`MeshFloatBvh`, `MeshFloatSbrFacets` in `mesh_float.hpp`): section
+   2.12 allows pointer members with an address space; not compiled.
+4. *`MTLMathFloatingPointFunctionsPrecise` and `metal::precise::*`* need the macOS 15 SDK (Apple API); on an older SDK the
+   `#else` branch (`fastMathEnabled = NO`) is used.
+5. *Float atomics in the convolution bed* (`atomic_float` add, device memory, Metal 3: section 6.16.4.5): records differ
+   run to run by float rounding (about 1e-7 of the local level).
+6. *Timeouts*: the passive kernel loops over rays and tones per sample; it is dispatched in slices of 2^22 threads
+   (`passive_metal.mm`). The mesh SBR kernel's BVH stack is 64 deep, as CUDA's.
+7. *Large FFTs*: the float Stockham FFT needs n a power of two and two float2 buffers of `n_knots x M x n_fft`
+   (`conv_fft_float.hpp`).
+
+**Numbers to send back.** The compiler messages of steps 1-2; the `ctest -R Metal` summary; every printed line of
+steps 4-6 (`PASSIVE`, `MESH`, `CONVMETAL`, `CONVCPP`); step 7's max |difference| / peak and wall time a ping for each
+scene on Metal and host; the GPU name (`gs.core.metal_device_name(0)`) and macOS and Xcode versions.
 
 ---
 
@@ -112,6 +271,7 @@ Rather than maintaining a custom MSL radix-N FFT for arbitrary prime/composite s
 
 | Library | Metal Shader & Host Dispatcher | Accelerated Kernels |
 | --- | --- | --- |
+| `libs/sim` (`sonar-jc0k`) | `passive_metal.metal`, `passive_metal.mm`, `mesh_metal.metal`, `mesh_metal.mm` | `passive_sample_kernel` (one-way passive tones and series, `ds_float` phases, `passive_float.hpp`); `mesh_po_kernel`, `mesh_sbr_kernel` (mesh physical optics and SBR, float in a local frame, `mesh_float.hpp`); `conv_fft_stage_kernel`, `conv_mac_kernel` in `conv_seabed_metal.metal` (the convolution bed's float FFTs and products, `conv_fft_float.hpp`) |
 | `libs/sim` | `synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}` | `D-367` 2-stage zero-atomic deterministic sample-tiled echo synthesis (`synth_prepare_pairs_kernel` -> `synth_compact_pairs_kernel` -> `synth_accumulate_tiles_kernel`: `CW`, `LFM`, `Gaussian`, `Arbitrary` cubic envelope, `D-283` `HFM` `ds_log1p` + phasor re-seed every `hfm_reseed_interval` samples, Metal's default 4, `sonar-td8u`, `synth_pairs_kernel` legacy single-pass preserved); scattering-function reverberation (`D-251` $2 \times 8$ Blackman-sinc per-frequency Doppler + `D-371` world-frame K-texture `Gamma x Rayleigh` deviates + `vDSP` batched FFT/IFFT) |
 | `libs/dsp` | `pulse_compression_metal.{metal,mm}` | `to_baseband` (`prepare_ping`) and matched-filter `pulse_compress` (`compress_ping`) via Metal band/taper/multiply kernels + `vDSP` batched FFTs |
 | `libs/recon` | `backproject_metal.{metal,mm}` | `cull_points_kernel` (FOV cone + motion/aperture margin) and `backproject_points_kernel` (`ds_float` 3-pass `reference_delay`, `Analytic`/`SoftwareTable`/`Texture` trajectory lookup, Snell refraction, `Nearest`/`Linear`/`Sinc` interpolation, `BpSession` resident unified buffers) |
