@@ -31,7 +31,8 @@ def test_one_bed_reaches_the_provider_the_reverberation_and_the_seafloor():
     cfg = load_scenario_config("flank_seamount_3d", expand=False)
     cfg = dict(cfg, reverberation=[{"mu_db": -27.0, "geometry": "bistatic"}, {"model": "volume", "sv_db": -80.0},
                                    {"model": "lambert", "boundary": "surface", "mu_db": -40.0}],
-               scene=cfg["scene"] + [{"type": "seafloor", "lambert_mu_db": -27.0, "extent": [10.0, 10.0]}])
+               scene=cfg["scene"] + [{"type": "seafloor", "lambert_mu_db": -27.0,
+                                                  "x_range": [0.0, 10.0], "y_range": [-5.0, 5.0]}])
     out = expand(cfg)
     assert out["propagation"]["bathymetry"] == BED
     assert out["reverberation"][0]["bathymetry"] == BED and "boundary_z" not in out["reverberation"][0]

@@ -155,6 +155,7 @@ spec: not known). Example: `configs/scenarios/flank_short_range_mode.yaml`.
 | `receive.sample_rate`, `adc_bits`, `adc_full_scale` | sampling |
 | `receive.sensitivity_db`, `gain_db` | hydrophone sensitivity (dB re 1 V/µPa) and front-end gain |
 | `receive.window.range` | `[near, far]` in metres: the receive window |
+| `receive.window.start`, `samples` | the window as an opening time (s after the transmission starts) and a sample count, read only when `range` is absent (`sonar.py` `SonarModel.window`); `simcal.py` writes them to match a record's window, but a `range` inherited from the base sonar wins over them |
 | `receive.tvg` | analogue gain ramp: `time` and `gain_db` knots |
 | `receive.gain_ramp` | a named hardware ramp instead (`gpusonar/hardware.py`) |
 | `receive.mux.groups` | which elements each transmit captures, when fewer channels than elements |

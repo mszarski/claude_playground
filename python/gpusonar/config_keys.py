@@ -167,7 +167,7 @@ RECEIVE = ("kind", "sample_rate", "adc_bits", "adc_full_scale", "board_size", "g
            # refused by sonar.py with where the model is (NOT_SIMULATED_RECEIVE_KEYS): known here so that its message shows
            "highpass_corner_hz", "bandpass_hz")
 SELF_NOISE = ("noise_figure_db", "efficiency", "temperature_k", "level_db", "reference_source_level_db")   # sonar-lhd7
-RECEIVE_WINDOW = ("range",)
+RECEIVE_WINDOW = ("range", "start", "samples")   # start/samples: sonar.py SonarModel.window, when `range` is absent
 RECEIVE_TVG = ("time", "gain_db")
 RECEIVE_GAIN_RAMP = ("model", "ramp_us", "start_db", "start_us")
 RECEIVE_BOARD = ("first", "count", "clock_drift_ppm", "clock_offset", "jitter_rms", "reference_channel")
@@ -221,7 +221,8 @@ def _propagation_keys() -> tuple:
     from .sim.bellhop3d import Bellhop3DProvider
     from .sim.own_rays import OwnRaysProvider
     from .sim.refraction import RefractedProvider
-    names = ["environment", "paths", "engine"]
+    # surface_loss: taken out of the block by environment.py _surface_loss_mode before a provider is built
+    names = ["environment", "paths", "engine", "surface_loss"]
     for cls in (prop.ImageSourceProvider, prop.SedimentProvider, RefractedProvider, BellhopProvider, OwnRaysProvider,
                 Bellhop3DProvider):
         for p in inspect.signature(cls.__init__).parameters.values():
