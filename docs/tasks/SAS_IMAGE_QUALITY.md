@@ -555,7 +555,7 @@ The Metal kernel keeps the first-order ramp until it is ported (`ramp_order: 0` 
 the scene's first pings; error energy over the point bed's record energy, per ping; `convgpu10` at 876d33c):
 `sas_uhf_mesh_shipwreck` -65.6 dB; `sas_minsas_boulder_field` -70.3, -70.6; `sas_minsas_rocky_ripples` -70.3, -70.5;
 `sas_minsas_mesh_shipwreck` -72.1, -70.6; `sas_minsas_survey` -73.6, -74.3; `sas_minsas_speckle` -78.8, -76.2 dB.
-`wreck_sas`, `minefield_sas`, `rail_objects`: owed (the tool assumed platform legs; fixed).
+`minefield_sas` -67.4, -67.5; `wreck_sas` -67.1, -67.0; `rail_objects` -116.6, -116.7 dB (`convgpu14` at b62a382).
 
 **Why the image agrees when the record does not** (verified here): `sas_minsas_speckle` at 5 % density, 44 pings,
 host, the first-order ramp: image difference energy -81.7 dB with the gallery's 1.6 beamwidths of aperture and still
@@ -636,5 +636,10 @@ Wreck timings, A10G, later-ping median (`convgpu13` at b62a382; both runs on the
 | `sas_minsas_mesh_shipwreck` | 3.44 s | 2.61 s | 1.34 -> 0.45 s |
 
 What is left of a UHF wreck ping with both: the seabed on the device 6.0 s (96 elements, 6 trains), the mesh physical
-optics on the host 3.0 s, the beam floor 0.4 s. The image check (`tools/conv_bed_image_check.py --static`) on both
-wrecks: owed from GPU job `convgpu14`.
+optics on the host 3.0 s, the beam floor 0.4 s. The image check (`tools/conv_bed_image_check.py --static`, CUDA, `convgpu14`
+at b62a382; both runs on the default convolution seabed, only the static scatterers differ):
+`sas_minsas_mesh_shipwreck` (64 pings) complex correlation 1.0000000, difference energy -87.2 dB, bed mean 0.000 dB,
+speckle statistics, shadow cells and object levels equal to the printed digits (hull +15.61, mines +13.63 / +22.92,
+trihedral +47.10 dB over the bed mean); `sas_uhf_mesh_shipwreck` (first 16 pings, which do not reach the fore mine or
+the trihedral) correlation 1.0000000, difference energy -75.8 dB, hull +5.26 and aft mine +23.05 dB on both. The grain
+the tool prints on the mesh wrecks is not meaningful (its bare-bed rectangle holds the hull's shadow).
