@@ -152,3 +152,58 @@ def test_an_extended_object_has_an_along_track_copy_far_stronger_than_a_points()
     # extended object's copy keeps that energy and is no longer much wider than the point's, so its peak rises to it.
     assert -36.0 < energy_db < -24.0
     assert peak_db > -45.0                               # against -54.5 dB for one point
+
+
+# --- receiver self-noise (sonar-2djs, owner 2026-12-08: shadows are not to stay dark; the option is sonar-lhd7's) ------
+
+SELF_NOISE_OFF = {"buried_cylinder", "buried_objects"}     # subbottom at 20 kHz: +0.1 dB over the Wenz floor, no effect
+
+
+def test_every_sas_scene_but_the_subbottom_pair_has_self_noise():
+    for name in _sas_scenes():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            rx = load_scenario_config(name).get("receiver") or {}
+        assert bool(rx.get("self_noise")) == (name not in SELF_NOISE_OFF), name
+
+
+def _self_noise_only(name, self_noise):
+    """One ping of `name` with its scene replaced by one point (the noise does not depend on the scene) and the ADC
+    off: (record with `receiver.self_noise`) - (record without), same seed; and the record and the sonar."""
+    cfg = load_scenario_config(name)
+    if "legs" in cfg["platform"]:
+        cfg["platform"]["legs"] = [dict(cfg["platform"]["legs"][0], pings=1)]
+    elif "raster" not in cfg["platform"]:
+        cfg["pings"] = dict(cfg["pings"], count=1)
+    cfg["scene"] = [{"type": "points", "positions": [[0.0, 45.0, 40.0]], "target_strength_db": 0.0}]
+    rx = {k: v for k, v in cfg["receiver"].items() if k != "self_noise"}
+    rx["adc"] = False
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        quiet = run_scenario({**cfg, "receiver": rx}, backend=HOST).records[0].samples.array
+        noisy = run_scenario({**cfg, "receiver": {**rx, "self_noise": self_noise}}, backend=HOST).records[0].samples.array
+    return np.asarray(noisy) - np.asarray(quiet), quiet, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+
+
+def test_sas_self_noise_false_is_todays_record():
+    off, _, _ = _self_noise_only("sas_minsas_survey", False)
+    assert not np.any(off)
+
+
+@pytest.mark.parametrize("name", ["sas_minsas_survey", "sas_uhf_mesh_shipwreck", "wreck_sas", "stripmap_points", "rail_objects"])
+def test_sas_self_noise_has_its_level(name):
+    """N0 = 10^((L + S) / 10), L the Mellen (1952) p. 480 self-noise level at the centre frequency (F 3 dB, eta 10 %),
+    S the sensitivity with gain (calibrated) or 20 log10(A / sqrt 2) - reference_source_level_db (uncalibrated):
+    baseband E|x|^2 = 2 N0 fs, real E x^2 = N0 fs / 2, within 4 % (the FLS test's pattern, tests/python/test_fls_receiver_noise.py)."""
+    from gpusonar.sim import noise
+    diff, quiet, sonar = _self_noise_only(name, True)
+    r = sonar.config["receive"]
+    fig = r["self_noise"]
+    sens = (float(r["sensitivity_db"]) + float(r.get("gain_db", 0.0)) if r.get("sensitivity_db") is not None
+            else 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(fig["reference_source_level_db"]))
+    level = float(noise.self_noise_level_db({k: v for k, v in fig.items() if k != "reference_source_level_db"}, sonar.center_frequency))
+    assert level - float(noise.thermal_noise_db(sonar.center_frequency, 283.0)) == pytest.approx(12.78, abs=0.01)   # 10 log10(F / eta - 1), F/eta = 19.95
+    n0 = 10.0 ** ((level + sens) / 10.0)
+    fs = sonar.sample_rate
+    want = 2.0 * n0 * fs if np.iscomplexobj(quiet) else n0 * fs / 2.0
+    assert float(np.mean(np.abs(diff) ** 2)) == pytest.approx(want, rel=0.04)

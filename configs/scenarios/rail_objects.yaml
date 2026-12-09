@@ -32,5 +32,6 @@ scene:
 # against the SAS design source level 215 dB re 1 uPa at 1 m (configs/sonars/sas_minsas120.yaml, ours), in this
 # uncalibrated chain's units; white and independent between hydrophones. (Two ADC steps, 1.0e-3 as pool_fls_p4_2v,
 # buried the rail floor: the pipe fell from over 30 to 15 dB over the image median.)
-receiver: {noise_rms: 3.0e-5, adc: false}
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
+receiver: {noise_rms: 3.0e-5, adc: false, self_noise: true}
 seed: 15

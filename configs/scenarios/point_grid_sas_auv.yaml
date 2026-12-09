@@ -24,5 +24,6 @@ scene:
 # (configs/sonars/sas_minsas120.yaml, ours), in this uncalibrated chain's units; white and independent between
 # hydrophones. sas_auv has no source level of its own (unconfirmed hardware: the level lives here, in config).
 # Far below one ADC step (3.1e-5), so the quantiser removes most of it.
-receiver: {noise_rms: 3.3e-7, adc: true}
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
+receiver: {noise_rms: 3.3e-7, adc: true, self_noise: true}
 seed: 1

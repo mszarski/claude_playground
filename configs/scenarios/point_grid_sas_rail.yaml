@@ -24,5 +24,6 @@ scene:
 # uncalibrated chain's units; white and independent between hydrophones. (Two ADC steps, 1.0e-3 as pool_fls_p4_2v,
 # buried the rail floor: the pipe fell from over 30 to 15 dB over the image median.)
 # Below one ADC step (4.9e-4), so the quantiser removes most of it.
-receiver: {noise_rms: 3.0e-5, adc: true}
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
+receiver: {noise_rms: 3.0e-5, adc: true, self_noise: true}
 seed: 1

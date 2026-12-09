@@ -31,5 +31,6 @@ scene:
 # over the record's 100 kHz baseband band, against the SAS design source level 215 dB re 1 uPa at 1 m
 # (configs/sonars/sas_minsas120.yaml, ours), in this uncalibrated chain's units; white and independent between
 # hydrophones. sas_auv has no source level of its own (unconfirmed hardware: the level lives here, in config).
-receiver: {noise_rms: 1.5e-7, adc: false}
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
+receiver: {noise_rms: 1.5e-7, adc: false, self_noise: true}
 seed: 2317
