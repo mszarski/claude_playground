@@ -10,11 +10,11 @@ push after each, and ask before any default result moves.
   shards, 2026-12-09, commit 1ad6bc8): 6,540 passed, 0 failed. 177 scenarios.
 - Shipped OFF by the owner's choice (D-406): `propagation.kernel_speed: record` and
   `chain.imaging_profile.record_profile: true`.
-- Eight package branches are NOT merged and exist only as a git bundle (the session's container is temporary):
-  file `w10-branches.bundle.bin` in the private Hugging Face dataset `mszarski/gpusonar-ci` (the approved job
-  service). Restore:
-  `hf download mszarski/gpusonar-ci w10-branches.bundle.bin --type dataset --local-dir /tmp/b && git fetch /tmp/b/w10-branches.bundle.bin 'refs/heads/pkg/*:refs/heads/pkg/*'`
-  The bundle needs the development branch at or after commit e77d1f5.
+- Eight package branches are NOT merged. They are on GitHub as `pkg/w10-convgpu`, `-range`, `-metal`, `-refs2`,
+  `-tsrefs`, `-flsnoise`, `-sasambig`, `-hull` (pushed 2026-12-09 with the owner's permission, at the heads in the
+  table below): `git fetch origin 'refs/heads/pkg/w10-*:refs/heads/pkg/w10-*'`. A second copy is the git bundle
+  `w10-branches.bundle.bin` in the private Hugging Face dataset `mszarski/gpusonar-ci` (needs the development
+  branch at or after commit e77d1f5).
 
 ## The branches, in the order to merge them
 
