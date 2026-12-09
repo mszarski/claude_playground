@@ -973,6 +973,23 @@ Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_
 `docs/references/rain_noise_ma_nystuen_lien_2005.md`, `sound_speed_chen_millero_wong_zhu.md`,
 `seabed_jensen_2011_table_1_3.md`.
 
+## 17. Our own tracer through a Bellhop tutorial's sequence (sonar-pygu)
+
+```bash
+python3 examples/own_tracer_walkthrough.py --out $OUT/own_tracer           # figures; --quick for a coarse run
+python3 tools/own_rays_tl.py --scenario flank_12km --max-range 13000 --range-step 25 --depth-step 1 --engine cpp \
+    --out $OUT/flank_12km_tl.png                                          # the 12 km TL field, coherent and incoherent
+```
+
+The walkthrough takes a 25 kHz, 30 m shallow case (a 5-point profile, a sloping bed, a soft bottom) through eigenrays
+and the arrival table at 1 km, the impulse response at 96 kHz, the TL field coherent and incoherent, the same with a
+directional source and with a swell surface, and an N x 2-D fan of a deep Munk 50 Hz case over a seamount to 100 km.
+Every number is our tracer's; nothing needs Bellhop. Measured here (one core, the C++ trace): 26 s for the shallow part,
+188 s for the N x 2-D fan; the tool 17 s for the 12 km field. The figures as committed and the option-by-option
+comparison with Bellhop: `docs/tasks/OWN_TRACER_CAPABILITIES.md`.
+
+![12 km transmission loss with our tracer](../figures/own_tracer/flank_12km_tl.png)
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -996,6 +1013,7 @@ Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
 | 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
+| 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

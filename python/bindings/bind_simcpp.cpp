@@ -807,11 +807,23 @@ void bind_simcpp(py::module_& m) {
     m.bt_g = vec("bt_g");
     m.bt_mag = vec("bt_mag");
     m.bt_phase = vec("bt_phase");
+    if (med.contains("n_bt")) {  // sonar-pygu: range-dependent geoacoustics and a surface table (absent: as before)
+      m.n_bt = med["n_bt"].cast<int>();
+      m.bt_rule = med["bt_rule"].cast<int>();
+      m.bt_pt_r = vec("bt_pt_r");
+      m.tt_kind = med["tt_kind"].cast<int>();
+      if (m.tt_kind != 0) {
+        m.tt_mag = vec("tt_mag");
+        m.tt_phase = vec("tt_phase");
+      }
+    }
     const std::size_t n_int = m.rb.size() - 1;
     if (m.cm.size() != static_cast<std::size_t>(m.n_sec * m.n_z) || m.gm.size() != static_cast<std::size_t>(m.n_sec * (m.n_z - 1)) ||
         m.sec_m.size() != n_int || m.sec_m1.size() != n_int || m.sec_r0.size() != n_int || m.sec_dr.size() != n_int ||
         m.sec_inside.size() != n_int || m.top_za.size() != n_int || m.bed_za.size() != n_int || m.bt_g.size() < 2 ||
-        m.bt_mag.size() != m.bt_g.size() || m.bt_phase.size() != m.bt_g.size())
+        m.n_bt < 1 || m.bt_mag.size() != m.bt_g.size() * static_cast<std::size_t>(m.n_bt) ||
+        m.bt_phase.size() != m.bt_mag.size() || (m.n_bt > 1 && m.bt_pt_r.size() != static_cast<std::size_t>(m.n_bt)) ||
+        (m.tt_kind != 0 && (m.tt_mag.size() != m.bt_g.size() || m.tt_phase.size() != m.bt_g.size())))
       throw std::invalid_argument("sim_own_rays_trace: medium tables of inconsistent sizes");
     return m;
   };
@@ -830,13 +842,13 @@ void bind_simcpp(py::module_& m) {
   m.def(
       "sim_own_rays_trace",
       [make_own_medium](const py::dict& med, const ArrD& alpha, double zs, const ArrD& ranges, double h_max,
-                        double min_coefficient, double tol) -> py::dict {
+                        double min_coefficient, double tol, bool plane_wave) -> py::dict {
         const auto m = make_own_medium(med);
         const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), rr(ranges.data(), ranges.data() + ranges.size());
         sim::own_rays::Crossings c;
         {
           py::gil_scoped_release release;
-          c = sim::own_rays::trace(m, al, zs, rr, h_max, min_coefficient, tol);
+          c = sim::own_rays::trace(m, al, zs, rr, h_max, min_coefficient, tol, plane_wave);
         }
         const py::ssize_t n = c.n_rays, r = c.n_ranges;
         py::dict d;
@@ -854,12 +866,190 @@ void bind_simcpp(py::module_& m) {
         d["refl"] = to_array(std::move(c.refl), {n, r});
         d["last_kind"] = to_array(std::move(c.last_kind), {n, r});
         d["last_coef"] = to_array(std::move(c.last_coef), {n, r});
+        if (plane_wave) {
+          d["q1"] = to_array(std::move(c.q1), {n, r});
+          d["p1"] = to_array(std::move(c.p1), {n, r});
+          d["n_branch"] = to_array(std::move(c.n_branch), {n, r});
+        }
         d["extra"] = c.extra;
         return d;
       },
       py::arg("medium"), py::arg("alpha"), py::arg("zs"), py::arg("ranges"), py::arg("h_max"), py::arg("min_coefficient"),
-      py::arg("tol"),
+      py::arg("tol"), py::arg("plane_wave") = false,
       "own_rays.py `trace` in C++ (sonar-1b94): each ray's first forward crossing of every receiver range.");
+  m.def(
+      "sim_own_rays_gauss_beams",
+      [](const py::dict& b, const ArrD& alpha, const ArrD& d_cell, const ArrD& gain, const ArrD& rd, const ArrD& rr, double c_s,
+         double frequency, double reach, double line_source, const py::object& half_lo, const py::object& half_hi,
+         double caustic_clip, double source_depth) -> py::dict {
+        const auto vec = [&](const char* key) {
+          const auto a = b[key].cast<ArrD>();
+          return std::vector<double>(a.data(), a.data() + a.size());
+        };
+        const auto ivec = [&](const char* key) {
+          const auto a = b[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::int64_t>(a.data(), a.data() + a.size());
+        };
+        const auto rf = b["refl"].cast<py::array_t<std::complex<double>, py::array::c_style | py::array::forcecast>>();
+        const std::vector<std::complex<double>> refl(rf.data(), rf.data() + rf.size());
+        const auto z = vec("z"), tau = vec("tau"), xi = vec("xi"), zeta = vec("zeta"), c = vec("c"), q = vec("q"), p = vec("p"),
+                   sigma = vec("sigma");
+        const auto ns = ivec("n_surface"), nb = ivec("n_bottom"), nc = ivec("n_caustic"), ray = ivec("i"), jr = ivec("jr");
+        const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), dc(d_cell.data(), d_cell.data() + d_cell.size()),
+            gn(gain.data(), gain.data() + gain.size()), rdv(rd.data(), rd.data() + rd.size()), rrv(rr.data(), rr.data() + rr.size());
+        std::vector<double> hlo, hhi;
+        if (!half_lo.is_none()) {
+          const auto a = half_lo.cast<ArrD>(), b2 = half_hi.cast<ArrD>();
+          hlo.assign(a.data(), a.data() + a.size());
+          hhi.assign(b2.data(), b2.data() + b2.size());
+        }
+        sim::own_rays::BeamArrivals o;
+        {
+          py::gil_scoped_release release;
+          o = sim::own_rays::gauss_beams(z, tau, xi, zeta, c, q, p, refl, ns, nb, nc, ray, jr, sigma, al, dc, gn, rdv, rrv, c_s,
+                                         frequency, reach, line_source, hlo, hhi, caustic_clip, source_depth);
+        }
+        const auto n = static_cast<py::ssize_t>(o.a.size());
+        py::dict d;
+        d["iz"] = to_array(std::move(o.iz), {n});
+        d["jr"] = to_array(std::move(o.jr), {n});
+        d["n_surface"] = to_array(std::move(o.ns), {n});
+        d["n_bottom"] = to_array(std::move(o.nb), {n});
+        d["amplitude"] = to_array(std::move(o.a), {n});
+        d["delay"] = to_array(std::move(o.t), {n});
+        d["launch"] = to_array(std::move(o.launch), {n});
+        d["arrival"] = to_array(std::move(o.arrive), {n});
+        return d;
+      },
+      py::arg("beams"), py::arg("alpha"), py::arg("d_cell"), py::arg("gain"), py::arg("rd"), py::arg("rr"), py::arg("c_s"),
+      py::arg("frequency"), py::arg("reach"), py::arg("line_source"), py::arg("half_lo") = py::none(),
+      py::arg("half_hi") = py::none(), py::arg("caustic_clip") = 10.0, py::arg("source_depth") = 0.0,
+      "own_rays.py `_gauss_block` in C++ with OpenMP over ranges (sonar-pygu): geometric Gaussian beams joined into arrivals.");
+  // sonar-pygu (wave 10): the arrival assembly in C++ (own_rays.cpp `assemble`), one trace-and-assembly per sector and
+  // many sectors in one call with OpenMP over the sectors (`sector_arrivals_batch`)
+  const auto make_own_options = [](const py::dict& o) {
+    sim::own_rays::AssemblyOptions a;
+    a.construction = o["construction"].cast<int>();
+    a.tube = o.contains("tube") ? o["tube"].cast<int>() : 0;
+    a.frequency = o["frequency"].cast<double>();
+    a.caustic_clip = o.contains("caustic_clip") ? o["caustic_clip"].cast<double>() : 10.0;
+    a.source_depth = o["source_depth"].cast<double>();
+    a.line_source = o.contains("line_source") ? o["line_source"].cast<double>() : 0.0;
+    if (o.contains("pattern_deg") && !o["pattern_deg"].is_none()) {
+      const auto d = o["pattern_deg"].cast<ArrD>(), l = o["pattern_db"].cast<ArrD>();
+      a.pattern_deg.assign(d.data(), d.data() + d.size());
+      a.pattern_db.assign(l.data(), l.data() + l.size());
+    }
+    a.images = o.contains("images") ? o["images"].cast<bool>() : true;
+    a.full_delay = o.contains("full_delay") ? o["full_delay"].cast<bool>() : false;
+    a.conjugate = o.contains("conjugate") ? o["conjugate"].cast<bool>() : false;
+    return a;
+  };
+  const auto packed_to_dict = [](sim::own_rays::PackedArrivals&& o) {
+    const auto n = static_cast<py::ssize_t>(o.a.size());
+    py::dict d;
+    d["counts"] = to_array(std::move(o.counts), {static_cast<py::ssize_t>(o.counts.size())});
+    d["amplitude"] = to_array(std::move(o.a), {n});
+    d["delay"] = to_array(std::move(o.t), {n});
+    d["launch"] = to_array(std::move(o.launch), {n});
+    d["arrival"] = to_array(std::move(o.arrive), {n});
+    d["n_surface"] = to_array(std::move(o.ns), {n});
+    d["n_bottom"] = to_array(std::move(o.nb), {n});
+    const auto nc = static_cast<py::ssize_t>(o.n_caustic.size());
+    d["n_caustic"] = to_array(std::move(o.n_caustic), {nc});
+    d["c_source"] = o.c_source;
+    d["extra"] = o.extra;
+    return d;
+  };
+  m.def(
+      "sim_own_rays_assemble",
+      [make_own_medium, make_own_options, packed_to_dict](const py::dict& med, const py::dict& cross, const ArrD& alpha, double c_s,
+                                                          const ArrD& rd, const ArrD& rr, const py::dict& options) -> py::dict {
+        const auto m = make_own_medium(med);
+        const auto opt = make_own_options(options);
+        const auto vec = [&](const char* key) {
+          const auto a = cross[key].cast<ArrD>();
+          return std::vector<double>(a.data(), a.data() + a.size());
+        };
+        const auto ivec = [&](const char* key) {
+          const auto a = cross[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::int64_t>(a.data(), a.data() + a.size());
+        };
+        const auto cvec = [&](const char* key) {
+          const auto a = cross[key].cast<py::array_t<std::complex<double>, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::complex<double>>(a.data(), a.data() + a.size());
+        };
+        sim::own_rays::Crossings c;
+        const auto have = cross["have"].cast<py::array_t<bool, py::array::c_style | py::array::forcecast>>();
+        if (have.ndim() != 2) throw std::invalid_argument("sim_own_rays_assemble: crossings must be [n_rays, n_ranges]");
+        c.n_rays = static_cast<int>(have.shape(0));
+        c.n_ranges = static_cast<int>(have.shape(1));
+        c.have.assign(have.data(), have.data() + have.size());
+        c.z = vec("z");
+        c.tau = vec("tau");
+        c.xi = vec("xi");
+        c.zeta = vec("zeta");
+        c.c = vec("c");
+        c.q = vec("q");
+        c.p = vec("p");
+        c.n_surface = ivec("n_surface");
+        c.n_bottom = ivec("n_bottom");
+        c.n_caustic = ivec("n_caustic");
+        c.refl = cvec("refl");
+        c.last_kind = ivec("last_kind");
+        c.last_coef = cvec("last_coef");
+        if (cross.contains("q1")) {
+          c.q1 = vec("q1");
+          c.p1 = vec("p1");
+          c.n_branch = ivec("n_branch");
+        }
+        const std::size_t total = c.have.size();
+        for (const auto* v : {&c.z, &c.tau, &c.xi, &c.zeta, &c.c, &c.q, &c.p})
+          if (v->size() != total) throw std::invalid_argument("sim_own_rays_assemble: crossings of inconsistent sizes");
+        const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), rdv(rd.data(), rd.data() + rd.size()),
+            rrv(rr.data(), rr.data() + rr.size());
+        sim::own_rays::PackedArrivals o;
+        {
+          py::gil_scoped_release release;
+          o = sim::own_rays::assemble(m, c, al, c_s, rdv, rrv, opt);
+        }
+        return packed_to_dict(std::move(o));
+      },
+      py::arg("medium"), py::arg("cross"), py::arg("alpha"), py::arg("c_s"), py::arg("rd"), py::arg("rr"), py::arg("options"),
+      "own_rays.py's arrival assembly in C++ (sonar-pygu): the image beams, the hat / gaussian / cerveny sums or the pair "
+      "construction, packed node by node (`counts` per node iz * n_ranges + jr).");
+  m.def(
+      "sim_own_rays_sectors",
+      [make_own_medium, make_own_options, packed_to_dict](const py::list& jobs) -> py::list {
+        std::vector<sim::own_rays::SectorJob> js;
+        js.reserve(py::len(jobs));
+        for (const auto& item : jobs) {
+          const auto d = item.cast<py::dict>();
+          sim::own_rays::SectorJob j;
+          j.med = make_own_medium(d["medium"].cast<py::dict>());
+          const auto al = d["alpha"].cast<ArrD>(), rr = d["ranges"].cast<ArrD>(), rd = d["rd"].cast<ArrD>();
+          j.alpha.assign(al.data(), al.data() + al.size());
+          j.ranges.assign(rr.data(), rr.data() + rr.size());
+          j.rd.assign(rd.data(), rd.data() + rd.size());
+          j.zs = d["zs"].cast<double>();
+          j.h_max = d["h_max"].cast<double>();
+          j.min_coefficient = d["min_coefficient"].cast<double>();
+          j.tol = d["tol"].cast<double>();
+          j.opt = make_own_options(d["options"].cast<py::dict>());
+          js.push_back(std::move(j));
+        }
+        std::vector<sim::own_rays::PackedArrivals> out;
+        {
+          py::gil_scoped_release release;
+          out = sim::own_rays::sector_arrivals_batch(js);
+        }
+        py::list res;
+        for (auto& o : out) res.append(packed_to_dict(std::move(o)));
+        return res;
+      },
+      py::arg("jobs"),
+      "own_rays.py `trace` and the arrival assembly of many bearing sectors in one call, OpenMP over the sectors "
+      "(sonar-pygu): each job {medium, alpha, zs, ranges, rd, h_max, min_coefficient, tol, options}; a list of packed arrivals.");
   m.def(
       "sim_refracted_solve",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,

@@ -173,6 +173,14 @@ check_hfm_reseed_interval = _reseed.check
 _reseed_kw = _reseed.kw
 
 
+def transmitter_has_pattern(sonar: SonarModel) -> bool:
+    """Whether the sonar's transmitter has a directivity the simulator applies per path (a beamwidth or an aperture
+    in `transmit`, or a transmit beam plan): sonar.py `_beamwidth` gives NaN, omnidirectional, otherwise."""
+    tx = dict((sonar.config or {}).get("transmit") or {})
+    return (any(tx.get(k) is not None for k in ("beamwidth_az", "beamwidth_el", "aperture_width", "aperture_height"))
+            or getattr(sonar, "beam_plan", None) is not None)
+
+
 def _curved(provider):
     """The refracted-tier provider under any wrappers (time spreading, a basin), or None: its curved paths then set
     the scene's incidence directions and shadows (Scene.evaluate `apparent_sensor`, Scene.visible_along)."""
@@ -1270,6 +1278,12 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
     cfg = site.apply_to_scenario(cfg, env, sonar)
     tier = cfg.get("fidelity", "free_field")
     provider = make_provider(tier, env["sound_speed"], cfg.get("propagation"), engine=engine)
+    if getattr(provider, "source_pattern", None) is not None and transmitter_has_pattern(sonar):
+        # sonar-pygu: the simulator applies the transmitter's directivity to every path by its launch direction
+        # (sim/waveform.py `tx_pattern`); a source pattern on the eigenrays as well would apply a pattern twice
+        raise ValueError("propagation.own_source_pattern: the sonar's transmitter has a beam pattern of its own (beamwidth, "
+                         "aperture or a transmit beam plan), which the simulator applies to every path; a source pattern on "
+                         "the eigenrays as well would apply one twice. Use it with an omnidirectional transmitter only")
     if any(getattr(provider, "bottom_slope", None) or ()):
         # The scattering-function reverberation lies on a flat boundary at its boundary_z; under a tilted bottom
         # it would be laid on the wrong plane. A sloping bed is put in the scene instead (a `seafloor` with `slope`).
