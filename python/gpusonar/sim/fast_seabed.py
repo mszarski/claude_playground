@@ -26,9 +26,21 @@ What the fast path approximates (stated limits, measured in docs/tasks/SAS_IMAGE
   table (the pose's first-order motion, as `synthesize_into` without one), no clock errors or element position
   errors (refused when the record carries them), no rotation-rate lever-arm velocity;
 - the beam floor (`synthesis.beam_floor_db`) and the receive window cull exactly as for the point bed.
+
+Engines (sonar-lnnh): on the C++ engine the whole ping is C++ (`core.SimConvSeabed`, libs/sim/src/conv_seabed.cpp:
+cull, cone-limited shadows, preparation, trains, per-bin FFTs, decimation), on the ping's backend: the host, CUDA
+(libs/sim/src/conv_seabed_cuda.cu: the bed uploaded once a run and kept on the device, every stage there, the trains
+summed in fixed point so a record is the same run to run) or Metal (libs/sim/src/conv_seabed_metal.mm: the pairs on the
+device, the rest on the host; written, never compiled). GPUSONAR_CONVBED_BACKEND=host keeps the host C++ on a device
+ping. Mesh occluders are tested here (their visibility passed in as a mask); spheres, boxes and capsules in C++. The
+NumPy engine keeps this module's NumPy code, the reference (`trains_numpy`); the C++ engine agrees with it to the
+float tolerance stated in tests/python/test_conv_seabed_cpp.py.
 """
 
 from __future__ import annotations
+
+import dataclasses
+import os
 
 import numpy as np
 
@@ -178,17 +190,21 @@ def _check_record(record):
 
 
 def add_fast_beds(record, scene, provider, *, tx_position, rx_reference, absorption, spreading: bool = True,
-                  beam_floor_db=None, stats: dict | None = None, engine: str | None = None):
+                  beam_floor_db=None, stats: dict | None = None, engine: str | None = None, backend=None):
     """The echoes of every `synthesis: convolution` bed of `scene` for `record`: an array shaped and typed as
     record.samples.array to be added to it (the caller adds it: sim/overlap.py may still be writing the record), or
     None. `absorption` is simulator.absorption_table's (f_min, f_max, table) in dB/m. `stats` (optional dict) gets
-    `points`, `kept` (after the beam floor and the shadows) and `pairs` (kept x elements inside the window)."""
+    `points`, `kept` (after the beam floor and the shadows) and `pairs` (kept x elements inside the window).
+    `backend` (core.Backend; None: the host) is where the C++ engine runs it."""
     beds = getattr(scene, "fast_beds", None) or []
     if not beds:
         return None
     if getattr(provider, "tier", None) != "free_field":
         raise ValueError("seafloor synthesis: convolution needs the free_field tier (straight paths only)")
     _check_record(record)
+    if _engine.resolve(engine) == "cpp" and hasattr(core, "SimConvSeabed"):
+        return _add_cpp(record, scene, beds, tx_position=tx_position, rx_reference=rx_reference, absorption=absorption,
+                        spreading=spreading, beam_floor_db=beam_floor_db, stats=stats, backend=backend)
     pts_l, amp_l = [], []
     tx_position = np.asarray(tx_position, dtype=float)
     rx_reference = np.asarray(rx_reference, dtype=float)
@@ -240,6 +256,143 @@ def add_fast_beds(record, scene, provider, *, tx_position, rx_reference, absorpt
     if stats is not None:
         stats["pairs"] = stats.get("pairs", 0) + n_pairs
     return add
+
+
+_WAVE = {"Cw": 0, "Lfm": 1, "Hfm": 2, "Gaussian": 3}
+_OCC = {"sphere": 0, "box": 1, "capsule": 2}
+
+
+def conv_backend(backend):
+    """Where the C++ engine runs a ping's convolution beds: the ping's backend, or the host with
+    GPUSONAR_CONVBED_BACKEND=host."""
+    if backend is None or os.environ.get("GPUSONAR_CONVBED_BACKEND", "").lower() == "host":
+        return core.Backend.Host
+    return backend
+
+
+def _cpp_bed(scene):
+    """The scene's convolution beds as one core.SimConvSeabed, made once a scene (the bed is static for the run; on
+    CUDA it is uploaded at its first ping and kept on the device)."""
+    beds = scene.fast_beds
+    key = tuple(id(b) for b in beds)
+    have = getattr(scene, "_conv_cpp", None)
+    if have is not None and have[0] == key:
+        return have[1]
+    obj = core.SimConvSeabed(np.concatenate([b.positions for b in beds]), np.concatenate([b.amplitudes for b in beds]),
+                             np.concatenate([b.normals for b in beds]))
+    scene._conv_cpp = (key, obj)
+    return obj
+
+
+def _pattern(pose, element):
+    """[11]: world boresight, azimuth and elevation axes, then the two beamwidths (core/directivity.hpp)."""
+    return np.concatenate([np.concatenate(_world_axes(pose, element)), [float(element.beamwidth_az), float(element.beamwidth_el)]])
+
+
+def _omni(element) -> bool:
+    return not (np.isfinite(float(element.beamwidth_az)) or np.isfinite(float(element.beamwidth_el)))
+
+
+def cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_floor_db):
+    """The scalars, element positions [M, 3] and element patterns [M, 11] of core.SimConvSeabed.ping: `_synthesize`'s
+    set-up, in the same formulas."""
+    s = record.samples
+    fs, n, start = float(s.sample_rate), int(s.n_samples), float(s.start_time)
+    fc = float(s.center_frequency)
+    w = record.transmit.waveform
+    T = float(w.duration)
+    U = oversampling(record)
+    fu = fs * U
+    n_pulse = int(np.floor(T * fu)) + 1                                     # len(reverb.baseband_pulse(w, fu, fc))
+    off = n_pulse + 8
+    n_fft = 1 << int(np.ceil(np.log2(off + n * U + n_pulse + 16)))
+    swept = w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm) and w.f_stop != w.f_start
+    if w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm, core.WaveformType.Cw):
+        f_ends = (float(w.f_start), float(w.f_stop) if swept else float(w.f_start))
+    else:
+        f_ends = (0.5 * (float(w.f_start) + float(w.f_stop)),) * 2
+    f_mid = 0.5 * (f_ends[0] + f_ends[1])
+    ratios = [f / fc if fc > 0 else 1.0 for f in f_ends]
+    f_lo, f_hi, table = absorption
+    tab = np.asarray(table, dtype=float)
+
+    def alpha_at(f):
+        x = 0.0 if f_hi <= f_lo else float(np.clip((f - f_lo) / (f_hi - f_lo) * (len(tab) - 1), 0, len(tab) - 1))
+        i0 = min(int(x), len(tab) - 2)
+        return (1.0 - (x - i0)) * tab[i0] + (x - i0) * tab[i0 + 1]
+    g = record.geometry
+    tx_pose, rx_pose = g.tx_pose, g.rx_pose
+    R_tx = np.asarray(core.rotation_ned(*tx_pose.rpy))
+    R_rx = np.asarray(core.rotation_ned(*rx_pose.rpy))
+    e_pos = np.array([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float) for e in g.rx])
+    sc = {
+        "tx_position": np.asarray(tx_position, dtype=float), "rx_reference": np.asarray(rx_reference, dtype=float),
+        "floor": None if beam_floor_db is None else 10.0 ** (float(beam_floor_db) / 10.0),
+        "floor_tx": None if _omni(g.tx) else _pattern(tx_pose, g.tx),
+        "floor_rx": None if _omni(g.rx[0]) else _pattern(rx_pose, g.rx[0]),
+        "t_end": 1.0 - 1e-4,
+        "tx_pos": np.asarray(tx_pose.position, dtype=float) + R_tx @ np.asarray(g.tx.lever_arm, dtype=float),
+        "tx_vel": np.asarray(tx_pose.velocity, dtype=float), "rx_vel": np.asarray(rx_pose.velocity, dtype=float),
+        "rx_mean": e_pos.mean(axis=0), "tx_dir": _pattern(tx_pose, g.tx),
+        "ratio0": ratios[0], "ratio1": ratios[1], "alpha0": alpha_at(f_ends[0]), "alpha1": alpha_at(f_ends[1]),
+        "c": float(record.environment.sound_speed), "fc": fc, "fs": fs, "start": start, "duration": T, "f_mid": f_mid,
+        "kappa_width": KAPPA_BIN_PHASE / (np.pi * max(f_mid, 1.0) * T), "fu": fu, "t_lo": start - T,
+        "t_hi": start + n / fs, "n": n, "n_fft": n_fft, "offset": off, "U": U, "passes": ARRIVAL_PASSES,
+        "spreading": 1 if spreading else 0, "baseband": 1 if s.kind == core.SampleKind.ComplexBaseband else 0,
+        "wave": _WAVE[w.type.name], "f0": float(w.f_start), "f1": float(w.f_stop), "amplitude": float(w.amplitude),
+        "window_alpha": float(w.window_alpha),
+    }
+    pats = np.array([_pattern(rx_pose, e) for e in g.rx])
+    return sc, e_pos, pats
+
+
+def _occluder_arrays(occluders):
+    """(kinds [K] int32, values [K, 7]) of the spheres, boxes and capsules (as sim/scene.py `_visible_cpp`), and the
+    other occluders (meshes)."""
+    kinds, values, rest = [], [], []
+    for kind, a, b in occluders:
+        if kind == "sphere":
+            values.append(list(np.asarray(a, dtype=float)) + [float(b), 0.0, 0.0, 0.0])
+        elif kind == "box":
+            values.append(list(np.asarray(a, dtype=float)) + list(np.asarray(b, dtype=float)) + [0.0])
+        elif kind == "capsule":
+            p0, p1 = (np.asarray(v, dtype=float) for v in a)
+            values.append(list(p0) + list(p1) + [float(b)])
+        else:
+            rest.append((kind, a, b))
+            continue
+        kinds.append(_OCC[kind])
+    return np.asarray(kinds, dtype=np.int32), np.asarray(values, dtype=float).reshape(-1, 7), rest
+
+
+def _add_cpp(record, scene, beds, *, tx_position, rx_reference, absorption, spreading, beam_floor_db, stats, backend):
+    """add_fast_beds on the C++ engine: one call for the whole ping (core.SimConvSeabed.ping)."""
+    from ..transmit_beams import transmit_line_of
+    if transmit_line_of(record) is not None:
+        raise ValueError("seafloor synthesis: convolution: steered transmit lines are not supported")
+    obj = _cpp_bed(scene)
+    with _timer.section("fast_seabed.setup"):
+        sc, e_pos, pats = cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_floor_db)
+        kinds, values, rest = _occluder_arrays(scene.occluders)
+        hidden = None
+        if rest:
+            # Meshes: their own LBVH test (sim/mesh_targets.py) on the points inside their cones, as a mask.
+            positions = np.concatenate([b.positions for b in beds])
+            hidden = np.zeros(len(positions), dtype=np.uint8)
+            for occ in rest:
+                one = dataclasses.replace(scene, occluders=[occ])
+                for sensor in (tx_position, rx_reference):
+                    hidden |= (~_visible(one, sensor, positions)).astype(np.uint8)
+    be = conv_backend(backend)
+    with _timer.section("fast_seabed.ping"):
+        out, st = obj.ping(sc, e_pos, pats, kinds, values, hidden, backend=be, device=0)
+    _engine.ran("synthesis", _engine.on_backend(be))
+    if stats is not None:
+        for k in ("points", "kept", "pairs"):
+            stats[k] = stats.get(k, 0) + int(st[k])
+    if not st["kept"]:
+        return None
+    return out
 
 
 def _analytic(w, u):

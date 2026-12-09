@@ -1,0 +1,122 @@
+"""The convolution seabed's whole ping in C++ (`core.SimConvSeabed`, libs/sim/src/conv_seabed.cpp; sonar-lnnh) against
+the NumPy reference (sim/fast_seabed.py on the NumPy engine).
+
+The C++ engine runs the cull, the cone-limited shadow test, the preparation, the trains, the per-bin FFTs and the
+decimation in one call; the NumPy engine keeps the module's NumPy code. Both follow the same formulas in double
+precision, the sums in another order, and both round the result to the record's float32, so they agree to a float32
+rounding, not to the bit. Bound (ours, the brief's): every sample within 1e-6 of the record's peak (a float32 rounding
+is 6e-8 of a value; measured 2.3e-16 to 2.8e-16 of the peak on these cases, 3.5e-9 on a 385,601-sample real
+HFM record where one float32 rounding fell the other way; printed), the same points kept and the same pairs counted. Cases: the sparse bed of test_fast_seabed.py (baseband, two pings, the platform moving), a denser bed with a
+sphere, a box and a capsule occluder and the beam floor, a real passband record, and an HFM and a CW pulse.
+"""
+
+import copy
+
+import numpy as np
+import pytest
+
+from gpusonar import _gpusonar as core
+from gpusonar.config import load_scenario_config
+from gpusonar.sim import engine as sim_engine
+from gpusonar.sim import fast_seabed, simulator
+from gpusonar.sim.scene import build_scene
+
+pytestmark = pytest.mark.skipif(not hasattr(core, "SimConvSeabed"), reason="module without the C++ convolution seabed")
+BOUND = 1e-6
+
+
+def _cfg(density=2.0, pings=2, x_range=(0.0, 4.0), sonar=None):
+    cfg = copy.deepcopy(load_scenario_config("sas_minsas_speckle", None, expand=False))
+    cfg["platform"]["legs"] = [{"start": [2.0, 0.0, 28.0], "heading_deg": 0.0, "pings": pings}]
+    cfg["scene"] = [{"type": "seafloor", "label": "seabed", "x_range": list(x_range), "y_range": [47.0, 53.0],
+                     "depth": 40.0, "density": density, "lambert_mu_db": -27.0, "synthesis": "convolution"}]
+    cfg["receiver"] = {"adc": False}
+    if sonar:
+        cfg["sonar_overrides"] = sonar
+    return cfg
+
+
+def _both(cfg, occluders=(), beam_floor_db=None):
+    """[(numpy, cpp, stats numpy, stats cpp)] per ping of the scene's convolution bed."""
+    scene = build_scene(copy.deepcopy(cfg["scene"]), np.random.default_rng(0))
+    scene.occluders.extend(occluders)
+    records = simulator.run_scenario(copy.deepcopy(cfg), engine="numpy").records
+    out = []
+    for rec in records:
+        kw = dict(tx_position=np.array(rec.tx_position()), rx_reference=rec.rx_positions().mean(axis=0),
+                  absorption=(300.0e+3, 360.0e+3, list(np.linspace(0.07, 0.11, 16))), beam_floor_db=beam_floor_db)
+        prov = simulator.make_provider("free_field", 1500.0)
+        sn, sc = {}, {}
+        a = fast_seabed.add_fast_beds(rec, scene, prov, stats=sn, engine="numpy", **kw)
+        b = fast_seabed.add_fast_beds(rec, scene, prov, stats=sc, engine="cpp", backend=core.Backend.Host, **kw)
+        out.append((a, b, sn, sc))
+    return out
+
+
+def _check(pairs, label):
+    worst = 0.0
+    for a, b, sn, sc in pairs:
+        assert sn == sc, (sn, sc)
+        assert a is not None and b is not None and a.dtype == b.dtype and a.shape == b.shape
+        peak = float(np.max(np.abs(a)))
+        assert peak > 0.0
+        worst = max(worst, float(np.max(np.abs(a.astype(complex) - b.astype(complex)))) / peak)
+    print(f"CONVCPP {label}: max |cpp - numpy| / peak = {worst:.3g} (bound {BOUND:g})")
+    assert worst <= BOUND
+
+
+def test_the_cpp_ping_is_the_numpy_ping_on_the_sparse_bed():
+    _check(_both(_cfg(2.0)), "sparse, baseband, 2 pings")
+
+
+def test_the_cpp_ping_is_the_numpy_ping_with_occluders_and_the_beam_floor():
+    occ = [("sphere", np.array([2.0, 49.0, 39.5]), 0.5), ("box", np.array([0.5, 50.0, 39.2]), np.array([1.5, 50.6, 40.0])),
+           ("capsule", (np.array([2.5, 51.0, 39.8]), np.array([3.5, 52.0, 39.8])), 0.15)]
+    pairs = _both(_cfg(200.0, pings=1, x_range=(-6.0, 10.0)), occluders=occ, beam_floor_db=-30.0)
+    # The occluders and the floor did cull: fewer kept points than the bed has.
+    assert all(sc["kept"] < sc["points"] for _, _, _, sc in pairs)
+    _check(pairs, "dense, occluders, beam floor")
+
+
+def test_the_cpp_ping_is_the_numpy_ping_on_a_real_passband_record():
+    sonar = {"receive": {"kind": "real", "sample_rate": 1.5e+6, "window": {"range": [47.0, 53.0]}}}
+    _check(_both(_cfg(2.0, pings=1, sonar=sonar)), "real passband")
+
+
+@pytest.mark.parametrize("wave", ["hfm", "cw"])
+def test_the_cpp_ping_is_the_numpy_ping_for_other_pulses(wave):
+    tx = {"type": wave, "f_start": 320.0e+3, "f_stop": 340.0e+3 if wave == "hfm" else 320.0e+3, "duration": 2.0e-3,
+          "window_alpha": 0.1}
+    sonar = {"receive": {"kind": "baseband", "sample_rate": 60.0e+3, "window": {"range": [44.0, 60.0]}}, "transmit": {"waveform": tx}}
+    _check(_both(_cfg(2.0, pings=1, sonar=sonar)), wave)
+
+
+def test_the_cpp_engine_runs_the_whole_ping_in_cpp_and_says_so():
+    cfg = _cfg(2.0, pings=1)
+    calls = []
+    orig = fast_seabed.trains_numpy
+    fast_seabed.trains_numpy = lambda *a, **k: calls.append(1) or orig(*a, **k)
+    try:
+        rec = simulator.run_scenario(copy.deepcopy(cfg), engine="cpp").records[0]
+    finally:
+        fast_seabed.trains_numpy = orig
+    assert not calls
+    import json
+    note = json.loads(rec.metadata.extra_json)["gpusonar"]["engine"]
+    assert "cpp_host" in note["synthesis"]
+    assert sim_engine.resolve("cpp") == "cpp"
+
+
+def test_the_host_switch_and_the_backend_choice():
+    assert fast_seabed.conv_backend(None) == core.Backend.Host
+    assert fast_seabed.conv_backend(core.Backend.Cuda) == core.Backend.Cuda
+    import os
+    old = os.environ.get("GPUSONAR_CONVBED_BACKEND")
+    os.environ["GPUSONAR_CONVBED_BACKEND"] = "host"
+    try:
+        assert fast_seabed.conv_backend(core.Backend.Cuda) == core.Backend.Host
+    finally:
+        if old is None:
+            del os.environ["GPUSONAR_CONVBED_BACKEND"]
+        else:
+            os.environ["GPUSONAR_CONVBED_BACKEND"] = old

@@ -1,6 +1,6 @@
-set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp src/occluders.cpp)
+set(_sim_sources src/synth.cpp src/conv_seabed.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp src/mesh_targets.cpp src/acoustic_laws.cpp src/reverb_components.cpp src/occluders.cpp)
 if(SONAR_HAVE_CUDA)
-  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu src/passive_cuda.cu)
+  list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu src/mesh_cuda.cu src/passive_cuda.cu src/conv_seabed_cuda.cu)
 endif()
 if(SONAR_HAVE_METAL)
   sonar_embed_metal_shader(kSynthMetalSource "${CMAKE_CURRENT_BINARY_DIR}/synth_metal_shader_src.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/synth_metal.metal")
@@ -12,6 +12,11 @@ add_library(sonar::sim ALIAS sonar_sim)
 target_include_directories(sonar_sim PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_include_directories(sonar_sim SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/pocketfft)
 target_link_libraries(sonar_sim PUBLIC sonar::core PRIVATE sonar::dsp sonar_warnings)
+if(SONAR_HAVE_CUDA)
+  # cuFFT for the convolution seabed's FFTs (conv_seabed_cuda.cu, sonar-lnnh): part of the CUDA toolkit, already linked
+  # by libs/dsp; not a new dependency.
+  target_link_libraries(sonar_sim PRIVATE CUDA::cufft)
+endif()
 # penetration.cpp, refraction.cpp, own_rays.cpp, mesh_targets.cpp and acoustic_laws.cpp follow NumPy's operation order
 # (G-13 engine parity; sonar-xp9i, sonar-1b94, sonar-c0gl, sonar-wn94): no fused multiply-adds.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

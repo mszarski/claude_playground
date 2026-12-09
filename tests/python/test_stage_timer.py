@@ -136,3 +136,17 @@ def test_on_cuda_the_stages_are_timed_and_the_record_is_the_one_without_timers(m
         # the device sums with atomic adds, whose order is not fixed: equal to float rounding, not always bit for bit
         assert np.max(np.abs(x - y)) <= 1e-5 * np.max(np.abs(y))
     assert on.timings["pings"][0]["stages"]["echo_synthesis"] > 0.0
+
+
+def test_set_indexes_a_list_by_an_integer_key():
+    # sonar-lnnh: `--set scene.0.synthesis=convolution` switches a scene's seabed to the convolution bed.
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "tools" / "sim_stage_timing.py"
+    spec = importlib.util.spec_from_file_location("sim_stage_timing_sets", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cfg = {"scene": [{"type": "seafloor"}, {"type": "box"}], "synthesis": {"beam_floor_db": -40.0}}
+    out = mod.apply_sets(cfg, ["scene.0.synthesis=convolution", "synthesis.beam_floor_db=-30.0", "scene.1={type: sphere}"])
+    assert out["scene"][0] == {"type": "seafloor", "synthesis": "convolution"}
+    assert out["scene"][1] == {"type": "sphere"} and out["synthesis"]["beam_floor_db"] == -30.0
