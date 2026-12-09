@@ -1254,6 +1254,7 @@ void bind_simcpp(py::module_& m) {
       py::arg("jobs"),
       "own_rays.py `trace` and the arrival assembly of many bearing sectors in one call, OpenMP over the sectors "
       "(sonar-pygu): each job {medium, alpha, zs, ranges, rd, h_max, min_coefficient, tol, options}; a list of packed arrivals.");
+  m.def(
       "sim_own_rays3d_trace",
       [](const py::dict& med, const py::dict& bed, const ArrD& bt_g, const ArrD& bt_mag, const ArrD& bt_phase,
          const ArrD& alpha, const ArrD& beta, double zs, const ArrD& ranges, const py::dict& prm,
