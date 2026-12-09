@@ -15,7 +15,8 @@ synthetic aperture). Only HOW their echoes are put into the record changes:
   element's train is then convolved once with the transmitted pulse (FFT) and decimated to the record's samples.
   The cost per pair is O(1) instead of O(T fs).
 
-What the fast path approximates (stated limits, measured in docs/tasks/SAS_IMAGE_QUALITY.md section 9):
+What the fast path approximates (stated limits; their measurement belongs to sonar-43ov and is not
+yet written in a document of this tree: docs/tasks/SAS_IMAGE_QUALITY.md section 9 is Urick's target strengths):
 - one delay per pair: the arrival of the middle of the pulse, minus T/2 (the platform's motion during the pulse
   shifts the echo; the time compression within one pulse, 2 v_r / c, is left out: 1e-6 of T at 1 m/s radial);
 - one amplitude per pair, at the middle of the band: the transmit and element patterns and the absorption at

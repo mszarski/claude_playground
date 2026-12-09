@@ -50,9 +50,10 @@ def test_shipped_eigenray_scenarios_use_own_paths_and_converged_nbeams():
     from eigenray_tl_check import eigenray_scenarios
 
     names = eigenray_scenarios()
-    # 63 files state `fidelity: eigenray` (35 at D-361; sonar-umqd's twins and wave 10's scenes since); three more inherit
-    # it through `base:` (66 in docs/system_summary.json).
-    assert len(names) == 63
+    # 67 files state `fidelity: eigenray` (35 at D-361; sonar-umqd's twins and wave 10's scenes since, the last four
+    # sonar-pygu's three option twins and sonar-iiql's unmeasured-profile scene); three more inherit it through `base:`
+    # (70 in docs/system_summary.json).
+    assert len(names) == 67
     for name in names:
         raw = load_yaml(ROOT / "configs" / "scenarios" / f"{name}.yaml")
         prop = raw.get("propagation") or {}

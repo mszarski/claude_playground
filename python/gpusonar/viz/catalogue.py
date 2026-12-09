@@ -43,7 +43,7 @@ FAMILIES = [
         "flank_sst_spread", "flank_seamount_3d_opening", "flank_seamount_3d_opening_nx2d", "flank_level_3d",
         "flank_bank_3d", "flank_level_nx2d", "flank_ridge_3d", "flank_ridge_nx2d", "flank_canyon_3d",
         "flank_canyon_nx2d", "flank_elastic_layered_bottom", "flank_target_1km_realenv", "flank_target_5km_realenv",
-        "flank_patrol_wind")),
+        "flank_patrol_wind", "flank_seamount_3d_own3d")),
     ("TR 0702 validation and ASIAEX", "validation", (
         "sst_pursuit", "sst_asiaex", "sst_echo_level", "sst_sediment_reverb", "asiaex_dahl_2004", "asiaex_dahl_2004_realenv")),
     ("Flank 27.5 kHz trials and the first long-range design", "flank_trials", (
@@ -68,7 +68,10 @@ FAMILIES = [
         "flank_env_winter_sand_200m_woa", "flank_env_summer_mud_60m_woa", "flank_env_gravel_30m_woa",
         "flank_env_deep_silt_1000m_woa",
         # sonar-z25q: the long-range face's physics examples (elastic beds, rain noise, a Chen-Millero profile)
-        "flank_bottom_chalk", "flank_bottom_moraine", "flank_rain_25mmh", "flank_rain_100mmh", "flank_deep_chen_millero")),
+        "flank_bottom_chalk", "flank_bottom_moraine", "flank_rain_25mmh", "flank_rain_100mmh", "flank_deep_chen_millero",
+        # sonar-pygu: one own-tracer option each; sonar-iiql: the summer scene without the profile in the record
+        "flank_12km_gaussbeam", "flank_12km_txpattern", "flank_env_summer_mud_60m_spline",
+        "flank_12km_summer_profile_unmeasured")),
     ("Stacked rows", "rows", (
         "flank_elevation_free", "flank_elevation_shallow", "flank_elevation_rehearsal", "flank_face_2row_shallow",
         "flank_elevation_short_range")),

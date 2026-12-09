@@ -62,6 +62,15 @@
     "spherical_spreading_db": 81.60288413131289,
     "water_depth_m": 100.0
   },
+  "flank_12km_gaussbeam": {
+    "frequency_hz": 5000.0,
+    "source_depth_m": 10.0,
+    "target_range_m": 12026.637102698327,
+    "target_depth_m": 4.0,
+    "one_way_loss_db": 67.34238045391524,
+    "spherical_spreading_db": 81.60288413131289,
+    "water_depth_m": 100.0
+  },
   "flank_12km_large_submerged": {
     "frequency_hz": 5000.0,
     "source_depth_m": 10.0,
@@ -107,6 +116,15 @@
     "spherical_spreading_db": 81.60288413131289,
     "water_depth_m": 100.0
   },
+  "flank_12km_summer_profile_unmeasured": {
+    "frequency_hz": 5000.0,
+    "source_depth_m": 10.0,
+    "target_range_m": 12026.637102698327,
+    "target_depth_m": 4.0,
+    "one_way_loss_db": 69.74370303711866,
+    "spherical_spreading_db": 81.60288413131289,
+    "water_depth_m": 100.0
+  },
   "flank_12km_two_ships": {
     "frequency_hz": 5000.0,
     "source_depth_m": 10.0,
@@ -114,6 +132,15 @@
     "target_depth_m": 4.0,
     "one_way_loss_db": 67.39833437418571,
     "spherical_spreading_db": 81.9051879317781,
+    "water_depth_m": 100.0
+  },
+  "flank_12km_txpattern": {
+    "frequency_hz": 5000.0,
+    "source_depth_m": 10.0,
+    "target_range_m": 12026.637102698327,
+    "target_depth_m": 4.0,
+    "one_way_loss_db": 68.44314496863788,
+    "spherical_spreading_db": 81.60288413131289,
     "water_depth_m": 100.0
   },
   "flank_12km_wind": {
@@ -329,6 +356,15 @@
     "target_range_m": 4079.215610874228,
     "target_depth_m": 4.0,
     "one_way_loss_db": 88.78562240393615,
+    "spherical_spreading_db": 72.21153321954705,
+    "water_depth_m": 60.0
+  },
+  "flank_env_summer_mud_60m_spline": {
+    "frequency_hz": 5000.0,
+    "source_depth_m": 10.0,
+    "target_range_m": 4079.215610874228,
+    "target_depth_m": 4.0,
+    "one_way_loss_db": 100.64277064372119,
     "spherical_spreading_db": 72.21153321954705,
     "water_depth_m": 60.0
   },
