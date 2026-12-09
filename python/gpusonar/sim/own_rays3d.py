@@ -452,7 +452,7 @@ def _fan(env, med2d_env, source_depth, angles, n_alpha, beta_deg, n_beta, bottom
 def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-30.0, 30.0), n_alpha=241,
             beta_deg=(-60.0, 60.0), n_beta=181, step: float | None = None, ssp_gradient=(0.0, 0.0), bottom=None,
             max_crossings: int = 2, min_coefficient: float = 1e-6, max_bounces: int = 1000, r_box: float | None = None,
-            keep_paths=None, tol: float = 1e-8, ssp_grid=None, mode: str = "3d"):
+            keep_paths=None, tol: float = 1e-8, ssp_grid=None, mode: str = "3d", engine: str = "numpy"):
     """Trace a fan of rays from `source` (x, y, z; world frame, x north, y east, z down) and keep each ray's
     crossings of the cylinders of radius `ranges` about the source (module docstring).
 
@@ -464,7 +464,8 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     (exp(+i omega t)); `keep_paths`: indices of rays whose polylines are kept (plots); `ssp_grid`: a 3-D field
     {x, y, z, c[len(x)][len(y)][len(z)]} (world frame, m and m/s; GridMedium3D) in place of the profile and gradient;
     `mode`: "3d" (default) or "nx2d" (each ray stays in its launch azimuth's vertical plane: N x 2-D through the same
-    machinery, section 2.7).
+    machinery, section 2.7); `engine`: "numpy" (default) or "cpp" (libs/sim/src/own_rays3d.cpp, the same algorithm ray
+    by ray, OpenMP over the fan; `cpp_support` says what it carries).
 
     Returns a dict: alpha, beta (rad), the crossings (`cross`: flat arrays, one entry per crossing: ray, ir, m, x, y,
     z, tau, t [k, 3], c, J, dxa, dxb, dpa, dpb [k, 3], ns, nb, nc, refl, last_kind, last_coef), c_source, the
@@ -508,6 +509,25 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
     A, B = np.meshgrid(alpha, beta, indexing="ij")
     A, B = A.ravel(), B.ravel()
     n = len(A)
+    h_max_ = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
+    if engine == "cpp":
+        why = cpp_support(bathy, bottom_fn, keep_paths)
+        if why:
+            raise OwnRays3DError(f"own3d on the C++ engine: {why}; use engine='numpy'")
+        from . import engine as _engine
+        if not hasattr(_engine.core, "sim_own_rays3d_trace"):
+            raise _engine.EngineUnavailable(f"own3d on the C++ engine needs sim_own_rays3d_trace, which the extension module "
+                                            f"{_engine._module_file()} lacks (older than the sources): rebuild it")
+        prm = {"h_max": h_max_, "h_bed": min(1.0, h_max_), "tol": float(tol), "min_coefficient": float(min_coefficient),
+               "r_box": float(r_box), "tau_max": 3.0 * r_box / med.c_min, "max_bounces": int(max_bounces),
+               "max_crossings": int(max_crossings)}
+        c0 = float(med.c_at(0.0, 0.0, zs)[0])
+        cross = _engine.call("sim_own_rays3d_trace", _medium_table(med), _bed_table(bed, bathy), bottom_fn.g, bottom_fn.mag,
+                             bottom_fn.phase, alpha, beta, zs, ranges, prm)
+        return {"alpha": alpha, "beta": beta, "n_alpha": na, "n_beta": nbeta, "cross": dict(cross), "c_source": c0,
+                "source": src, "ranges": ranges, "medium": med, "bed": bed, "bottom": bottom_fn, "paths": None,
+                "seconds": time.perf_counter() - t_start, "n_rays": n, "frequency": float(frequency),
+                "max_crossings": int(max_crossings), "mode": mode, "engine": "cpp"}
     j = med.cell(np.zeros(n), np.zeros(n), np.full(n, zs))
     c0 = med.eval(np.zeros(n), np.zeros(n), np.full(n, zs), j)[0]
     S = np.zeros((n, _NSTATE))
@@ -563,6 +583,44 @@ def trace3d(env, frequency: float, source, ranges, *, bathymetry=None, angles=(-
             "source": src, "ranges": ranges, "medium": med, "bed": bed, "bottom": bottom_fn, "paths": paths,
             "seconds": time.perf_counter() - t_start, "n_rays": n, "frequency": float(frequency), "max_crossings": int(max_crossings),
             "mode": mode}
+
+
+def cpp_support(bathymetry, bottom_fn, keep_paths=None) -> str:
+    """Why the C++ engine cannot run this trace ("" when it can): it evaluates the bed's closed forms (plane, seamount,
+    ridge, rectilinear grid) and the bottom's table (BottomTable), and keeps no polylines."""
+    if keep_paths is not None:
+        return "ray polylines (keep_paths) are kept by the NumPy engine only"
+    if not isinstance(bottom_fn, BottomTable):
+        return "a bottom given as a function is evaluated by the NumPy engine only"
+    if bathymetry.flat_depth is None and getattr(bathymetry, "form", None) is None:
+        return "this bathymetry form (a function or a polar table) is evaluated by the NumPy engine only"
+    return ""
+
+
+def _medium_table(med) -> dict:
+    if isinstance(med, GridMedium3D):
+        return {"kind": 1, "xg": med.xg, "yg": med.yg, "zg": med.zg, "C": np.ascontiguousarray(med.C.ravel()),
+                "planar": bool(med.planar), "c_min": float(med.c_min)}
+    return {"kind": 0, "zg": med.zg, "cg": med.cg, "gz": med.gz, "gx": med.gx, "gy": med.gy, "ox": med.ox, "oy": med.oy,
+            "homogeneous": bool(med.homogeneous), "planar": bool(med.planar), "c_min": float(med.c_min)}
+
+
+def _bed_table(bed: "Bed3D", bathymetry) -> dict:
+    base = {"sx": bed.sx, "sy": bed.sy, "h_hess": float(bed.h), "par": np.zeros(1)}
+    if bed.flat is not None:
+        return dict(base, kind=0, par=np.array([float(bed.flat)]))
+    kind, par = bathymetry.form
+    if kind == "plane":
+        return dict(base, kind=1, par=np.array(par, float))
+    if kind == "seamount":
+        return dict(base, kind=2, par=np.array(par, float))
+    if kind == "ridge":
+        return dict(base, kind=3, par=np.array(par, float))
+    if kind == "grid":
+        x, y, table = par
+        return dict(base, kind=4, gxs=np.asarray(x, float), gys=np.asarray(y, float),
+                    table=np.ascontiguousarray(np.asarray(table, float).ravel()), step=float(bathymetry.step))
+    raise OwnRays3DError(f"own3d C++ engine: bathymetry form {kind!r} not carried")
 
 
 _FIELDS = ("ray", "ir", "m", "x", "y", "z", "tau", "t", "c", "J", "dxa", "dxb", "dpa", "dpb", "gu", "ns", "nb", "nc",
@@ -1266,7 +1324,7 @@ class OwnRays3DProvider(Bellhop3DProvider):
     def __init__(self, env, frequency: float, max_range: float, *, own3d_alpha: int = 241, own3d_beta: int = 241,
                  own3d_step: float | None = None, own3d_tube: str = "fd", own3d_caustic_clip: float = 10.0,
                  own3d_crossings: int = 2, own3d_ssp_gradient=None, own3d_ssp_grid=None, own3d_mode: str = "3d",
-                 own3d_construction: str = "triangle", own3d_source_pattern=None, **kw):
+                 own3d_construction: str = "triangle", own3d_source_pattern=None, engine: str | None = None, **kw):
         for key in BELLHOP3D_ONLY_KEYS:
             if key in kw:
                 raise ValueError(f"propagation.{key} is a key of Bellhop3D's run (`paths: bellhop3d`); `paths: own3d` "
@@ -1305,6 +1363,8 @@ class OwnRays3DProvider(Bellhop3DProvider):
                 raise ValueError("propagation.own3d_source_pattern: {angles_deg: [...], levels_db: [...]}")
             apply_source_pattern(Arrivals3D(0.0, np.zeros(3), np.zeros(0), np.zeros(0), np.zeros(0)), sp["angles_deg"], sp["levels_db"])
         self.own3d_source_pattern = own3d_source_pattern
+        self.engine = engine
+        self._engine_used = None
         self.program = PROGRAM
         self.program_args = []
         self.bottom_table = BottomTable(env, frequency)
@@ -1312,8 +1372,30 @@ class OwnRays3DProvider(Bellhop3DProvider):
         if getattr(env, "ssp_interpolation", "C") != "C" or str(env.surface).lower() != "vacuum":
             raise OwnRays3DError("paths: own3d: only a c-linear profile and a pressure-release surface are carried")
 
+    def _engine_name(self) -> str:
+        """'cpp' or 'numpy' (sim/engine.py `resolve`). The C++ engine carries the closed-form beds (plane, seamount,
+        ridge, rectilinear grid) and the environment's bottom; a bed it does not carry runs on NumPy, said once."""
+        from . import engine as _engine
+        name = _engine.resolve(self.engine)
+        if name == "cpp":
+            if not hasattr(_engine.core, "sim_own_rays3d_trace"):
+                if self.engine:
+                    raise _engine.EngineUnavailable(
+                        f"own3d on the C++ engine needs sim_own_rays3d_trace, which the extension module "
+                        f"{_engine._module_file()} lacks (older than the sources): rebuild it, or select engine='numpy'")
+                name = "numpy"
+            else:
+                why = cpp_support(self.bed, self.bottom_table)
+                if why:
+                    if self.engine == "cpp":
+                        raise OwnRays3DError(f"own3d on the C++ engine: {why}")
+                    import warnings
+                    warnings.warn(f"own3d: {why}; tracing on the NumPy engine", RuntimeWarning, stacklevel=3)
+                    name = "numpy"
+        return name
+
     def _eigenray_label(self) -> str:
-        return "own3d_numpy"
+        return "own3d_" + (self._engine_used or self._engine_name())
 
     def _run(self, source, bearings, depths, ranges, mode):
         """Trace and make the arrivals at bearings (deg) x depths x ranges (m) from `source` (x, y, z)."""
@@ -1322,17 +1404,18 @@ class OwnRays3DProvider(Bellhop3DProvider):
         spread = float(np.degrees(np.max(np.abs(np.angle(np.exp(1j * np.radians(bearings - centre))))))) if len(bearings) > 1 else 0.0
         half = 0.5 * self.azimuth_span + spread
         fan_b = bearings if mode == "nx2d" else self.own3d_beta
+        self._engine_used = self._engine_name()
         t0 = time.perf_counter()
         tr = trace3d(self.env, self.frequency, source, ranges, bathymetry=self.bed, angles=self.angles,
                      n_alpha=self.own3d_alpha, beta_deg=(centre - half, centre + half), n_beta=fan_b,
                      step=self.own3d_step, ssp_gradient=self.own3d_ssp_gradient, bottom=self.bottom_table,
-                     max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode)
+                     max_crossings=self.own3d_crossings, ssp_grid=self.own3d_ssp_grid, mode=mode, engine=self._engine_used)
         arr = arrivals3d(tr, bearings, depths, tube=self.own3d_tube, caustic_clip=self.own3d_caustic_clip,
                          reflection_phase=self.reflection_phase, centre_deg=centre, construction=self.own3d_construction)
         if self.own3d_source_pattern is not None:
             apply_source_pattern(arr, self.own3d_source_pattern["angles_deg"], self.own3d_source_pattern["levels_db"])
         self.runs.append(dict(receivers=len(bearings) * len(depths) * len(ranges), seconds=time.perf_counter() - t0,
-                              bytes=0, program=PROGRAM, program_args=[], rays=int(tr["n_rays"]), mode=mode,
+                              bytes=0, program=PROGRAM, program_args=[], rays=int(tr["n_rays"]), mode=mode, engine=self._engine_used,
                               trace_seconds=tr["seconds"]))
         return tr, arr
 
@@ -1359,7 +1442,7 @@ class OwnRays3DProvider(Bellhop3DProvider):
             return -20.0 * np.log10(field(arr, kind, float(source[2]), tr["c_source"]))
 
 
-def make_eigenray3d_provider(env, options: dict):
+def make_eigenray3d_provider(env, options: dict, engine: str | None = None):
     """The `eigenray3d` tier's provider: Bellhop3D's (`paths: bellhop3d`, the default) or ours (`paths: own3d`,
     opt-in, sonar-0r95). Unknown keys are refused with the nearest known one."""
     import difflib
@@ -1386,5 +1469,5 @@ def make_eigenray3d_provider(env, options: dict):
             raise ValueError(f"propagation.{key}: unknown key for fidelity eigenray3d"
                              + (f"; did you mean {near[0]!r}?" if near else f" (known: {', '.join(sorted(known))})"))
     if paths == "own3d":
-        return OwnRays3DProvider(env, **opts)
+        return OwnRays3DProvider(env, engine=engine, **opts)
     return Bellhop3DProvider(env, **opts)

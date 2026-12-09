@@ -14,6 +14,7 @@
 #include "sonar/sim/acoustic_laws.hpp"
 #include "sonar/sim/mesh_targets.hpp"
 #include "sonar/sim/own_rays.hpp"
+#include "sonar/sim/own_rays3d.hpp"
 #include "sonar/sim/paths.hpp"
 #include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
@@ -860,6 +861,94 @@ void bind_simcpp(py::module_& m) {
       py::arg("medium"), py::arg("alpha"), py::arg("zs"), py::arg("ranges"), py::arg("h_max"), py::arg("min_coefficient"),
       py::arg("tol"),
       "own_rays.py `trace` in C++ (sonar-1b94): each ray's first forward crossing of every receiver range.");
+  m.def(
+      "sim_own_rays3d_trace",
+      [](const py::dict& med, const py::dict& bed, const ArrD& bt_g, const ArrD& bt_mag, const ArrD& bt_phase,
+         const ArrD& alpha, const ArrD& beta, double zs, const ArrD& ranges, const py::dict& prm) -> py::dict {
+        const auto vec = [](const py::dict& d, const char* key) {
+          const auto a = d[key].cast<ArrD>();
+          return std::vector<double>(a.data(), a.data() + a.size());
+        };
+        const auto arr = [](const ArrD& a) { return std::vector<double>(a.data(), a.data() + a.size()); };
+        sim::own_rays3d::Medium m;
+        m.kind = med["kind"].cast<int>();
+        m.zg = vec(med, "zg");
+        m.planar = med["planar"].cast<bool>();
+        m.c_min = med["c_min"].cast<double>();
+        if (m.kind == 0) {
+          m.cg = vec(med, "cg");
+          m.gz = vec(med, "gz");
+          m.gx = med["gx"].cast<double>();
+          m.gy = med["gy"].cast<double>();
+          m.ox = med["ox"].cast<double>();
+          m.oy = med["oy"].cast<double>();
+          m.homogeneous = med["homogeneous"].cast<bool>();
+          if (m.zg.size() < 2 || m.cg.size() != m.zg.size() || m.gz.size() + 1 != m.zg.size())
+            throw std::invalid_argument("sim_own_rays3d_trace: profile tables of inconsistent sizes");
+        } else {
+          m.xg = vec(med, "xg");
+          m.yg = vec(med, "yg");
+          m.C = vec(med, "C");
+          if (m.xg.size() < 2 || m.yg.size() < 2 || m.zg.size() < 2 || m.C.size() != m.xg.size() * m.yg.size() * m.zg.size())
+            throw std::invalid_argument("sim_own_rays3d_trace: grid tables of inconsistent sizes");
+        }
+        sim::own_rays3d::Bed b;
+        b.kind = bed["kind"].cast<int>();
+        b.sx = bed["sx"].cast<double>();
+        b.sy = bed["sy"].cast<double>();
+        b.par = vec(bed, "par");
+        b.h_hess = bed["h_hess"].cast<double>();
+        if (b.kind == 4) {
+          b.gxs = vec(bed, "gxs");
+          b.gys = vec(bed, "gys");
+          b.table = vec(bed, "table");
+          b.step = bed["step"].cast<double>();
+          if (b.table.size() != b.gxs.size() * b.gys.size()) throw std::invalid_argument("sim_own_rays3d_trace: bed grid sizes");
+        }
+        sim::own_rays3d::Params p;
+        p.h_max = prm["h_max"].cast<double>();
+        p.h_bed = prm["h_bed"].cast<double>();
+        p.tol = prm["tol"].cast<double>();
+        p.min_coefficient = prm["min_coefficient"].cast<double>();
+        p.r_box = prm["r_box"].cast<double>();
+        p.tau_max = prm["tau_max"].cast<double>();
+        p.max_bounces = prm["max_bounces"].cast<int>();
+        p.max_crossings = prm["max_crossings"].cast<int>();
+        const auto g = arr(bt_g), mg = arr(bt_mag), ph = arr(bt_phase), al = arr(alpha), be = arr(beta), rr = arr(ranges);
+        if (g.size() < 2 || mg.size() != g.size() || ph.size() != g.size()) throw std::invalid_argument("sim_own_rays3d_trace: bottom table");
+        sim::own_rays3d::Crossings c;
+        {
+          py::gil_scoped_release release;
+          c = sim::own_rays3d::trace(m, b, g, mg, ph, al, be, zs, rr, p);
+        }
+        const py::ssize_t k = static_cast<py::ssize_t>(c.size());
+        py::dict d;
+        d["ray"] = to_array(std::move(c.ray), {k});
+        d["ir"] = to_array(std::move(c.ir), {k});
+        d["m"] = to_array(std::move(c.m), {k});
+        d["x"] = to_array(std::move(c.x), {k});
+        d["y"] = to_array(std::move(c.y), {k});
+        d["z"] = to_array(std::move(c.z), {k});
+        d["tau"] = to_array(std::move(c.tau), {k});
+        d["t"] = to_array(std::move(c.t), {k, 3});
+        d["c"] = to_array(std::move(c.c), {k});
+        d["J"] = to_array(std::move(c.J), {k});
+        d["dxa"] = to_array(std::move(c.dxa), {k, 3});
+        d["dxb"] = to_array(std::move(c.dxb), {k, 3});
+        d["dpa"] = to_array(std::move(c.dpa), {k, 3});
+        d["dpb"] = to_array(std::move(c.dpb), {k, 3});
+        d["gu"] = to_array(std::move(c.gu), {k, 3});
+        d["ns"] = to_array(std::move(c.ns), {k});
+        d["nb"] = to_array(std::move(c.nb), {k});
+        d["nc"] = to_array(std::move(c.nc), {k});
+        d["refl"] = to_array(std::move(c.refl), {k});
+        d["last_kind"] = to_array(std::move(c.last_kind), {k});
+        d["last_coef"] = to_array(std::move(c.last_coef), {k});
+        return d;
+      },
+      py::arg("medium"), py::arg("bed"), py::arg("bt_g"), py::arg("bt_mag"), py::arg("bt_phase"), py::arg("alpha"),
+      py::arg("beta"), py::arg("zs"), py::arg("ranges"), py::arg("params"),
+      "own_rays3d.py `trace3d` in C++ (sonar-0r95): each ray's crossings of every receiver range's cylinder, OpenMP over the fan.");
   m.def(
       "sim_refracted_solve",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,

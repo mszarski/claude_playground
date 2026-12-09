@@ -1447,7 +1447,7 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         if "environment" not in opts:
             raise ValueError("propagation.environment: required for fidelity eigenray3d")
         env = OceanEnvironment(**opts.pop("environment"))
-        return make_eigenray3d_provider(env, opts)
+        return make_eigenray3d_provider(env, opts, engine=engine)
     raise ValueError(f"unknown fidelity tier {tier!r}")
 
 

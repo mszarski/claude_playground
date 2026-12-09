@@ -340,7 +340,7 @@ def test_provider_keys_and_paths():
     p = make_provider("eigenray3d", 1500.0, {k: v for k, v in _prop().items() if k != "paths"})
     assert type(p) is Bellhop3DProvider and p._eigenray_label() == "bellhop3d"
     p = make_provider("eigenray3d", 1500.0, _prop())
-    assert isinstance(p, o3.OwnRays3DProvider) and p._eigenray_label() == "own3d_numpy" and p.tier == "eigenray3d"
+    assert isinstance(p, o3.OwnRays3DProvider) and p._eigenray_label() in ("own3d_numpy", "own3d_cpp") and p.tier == "eigenray3d"
     with pytest.raises(ValueError, match=r"propagation\.n_beta is a key of Bellhop3D's run"):
         make_provider("eigenray3d", 1500.0, _prop(n_beta=181))
     with pytest.raises(ValueError, match=r"propagation\.own3d_beta is a key of `paths: own3d`"):
@@ -623,3 +623,60 @@ def test_provider_construction_and_source_pattern_keys():
         make_provider("eigenray3d", 1500.0, _prop(own3d_construction="cone"))
     with pytest.raises(ValueError, match="own3d_source_pattern"):
         make_provider("eigenray3d", 1500.0, _prop(own3d_source_pattern=[1, 2]))
+
+
+def _cpp_or_skip():
+    from gpusonar.sim import engine as _engine
+    if not getattr(_engine, "HAVE_CPP", False) or not hasattr(_engine.core, "sim_own_rays3d_trace"):
+        pytest.skip("the C++ engine (sim_own_rays3d_trace) is not built in this module")
+
+
+@pytest.mark.parametrize("case", ["profile_level", "seamount", "grid_gradient", "nx2d_wedge", "ridge"])
+def test_cpp_engine_equals_numpy(case):
+    """The C++ engine (libs/sim/src/own_rays3d.cpp, OpenMP over the fan) against the NumPy one, crossing by crossing
+    (keyed by ray, range and crossing number): the same crossings, positions, delays, directions, paraxial rays, tube,
+    bounce and caustic counts and coefficients within 1e-9 relative (1e-6 m in position; measured: see the message),
+    and the arrivals made from them the same."""
+    _cpp_or_skip()
+    from gpusonar.sim.bathymetry import ridge, seamount
+    env = bh.OceanEnvironment(**PROFILE)
+    kw = dict(angles=(-30.0, 30.0), n_alpha=41, beta_deg=(70.0, 110.0), n_beta=21)
+    src, rr, bed, extra = (0.0, 0.0, 40.0), np.array([800.0, 2500.0]), None, {}
+    if case == "seamount":
+        bed = seamount(200.0, 140.0, (300.0, 1500.0), 500.0)
+    elif case == "ridge":
+        bed = ridge(200.0, 90.0, (0.0, 1500.0), 45.0, 300.0)
+    elif case == "grid_gradient":
+        xg = np.array([-3000.0, 0.0, 3000.0])
+        yg = np.array([-1000.0, 1500.0, 4000.0])
+        zg = np.array([0.0, 60.0, 210.0])
+        c = 1500.0 + 0.004 * xg[:, None, None] - 0.002 * yg[None, :, None] + 0.05 * zg[None, None, :]
+        extra = {"ssp_grid": {"x": xg, "y": yg, "z": zg, "c": c}}
+    elif case == "nx2d_wedge":
+        th = math.radians(6.0)
+        xs = 200.0 / math.tan(th)
+        bed = plane(200.0, (math.tan(th), 0.0), (xs, 0.0))
+        src = (xs, 0.0, 40.0)
+        extra = {"mode": "nx2d", "n_beta": [80.0, 90.0, 100.0]}
+        kw.pop("beta_deg")
+        kw.pop("n_beta")
+    a = o3.trace3d(env, 2000.0, src, rr, bathymetry=bed, **kw, **extra)
+    b = o3.trace3d(env, 2000.0, src, rr, bathymetry=bed, engine="cpp", **kw, **extra)
+    ca, cb = a["cross"], b["cross"]
+    ka = (ca["ray"] * len(rr) + ca["ir"]) * 8 + ca["m"]
+    kb = (cb["ray"] * len(rr) + cb["ir"]) * 8 + cb["m"]
+    oa, ob = np.argsort(ka), np.argsort(kb)
+    assert len(ka) > 200 and np.array_equal(ka[oa], kb[ob])
+    worst = {}
+    for name in ("x", "y", "z", "tau", "c", "J", "t", "dxa", "dxb", "dpa", "dpb", "gu", "refl", "last_coef"):
+        va, vb = np.asarray(ca[name])[oa], np.asarray(cb[name])[ob]
+        scale = np.maximum(np.abs(va), 1.0 if name in ("x", "y", "z") else 1e-300)
+        worst[name] = float(np.max(np.abs(va - vb) / np.maximum(scale, np.abs(va).max() * 1e-6)))
+    for name in ("ns", "nb", "nc", "last_kind"):
+        assert np.array_equal(np.asarray(ca[name])[oa], np.asarray(cb[name])[ob]), name
+    assert max(worst.values()) < 1e-9, worst
+    brg = [90.0] if case == "nx2d_wedge" else [88.0, 93.0]
+    if case == "nx2d_wedge":
+        brg = [80.0, 90.0, 100.0]
+    fa, fb = o3.field(o3.arrivals3d(a, brg, [30.0, 120.0]), "C"), o3.field(o3.arrivals3d(b, brg, [30.0, 120.0]), "C")
+    assert np.allclose(fa, fb, rtol=1e-8, atol=0.0)
