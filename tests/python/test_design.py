@@ -28,9 +28,10 @@ def test_every_requirement_is_met(built):
     assert len(reqs) >= 30
     assert {"FLK-3", "FLK-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
     assert [r["id"] for r in reqs if not r["met"]] == []
-    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): FLK-3 false alarms are shown <= 1e-3 at 95 % across 20 000 pings, so every requirement is `met`.
-    assert [r["id"] for r in design_report.check_failed(reqs)] == []
-    assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == []
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): FLK-3 false alarms are shown <= 1e-3 at 95 % across 20 000 pings.
+    # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
+    assert [r["id"] for r in design_report.check_failed(reqs)] == ["FLK-3"]
+    assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == [("FLK-3", "partly met")]
     for r in reqs:
         assert (ROOT / r["set_in"].split(":")[0]).exists(), r["set_in"]       # the file each one points to exists
 
@@ -192,8 +193,9 @@ def test_flk3_cell_is_not_a_bare_pass_while_a_site_fails(built):
     for s in failing:
         assert s in cell, s
     # Within the accepted non-shadow scope (baseline up to SS3, alternate up to SS5, thermocline shadow outside no-dive reach),
-    # both baseline and alternate hold detection and false alarms <= 1e-3 at 95 % (D-360), so `status == "met"`.
-    assert r["status"] == "met"
+    # both baseline and alternate hold detection and false alarms <= 1e-3 at 95 % (D-360).
+    # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
+    assert r["status"] == "partly met" and r["met_text"].startswith(design_report.FLK3_PROFILE_PARTIAL)
     assert r["met"] is True
 
 
@@ -296,8 +298,10 @@ def test_flk3_status_says_what_each_design_holds_and_does_not(built):
     while the status words still name per design what is and is not held, including `summer_60m_mud_profile` thermocline shadow."""
     _, reqs, text = built
     r = _flk3(reqs)
-    assert r["met"] is True and r["status"] == "met"
-    m = r["met_text"]
+    # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
+    assert r["met"] is True and r["status"] == "partly met"
+    assert r["met_text"].startswith(design_report.FLK3_PROFILE_PARTIAL)
+    m = r["met_text"][len(design_report.FLK3_PROFILE_PARTIAL):]
     assert m.startswith("yes (within accepted non-shadow scope): **Evidence behind \"met\"")
     assert "partly: detection yes" not in m
     assert "`flank_face_3x32`" in m and "`flank_face_3x32_ss5`" in m
@@ -337,7 +341,7 @@ def _deep12():
 def test_flk3_status_says_what_was_measured_for_each_design(built):
     _, reqs, text = built
     r = _flk3(reqs)
-    assert r["met"] is True and r["status"] == "met"
+    assert r["met"] is True and r["status"] == "partly met"      # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
     m = r["met_text"]
     A = _deep12()["acceptance"]
     base = A["baseline"]
@@ -406,8 +410,11 @@ def test_design_report_check_exits_nonzero_on_partly_met_not_met_and_stale_doc(m
     """sonar-bh5c: `tools/design_report.py --check` exits 0 when all requirements are `met` and `docs/DESIGN.md` matches,
     and exits 1 on `partly met` (`PART`), `not met` (`FAIL`), or a stale `docs/DESIGN.md` without mutating files."""
     D, reqs, text = built
-    # the tree as it stands (D-360): every requirement is `met`, so `--check` exits 0
+    # the tree as it stands: FLK-3 `partly met` (the owner, 2026-12-09), so `--check` exits 1; with every requirement `met`, 0
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text))
+    assert design_report.main(["--check"]) == 1
+    all_met = [dict(r, status="met") if r["id"] == "FLK-3" else dict(r) for r in reqs]
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, all_met, text))
     assert design_report.main(["--check"]) == 0
 
     partly = [dict(r, status="partly met") if r["id"] == "FLK-3" else dict(r) for r in reqs]
