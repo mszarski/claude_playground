@@ -52,8 +52,12 @@ struct ConvScalars {
   // Synthesis.
   double tx_pos[3], tx_vel[3], rx_vel[3], rx_mean[3];
   ConvPattern tx_dir;                             // the transmitter's amplitude pattern
-  double ratio0, ratio1;                          // band-edge frequency over the carrier
-  double alpha0, alpha1;                          // absorption at the band edges, dB/m
+  // The amplitude across the pulse: a polynomial in x = u / T - 1/2 through n_knots knots (fast_seabed.py
+  // `band_knots`): each knot's frequency over the carrier, its absorption (dB/m), and the inverse Vandermonde matrix
+  // minv [k * kConvMaxKnots + i] taking the knot values to the coefficients (one impulse train each).
+  std::int32_t n_knots, pad2;
+  double ratio[4], alpha[4];
+  double minv[16];
   double c, fc, fs, start, duration, f_mid, kappa_width, fu;
   double t_lo, t_hi;                              // the pulse's start must fall in [t_lo, t_hi]
   std::int64_t n, n_fft, offset;
@@ -88,7 +92,7 @@ struct ConvStats {
 
 /// Per kept point, per ping (stage 2).
 struct ConvPointPrep {
-  double a0re, a0im, a1re, a1im;                  // Lambert amplitude x transmit pattern at the two band edges
+  double are[4], aim[4];                          // Lambert amplitude x transmit pattern at each band knot
   double ts, r_o, kappa_tx;                       // the pulse's middle reaches the point; outbound range; tx share
 };
 
@@ -108,23 +112,27 @@ ConvCone conv_cone(const Occluder& occ, const double* sensor);
 void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* out_real, std::complex<float>* out_complex,
                            ConvStats* stats);
 
+/// The first part of stage 1 on the host: keep [P] = 1 for a point with an amplitude, not hidden, above the beam
+/// floor (before the shadow tests). The caller tests mesh occluders on these only (fast_seabed.py `_add_cpp`).
+void conv_seabed_floor_mask(const ConvBed& bed, const ConvPingInput& in, std::uint8_t* keep);
+
 /// Stage 1 and 2 on the host: the kept points sorted by bin (the bed's index order within a bin), their bins and
 /// preparations (`prep` indexed like `kept`). Shared by the host and Metal paths.
 void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vector<std::int64_t>& kept,
                            std::vector<std::int64_t>& bins, std::vector<ConvPointPrep>& prep);
 
-/// Stage 4's pulse spectra of one bin on the host: P [n_fft] and P1 [n_fft].
-void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P, std::complex<double>* P1);
+/// Stage 4's pulse spectra of one bin on the host: P [n_knots, n_fft].
+void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P);
 
 /// Stage 5 of one element on the host: the inverse FFT of its spectrum `spec` [n_fft] (in place), decimation and the
 /// carrier (real records) into row m of the output.
 void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<double>* spec, float* out_real,
                             std::complex<float>* out_complex);
 
-/// Stage 4 of one bin on the host from trains made elsewhere (Metal): trains [2, M, n_fft] (mid-band, then the
-/// difference), their FFTs times the bin's spectra P, P1 added into spec [M, n_fft].
+/// Stage 4 of one bin on the host from trains made elsewhere (Metal): trains [n_knots, M, n_fft], their FFTs times
+/// the bin's spectra P [n_knots, n_fft] added into spec [M, n_fft].
 void conv_seabed_add_bin_host(const ConvScalars& s, std::int64_t M, const std::complex<float>* trains,
-                              const std::complex<double>* P, const std::complex<double>* P1, std::complex<double>* spec);
+                              const std::complex<double>* P, std::complex<double>* spec);
 
 /// The single-precision set-up of the Metal kernel (conv_seabed_float.hpp) from stages 1 and 2: the parameters, the
 /// elements and one point a kept point (its bin's kappa taken off).
@@ -159,6 +167,7 @@ void conv_seabed_ping_metal(const ConvBed& bed, const ConvPingInput& in, float* 
 constexpr double kConvPi = 3.14159265358979323846;
 constexpr double kConvTwoPi = 6.283185307179586476925;
 constexpr std::int64_t kConvNoBin = INT64_MIN;
+constexpr int kConvMaxKnots = 4;
 
 SONAR_HD inline double conv_sinc(double x) {   // numpy.sinc
   if (x == 0.0) return 1.0;
@@ -217,12 +226,11 @@ SONAR_HD inline bool conv_prepare(const ConvScalars& s, const double* q, double 
   const double rx = q[0] - s.rx_mean[0], ry = q[1] - s.rx_mean[1], rz = q[2] - s.rx_mean[2];
   const double rr = ::sqrt(rx * rx + ry * ry + rz * rz);
   const double kpt = ktx - (rx / rr * s.rx_vel[0] / s.c + ry / rr * s.rx_vel[1] / s.c + rz / rr * s.rx_vel[2] / s.c);
-  const double d0 = conv_directivity(s.tx_dir, ux, uy, uz, s.ratio0);
-  const double d1 = conv_directivity(s.tx_dir, ux, uy, uz, s.ratio1);
-  out->a0re = ar * d0;
-  out->a0im = ai * d0;
-  out->a1re = ar * d1;
-  out->a1im = ai * d1;
+  for (int i = 0; i < kConvMaxKnots; ++i) {
+    const double d = i < s.n_knots ? conv_directivity(s.tx_dir, ux, uy, uz, s.ratio[i]) : 0.0;
+    out->are[i] = ar * d;
+    out->aim[i] = ai * d;
+  }
   out->ts = half + r_o / s.c;
   out->r_o = r_o;
   out->kappa_tx = ktx;
@@ -230,12 +238,11 @@ SONAR_HD inline bool conv_prepare(const ConvScalars& s, const double* q, double 
   return true;
 }
 
-/// Stage 3 for one (point, element) pair (python/bindings/bind_seabed.cpp `sim_seabed_trains`, fast_seabed.py
-/// `trains_numpy`): false outside the window, else the mid-band and difference weights, the first fine-grid index
-/// (j0 - 1 + offset) and the four Lagrange weights.
+/// Stage 3 for one (point, element) pair (fast_seabed.py `trains_numpy`): false outside the window, else the
+/// weights w [2 n_knots] (re, im) of the n_knots trains (the amplitude polynomial's coefficients; train 1 also carries
+/// the first-order time compression), the first fine-grid index (j0 - 1 + offset) and the four Lagrange weights.
 SONAR_HD inline bool conv_pair(const ConvScalars& s, const double* q, const ConvPointPrep& p, double kappa_bin,
-                               const double* e, const ConvPattern& pat, double* wm, double* wd, std::int64_t* first,
-                               double* L) {
+                               const double* e, const ConvPattern& pat, double* w, std::int64_t* first, double* L) {
   const double* v = s.rx_vel;
   double t = p.ts, rb = 0.0, dx = 0.0, dy = 0.0, dz = 0.0;
   for (int k = 0; k < s.passes; ++k) {
@@ -251,27 +258,34 @@ SONAR_HD inline bool conv_pair(const ConvScalars& s, const double* q, const Conv
   dy = q[1] - (e[1] + v[1] * t);
   dz = q[2] - (e[2] + v[2] * t);
   const double ux = dx / rb, uy = dy / rb, uz = dz / rb;
-  const double d0 = conv_directivity(pat, ux, uy, uz, s.ratio0);
-  const double d1 = conv_directivity(pat, ux, uy, uz, s.ratio1);
   const double path = p.r_o + rb;
   const double spread = s.spreading ? 1.0 / (p.r_o * rb) : 1.0;
   const double ph = -kConvTwoPi * s.fc * tau;
   const double cr = ::cos(ph), ci = ::sin(ph);
   const double ln10_20 = 0.11512925464970228420;   // ln(10) / 20
-  const double g0 = d0 * ::exp(-s.alpha0 * path * ln10_20) * spread;
-  const double g1 = d1 * ::exp(-s.alpha1 * path * ln10_20) * spread;
-  const double e0r = p.a0re * g0, e0i = p.a0im * g0, e1r = p.a1re * g1, e1i = p.a1im * g1;
-  const double e0re = e0r * cr - e0i * ci, e0im = e0r * ci + e0i * cr;
-  const double e1re = e1r * cr - e1i * ci, e1im = e1r * ci + e1i * cr;
-  const double mr = 0.5 * (e0re + e1re), mi = 0.5 * (e0im + e1im);
+  double kr[kConvMaxKnots], ki[kConvMaxKnots];       // the echo at each knot (pattern, absorption, spreading, carrier)
+  for (int i = 0; i < s.n_knots; ++i) {
+    const double g = conv_directivity(pat, ux, uy, uz, s.ratio[i]) * ::exp(-s.alpha[i] * path * ln10_20) * spread;
+    const double er = p.are[i] * g, ei = p.aim[i] * g;
+    kr[i] = er * cr - ei * ci;
+    ki[i] = er * ci + ei * cr;
+  }
+  for (int k = 0; k < s.n_knots; ++k) {
+    double wr = 0.0, wi = 0.0;
+    for (int i = 0; i < s.n_knots; ++i) {
+      wr += s.minv[k * kConvMaxKnots + i] * kr[i];
+      wi += s.minv[k * kConvMaxKnots + i] * ki[i];
+    }
+    w[2 * k] = wr;
+    w[2 * k + 1] = wi;
+  }
   // Time compression within the pulse, to first order: kappa = -(v_tx . u_out + v_rx . u_back) / c relative to the
-  // bin's, a phase ramp -2 pi f_mid kappa (u - T/2) carried by the second train.
+  // bin's, a phase ramp -2 pi f_mid kappa T x on the amplitude at x = 0 (train 0), carried by train 1.
   const double kappa = (p.kappa_tx - kappa_bin) - (v[0] * ux + v[1] * uy + v[2] * uz) / s.c;
-  const double ramp = -kConvTwoPi * s.f_mid * kappa * s.duration;     // w_mid * (0 + i ramp)
-  wm[0] = mr;
-  wm[1] = mi;
-  wd[0] = e1re - e0re - mi * ramp;
-  wd[1] = e1im - e0im + mr * ramp;
+  const double ramp = -kConvTwoPi * s.f_mid * kappa * s.duration;
+  const double mr = w[0], mi = w[1];
+  w[2] -= mi * ramp;
+  w[3] += mr * ramp;
   const double xf = (tau - s.start) * s.fu;
   const double jf = ::floor(xf);
   const double f = xf - jf;
@@ -321,15 +335,20 @@ SONAR_HD inline std::int64_t conv_template_margin(const ConvScalars& s, double k
   return static_cast<std::int64_t>(::ceil(::fabs(kappa_bin) * s.duration * s.fu)) + 4;
 }
 
-/// Sample j of the bin's pulse p_k(u') = A s(T/2 + (u' - T/2) / (1 + kappa)) exp(-2 pi i fc u') at u' = j / fu, and
-/// of the second train's pulse p_k(u') (u' / T - 1/2).
-SONAR_HD inline void conv_template_value(const ConvScalars& s, double kappa_bin, std::int64_t j, double* p, double* p1) {
+/// Sample j of the bin's pulse p_k(u') = A s(T/2 + (u' - T/2) / (1 + kappa)) exp(-2 pi i fc u') at u' = j / fu, times
+/// x^k (x = u' / T - 1/2) for train k < n_knots: out [2 n_knots] (re, im).
+SONAR_HD inline void conv_template_value(const ConvScalars& s, double kappa_bin, std::int64_t j, double* out) {
   const double up = static_cast<double>(j) / s.fu;
   const double T = s.duration;
-  conv_pulse_sample(s, 0.5 * T + (up - 0.5 * T) / (1.0 + kappa_bin), up, &p[0], &p[1]);
-  const double w = up / T - 0.5;
-  p1[0] = p[0] * w;
-  p1[1] = p[1] * w;
+  double re, im;
+  conv_pulse_sample(s, 0.5 * T + (up - 0.5 * T) / (1.0 + kappa_bin), up, &re, &im);
+  const double x = up / T - 0.5;
+  double xk = 1.0;
+  for (int k = 0; k < s.n_knots; ++k) {
+    out[2 * k] = re * xk;
+    out[2 * k + 1] = im * xk;
+    xk *= x;
+  }
 }
 
 }  // namespace sonar::sim

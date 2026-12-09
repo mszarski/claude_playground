@@ -7,10 +7,10 @@
 //      fixed, which does not matter below);
 //   3. MaxKernel, one thread a (kept point, element) pair: the largest weight component of the ping, which sets each
 //      bin's fixed-point scale;
-//   4. per bin: PairKernel, one thread a pair, conv_pair's four Lagrange weights of the two trains added as 64-bit
+//   4. per bin: PairKernel, one thread a pair, conv_pair's four Lagrange weights of the n_knots trains added as 64-bit
 //      integers (each weight rounded at the bin's power-of-two scale: exact, order-free sums, so a record is the same
 //      run to run; the scale keeps any sum below 2^61, the rounding is below 2^-62 x pairs of the largest weight);
-//      ToDoubleKernel; the bin's pulse spectra (TemplateKernel + one cuFFT); a batched cuFFT of the 2M trains;
+//      ToDoubleKernel; the bin's pulse spectra (TemplateKernel + one cuFFT); a batched cuFFT of the n_knots x M trains;
 //      MacKernel adds trains x spectra into each element's spectrum;
 //   5. one batched inverse cuFFT, OutKernel (decimation, the carrier for real records), one download.
 // Double precision throughout. Against the host C++ path: the same formulas (conv_seabed.hpp), the device's own
@@ -207,10 +207,10 @@ struct ScatterKernel {
   }
 };
 
-__device__ inline double dev_abs_max4(const double* wm, const double* wd) {
-  const double a = ::fabs(wm[0]) > ::fabs(wm[1]) ? ::fabs(wm[0]) : ::fabs(wm[1]);
-  const double b = ::fabs(wd[0]) > ::fabs(wd[1]) ? ::fabs(wd[0]) : ::fabs(wd[1]);
-  return a > b ? a : b;
+__device__ inline double dev_abs_max(const double* w, int n) {
+  double a = 0.0;
+  for (int i = 0; i < n; ++i) a = ::fabs(w[i]) > a ? ::fabs(w[i]) : a;
+  return a;
 }
 
 struct MaxKernel {
@@ -226,11 +226,11 @@ struct MaxKernel {
   __device__ void operator()(std::int64_t idx) const {
     const std::int64_t k = idx / M, m = idx % M;
     const long long i = list[k];
-    double wm[2], wd[2], L[4];
+    double w[2 * kConvMaxKnots], L[4];
     std::int64_t first = 0;
     const double kb = static_cast<double>(bin[i]) * s.kappa_width;
-    if (!conv_pair(s, pos + 3 * i, prep[i], kb, elements + 3 * m, pats[m], wm, wd, &first, L)) return;
-    const double v = dev_abs_max4(wm, wd);
+    if (!conv_pair(s, pos + 3 * i, prep[i], kb, elements + 3 * m, pats[m], w, &first, L)) return;
+    const double v = dev_abs_max(w, 2 * s.n_knots);
     if (v > 0.0) atomicMax(wmax_bits, static_cast<unsigned long long>(__double_as_longlong(v)));
   }
 };
@@ -244,25 +244,24 @@ struct PairKernel {
   const double* elements;
   const ConvPattern* pats;
   double kappa_bin, scale;
-  unsigned long long* acc;         // [2 trains, M, n_fft, re/im] 64-bit integers
+  unsigned long long* acc;         // [n_knots trains, M, n_fft, re/im] 64-bit integers
   unsigned long long* n_ok;        // [M]
   __device__ void operator()(std::int64_t idx) const {
     const std::int64_t k = idx / M, m = idx % M;
     const long long i = list[base + k];
-    double wm[2], wd[2], L[4];
+    double w[2 * kConvMaxKnots], L[4];
     std::int64_t first = 0;
-    if (!conv_pair(s, pos + 3 * i, prep[i], kappa_bin, elements + 3 * m, pats[m], wm, wd, &first, L)) return;
+    if (!conv_pair(s, pos + 3 * i, prep[i], kappa_bin, elements + 3 * m, pats[m], w, &first, L)) return;
     atomicAdd(&n_ok[m], 1ULL);
     const std::int64_t n_fft = s.n_fft;
     for (int t = 0; t < 4; ++t) {
       const std::int64_t j = first + t;
       if (j < 0 || j >= n_fft) continue;
-      unsigned long long* hm = acc + 2 * (m * n_fft + j);
-      unsigned long long* hd = acc + 2 * ((M + m) * n_fft + j);
-      atomicAdd(&hm[0], static_cast<unsigned long long>(::llrint(wm[0] * L[t] * scale)));
-      atomicAdd(&hm[1], static_cast<unsigned long long>(::llrint(wm[1] * L[t] * scale)));
-      atomicAdd(&hd[0], static_cast<unsigned long long>(::llrint(wd[0] * L[t] * scale)));
-      atomicAdd(&hd[1], static_cast<unsigned long long>(::llrint(wd[1] * L[t] * scale)));
+      for (int k = 0; k < s.n_knots; ++k) {
+        unsigned long long* h = acc + 2 * ((k * M + m) * n_fft + j);
+        atomicAdd(&h[0], static_cast<unsigned long long>(::llrint(w[2 * k] * L[t] * scale)));
+        atomicAdd(&h[1], static_cast<unsigned long long>(::llrint(w[2 * k + 1] * L[t] * scale)));
+      }
     }
   }
 };
@@ -280,32 +279,36 @@ struct TemplateKernel {
   ConvScalars s;
   double kappa_bin;
   std::int64_t margin;
-  double* tpl;                     // [2 pulses, n_fft, re/im]
+  double* tpl;                     // [n_knots pulses, n_fft, re/im]
   __device__ void operator()(std::int64_t x) const {
     const std::int64_t j = x - margin;
-    double p[2], p1[2];
-    conv_template_value(s, kappa_bin, j, p, p1);
+    double v[2 * kConvMaxKnots];
+    conv_template_value(s, kappa_bin, j, v);
     const std::int64_t at = ((j % s.n_fft) + s.n_fft) % s.n_fft;
-    tpl[2 * at] = p[0];
-    tpl[2 * at + 1] = p[1];
-    tpl[2 * (s.n_fft + at)] = p1[0];
-    tpl[2 * (s.n_fft + at) + 1] = p1[1];
+    for (int k = 0; k < s.n_knots; ++k) {
+      tpl[2 * (k * s.n_fft + at)] = v[2 * k];
+      tpl[2 * (k * s.n_fft + at) + 1] = v[2 * k + 1];
+    }
   }
 };
 
 struct MacKernel {
-  const double* h;                 // the trains' spectra [2, M, n_fft, re/im]
-  const double* tpl;               // [2, n_fft, re/im]
+  const double* h;                 // the trains' spectra [n_knots, M, n_fft, re/im]
+  const double* tpl;               // [n_knots, n_fft, re/im]
   double* spec;                    // [M, n_fft, re/im]
   std::int64_t M, n_fft;
+  int n_knots;
   __device__ void operator()(std::int64_t x) const {
     const std::int64_t m = x / n_fft, j = x % n_fft;
-    const double* h0 = h + 2 * (m * n_fft + j);
-    const double* h1 = h + 2 * ((M + m) * n_fft + j);
-    const double* p0 = tpl + 2 * j;
-    const double* p1 = tpl + 2 * (n_fft + j);
-    spec[2 * x] += (h0[0] * p0[0] - h0[1] * p0[1]) + (h1[0] * p1[0] - h1[1] * p1[1]);
-    spec[2 * x + 1] += (h0[0] * p0[1] + h0[1] * p0[0]) + (h1[0] * p1[1] + h1[1] * p1[0]);
+    double re = 0.0, im = 0.0;
+    for (int k = 0; k < n_knots; ++k) {
+      const double* hk = h + 2 * ((k * M + m) * n_fft + j);
+      const double* pk = tpl + 2 * (k * n_fft + j);
+      re += hk[0] * pk[0] - hk[1] * pk[1];
+      im += hk[0] * pk[1] + hk[1] * pk[0];
+    }
+    spec[2 * x] += re;
+    spec[2 * x + 1] += im;
   }
 };
 
@@ -338,9 +341,9 @@ struct ConvBedCuda {
   DeviceBuffer<ConvPointPrep> prep;
   DeviceBuffer<long long> bin, list;
   DeviceBuffer<std::uint8_t> hidden;
-  DeviceBuffer<long long> acc;     // 4 M n_fft
-  DeviceBuffer<double> spec, tpl;  // 2 M n_fft, 4 n_fft
-  std::int64_t plan_n = 0, plan_m = 0;
+  DeviceBuffer<long long> acc;     // 2 K M n_fft
+  DeviceBuffer<double> spec, tpl;  // 2 M n_fft, 2 K n_fft
+  std::int64_t plan_n = 0, plan_m = 0, plan_k = 0;
   cufftHandle plan_rows = 0, plan_inv = 0, plan_tpl = 0;
   bool have_plans = false;
 
@@ -357,22 +360,24 @@ struct ConvBedCuda {
     release_plans();
   }
 
-  void ensure(std::int64_t M, std::int64_t n_fft) {
-    if (have_plans && plan_n == n_fft && plan_m == M) return;
+  void ensure(std::int64_t M, std::int64_t n_fft, std::int64_t K) {
+    if (have_plans && plan_n == n_fft && plan_m == M && plan_k == K) return;
     release_plans();
-    acc = DeviceBuffer<long long>(static_cast<std::size_t>(4 * M * n_fft));
+    acc = DeviceBuffer<long long>(static_cast<std::size_t>(2 * K * M * n_fft));
     spec = DeviceBuffer<double>(static_cast<std::size_t>(2 * M * n_fft));
-    tpl = DeviceBuffer<double>(static_cast<std::size_t>(4 * n_fft));
+    tpl = DeviceBuffer<double>(static_cast<std::size_t>(2 * K * n_fft));
     int dims[1] = {static_cast<int>(n_fft)};
     const int n = static_cast<int>(n_fft);
-    cufft_check(cufftPlanMany(&plan_rows, 1, dims, nullptr, 1, n, nullptr, 1, n, CUFFT_Z2Z, static_cast<int>(2 * M)),
+    cufft_check(cufftPlanMany(&plan_rows, 1, dims, nullptr, 1, n, nullptr, 1, n, CUFFT_Z2Z, static_cast<int>(K * M)),
                 "plan trains");
     cufft_check(cufftPlanMany(&plan_inv, 1, dims, nullptr, 1, n, nullptr, 1, n, CUFFT_Z2Z, static_cast<int>(M)),
                 "plan inverse");
-    cufft_check(cufftPlanMany(&plan_tpl, 1, dims, nullptr, 1, n, nullptr, 1, n, CUFFT_Z2Z, 2), "plan pulses");
+    cufft_check(cufftPlanMany(&plan_tpl, 1, dims, nullptr, 1, n, nullptr, 1, n, CUFFT_Z2Z, static_cast<int>(K)),
+                "plan pulses");
     have_plans = true;
     plan_n = n_fft;
     plan_m = M;
+    plan_k = K;
   }
 };
 
@@ -461,7 +466,8 @@ void conv_seabed_ping_cuda(ConvBedCuda& dev, const ConvPingInput& in, float* out
   static_assert(sizeof(double) == sizeof(unsigned long long), "64-bit doubles");
   std::memcpy(&wmax, &h_wmax[0], sizeof(double));
   // 4. Per bin: trains, their spectra, the products.
-  dev.ensure(M, n_fft);
+  const std::int64_t K_knots = s.n_knots;
+  dev.ensure(M, n_fft, K_knots);
   dev.spec.zero();
   DeviceBuffer<unsigned long long> d_ok(static_cast<std::size_t>(M));
   d_ok.zero();
@@ -481,7 +487,7 @@ void conv_seabed_ping_cuda(ConvBedCuda& dev, const ConvPingInput& in, float* out
     parallel_for_cuda(count * M, PairKernel{s, dev.pos.data(), dev.prep.data(), dev.list.data(),
                                             static_cast<std::int64_t>(offsets[b]), M, d_el.data(), d_pat.data(), kb, scale,
                                             reinterpret_cast<unsigned long long*>(dev.acc.data()), d_ok.data()});
-    parallel_for_cuda(4 * M * n_fft, ToDoubleKernel{dev.acc.data(), 1.0 / scale});
+    parallel_for_cuda(2 * K_knots * M * n_fft, ToDoubleKernel{dev.acc.data(), 1.0 / scale});
     dev.tpl.zero();
     const std::int64_t margin = conv_template_margin(s, kb);
     const auto j_hi = static_cast<std::int64_t>(std::floor(s.duration * s.fu)) + margin;
@@ -493,7 +499,7 @@ void conv_seabed_ping_cuda(ConvBedCuda& dev, const ConvPingInput& in, float* out
                              reinterpret_cast<cufftDoubleComplex*>(dev.acc.data()), CUFFT_FORWARD),
                 "trains");
     parallel_for_cuda(M * n_fft, MacKernel{reinterpret_cast<const double*>(dev.acc.data()), dev.tpl.data(), dev.spec.data(),
-                                           M, n_fft});
+                                           M, n_fft, static_cast<int>(K_knots)});
   }
   // 5. Back to time, decimated, into the record's type.
   cufft_check(cufftExecZ2Z(dev.plan_inv, reinterpret_cast<cufftDoubleComplex*>(dev.spec.data()),

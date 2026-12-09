@@ -34,15 +34,16 @@ struct MetalConvParams {
   float fu;
   float f_mid;
   float duration;
-  float ratio0;
-  float ratio1;
-  float alpha0;
-  float alpha1;
+  float ratio[4];
+  float alpha[4];
+  float minv[16];
   float xf_lo;
   float xf_hi;
   float v[3];
   std::int32_t spreading;
   std::int32_t passes;
+  std::int32_t n_knots;
+  std::int32_t pad0;
 };
 
 struct MetalConvElement {
@@ -62,10 +63,8 @@ struct MetalConvPoint {
   float xfrac0;
   float r_o;
   float kappa_rel;
-  float a0re;
-  float a0im;
-  float a1re;
-  float a1im;
+  float are[4];
+  float aim[4];
   float pad0;
   std::int64_t j_base;
 };
@@ -89,13 +88,13 @@ void conv_seabed_ping_metal(const ConvBed& bed, const ConvPingInput& in, float* 
   std::vector<ConvFloatPoint> pts;
   conv_seabed_float_setup(bed, in, kept, bins, prep, fp, fe, pts);
   std::vector<std::complex<double>> spec(static_cast<std::size_t>(M * n_fft), std::complex<double>(0.0, 0.0));
-  std::vector<std::complex<double>> P(static_cast<std::size_t>(n_fft)), P1(static_cast<std::size_t>(n_fft));
+  std::vector<std::complex<double>> P(static_cast<std::size_t>(s.n_knots * n_fft));
   std::vector<std::uint32_t> ok(static_cast<std::size_t>(M), 0U);
   std::int64_t n_bins = 0;
   if (!pts.empty() && M > 0) {
     SharedMetalBuffer b_pts = SharedMetalBuffer::wrap_or_upload(device, pts.data(), pts.size() * sizeof(MetalConvPoint));
     SharedMetalBuffer b_el = SharedMetalBuffer::wrap_or_upload(device, fe.data(), fe.size() * sizeof(MetalConvElement));
-    SharedMetalBuffer b_tr = SharedMetalBuffer::alloc(device, static_cast<std::size_t>(4 * M * n_fft) * sizeof(float), true);
+    SharedMetalBuffer b_tr = SharedMetalBuffer::alloc(device, static_cast<std::size_t>(2 * s.n_knots * M * n_fft) * sizeof(float), true);
     SharedMetalBuffer b_ok = SharedMetalBuffer::alloc(device, static_cast<std::size_t>(M) * sizeof(std::uint32_t), true);
     id<MTLComputePipelineState> pso = metal_get_pipeline(device, "conv_seabed_metal", metal_shaders::kConvSeabedMetalSource,
                                                          "conv_seabed_pairs_kernel");
@@ -117,8 +116,8 @@ void conv_seabed_ping_metal(const ConvBed& bed, const ConvPingInput& in, float* 
         [enc setBuffer:b_ok.handle() offset:0 atIndex:4];
         metal_encode_1d(enc, pso, p.count * M);
       });
-      conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data(), P1.data());
-      conv_seabed_add_bin_host(s, M, b_tr.as<std::complex<float>>(), P.data(), P1.data(), spec.data());
+      conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data());
+      conv_seabed_add_bin_host(s, M, b_tr.as<std::complex<float>>(), P.data(), spec.data());
       o0 = o1;
     }
     b_ok.download(ok.data(), ok.size() * sizeof(std::uint32_t));

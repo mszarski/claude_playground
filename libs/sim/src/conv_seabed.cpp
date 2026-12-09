@@ -49,21 +49,16 @@ ConvCone conv_cone(const Occluder& occ, const double* sensor) {
   return k;
 }
 
-void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vector<std::int64_t>& kept,
-                           std::vector<std::int64_t>& bins, std::vector<ConvPointPrep>& prep) {
+void conv_seabed_floor_mask(const ConvBed& bed, const ConvPingInput& in, std::uint8_t* keep) {
   const ConvScalars& s = in.s;
   const std::int64_t P = bed.size();
-  if (!in.hidden.empty() && static_cast<std::int64_t>(in.hidden.size()) != P) {
-    throw std::invalid_argument("conv_seabed: hidden has one flag a bed point");
-  }
   const double* pos = bed.positions.data();
-  std::vector<std::uint8_t> keep(static_cast<std::size_t>(P), 0);
   constexpr std::int64_t kBlock = 8192;
   const std::int64_t n_blocks = (P + kBlock - 1) / kBlock;
-  // 1. Zero amplitudes, the beam floor (simulator.simulate_ping's, on the same directions) and the caller's mask.
   parallel_for_host(n_blocks, [&](std::int64_t blk) {
     const std::int64_t i1 = std::min(P, (blk + 1) * kBlock);
     for (std::int64_t i = blk * kBlock; i < i1; ++i) {
+      keep[i] = 0;
       if (bed.amplitudes[static_cast<std::size_t>(i)] == Cd(0.0, 0.0)) continue;
       if (!in.hidden.empty() && in.hidden[static_cast<std::size_t>(i)]) continue;
       if (s.use_floor) {
@@ -81,9 +76,23 @@ void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vec
         }
         if (!(gain >= s.floor)) continue;
       }
-      keep[static_cast<std::size_t>(i)] = 1;
+      keep[i] = 1;
     }
   });
+}
+
+void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vector<std::int64_t>& kept,
+                           std::vector<std::int64_t>& bins, std::vector<ConvPointPrep>& prep) {
+  const ConvScalars& s = in.s;
+  const std::int64_t P = bed.size();
+  if (!in.hidden.empty() && static_cast<std::int64_t>(in.hidden.size()) != P) {
+    throw std::invalid_argument("conv_seabed: hidden has one flag a bed point");
+  }
+  const double* pos = bed.positions.data();
+  std::vector<std::uint8_t> keep(static_cast<std::size_t>(P), 0);
+  constexpr std::int64_t kBlock = 8192;
+  // 1. Zero amplitudes, the beam floor (simulator.simulate_ping's, on the same directions) and the caller's mask.
+  conv_seabed_floor_mask(bed, in, keep.data());
   // 2. Shadows: each occluder, from the projector and the array centre, on the points inside its cone only
   // (occluders.cpp's arithmetic, Scene.visible's answers).
   if (!in.occluders.empty()) {
@@ -159,23 +168,21 @@ void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vec
   }
 }
 
-void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P, std::complex<double>* P1) {
+void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P) {
   const std::int64_t n_fft = s.n_fft;
-  std::fill(P, P + n_fft, Cd(0.0, 0.0));
-  std::fill(P1, P1 + n_fft, Cd(0.0, 0.0));
+  const int K = s.n_knots;
+  std::fill(P, P + K * n_fft, Cd(0.0, 0.0));
   const std::int64_t margin = conv_template_margin(s, kappa_bin);
   const auto j_hi = static_cast<std::int64_t>(std::floor(s.duration * s.fu)) + margin;
   for (std::int64_t j = -margin; j <= j_hi; ++j) {
-    double p[2], p1[2];
-    conv_template_value(s, kappa_bin, j, p, p1);
+    double v[2 * kConvMaxKnots];
+    conv_template_value(s, kappa_bin, j, v);
     const std::int64_t at = ((j % n_fft) + n_fft) % n_fft;
-    P[at] = Cd(p[0], p[1]);
-    P1[at] = Cd(p1[0], p1[1]);
+    for (int k = 0; k < K; ++k) P[k * n_fft + at] = Cd(v[2 * k], v[2 * k + 1]);
   }
   const pocketfft::shape_t shape{static_cast<std::size_t>(n_fft)};
   const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
-  pocketfft::c2c(shape, stride, stride, {0}, true, P, P, 1.0);
-  pocketfft::c2c(shape, stride, stride, {0}, true, P1, P1, 1.0);
+  for (int k = 0; k < K; ++k) pocketfft::c2c(shape, stride, stride, {0}, true, P + k * n_fft, P + k * n_fft, 1.0);
 }
 
 void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<double>* spec, float* out_real,
@@ -195,23 +202,20 @@ void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<d
 }
 
 void conv_seabed_add_bin_host(const ConvScalars& s, std::int64_t M, const std::complex<float>* trains,
-                              const std::complex<double>* P, const std::complex<double>* P1, std::complex<double>* spec) {
+                              const std::complex<double>* P, std::complex<double>* spec) {
   const std::int64_t n_fft = s.n_fft;
+  const int K = s.n_knots;
   const pocketfft::shape_t shape{static_cast<std::size_t>(n_fft)};
   const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
   parallel_for_host(M, [&](std::int64_t m) {
-    std::vector<Cd> hm(static_cast<std::size_t>(n_fft)), hd(static_cast<std::size_t>(n_fft));
-    const std::complex<float>* tm = trains + m * n_fft;
-    const std::complex<float>* td = trains + (M + m) * n_fft;
-    for (std::int64_t j = 0; j < n_fft; ++j) {
-      hm[static_cast<std::size_t>(j)] = Cd(tm[j].real(), tm[j].imag());
-      hd[static_cast<std::size_t>(j)] = Cd(td[j].real(), td[j].imag());
-    }
-    pocketfft::c2c(shape, stride, stride, {0}, true, hm.data(), hm.data(), 1.0);
-    pocketfft::c2c(shape, stride, stride, {0}, true, hd.data(), hd.data(), 1.0);
+    std::vector<Cd> h(static_cast<std::size_t>(n_fft));
     Cd* row = spec + m * n_fft;
-    for (std::int64_t j = 0; j < n_fft; ++j) {
-      row[j] += hm[static_cast<std::size_t>(j)] * P[j] + hd[static_cast<std::size_t>(j)] * P1[j];
+    for (int k = 0; k < K; ++k) {
+      const std::complex<float>* t = trains + (k * M + m) * n_fft;
+      for (std::int64_t j = 0; j < n_fft; ++j) h[static_cast<std::size_t>(j)] = Cd(t[j].real(), t[j].imag());
+      pocketfft::c2c(shape, stride, stride, {0}, true, h.data(), h.data(), 1.0);
+      const Cd* Pk = P + k * n_fft;
+      for (std::int64_t j = 0; j < n_fft; ++j) row[j] += h[static_cast<std::size_t>(j)] * Pk[j];
     }
   });
 }
@@ -241,10 +245,11 @@ void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* o
   const auto NB = static_cast<std::int64_t>(bin_value.size());
   const std::int64_t n_fft = s.n_fft;
   // The bins' pulse spectra (OpenMP over bins).
-  std::vector<Cd> tpl(static_cast<std::size_t>(2 * NB * n_fft));
+  const int K = s.n_knots;
+  std::vector<Cd> tpl(static_cast<std::size_t>(K * NB * n_fft));
   parallel_for_host(NB, [&](std::int64_t b) {
-    Cd* P = tpl.data() + 2 * b * n_fft;
-    conv_seabed_templates_host(s, static_cast<double>(bin_value[static_cast<std::size_t>(b)]) * s.kappa_width, P, P + n_fft);
+    conv_seabed_templates_host(s, static_cast<double>(bin_value[static_cast<std::size_t>(b)]) * s.kappa_width,
+                               tpl.data() + K * b * n_fft);
   });
   std::vector<std::int64_t> counts(static_cast<std::size_t>(M), 0);
   const pocketfft::shape_t shape{static_cast<std::size_t>(n_fft)};
@@ -252,35 +257,32 @@ void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* o
   const double* pos = bed.positions.data();
   parallel_for_host(M, [&](std::int64_t m) {
     std::vector<Cd> spec(static_cast<std::size_t>(n_fft), Cd(0.0, 0.0));
-    std::vector<Cd> hm(static_cast<std::size_t>(n_fft)), hd(static_cast<std::size_t>(n_fft));
+    std::vector<Cd> h(static_cast<std::size_t>(K * n_fft));
     const double* e = in.elements.data() + 3 * m;
     const ConvPattern& pat = in.element_patterns[static_cast<std::size_t>(m)];
     std::int64_t n_ok = 0;
     for (std::int64_t b = 0; b < NB; ++b) {
-      std::fill(hm.begin(), hm.end(), Cd(0.0, 0.0));
-      std::fill(hd.begin(), hd.end(), Cd(0.0, 0.0));
+      std::fill(h.begin(), h.end(), Cd(0.0, 0.0));
       const double k_b = static_cast<double>(bin_value[static_cast<std::size_t>(b)]) * s.kappa_width;
       for (std::int64_t o = bin_start[static_cast<std::size_t>(b)]; o < bin_start[static_cast<std::size_t>(b + 1)]; ++o) {
-        double wm[2], wd[2], L[4];
+        double w[2 * kConvMaxKnots], L[4];
         std::int64_t first = 0;
-        if (!conv_pair(s, pos + 3 * kept[static_cast<std::size_t>(o)], prep[static_cast<std::size_t>(o)], k_b, e, pat, wm,
-                       wd, &first, L)) {
+        if (!conv_pair(s, pos + 3 * kept[static_cast<std::size_t>(o)], prep[static_cast<std::size_t>(o)], k_b, e, pat, w,
+                       &first, L)) {
           continue;
         }
         ++n_ok;
-        for (int k = 0; k < 4; ++k) {
-          const std::int64_t j = first + k;
+        for (int t = 0; t < 4; ++t) {
+          const std::int64_t j = first + t;
           if (j < 0 || j >= n_fft) continue;
-          hm[static_cast<std::size_t>(j)] += Cd(wm[0] * L[k], wm[1] * L[k]);
-          hd[static_cast<std::size_t>(j)] += Cd(wd[0] * L[k], wd[1] * L[k]);
+          for (int k = 0; k < K; ++k) h[static_cast<std::size_t>(k * n_fft + j)] += Cd(w[2 * k] * L[t], w[2 * k + 1] * L[t]);
         }
       }
-      pocketfft::c2c(shape, stride, stride, {0}, true, hm.data(), hm.data(), 1.0);
-      pocketfft::c2c(shape, stride, stride, {0}, true, hd.data(), hd.data(), 1.0);
-      const Cd* P = tpl.data() + 2 * b * n_fft;
-      const Cd* P1 = P + n_fft;
-      for (std::int64_t j = 0; j < n_fft; ++j) {
-        spec[static_cast<std::size_t>(j)] += hm[static_cast<std::size_t>(j)] * P[j] + hd[static_cast<std::size_t>(j)] * P1[j];
+      const Cd* P = tpl.data() + K * b * n_fft;
+      for (int k = 0; k < K; ++k) {
+        Cd* hk = h.data() + k * n_fft;
+        pocketfft::c2c(shape, stride, stride, {0}, true, hk, hk, 1.0);
+        for (std::int64_t j = 0; j < n_fft; ++j) spec[static_cast<std::size_t>(j)] += hk[j] * P[k * n_fft + j];
       }
     }
     counts[static_cast<std::size_t>(m)] = n_ok;
@@ -310,10 +312,13 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
   params.fu = static_cast<float>(s.fu);
   params.f_mid = static_cast<float>(s.f_mid);
   params.duration = static_cast<float>(s.duration);
-  params.ratio0 = static_cast<float>(s.ratio0);
-  params.ratio1 = static_cast<float>(s.ratio1);
-  params.alpha0 = static_cast<float>(s.alpha0);
-  params.alpha1 = static_cast<float>(s.alpha1);
+  for (int i = 0; i < kConvMaxKnots; ++i) {
+    params.ratio[i] = static_cast<float>(s.ratio[i]);
+    params.alpha[i] = static_cast<float>(s.alpha[i]);
+  }
+  for (int i = 0; i < kConvMaxKnots * kConvMaxKnots; ++i) params.minv[i] = static_cast<float>(s.minv[i]);
+  params.n_knots = s.n_knots;
+  params.pad0 = 0;
   params.xf_lo = static_cast<float>((s.t_lo - s.start) * s.fu);
   params.xf_hi = static_cast<float>((s.t_hi - s.start) * s.fu);
   for (int x = 0; x < 3; ++x) params.v[x] = static_cast<float>(s.rx_vel[x]);
@@ -352,10 +357,10 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
       o.xfrac0 = static_cast<float>(x0 - jb);
       o.r_o = static_cast<float>(pr.r_o);
       o.kappa_rel = static_cast<float>(pr.kappa_tx - static_cast<double>(bins[static_cast<std::size_t>(k)]) * s.kappa_width);
-      o.a0re = static_cast<float>(pr.a0re);
-      o.a0im = static_cast<float>(pr.a0im);
-      o.a1re = static_cast<float>(pr.a1re);
-      o.a1im = static_cast<float>(pr.a1im);
+      for (int i = 0; i < kConvMaxKnots; ++i) {
+        o.are[i] = static_cast<float>(pr.are[i]);
+        o.aim[i] = static_cast<float>(pr.aim[i]);
+      }
       o.pad0 = 0.0f;
       o.j_base = static_cast<std::int64_t>(jb);
     }
@@ -374,9 +379,10 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
   std::vector<ConvFloatElement> fe;
   std::vector<ConvFloatPoint> pts;
   conv_seabed_float_setup(bed, in, kept, bins, prep, fp, fe, pts);
+  const int K = s.n_knots;
   std::vector<Cd> spec(static_cast<std::size_t>(M * n_fft), Cd(0.0, 0.0));
-  std::vector<std::complex<float>> trains(static_cast<std::size_t>(2 * M * n_fft));
-  std::vector<Cd> P(static_cast<std::size_t>(n_fft)), P1(static_cast<std::size_t>(n_fft));
+  std::vector<std::complex<float>> trains(static_cast<std::size_t>(K * M * n_fft));
+  std::vector<Cd> P(static_cast<std::size_t>(K * n_fft));
   std::vector<std::int64_t> counts(static_cast<std::size_t>(M), 0);
   std::int64_t n_bins = 0;
   for (std::size_t o0 = 0; o0 < bins.size();) {
@@ -385,23 +391,20 @@ void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, fl
     ++n_bins;
     std::fill(trains.begin(), trains.end(), std::complex<float>(0.0f, 0.0f));
     parallel_for_host(M, [&](std::int64_t m) {
-      std::complex<float>* tm = trains.data() + m * n_fft;
-      std::complex<float>* td = trains.data() + (M + m) * n_fft;
       for (std::size_t o = o0; o < o1; ++o) {
-        float wm[2], wd[2], L[4];
+        float w[2 * kConvMaxKnots], L[4];
         std::int64_t first = 0;
-        if (!conv_float_pair(fp, pts[o], fe[static_cast<std::size_t>(m)], wm, wd, &first, L)) continue;
+        if (!conv_float_pair(fp, pts[o], fe[static_cast<std::size_t>(m)], w, &first, L)) continue;
         ++counts[static_cast<std::size_t>(m)];
-        for (int k = 0; k < 4; ++k) {
-          const std::int64_t j = first + k;
+        for (int t = 0; t < 4; ++t) {
+          const std::int64_t j = first + t;
           if (j < 0 || j >= n_fft) continue;
-          tm[j] += std::complex<float>(wm[0] * L[k], wm[1] * L[k]);
-          td[j] += std::complex<float>(wd[0] * L[k], wd[1] * L[k]);
+          for (int k = 0; k < K; ++k) trains[static_cast<std::size_t>((k * M + m) * n_fft + j)] += std::complex<float>(w[2 * k] * L[t], w[2 * k + 1] * L[t]);
         }
       }
     });
-    conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data(), P1.data());
-    conv_seabed_add_bin_host(s, M, trains.data(), P.data(), P1.data(), spec.data());
+    conv_seabed_templates_host(s, static_cast<double>(bins[o0]) * s.kappa_width, P.data());
+    conv_seabed_add_bin_host(s, M, trains.data(), P.data(), spec.data());
     o0 = o1;
   }
   parallel_for_host(M, [&](std::int64_t m) { conv_seabed_finish_row(s, m, spec.data() + m * n_fft, out_real, out_complex); });

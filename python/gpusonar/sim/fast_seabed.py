@@ -57,6 +57,10 @@ SAMPLES_PER_CYCLE = 16.0
 # at most this (rad), and its first-order term is carried by the second train (second-order error below -50 dB).
 KAPPA_BIN_PHASE = 0.15
 ARRIVAL_PASSES = 3
+# Knots of the amplitude across the pulse (ours, sonar-lnnh): the patterns' sidelobes change across a 12 % band faster
+# than a straight line follows (a scatterer 5 m ahead of broadside at 50 m on `sas_minsas_speckle`: -22.7 dB record error
+# with two knots); 4 knots, a cubic, one more impulse train each.
+BAND_KNOTS = 4
 
 
 class FastBed:
@@ -271,17 +275,17 @@ def conv_backend(backend):
 
 
 def _cpp_bed(scene):
-    """The scene's convolution beds as one core.SimConvSeabed, made once a scene (the bed is static for the run; on
+    """(core.SimConvSeabed, positions [P, 3]): the scene's convolution beds as one bed, made once a scene (the bed is static for the run; on
     CUDA it is uploaded at its first ping and kept on the device)."""
     beds = scene.fast_beds
     key = tuple(id(b) for b in beds)
     have = getattr(scene, "_conv_cpp", None)
     if have is not None and have[0] == key:
-        return have[1]
-    obj = core.SimConvSeabed(np.concatenate([b.positions for b in beds]), np.concatenate([b.amplitudes for b in beds]),
-                             np.concatenate([b.normals for b in beds]))
-    scene._conv_cpp = (key, obj)
-    return obj
+        return have[1], have[2]
+    positions = np.concatenate([b.positions for b in beds])
+    obj = core.SimConvSeabed(positions, np.concatenate([b.amplitudes for b in beds]), np.concatenate([b.normals for b in beds]))
+    scene._conv_cpp = (key, obj, positions)
+    return obj, positions
 
 
 def _pattern(pose, element):
@@ -306,13 +310,9 @@ def cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_f
     n_pulse = int(np.floor(T * fu)) + 1                                     # len(reverb.baseband_pulse(w, fu, fc))
     off = n_pulse + 8
     n_fft = 1 << int(np.ceil(np.log2(off + n * U + n_pulse + 16)))
-    swept = w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm) and w.f_stop != w.f_start
-    if w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm, core.WaveformType.Cw):
-        f_ends = (float(w.f_start), float(w.f_stop) if swept else float(w.f_start))
-    else:
-        f_ends = (0.5 * (float(w.f_start) + float(w.f_stop)),) * 2
-    f_mid = 0.5 * (f_ends[0] + f_ends[1])
-    ratios = [f / fc if fc > 0 else 1.0 for f in f_ends]
+    _, f_knots, minv = band_knots(w)
+    f_mid = 0.5 * (float(f_knots[0]) + float(f_knots[-1]))
+    ratios = [float(f) / fc if fc > 0 else 1.0 for f in f_knots]
     f_lo, f_hi, table = absorption
     tab = np.asarray(table, dtype=float)
 
@@ -334,7 +334,8 @@ def cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_f
         "tx_pos": np.asarray(tx_pose.position, dtype=float) + R_tx @ np.asarray(g.tx.lever_arm, dtype=float),
         "tx_vel": np.asarray(tx_pose.velocity, dtype=float), "rx_vel": np.asarray(rx_pose.velocity, dtype=float),
         "rx_mean": e_pos.mean(axis=0), "tx_dir": _pattern(tx_pose, g.tx),
-        "ratio0": ratios[0], "ratio1": ratios[1], "alpha0": alpha_at(f_ends[0]), "alpha1": alpha_at(f_ends[1]),
+        "ratios": np.asarray(ratios, dtype=float), "alphas": np.asarray([alpha_at(float(f)) for f in f_knots]),
+        "minv": np.ascontiguousarray(minv, dtype=float),
         "c": float(record.environment.sound_speed), "fc": fc, "fs": fs, "start": start, "duration": T, "f_mid": f_mid,
         "kappa_width": KAPPA_BIN_PHASE / (np.pi * max(f_mid, 1.0) * T), "fu": fu, "t_lo": start - T,
         "t_hi": start + n / fs, "n": n, "n_fft": n_fft, "offset": off, "U": U, "passes": ARRIVAL_PASSES,
@@ -370,19 +371,21 @@ def _add_cpp(record, scene, beds, *, tx_position, rx_reference, absorption, spre
     from ..transmit_beams import transmit_line_of
     if transmit_line_of(record) is not None:
         raise ValueError("seafloor synthesis: convolution: steered transmit lines are not supported")
-    obj = _cpp_bed(scene)
+    obj, positions = _cpp_bed(scene)
     with _timer.section("fast_seabed.setup"):
         sc, e_pos, pats = cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_floor_db)
         kinds, values, rest = _occluder_arrays(scene.occluders)
         hidden = None
         if rest:
-            # Meshes: their own LBVH test (sim/mesh_targets.py) on the points inside their cones, as a mask.
-            positions = np.concatenate([b.positions for b in beds])
+            # Meshes: their own LBVH test (sim/mesh_targets.py) on the points above the beam floor (C++) inside their
+            # cones, as a mask.
+            cand = obj.floor_candidates(sc, e_pos, pats)
             hidden = np.zeros(len(positions), dtype=np.uint8)
+            pts = positions[cand]
             for occ in rest:
                 one = dataclasses.replace(scene, occluders=[occ])
                 for sensor in (tx_position, rx_reference):
-                    hidden |= (~_visible(one, sensor, positions)).astype(np.uint8)
+                    hidden[cand] |= (~_visible(one, sensor, pts)).astype(np.uint8)
     be = conv_backend(backend)
     with _timer.section("fast_seabed.ping"):
         out, st = obj.ping(sc, e_pos, pats, kinds, values, hidden, backend=be, device=0)
@@ -424,24 +427,44 @@ def _analytic(w, u):
     return env * np.exp(2j * np.pi * phase)
 
 
-def _templates(w, fc, fu, kappa, n_fft):
-    """Spectra (n_fft) of the received baseband pulse of a scatterer whose echo is compressed by 1 + kappa about the
-    pulse's middle, p_k(u') = A s((T/2) + (u' - T/2) / (1 + kappa)) exp(-2 pi i fc u'), on the fine grid u' = j / fu
-    (negative times wrapped to the end of the buffer), and of p_k(u') (u' / T - 1/2): the second train's pulse."""
+def _templates(w, fc, fu, kappa, n_fft, n_knots=2):
+    """Spectra [n_knots, n_fft] of the received baseband pulse of a scatterer whose echo is compressed by 1 + kappa
+    about the pulse's middle, p_k(u') = A s((T/2) + (u' - T/2) / (1 + kappa)) exp(-2 pi i fc u'), on the fine grid
+    u' = j / fu (negative times wrapped to the end of the buffer), times x^k, x = u' / T - 1/2: train k's pulse."""
     T = float(w.duration)
     margin = int(np.ceil(abs(kappa) * T * fu)) + 4
     j = np.arange(-margin, int(np.floor(T * fu)) + 1 + margin)
     up = j / fu
     pk = float(w.amplitude) * _analytic(w, 0.5 * T + (up - 0.5 * T) / (1.0 + kappa)) * np.exp(-2j * np.pi * fc * up)
-    b0 = np.zeros(n_fft, dtype=complex)
-    b1 = np.zeros(n_fft, dtype=complex)
-    b0[j % n_fft] = pk
-    b1[j % n_fft] = pk * (up / T - 0.5)
-    return np.fft.fft(b0), np.fft.fft(b1)
+    out = np.zeros((n_knots, n_fft), dtype=complex)
+    x = up / T - 0.5
+    for k in range(n_knots):
+        out[k, j % n_fft] = pk * x ** k
+    return np.fft.fft(out, axis=1)
+
+
+def band_knots(w, n_knots: int = None):
+    """(x [K], f [K], minv [K, K]): the knots across the pulse, x = u / T - 1/2 from -1/2 to 1/2 evenly, the
+    instantaneous frequency there (LFM linear, HFM 1 / (1/f0 + k u); CW and Gaussian: one frequency), and the inverse
+    of the Vandermonde matrix V[i, k] = x_i^k: the amplitude across the pulse is the polynomial sum_k c_k x^k through
+    the knots, c = minv @ a (sonar-lnnh; two knots: the mid-band value and the band difference of sonar-43ov)."""
+    K = int(BAND_KNOTS if n_knots is None else n_knots)
+    x = np.linspace(-0.5, 0.5, K)
+    T, f0, f1 = float(w.duration), float(w.f_start), float(w.f_stop)
+    u = (x + 0.5) * T
+    if w.type == core.WaveformType.Lfm:
+        f = f0 + (f1 - f0) * (x + 0.5)
+    elif w.type == core.WaveformType.Hfm and f1 != f0:
+        f = 1.0 / (1.0 / f0 + (1.0 / f1 - 1.0 / f0) / T * u)
+    elif w.type == core.WaveformType.Cw:
+        f = np.full(K, f0)
+    else:
+        f = np.full(K, 0.5 * (f0 + f1))
+    minv = np.linalg.inv(np.vander(x, K, increasing=True))
+    return x, f, minv
 
 
 def _synthesize(record, pts, amp, absorption, spreading, engine=None):
-    from .reverb import baseband_pulse
     s = record.samples
     fs, n, start = float(s.sample_rate), int(s.n_samples), float(s.start_time)
     fc = float(s.center_frequency)
@@ -450,20 +473,17 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     c = float(record.environment.sound_speed)
     U = oversampling(record)
     fu = fs * U
-    pulse = baseband_pulse(w, fu, fc)                                     # p(j / fu), j = 0 .. floor(T fu)
+    n_pulse = int(np.floor(T * fu)) + 1                                   # len(reverb.baseband_pulse(w, fu, fc))
     n_fine = n * U
-    off = len(pulse) + 8                                                  # room for pulses that start before sample 0
-    n_fft = 1 << int(np.ceil(np.log2(off + n_fine + len(pulse) + 16)))
-    # The amplitude across the pulse: linear in u between its values at the frequencies of the pulse's start and end
-    # (the kernel interpolates 16 knots; two are enough across 12 % of band, `ours`): a0 + (a1 - a0) u / T =
-    # a_mid + (a1 - a0) (u / T - 1/2), two impulse trains, the second convolved with p(u) (u / T - 1/2).
-    swept = w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm) and w.f_stop != w.f_start
-    if w.type in (core.WaveformType.Lfm, core.WaveformType.Hfm, core.WaveformType.Cw):
-        f_ends = (float(w.f_start), float(w.f_stop) if swept else float(w.f_start))
-    else:
-        f_ends = (0.5 * (float(w.f_start) + float(w.f_stop)),) * 2
-    f_mid = 0.5 * (f_ends[0] + f_ends[1])
-    ratios = [f / fc if fc > 0 else 1.0 for f in f_ends]
+    off = n_pulse + 8                                                     # room for pulses that start before sample 0
+    n_fft = 1 << int(np.ceil(np.log2(off + n_fine + n_pulse + 16)))
+    # The amplitude across the pulse: a polynomial in x = u / T - 1/2 through BAND_KNOTS knots (the transmit and element
+    # patterns and the absorption at each knot's instantaneous frequency; the kernel interpolates 16 knots): one impulse
+    # train per power of x, train k convolved with p(u) x^k (sonar-lnnh; two knots, a straight line, before).
+    _, f_knots, minv = band_knots(w)
+    K = len(f_knots)
+    f_mid = 0.5 * (float(f_knots[0]) + float(f_knots[-1]))
+    ratios = [float(f) / fc if fc > 0 else 1.0 for f in f_knots]
     f_lo, f_hi, table = absorption
     tab = np.asarray(table, dtype=float)
 
@@ -471,7 +491,7 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
         x = 0.0 if f_hi <= f_lo else float(np.clip((f - f_lo) / (f_hi - f_lo) * (len(tab) - 1), 0, len(tab) - 1))
         i0 = min(int(x), len(tab) - 2)
         return (1.0 - (x - i0)) * tab[i0] + (x - i0) * tab[i0 + 1]
-    alphas = [alpha_at(f) for f in f_ends]
+    alphas = [alpha_at(float(f)) for f in f_knots]
 
     g = record.geometry
     tx_pose, rx_pose = g.tx_pose, g.rx_pose
@@ -493,7 +513,7 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     tx_vel_c = tx_vel / c
     kappa_tx = -(d_o / r_o[:, None]) @ tx_vel_c                         # the projector's share of the time compression
     # The pulse's time compression, per scatterer from the array centre (sorted into bins, each bin its own compressed
-    # pulse; inside a bin the remainder, kappa - kappa_bin, is the first-order ramp on the second train).
+    # pulse; inside a bin the remainder, kappa - kappa_bin, is the first-order ramp on train 1).
     rx_ref = np.mean([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float)
                      for e in g.rx], axis=0)
     d_ref = pts - rx_ref
@@ -506,25 +526,20 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     e_pos = np.array([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float) for e in g.rx])
     e_axes = np.array([np.concatenate(_world_axes(rx_pose, e)) for e in g.rx])
     e_bw = np.array([[float(e.beamwidth_az), float(e.beamwidth_el)] for e in g.rx])
-    use_cpp = _engine.resolve(engine) == "cpp" and hasattr(core, "sim_seabed_trains")
-    _engine.ran("synthesis", "cpp_host" if use_cpp else "numpy")
+    _engine.ran("synthesis", "numpy")
     spec = np.zeros((len(g.rx), n_fft), dtype=complex)
     n_pairs = 0
     for b in np.unique(bins):
         sel = np.flatnonzero(bins == b)
         k_b = float(b) * width
-        args = (pts[sel], a_tx[0][sel], a_tx[1][sel], ts[sel], r_o[sel], kappa_tx[sel] - k_b)
-        if use_cpp:
-            h_mid, h_diff, counts = core.sim_seabed_trains(
-                *args, e_pos, e_axes, e_bw, rx_vel, c, ratios[0], ratios[1], alphas[0], alphas[1],
-                bool(spreading), fc, start, fu, T, int(off), int(n_fft), ARRIVAL_PASSES, t_lo, t_hi, f_mid)
-        else:
-            h_mid, h_diff, counts = trains_numpy(
-                pts=args[0], a_tx0=args[1], a_tx1=args[2], ts=args[3], r_o=args[4], kappa_tx=args[5], e_pos=e_pos,
-                e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel, c=c, ratios=ratios, alphas=alphas, spreading=bool(spreading),
-                fc=fc, start=start, fu=fu, T=T, off=off, n_fft=n_fft, t_lo=t_lo, t_hi=t_hi, f_mid=f_mid)
-        P, P1 = _templates(w, fc, fu, k_b, n_fft)
-        spec += np.fft.fft(h_mid, axis=1) * P[None, :] + np.fft.fft(h_diff, axis=1) * P1[None, :]
+        trains, counts = trains_numpy(
+            pts=pts[sel], a_tx=[a[sel] for a in a_tx], ts=ts[sel], r_o=r_o[sel], kappa_tx=kappa_tx[sel] - k_b, e_pos=e_pos,
+            e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel, c=c, ratios=ratios, alphas=alphas, minv=minv,
+            spreading=bool(spreading), fc=fc, start=start, fu=fu, T=T, off=off, n_fft=n_fft, t_lo=t_lo, t_hi=t_hi,
+            f_mid=f_mid)
+        P = _templates(w, fc, fu, k_b, n_fft, K)
+        for k in range(K):
+            spec += np.fft.fft(trains[k], axis=1) * P[k][None, :]
         n_pairs += int(np.sum(counts))
     out = np.fft.ifft(spec, axis=1)[:, off:off + n_fine:U][:, :n]
     if s.kind == core.SampleKind.ComplexBaseband:
@@ -535,13 +550,14 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     return n_pairs, add
 
 
-def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios, alphas, spreading, fc, start, fu,
-                 T, off, n_fft, t_lo, t_hi, f_mid):
-    """The impulse trains [M, n_fft] (mid-band; band difference plus the time compression) and the pairs inside the window per
-    element: the NumPy reference of the C++ `sim_seabed_trains` (python/bindings/bind_seabed.cpp)."""
+def trains_numpy(*, pts, a_tx, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios, alphas, minv, spreading, fc,
+                 start, fu, T, off, n_fft, t_lo, t_hi, f_mid):
+    """The impulse trains [K, M, n_fft] (train k: the amplitude polynomial's coefficient of x^k; train 1 also carries
+    the time compression) and the pairs inside the window per element: the NumPy reference of the C++ path
+    (libs/sim/include/sonar/sim/conv_seabed.hpp `conv_pair`)."""
     M = len(e_pos)
-    h_mid = np.zeros((M, n_fft), dtype=complex)
-    h_diff = np.zeros((M, n_fft), dtype=complex)
+    K = len(ratios)
+    trains = np.zeros((K, M, n_fft), dtype=complex)
     counts = np.zeros(M, dtype=np.int64)
     for m in range(M):
         axes = (e_axes[m, 0:3], e_axes[m, 3:6], e_axes[m, 6:9])
@@ -558,9 +574,8 @@ def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, r
         r_bo, path = r_b[ok], r_o[ok] + r_b[ok]
         spread = 1.0 / (r_o[ok] * r_bo) if spreading else 1.0
         phase = np.exp(-2j * np.pi * fc * tau[ok])
-        a_tx = (a_tx0, a_tx1)
-        ends = [a_tx[k][ok] * _directivity(axes, e_bw[m, 0], e_bw[m, 1], d_b / r_bo[:, None], ratios[k])
-                * 10.0 ** (-alphas[k] * path / 20.0) * spread * phase for k in (0, 1)]
+        knots = [a_tx[i][ok] * _directivity(axes, e_bw[m, 0], e_bw[m, 1], d_b / r_bo[:, None], ratios[i])
+                 * 10.0 ** (-alphas[i] * path / 20.0) * spread * phase for i in range(K)]
         xf = (tau[ok] - start) * fu
         j0 = np.floor(xf)
         lag = _lagrange4(xf - j0)                                         # w p(j - xf) ~ sum_k L_k w p(j - (j0 + k))
@@ -573,10 +588,11 @@ def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, r
             val = (wgt[:, None] * lag)[good]
             return (np.bincount(ig, weights=val.real, minlength=n_fft)[:n_fft]
                     + 1j * np.bincount(ig, weights=val.imag, minlength=n_fft)[:n_fft])
-        w_mid = 0.5 * (ends[0] + ends[1])
+        coef = [sum(minv[k, i] * knots[i] for i in range(K)) for k in range(K)]
         # Time compression within the pulse, first order: kappa = -(v_tx . u_out + v_rx . u_back) / c, the phase ramp
-        # exp(-2 pi i f_mid kappa (u - T/2)) ~ 1 - 2 pi i f_mid kappa T (u / T - 1/2): the second train's pulse.
+        # exp(-2 pi i f_mid kappa (u - T/2)) ~ 1 - 2 pi i f_mid kappa T x: on train 1, with the amplitude at x = 0.
         kappa = kappa_tx[ok] - (d_b / r_bo[:, None]) @ rx_vel / c
-        h_mid[m] = train(w_mid)
-        h_diff[m] = train(ends[1] - ends[0] + w_mid * (-2j * np.pi * f_mid * kappa * T))
-    return h_mid, h_diff, counts
+        coef[1] = coef[1] + coef[0] * (-2j * np.pi * f_mid * kappa * T)
+        for k in range(K):
+            trains[k, m] = train(coef[k])
+    return trains, counts

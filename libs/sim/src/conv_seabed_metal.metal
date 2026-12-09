@@ -1,5 +1,5 @@
 // Metal 3 kernel of the convolution seabed's pairs (sonar-lnnh): one thread a (kept point, element) pair of one
-// time-compression bin, its four cubic Lagrange weights added into the two impulse trains with float atomics. Metal has
+// time-compression bin, its four cubic Lagrange weights added into the n_knots impulse trains with float atomics. Metal has
 // no double, so the arithmetic is libs/sim/include/sonar/sim/conv_seabed_float.hpp `conv_float_pair` (relative delays:
 // the host keeps each point's arrival at the array centre in double; the device adds the element's small difference),
 // compiled and tested on the host as `conv_seabed_ping_float_host` (tests/python/test_conv_seabed_cpp.py: 3.2e-6 of the
@@ -22,15 +22,16 @@ struct MetalConvParams {
   float fu;
   float f_mid;
   float duration;
-  float ratio0;
-  float ratio1;
-  float alpha0;
-  float alpha1;
+  float ratio[4];
+  float alpha[4];
+  float minv[16];
   float xf_lo;
   float xf_hi;
   float v[3];
   int spreading;
   int passes;
+  int n_knots;
+  int pad0;
 };
 
 struct MetalConvElement {
@@ -50,10 +51,8 @@ struct MetalConvPoint {
   float xfrac0;
   float r_o;
   float kappa_rel;
-  float a0re;
-  float a0im;
-  float a1re;
-  float a1im;
+  float are[4];
+  float aim[4];
   float pad0;
   long j_base;
 };
@@ -117,8 +116,6 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
   const float uy = wy / rw;
   const float uz = wz / rw;
   const float rb = q.r_ref + rbmr;
-  const float d0 = conv_metal_directivity(e, ux, uy, uz, s.ratio0);
-  const float d1 = conv_metal_directivity(e, ux, uy, uz, s.ratio1);
   const float path = q.r_o + rb;
   const float spread = s.spreading != 0 ? 1.0f / (q.r_o * rb) : 1.0f;
   float cyc = q.frac0 + s.fc * eps;
@@ -127,22 +124,36 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
   const float cr = cos(ph);
   const float ci = sin(ph);
   const float ln10_20 = 0.115129255f;
-  const float g0 = d0 * exp(-s.alpha0 * path * ln10_20) * spread;
-  const float g1 = d1 * exp(-s.alpha1 * path * ln10_20) * spread;
-  const float e0r = q.a0re * g0;
-  const float e0i = q.a0im * g0;
-  const float e1r = q.a1re * g1;
-  const float e1i = q.a1im * g1;
-  const float e0re = e0r * cr - e0i * ci;
-  const float e0im = e0r * ci + e0i * cr;
-  const float e1re = e1r * cr - e1i * ci;
-  const float e1im = e1r * ci + e1i * cr;
-  const float mr = 0.5f * (e0re + e1re);
-  const float mi = 0.5f * (e0im + e1im);
+  float kr[4];
+  float ki[4];
+  for (int i = 0; i < 4; ++i) {
+    kr[i] = 0.0f;
+    ki[i] = 0.0f;
+  }
+  for (int i = 0; i < s.n_knots; ++i) {
+    const float g = conv_metal_directivity(e, ux, uy, uz, s.ratio[i]) * exp(-s.alpha[i] * path * ln10_20) * spread;
+    const float er = q.are[i] * g;
+    const float ei = q.aim[i] * g;
+    kr[i] = er * cr - ei * ci;
+    ki[i] = er * ci + ei * cr;
+  }
+  float w[8];
+  for (int k = 0; k < s.n_knots; ++k) {
+    float wr = 0.0f;
+    float wi = 0.0f;
+    for (int i = 0; i < s.n_knots; ++i) {
+      wr += s.minv[k * 4 + i] * kr[i];
+      wi += s.minv[k * 4 + i] * ki[i];
+    }
+    w[2 * k] = wr;
+    w[2 * k + 1] = wi;
+  }
   const float kappa = q.kappa_rel - (s.v[0] * ux + s.v[1] * uy + s.v[2] * uz) / s.c;
   const float ramp = -6.28318531f * s.f_mid * kappa * s.duration;
-  const float dre = e1re - e0re - mi * ramp;
-  const float dim = e1im - e0im + mr * ramp;
+  const float mr = w[0];
+  const float mi = w[1];
+  w[2] -= mi * ramp;
+  w[3] += mr * ramp;
   const float f = xf - jf;
   float L[4];
   L[0] = -f * (f - 1.0f) * (f - 2.0f) / 6.0f;
@@ -154,7 +165,8 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
   for (int t = 0; t < 4; ++t) {
     const long j = first + t;
     if (j < 0 || j >= s.n_fft) continue;
-    conv_metal_add(trains, m * s.n_fft + j, mr * L[t], mi * L[t]);
-    conv_metal_add(trains, (s.M + m) * s.n_fft + j, dre * L[t], dim * L[t]);
+    for (int kk = 0; kk < s.n_knots; ++kk) {
+      conv_metal_add(trains, (kk * s.M + m) * s.n_fft + j, w[2 * kk] * L[t], w[2 * kk + 1] * L[t]);
+    }
   }
 }

@@ -170,3 +170,16 @@ def test_the_float_structs_are_the_metal_structs_field_for_field():
     mm = _parse_all_structs((root / "libs/sim/src/conv_seabed_metal.mm").read_text(encoding="utf-8"))
     for name in ("Params", "Element", "Point"):
         assert host["ConvFloat" + name] == mm["MetalConv" + name], name
+
+
+def test_the_cpp_ping_is_the_numpy_ping_behind_a_mesh_occluder():
+    # A mesh (the manta mine of sas_minsas_mesh_shipwreck) shadows the bed: the C++ engine tests it in Python on the
+    # points above the beam floor (core.SimConvSeabed.floor_candidates) and passes the result as a mask.
+    cfg = _cfg(200.0, pings=1, x_range=(-6.0, 10.0))
+    cfg["scene"].append({"type": "mesh", "label": "mine", "shape": "manta_mine", "origin": [2.0, 49.0, 40.0],
+                         "radius_bottom_m": 0.50, "radius_top_m": 0.32, "height_m": 0.48, "n_azimuth": 28,
+                         "reflection": 0.85, "max_edge_m": 0.18, "cast_shadow": True})
+    scene = build_scene(copy.deepcopy(cfg["scene"]), np.random.default_rng(0))
+    assert any(o[0] == "mesh" for o in scene.occluders)
+    pairs = _both(cfg, beam_floor_db=-30.0)
+    _check(pairs, "mesh occluder")

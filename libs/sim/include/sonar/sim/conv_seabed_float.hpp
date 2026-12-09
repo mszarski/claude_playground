@@ -28,15 +28,16 @@ struct ConvFloatParams {
   float fu;
   float f_mid;
   float duration;
-  float ratio0;
-  float ratio1;
-  float alpha0;
-  float alpha1;
+  float ratio[4];
+  float alpha[4];
+  float minv[16];
   float xf_lo;
   float xf_hi;
   float v[3];
   std::int32_t spreading;
   std::int32_t passes;
+  std::int32_t n_knots;
+  std::int32_t pad0;
 };
 
 struct ConvFloatElement {
@@ -56,10 +57,8 @@ struct ConvFloatPoint {
   float xfrac0;
   float r_o;
   float kappa_rel;
-  float a0re;
-  float a0im;
-  float a1re;
-  float a1im;
+  float are[4];
+  float aim[4];
   float pad0;
   std::int64_t j_base;
 };
@@ -79,10 +78,11 @@ inline float conv_float_directivity(const ConvFloatElement& e, float ux, float u
   return g;
 }
 
-/// One (point, element) pair: false outside the window, else the two trains' weights (re, im), the first fine-grid
-/// index and the four Lagrange weights (conv_seabed.hpp `conv_pair` in single precision with relative delays).
-inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, const ConvFloatElement& e, float* wm,
-                            float* wd, std::int64_t* first, float* L) {
+/// One (point, element) pair: false outside the window, else the n_knots trains' weights w [2 n_knots] (re, im), the
+/// first fine-grid index and the four Lagrange weights (conv_seabed.hpp `conv_pair` in single precision with relative
+/// delays).
+inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, const ConvFloatElement& e, float* w,
+                            std::int64_t* first, float* L) {
   float eps = 0.0f, wx = 0.0f, wy = 0.0f, wz = 0.0f, rbmr = 0.0f;
   for (int k = 0; k < s.passes; ++k) {
     const float tt = q.t0 + eps;
@@ -105,8 +105,6 @@ inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, c
   const float rw = std::sqrt(wx * wx + wy * wy + wz * wz);
   const float ux = wx / rw, uy = wy / rw, uz = wz / rw;
   const float rb = q.r_ref + rbmr;
-  const float d0 = conv_float_directivity(e, ux, uy, uz, s.ratio0);
-  const float d1 = conv_float_directivity(e, ux, uy, uz, s.ratio1);
   const float path = q.r_o + rb;
   const float spread = s.spreading ? 1.0f / (q.r_o * rb) : 1.0f;
   float cyc = q.frac0 + s.fc * eps;
@@ -114,18 +112,27 @@ inline bool conv_float_pair(const ConvFloatParams& s, const ConvFloatPoint& q, c
   const float ph = -6.28318531f * cyc;
   const float cr = std::cos(ph), ci = std::sin(ph);
   const float ln10_20 = 0.115129255f;
-  const float g0 = d0 * std::exp(-s.alpha0 * path * ln10_20) * spread;
-  const float g1 = d1 * std::exp(-s.alpha1 * path * ln10_20) * spread;
-  const float e0r = q.a0re * g0, e0i = q.a0im * g0, e1r = q.a1re * g1, e1i = q.a1im * g1;
-  const float e0re = e0r * cr - e0i * ci, e0im = e0r * ci + e0i * cr;
-  const float e1re = e1r * cr - e1i * ci, e1im = e1r * ci + e1i * cr;
-  const float mr = 0.5f * (e0re + e1re), mi = 0.5f * (e0im + e1im);
+  float kr[4] = {0.0f, 0.0f, 0.0f, 0.0f}, ki[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+  for (int i = 0; i < s.n_knots; ++i) {
+    const float g = conv_float_directivity(e, ux, uy, uz, s.ratio[i]) * std::exp(-s.alpha[i] * path * ln10_20) * spread;
+    const float er = q.are[i] * g, ei = q.aim[i] * g;
+    kr[i] = er * cr - ei * ci;
+    ki[i] = er * ci + ei * cr;
+  }
+  for (int k = 0; k < s.n_knots; ++k) {
+    float wr = 0.0f, wi = 0.0f;
+    for (int i = 0; i < s.n_knots; ++i) {
+      wr += s.minv[k * 4 + i] * kr[i];
+      wi += s.minv[k * 4 + i] * ki[i];
+    }
+    w[2 * k] = wr;
+    w[2 * k + 1] = wi;
+  }
   const float kappa = q.kappa_rel - (s.v[0] * ux + s.v[1] * uy + s.v[2] * uz) / s.c;
   const float ramp = -6.28318531f * s.f_mid * kappa * s.duration;
-  wm[0] = mr;
-  wm[1] = mi;
-  wd[0] = e1re - e0re - mi * ramp;
-  wd[1] = e1im - e0im + mr * ramp;
+  const float mr = w[0], mi = w[1];
+  w[2] -= mi * ramp;
+  w[3] += mr * ramp;
   const float f = xf - jf;
   L[0] = -f * (f - 1.0f) * (f - 2.0f) / 6.0f;
   L[1] = (f + 1.0f) * (f - 1.0f) * (f - 2.0f) / 2.0f;
