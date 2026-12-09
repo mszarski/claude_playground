@@ -568,14 +568,13 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
                                         rx_reference=record.rx_positions().mean(axis=0),
                                         absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                                        beam_floor_db=beam_floor_db)
+                                        beam_floor_db=beam_floor_db, engine=engine)
         if bed is not None:
             pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
             if pending is not None:
                 pending.append(lambda bed=bed: bed)
             else:
                 _overlap.add_series(record, bed)
-        _engine.ran("synthesis", "numpy")
         _timer.lap("fast_seabed")
     from .. import taps
     taps.sim_tap(record, "echoes")
