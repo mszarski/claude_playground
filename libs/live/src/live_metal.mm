@@ -1554,6 +1554,55 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
     for (std::int64_t k = 0; k < n_sub * n_blocks * n_b; ++k) {
       if (h_sing[k] != 0) result = MvdrBatchedStatus::Singular;
     }
+    if (in.wng_kappa > 0.0) {
+      // The white-noise-gain limit on the host for the beams that exceed it (beamform_batched.hpp the same).
+      auto* cf_all = reinterpret_cast<std::complex<float>*>(b_coeff.as<float>());
+      const auto* h_out = b_outer.as<ds_float>();
+      const auto* h_tot = b_total.as<ds_float>();
+      const auto* h_st = b_steer.as<ds_float>();
+      for (std::int64_t s = 0; s < n_sub; ++s) {
+        for (std::int64_t i = 0; i < n_blocks; ++i) {
+          std::complex<float>* cf = cf_all + (s * n_blocks + i) * n_b * n_el;
+          bool over = false;
+          for (std::int64_t b = 0; b < n_b && !over; ++b) {
+            double norm = 0.0;
+            for (std::int64_t e = 0; e < n_el; ++e) norm += std::norm(std::complex<double>(cf[b * n_el + e]));
+            over = norm / static_cast<double>(n_el) > in.wng_kappa;
+          }
+          if (!over) continue;
+          const std::int64_t j0 = std::max<std::int64_t>(i - in.guard_blocks, 0), j1 = std::min(i + in.guard_blocks + 1, n_blocks);
+          std::int64_t cnt = n;
+          for (std::int64_t j = j0; j < j1; ++j) cnt -= (j + 1) * in.block <= n ? in.block : n - j * in.block;
+          std::vector<std::complex<double>> rr(static_cast<std::size_t>(nn));
+          double trace = 0.0;
+          for (std::int64_t p = 0; p < n_el; ++p) {
+            for (std::int64_t q = 0; q <= p; ++q) {
+              const std::int64_t at = 2 * (p * n_el + q);
+              double re = ds_to_double(h_tot[2 * s * nn + at]), im = ds_to_double(h_tot[2 * s * nn + at + 1]);
+              for (std::int64_t j = j0; j < j1; ++j) {
+                re -= ds_to_double(h_out[2 * (s * n_blocks + j) * nn + at]);
+                im -= ds_to_double(h_out[2 * (s * n_blocks + j) * nn + at + 1]);
+              }
+              const std::complex<double> v(re / static_cast<double>(cnt), p == q ? 0.0 : im / static_cast<double>(cnt));
+              rr[static_cast<std::size_t>(p * n_el + q)] = v;
+              rr[static_cast<std::size_t>(q * n_el + p)] = std::conj(v);
+            }
+            trace += rr[static_cast<std::size_t>(p * n_el + p)].real();
+          }
+          const double by_power = in.loading * (trace / static_cast<double>(n_el));
+          const double least_s = ds_to_double(least_ds[static_cast<std::size_t>(s)]);
+          std::vector<std::complex<double>> steer(static_cast<std::size_t>(n_b * n_el));
+          for (std::int64_t q = 0; q < n_b * n_el; ++q) {
+            steer[static_cast<std::size_t>(q)] = {ds_to_double(h_st[2 * (s * n_b * n_el + q)]), ds_to_double(h_st[2 * (s * n_b * n_el + q) + 1])};
+          }
+          mvdr_wng_limit(rr.data(), n_el, std::max(by_power, least_s), in.wng_kappa, steer.data(), n_b, cf);
+        }
+      }
+    }
+    if (in.coeff_out != nullptr) {
+      std::memcpy(in.coeff_out + 2 * first * n_blocks * n_b * n_el, b_coeff.as<float>(),
+                  static_cast<std::size_t>(2 * n_sub * n_blocks * n_b * n_el) * sizeof(float));
+    }
 
     MetalMvdrApplyParams ap{n, n_el, n_blocks, n_b, n_sub, in.block, n_groups * n, 0};
     SharedMetalBuffer b_ap = SharedMetalBuffer::wrap_or_upload(device, &ap, sizeof(ap));

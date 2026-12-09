@@ -316,17 +316,14 @@ def two_targets(request):
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection(two_targets, engine):
     """The audit's finding A4 (docs/tasks/PROJECT_AUDIT_2026_12.md): MVDR gave 96 to 103 detections and 16 to 18 tracks
-    for these two targets where backprojection gives 12 and 2, in both engines. Two causes, both in the beamformer, not
-    in the detector's sidelobe rule (a conventional rect-window farfield map passes it with 2 detections a ping):
-    brick-wall sub-bands made the beam's gain a staircase over frequency, which puts echoes every c / (2 x 125 Hz) = 6 m
-    in range (noise 1e-5: 22 detections in the first ping, 49 with the adaptive weights replaced by the conventional
-    ones); and a covariance from about 175 snapshots per sub-band left random sidelobes some 20 dB below the beam
-    (noise 3e-3). Now: blended sub-bands and a loading at least 10 times the noise floor.
-    Bounds: at 3e-3 no more than backprojection's detections and tracks. At 1e-5 (the echoes 85 dB above the noise) a
-    residual stays: each target is also seen once at the other target's bearing, 12 to 15 dB below it, because a strong
-    echo in the training data near a beam's look direction is partly nulled by that beam, which raises the beam's
-    sidelobes (signal self-nulling; no loading from 0.03 to 0.3, block, guard or sub-band count changes it). So there:
-    at most two detections per target and ping plus one, and at most two tracks per target."""
+    for these two targets where backprojection gives 12 and 2, in both engines (sonar-gw0o). Three causes, all in the
+    beamformer's output against a sidelobe rule that modelled a conventional beam: brick-wall sub-bands made the beam's
+    gain a staircase over frequency (ghosts every 6 m in range); about 175 snapshots per sub-band left random sidelobes
+    some 20 dB below the beam (noise 3e-3); and a strong echo in other blocks' training data near a beam's look direction
+    was partly nulled by that beam, whose weights grew and whose sidelobes rose to the echo's own level (each target seen
+    again at the other's bearing, noise 1e-5). Now: blended sub-bands, a loading at least 10 times the noise floor, a
+    white-noise-gain limit (3 dB), and the detector's sidelobe rule takes the adaptive weights' own response to the
+    stronger echo's bearing. Bound: exactly backprojection's detections and tracks, at both noise levels."""
     noise, pings_ = two_targets
     got = {}
     for bf in ("backprojection", "mvdr"):
@@ -336,10 +333,7 @@ def test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection(two
     n_det = {bf: sum(len(r["detections"]) for r in reps) for bf, reps in got.items()}
     n_trk = {bf: len(reps[-1]["tracks"]) for bf, reps in got.items()}
     assert n_det["backprojection"] == 12 and n_trk["backprojection"] == 2, (n_det, n_trk)
-    if noise > 1e-4:
-        assert n_det["mvdr"] <= n_det["backprojection"] and n_trk["mvdr"] <= n_trk["backprojection"], (n_det, n_trk)
-    else:
-        assert n_det["mvdr"] <= 2 * n_det["backprojection"] + 1 and n_trk["mvdr"] <= 2 * n_trk["backprojection"], (n_det, n_trk)
+    assert n_det["mvdr"] == n_det["backprojection"] and n_trk["mvdr"] == n_trk["backprojection"], (n_det, n_trk)
     # Every ping still has both targets, where they are.
     for i, rep in enumerate(got["mvdr"]):
         t = i * 2.0
@@ -368,7 +362,34 @@ def test_mvdr_subbands_add_up_to_the_band_and_blend_between_centres():
 
 
 def test_mvdr_noise_loading_is_refused_when_negative(jammed):
-    with pytest.raises(ValueError, match="noise_loading"):
-        core.mvdr_beamform_cpp(jammed.copy(), list(BEARINGS), noise_loading=-1.0)
-    with pytest.raises(ValueError, match="noise_loading"):
-        flank.mvdr_beamform(jammed.copy(), BEARINGS, noise_loading=-1.0, engine="numpy")
+    for key in ("noise_loading", "wng_db"):
+        with pytest.raises(ValueError, match=key):
+            core.mvdr_beamform_cpp(jammed.copy(), list(BEARINGS), **{key: -1.0})
+        with pytest.raises(ValueError, match=key):
+            flank.mvdr_beamform(jammed.copy(), BEARINGS, engine="numpy", **{key: -1.0})
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_mvdr_weights_and_their_response_match_numpy_and_keep_the_white_noise_gain_limit(batched):
+    """The weights a map keeps (keep_weights) are the ones it applied, in C++ (reference and batched) as in NumPy; every
+    beam's noise gain n_el |w|^2 is within the 3 dB limit; each beam passes its own look direction at unit gain; and the
+    response the detector reads is the same from both (sonar-gw0o). The scene: test_live's first ping at noise 1e-5,
+    where the limit binds (strong echoes near look directions in the training data)."""
+    rec = two_target_pings(1e-5)[0]
+    recon.prepare([rec])
+    want = flank.mvdr_beamform(rec.copy(), BEARINGS, engine="numpy", keep_weights=True)
+    got = flank.BeamMap(**{k: v for k, v in core.mvdr_beamform_cpp(rec.copy(), list(BEARINGS), keep_weights=True,
+                                                                   batched=batched).items() if k != "weights"})
+    d = core.mvdr_beamform_cpp(rec.copy(), list(BEARINGS), keep_weights=True, batched=batched)["weights"]
+    assert worst(got.data, want.data) < 1e-4
+    cw, nw = np.asarray(d["coeff"]), want.weights.coeff
+    assert cw.shape == nw.shape and np.abs(cw - nw).max() < 1e-3 * np.abs(nw).max()
+    n_el = cw.shape[-1]
+    noise_gain = (np.abs(cw) ** 2).sum(axis=-1) / n_el
+    assert noise_gain.max() <= 10 ** 0.3 * (1 + 1e-4)
+    a = np.exp(2j * np.pi * want.weights.f_abs[:, None, None] * want.weights.tau[None, :, :])           # [sub, b, el]
+    unit = np.einsum("kibe,kbe->kib", cw.astype(complex), a) / n_el
+    assert np.abs(unit - 1.0).max() < 1e-4
+    cpp = flank.MvdrWeights(cw, np.asarray(d["f_abs"]), np.asarray(d["tau"]), int(d["block"]), want.weights.ranges)
+    for b0, r in ((49, 253.0), (29, 325.0)):
+        assert np.allclose(cpp.response(b0, r - 0.5, r + 0.5), want.weights.response(b0, r - 0.5, r + 0.5), rtol=1e-3, atol=1e-6)

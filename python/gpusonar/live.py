@@ -2117,6 +2117,9 @@ class LiveChain:
             else:
                 subs = elevation.row_records(record, rows)
         grid_start = record.samples.start_time
+        # beamformer mvdr with one map a ping (no bank of several hypotheses): the maps keep their adaptive weights, whose
+        # response the detector's sidelobe rule uses (sonar-gw0o; libs/live chain.cpp the same).
+        self._mvdr_weights = [] if (cfg["beamformer"] == "mvdr" and (bank is None or not doppler.several(bank))) else None
         use_gpu_resident_profile = (
             self._imaging is not None
             and self.backend in (core.Backend.Cuda, core.Backend.Metal)
@@ -2460,8 +2463,11 @@ class LiveChain:
                                            backend=self.backend)
             return (np.abs(fan.image) ** 2).T, fine_r, k      # [bearing, range]
         else:
-            raw = (flank.mvdr_beamform(record, self.bearings, backend=self.backend) if cfg["beamformer"] == "mvdr"
+            keep = getattr(self, "_mvdr_weights", None) is not None
+            raw = (flank.mvdr_beamform(record, self.bearings, backend=self.backend, keep_weights=keep) if cfg["beamformer"] == "mvdr"
                    else flank.farfield_beamform(record, self.bearings, window=cfg["window"], backend=self.backend))
+            if keep and raw.weights is not None:
+                self._mvdr_weights.append(raw.weights)
             sample_m = raw.ranges[1] - raw.ranges[0]
             bm = raw.valid()
             fine, fine_ranges = np.abs(bm.data) ** 2, bm.ranges
@@ -2583,8 +2589,21 @@ class LiveChain:
                     if self._gpu_map_state is not None and fine is None:
                         fine = self._gpu_map_runner.download_fine()
                         self._last_fine = fine
+                    response = None
+                    if getattr(self, "_mvdr_weights", None):
+                        # MVDR's own beams: what each passes of a stronger echo's bearing at a cell's range, the largest over
+                        # the rows' weights (flank.MvdrWeights.response; libs/live chain.cpp the same).
+                        weights_, half_, cache_ = self._mvdr_weights, 0.5 * float(cell), {}
+                        cell_r = np.asarray(ranges, dtype=float)
+
+                        def response(b0, j):
+                            if (b0, j) not in cache_:
+                                r_ = float(cell_r[j])
+                                cache_[(b0, j)] = np.max([w.response(b0, r_ - half_, r_ + half_) for w in weights_], axis=0)
+                            return cache_[(b0, j)]
                     if level is None:
-                        hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan)
+                        hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan,
+                                                                 bearing_response=response)
                     else:
                         hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan, level=level)
                 if "detector" in self._chain_taps:        # the opt-in detector tap: reads only

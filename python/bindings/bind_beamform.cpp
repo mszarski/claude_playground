@@ -28,6 +28,20 @@ py::dict beam_map_dict(const live::BeamMap& m) {
   d["times"] = py::array_t<double>(static_cast<py::ssize_t>(m.times.size()), m.times.data());
   d["ranges"] = py::array_t<double>(static_cast<py::ssize_t>(m.ranges.size()), m.ranges.data());
   d["n_valid"] = m.n_valid;
+  if (m.weights) {
+    const live::MvdrWeights& w = *m.weights;
+    py::array_t<std::complex<float>> coeff({static_cast<py::ssize_t>(w.n_sub), static_cast<py::ssize_t>(w.n_blocks),
+                                            static_cast<py::ssize_t>(w.n_b), static_cast<py::ssize_t>(w.n_el)});
+    std::copy(w.coeff.begin(), w.coeff.end(), coeff.mutable_data());
+    py::array_t<double> tau({static_cast<py::ssize_t>(w.n_b), static_cast<py::ssize_t>(w.n_el)});
+    std::copy(w.tau.begin(), w.tau.end(), tau.mutable_data());
+    py::dict wd;
+    wd["coeff"] = coeff;
+    wd["f_abs"] = py::array_t<double>(static_cast<py::ssize_t>(w.f_abs.size()), w.f_abs.data());
+    wd["tau"] = tau;
+    wd["block"] = w.block;
+    d["weights"] = wd;
+  }
   return d;
 }
 
@@ -72,9 +86,12 @@ void bind_beamform(py::module_& m) {
   m.def(
       "mvdr_beamform_cpp",
       [](PingRecord& record, const std::vector<double>& bearings, std::int64_t n_subbands, double loading, std::int64_t block,
-         std::int64_t guard_blocks, Backend backend, int device, bool batched, double noise_loading) {
+         std::int64_t guard_blocks, Backend backend, int device, bool batched, double noise_loading, double wng_db,
+         bool keep_weights) {
         live::MvdrOptions o;
         o.noise_loading = noise_loading;
+        o.wng_db = wng_db;
+        o.keep_weights = keep_weights;
         o.n_subbands = n_subbands;
         o.loading = loading;
         o.block = block;
@@ -89,7 +106,7 @@ void bind_beamform(py::module_& m) {
       },
       py::arg("record"), py::arg("bearings"), py::arg("n_subbands") = 32, py::arg("loading") = 3e-2, py::arg("block") = 256,
       py::arg("guard_blocks") = 1, py::arg("backend") = Backend::Host, py::arg("device") = 0, py::arg("batched") = false,
-      py::arg("noise_loading") = 10.0,
+      py::arg("noise_loading") = 10.0, py::arg("wng_db") = 3.0, py::arg("keep_weights") = false,
       "Adaptive (MVDR) beamformer (C++). Conditions the record in place; returns the fields of\n"
       "gpusonar.flank.BeamMap as a dict. On the CUDA backend the covariances, their Cholesky factors, the\n"
       "solves and the application of the weights run on the device; batched=True runs the device's\n"

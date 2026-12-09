@@ -111,7 +111,7 @@ def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "Audit item A4 (reported, not fixed: the fix is in libs/live derive.cpp, a C++ change): a record whose sample rate is "
+    "Audit item A5 (reported, not fixed: the fix is in libs/live derive.cpp, a C++ change): a record whose sample rate is "
     "NaN is not refused by the chain's derive step; it writes `\"sample_rate\": nan` into its JSON, which the Python engine "
     "then fails to parse (json.JSONDecodeError at char 669), while the C++ engine stops with 'FFT size is too large'. A "
     "sound speed of 0 or NaN is refused by name in both ('derive: the record has no sound speed')."))

@@ -22,7 +22,9 @@
 // C++17: this header is compiled by nvcc.
 #pragma once
 
+#include <algorithm>
 #include <chrono>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -93,6 +95,14 @@ void farfield_batched(Exec& ex, const float* samples, const float* w, const doub
 /// The noise floor of an n_el x n_el covariance (beamform.hpp; defined in beamform.cpp, host only).
 double mvdr_noise_floor(const double* covariance, std::int64_t n_el);
 
+/// The white-noise-gain constraint of one (sub-band, block) (MvdrOptions::wng_db; beamform.cpp, host only; flank.py
+/// _wng_limit the same): `r` the unloaded training covariance [n_el][n_el] row major, `load` the loading the weights were
+/// made with, `a` [n_b][n_el] the steering vectors, `coeff` [n_b][n_el] their n_el conj(w). Each beam whose noise gain
+/// n_el |w|^2 exceeds `kappa` is made again with the least loading >= `load` that meets it (bisection on its logarithm).
+/// Returns the number of beams made again.
+std::int64_t mvdr_wng_limit(const std::complex<double>* r, std::int64_t n_el, double load, double kappa,
+                            const std::complex<double>* a, std::int64_t n_b, std::complex<float>* coeff);
+
 struct MvdrBatchedInput {
   const float* samples;       ///< [n_el][n] interleaved complex (conditioned)
   const double* tau;          ///< [n_b][n_el]
@@ -104,6 +114,8 @@ struct MvdrBatchedInput {
   std::int64_t block, guard_blocks;
   double loading;
   double noise_loading;       ///< the loading is at least this many times the sub-band's noise floor (0: off)
+  double wng_kappa;           ///< the white-noise-gain limit as a power ratio (mvdr_wng_limit; 0: off)
+  float* coeff_out;           ///< [n_sub][n_blocks][n_b][n_el] complex: the weights applied (n_el conj(w)), or null
 };
 
 /// Device memory the sub-band arrays of one run may take, bytes.
@@ -153,6 +165,13 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
   auto singular = ex.template alloc<std::int32_t>(count(n_blocks * n_b));
   std::vector<std::int32_t> h_status(count(n_blocks)), h_singular(count(n_blocks * n_b));
   std::vector<double> h_total(count(2 * nn)), h_floor(static_cast<std::size_t>(run), 0.0);
+  std::vector<double> h_outer, h_steer;
+  std::vector<float> h_coeff;
+  if (in.wng_kappa > 0.0 || in.coeff_out != nullptr) h_coeff.resize(count(2 * n_blocks * n_b * n_el));
+  if (in.wng_kappa > 0.0) {
+    h_outer.resize(count(2 * n_blocks * nn));
+    h_steer.resize(count(2 * n_b * n_el));
+  }
   const std::int64_t n_groups = (n_b + kMvdrApplyGroup - 1) / kMvdrApplyGroup;
 
   MvdrBatchedStatus result = MvdrBatchedStatus::Ok;
@@ -194,6 +213,62 @@ MvdrBatchedStatus mvdr_batched(Exec& ex, const MvdrBatchedInput& in, float* out,
     }
     for (std::int64_t k = 0; k < n_sub * n_blocks * n_b; ++k) {
       if (h_singular[static_cast<std::size_t>(k)] != 0) result = MvdrBatchedStatus::Singular;
+    }
+    if (in.wng_kappa > 0.0 || in.coeff_out != nullptr) {
+      // The white-noise-gain limit on the host (mvdr_wng_limit), for the few beams that exceed it, and the weights kept.
+      ex.download(coeff, h_coeff.data());
+      if (in.wng_kappa > 0.0) {
+        bool loaded = false;
+        std::int64_t changed = 0;
+        for (std::int64_t s = 0; s < n_sub; ++s) {
+          for (std::int64_t i = 0; i < n_blocks; ++i) {
+            auto* cf = reinterpret_cast<std::complex<float>*>(h_coeff.data()) + (s * n_blocks + i) * n_b * n_el;
+            bool over = false;
+            for (std::int64_t b = 0; b < n_b && !over; ++b) {
+              double norm = 0.0;
+              for (std::int64_t e = 0; e < n_el; ++e) norm += std::norm(std::complex<double>(cf[b * n_el + e]));
+              over = norm / static_cast<double>(n_el) > in.wng_kappa;
+            }
+            if (!over) continue;
+            if (!loaded) {
+              ex.download(outer, h_outer.data());
+              ex.download(total, h_total.data());
+              ex.download(steer, h_steer.data());
+              loaded = true;
+            }
+            // The block's training covariance and loading, as MvdrFactorKernel forms them.
+            const std::int64_t j0 = i - in.guard_blocks > 0 ? i - in.guard_blocks : 0;
+            const std::int64_t j1 = i + in.guard_blocks + 1 < n_blocks ? i + in.guard_blocks + 1 : n_blocks;
+            std::int64_t cnt = n;
+            for (std::int64_t j = j0; j < j1; ++j) cnt -= (j + 1) * in.block <= n ? in.block : n - j * in.block;
+            std::vector<std::complex<double>> rr(static_cast<std::size_t>(nn));
+            double trace = 0.0;
+            for (std::int64_t p = 0; p < n_el; ++p) {
+              for (std::int64_t q = 0; q <= p; ++q) {
+                const std::int64_t at = 2 * (p * n_el + q);
+                double re = h_total[static_cast<std::size_t>(2 * s * nn + at)], im = h_total[static_cast<std::size_t>(2 * s * nn + at + 1)];
+                for (std::int64_t j = j0; j < j1; ++j) {
+                  re -= h_outer[static_cast<std::size_t>(2 * (s * n_blocks + j) * nn + at)];
+                  im -= h_outer[static_cast<std::size_t>(2 * (s * n_blocks + j) * nn + at + 1)];
+                }
+                const std::complex<double> v(re / static_cast<double>(cnt), p == q ? 0.0 : im / static_cast<double>(cnt));
+                rr[static_cast<std::size_t>(p * n_el + q)] = v;
+                rr[static_cast<std::size_t>(q * n_el + p)] = std::conj(v);
+              }
+              trace += rr[static_cast<std::size_t>(p * n_el + p)].real();
+            }
+            const double by_power = in.loading * (trace / static_cast<double>(n_el));
+            const double load = by_power > h_floor[static_cast<std::size_t>(s)] ? by_power : h_floor[static_cast<std::size_t>(s)];
+            changed += mvdr_wng_limit(rr.data(), n_el, load, in.wng_kappa,
+                                      reinterpret_cast<const std::complex<double>*>(h_steer.data()) + s * n_b * n_el, n_b, cf);
+          }
+        }
+        if (changed > 0) coeff = ex.upload(h_coeff.data(), h_coeff.size());
+      }
+      if (in.coeff_out != nullptr) {
+        std::copy(h_coeff.begin(), h_coeff.begin() + 2 * n_sub * n_blocks * n_b * n_el,
+                  in.coeff_out + 2 * first * n_blocks * n_b * n_el);
+      }
     }
     ex.run(n_groups * n, MvdrApplyKernel{xt.data(), coeff.data(), d_out.data(), n, n_el, n_blocks, n_b, n_sub, in.block});
     watch.lap(profile.apply);
