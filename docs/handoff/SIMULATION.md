@@ -218,7 +218,7 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **172 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **177 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `flank_far_mover_doppler`, `flank_12km_doppler`)
@@ -236,8 +236,8 @@ and three narrow-mode scenes `fls_120k_cross_narrow_avoidance`, `fls_120k_cross_
 twin), and the four of `sonar-kvjc` (`fls_120k_sea_state_mine`, `sas_auv_mesh_multipath`,
 `flank_elastic_layered_bottom`, `flank_trial_sea_state_bubble`: the equivalence fixes acting), and the nine realistic-environment
 twins of `sonar-umqd` (2026-12-08, `<base>_realenv`: a depth-varying profile and, where the scene can show it, bed relief, on the
-`refracted` or `eigenray` tier; the bases unchanged; `docs/tasks/REALENV_TWINS.md`), and the 31 of wave 10 (2026-12-08): `sonar-h8wx`'s seven wind twins (`<base>_wind`: the site's wind on the surface bounces where the base keeps a flat surface by a stated override) and the two depth-varying profiles of the design point (`flank_12km_summer_profile`, `flank_12km_winter_profile`), `sonar-pavk`'s twelve `flank_12km_woa_*` scenes (the design point in WOA23 climatological water at six places, summer and winter) and four `flank_env_*_woa` twins, `sonar-z25q`'s five physics examples on the long-range face (`flank_bottom_chalk`, `flank_bottom_moraine`, `flank_rain_25mmh`, `flank_rain_100mmh`, `flank_deep_chen_millero`), and `sonar-mrjd`'s `fls_120k_thermocline_terrace`. Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
-line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 172.
+`refracted` or `eigenray` tier; the bases unchanged; `docs/tasks/REALENV_TWINS.md`), and the 31 of wave 10 (2026-12-08): `sonar-h8wx`'s seven wind twins (`<base>_wind`: the site's wind on the surface bounces where the base keeps a flat surface by a stated override) and the two depth-varying profiles of the design point (`flank_12km_summer_profile`, `flank_12km_winter_profile`), `sonar-pavk`'s twelve `flank_12km_woa_*` scenes (the design point in WOA23 climatological water at six places, summer and winter) and four `flank_env_*_woa` twins, `sonar-z25q`'s five physics examples on the long-range face (`flank_bottom_chalk`, `flank_bottom_moraine`, `flank_rain_25mmh`, `flank_rain_100mmh`, `flank_deep_chen_millero`), and `sonar-mrjd`'s `fls_120k_thermocline_terrace`; then `sonar-pygu`'s three own-tracer option twins (`flank_12km_gaussbeam`, `flank_12km_txpattern`, `flank_env_summer_mud_60m_spline`), `sonar-0r95`'s `flank_seamount_3d_own3d` and `sonar-iiql`'s `flank_12km_summer_profile_unmeasured`. Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
+line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 177.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -337,7 +337,7 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 | `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
 | `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
 
-### Flank array, 32 hydrophones, 6 to 10 kHz (23)
+### Flank array, 32 hydrophones, 6 to 10 kHz (24)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -355,6 +355,7 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 | `flank_canyon_3d`, `_nx2d` | `flank_32` | eigenray3d; eigenray | a canyon along the look direction; target down its axis: 3-D 6.2 dB louder than N × 2-D | `3d_scenarios`, `eigenray3d_scenario` | CPU 4.6 min, twin 23 s (measured here) |
 | `flank_elastic_layered_bottom` | `flank_32` | eigenray | sonar-kvjc: an inline elastic, layered bottom reaching Bellhop (shear column and `.brc`) | `equivalence_scenes` | seconds (Bellhop) |
 | `flank_patrol_wind` | `flank_32` | eigenray | sonar-h8wx wind twin of `flank_patrol`: the base's stated flat-surface override dropped, so the surface bounces take the site's wind (`time_spread.surface`, D-351's default) | `wind_twins` | about 30 times the base on a CPU (the taps; the file's header) |
+| `flank_seamount_3d_own3d` | `flank_32` | eigenray3d (`paths: own3d`) | sonar-0r95: `flank_seamount_3d` with our own clean-room 3-D tracer in place of Bellhop3D, opt-in (ILLUSTRATIVE relief); the target's one-way level differs from Bellhop3D's by -0.16 dB (`docs/tasks/OWN_RAYS_3D.md` section 5.1) | none by name (`own_rays3d` checks the tracer; `own_rays3d_vs_bellhop3d.py` the geometry) | about 100 s a source position for the eigenrays, one core (the file's header) |
 
 ### Validation against TR 0702 (4), and Dahl 2004's ASIAEX geometry (1) with its realistic-environment twin (1)
 
@@ -378,7 +379,7 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `flank_far_mover` | `flank_array` | eigenray | a ship-sized mover at 6 km, ownship at 1.5 m/s, six pings | gallery; `realistic_scenes` | CPU 4 min; L4 25.5 s |
 | `flank_far_mover_doppler` | `flank_array` | eigenray | `flank_far_mover` with the train of `flank_patrol_doppler`; noise-limited, so the tone keeps its margin (47.9 dB with the bank; D-231) | `doppler_scenes`; `doppler_study.py` | as above |
 
-### The 12 km design (46)
+### The 12 km design (50)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -407,6 +408,9 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `flank_bottom_chalk`, `flank_bottom_moraine` | `flank_face_1row` | image | sonar-z25q: a bottom-bottom echo over an elastic bed (Jensen et al. 2011 Table 1.3 rows, confirmed) at about 39.8 deg grazing: chalk loses about 9 dB a bounce where the same row as a fluid loses 0.04 dB; moraine about 1.1 dB | `new_physics_examples`; `examples/new_physics_comparisons.py` | seconds (one ping, 0.25 s pulse) |
 | `flank_rain_25mmh`, `flank_rain_100mmh` | `flank_face_1row` | image | sonar-z25q: the opt-in rain noise (`receiver.ambient_noise.rain_rate_mm_hr`, Ma, Nystuen and Lien 2005, confirmed) at 5 m/s wind: about 64.0 and 74.8 dB re 1 uPa^2/Hz at 5 kHz against the Wenz 51.5 dB | `rain_noise`, `new_physics_examples` | seconds |
 | `flank_deep_chen_millero` | `flank_face_1row` | eigenray | sonar-z25q: a deep-water echo through a profile from the Chen-Millero / UNESCO equation for an ILLUSTRATIVE cast (ours) to 1000 m | `new_physics_examples`; `examples/new_physics_comparisons.py` | seconds |
+| `flank_12km_gaussbeam`, `flank_12km_txpattern` | `flank_long_range` | eigenray | sonar-pygu: `flank_12km` with one own-tracer option on: geometric Gaussian beams (`own_construction: gaussian`), or an ILLUSTRATIVE source beam pattern by launch angle (`own_source_pattern`); opt-in | `own_rays_twins`, `own_rays_options` | not recorded |
+| `flank_env_summer_mud_60m_spline` | `flank_long_range` | eigenray | sonar-pygu: the site's 4-point summer profile by a not-a-knot cubic spline (`ssp_interpolation: S`, opt-in): 1526 m/s at 5 m, 1471 m/s at 50 m on these knots | `own_rays_twins` | not recorded |
+| `flank_12km_summer_profile_unmeasured` | `flank_long_range` | eigenray | sonar-iiql: `flank_12km_summer_profile` with `profile_known: false`: the record carries no profile and the chain places the bottom-bounced ship about 200 m too far at 12 km (`docs/tasks/PROFILE_RANGE.md`) | none by name (`docs/tasks/PROFILE_RANGE.md`) | not recorded |
 
 ### Stacked rows: elevation and depth (5)
 
