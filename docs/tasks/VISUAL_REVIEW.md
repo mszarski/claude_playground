@@ -42,8 +42,14 @@ regenerated; two small runs were made in scratch (section 6).
    24 (`tools/eigenray_wind_paths.py`, `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the
    surface-touching arrivals falls by 0.15 to 9.98 dB (`flank_12km` 2.92 dB), while all intensity with the incoherent
    tail moves by -0.63 to +0.30 dB: "several dB a bounce" holds for the coherent part, and the energy goes into a tail,
-   so the multipath spread grows [inferred]. The 12 km margin through the chain with wind is a GPU run
-   (`tools/flank_12km_study.py --wind`); not in this file yet.
+   so the multipath spread grows [inferred]. Through the chain at 12 km (`tools/flank_12km_study.py --wind`, row 1, GPU;
+   `docs/RESULTS.md`, "The 12 km ship over depth-varying water") the wind costs the constant-speed control 6.2 dB of SNR
+   (26.9 -> 20.7 dB) and still detects it on 6 of 6 pings.
+   **Worse, found on the way (sonar-h8wx):** over depth-varying water the 12 km result is not the constant-speed one. At
+   six real places (WOA23) every winter holds the ship on 6 of 6 pings, but in summer the Gulf of Lion (and the shipped
+   `flank_env_summer_mud_60m`) shows nothing on the ship's bearing at any range from 4 to 12 km, and five other summers see
+   it on its bearing but place it 33 to 251 m long (the record's one sound speed against the path's mean), outside the
+   study's 20 m gate [measured].
 5. **The sparse SAS scenes show bright along-track ghosts that a real SAS picture would not** [seen]. In
    `docs/figures/sas_minsas_survey.png` and `docs/figures/sas_minsas_survey_leg1_full.png` the 18 m hull and the cable
    appear as two or three copies about 10 m apart along track, smeared, as bright as 15 to 25 dB over the image median;
