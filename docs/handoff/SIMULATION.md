@@ -217,7 +217,7 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **141 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **172 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `flank_far_mover_doppler`, `flank_12km_doppler`)
@@ -235,8 +235,8 @@ and three narrow-mode scenes `fls_120k_cross_narrow_avoidance`, `fls_120k_cross_
 twin), and the four of `sonar-kvjc` (`fls_120k_sea_state_mine`, `sas_auv_mesh_multipath`,
 `flank_elastic_layered_bottom`, `flank_trial_sea_state_bubble`: the equivalence fixes acting), and the nine realistic-environment
 twins of `sonar-umqd` (2026-12-08, `<base>_realenv`: a depth-varying profile and, where the scene can show it, bed relief, on the
-`refracted` or `eigenray` tier; the bases unchanged; `docs/tasks/REALENV_TWINS.md`). Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
-line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 141.
+`refracted` or `eigenray` tier; the bases unchanged; `docs/tasks/REALENV_TWINS.md`), and the 31 of wave 10 (2026-12-08): `sonar-h8wx`'s seven wind twins (`<base>_wind`: the site's wind on the surface bounces where the base keeps a flat surface by a stated override) and the two depth-varying profiles of the design point (`flank_12km_summer_profile`, `flank_12km_winter_profile`), `sonar-pavk`'s twelve `flank_12km_woa_*` scenes (the design point in WOA23 climatological water at six places, summer and winter) and four `flank_env_*_woa` twins, `sonar-z25q`'s five physics examples on the long-range face (`flank_bottom_chalk`, `flank_bottom_moraine`, `flank_rain_25mmh`, `flank_rain_100mmh`, `flank_deep_chen_millero`), and `sonar-mrjd`'s `fls_120k_thermocline_terrace`. Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
+line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 172.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -269,7 +269,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (37)
+### Forward-looking sonar (38)
 
 Receiver noise (`sonar-lhd7`, 2026-12-08): every FLS scene but `point_grid_p4_2v` has noise. A calibrated sonar (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`, `fls_330k_3d`) at sea takes `receiver.ambient_noise: {model: wenz}` with the environment's wind and shipping (else 5 m/s and 0.5, the stated defaults); the uncalibrated `fls_300k` and `fls_750k` take a white `noise_rms` at the same in-band Wenz level against the FLS design source level 210 dB (ours; the derivation is in each scene's header and `tests/python/test_fls_receiver_noise.py`); the pool probes take their pool scene's white level. Before, 26 of the 40 had none and their shadows imaged black (`docs/tasks/VISUAL_REVIEW.md` item 6, with the before -> after numbers). Since the owner's "dont keep shadows dark" (2026-12-08), 28 of the 34 sea FLS scenes also set `receiver.self_noise: true` (left out: `fls_330k_transit`, `fls_170k_transit`, `fls_170k_traffic`, `fls_120k_cluttered_seabed` and its `_line` twin, `fls_330k_3d_avoidance`: a detection test got worse with it): the receiver's own noise from its sonar file, Mellen (1952) p. 480's operating noise factor with a general figure F = 3 dB, eta = 0.1 (ours, unconfirmed; `docs/references/thermal_noise_mellen_1952.md` section 4), 12.8 dB over the thermal floor, added in power.
 
@@ -298,6 +298,7 @@ Receiver noise (`sonar-lhd7`, 2026-12-08): every FLS scene but `point_grid_p4_2v
 | `fls_170k_ship_wake_curtain` | `fls_170k_cross` | free | crossing vessel with 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Medwin & Clay 1998`): volumetric wake backscatter + `60.6 dB` two-way acoustic wake-curtain shadowing (D-308) | `wakes_and_fronts` | seconds |
 | `fls_330k_3d_avoidance` | `fls_330k_3d` | free | `16 x 64` steerable-elevation 3-D FLS disambiguating co-bearing, equal-slant-range `surface`, `midwater` and `seabed` obstacles while removing `+h^2/2R` slant bias (D-304, `sonar-m1r`) | `fls3d` | seconds |
 | `fls_120k_thermocline`, `_iso` | `fls_120k_cross` | refracted (`_iso`: isovelocity twin) | a 120 kHz FLS at 24 m in the base of an illustrative thermocline (ours): spheres below it, above it, and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees), 3 pings (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | CPU about 5 s a ping (measured here) |
+| `fls_120k_thermocline_terrace` | (base `fls_120k_thermocline`) | refracted (N x 2-D bed sections) | sonar-mrjd: the same water, targets and pings over a terraced bed (ILLUSTRATIVE, ours: a scarp to a terrace at 46 m, a step down to 52 m): the curved paths reflect from a bed that is not level (`sim/refraction_bed.py`) | `refraction_bed` | not recorded |
 | `fls_120k_thermocline_mesh`, `_iso` | `fls_120k_cross` | refracted | the same water: a Manta mine on the bed and a drifting box by PO + 2-bounce SBR, MeshBVH shadows on the bed walked along the curved paths, 2 pings | `refraction_sim`; `fls_refraction_study.py` | CPU about 35 s a ping (measured here) |
 | `fls_120k_thermocline_obj`, `_iso` | `fls_120k_cross` | refracted | the same water: a mesh read from a Wavefront file, `configs/meshes/finned_cylinder.obj` (1464 triangles, ours; the loader reads `v`/`f` only), hanging at 40 m, its shadow on the bed, 2 pings | `refraction_sim` | CPU about 45 s a ping (measured here) |
 | `fls_330k_3d_thermocline`, `_iso` | `fls_330k_3d` | refracted (`_iso`: isovelocity twin) | the `16 x 64` elevation-measuring FLS at 24 m in the same illustrative thermocline (ours): spheres below it, above it and inside it, all with a direct path, 2 pings; each voxel is imaged with its own depth's travel time (`fls3d.image_fls3d(sound_speed_profile=)`, D-337, `sonar-cto5`) | `fls3d`; `fls_refraction_measure.py` | not recorded |
@@ -335,7 +336,7 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 | `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
 | `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
 
-### Flank array, 32 hydrophones, 6 to 10 kHz (22)
+### Flank array, 32 hydrophones, 6 to 10 kHz (23)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -352,6 +353,7 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 | `flank_ridge_3d`, `_nx2d` | `flank_32` | eigenray3d; eigenray | a sill crossing the bearing at 45°; target behind it | `3d_scenarios`, `eigenray3d_scenario` | CPU 5.3 min, twin 62 s (measured here) |
 | `flank_canyon_3d`, `_nx2d` | `flank_32` | eigenray3d; eigenray | a canyon along the look direction; target down its axis: 3-D 6.2 dB louder than N × 2-D | `3d_scenarios`, `eigenray3d_scenario` | CPU 4.6 min, twin 23 s (measured here) |
 | `flank_elastic_layered_bottom` | `flank_32` | eigenray | sonar-kvjc: an inline elastic, layered bottom reaching Bellhop (shear column and `.brc`) | `equivalence_scenes` | seconds (Bellhop) |
+| `flank_patrol_wind` | `flank_32` | eigenray | sonar-h8wx wind twin of `flank_patrol`: the base's stated flat-surface override dropped, so the surface bounces take the site's wind (`time_spread.surface`, D-351's default) | `wind_twins` | about 30 times the base on a CPU (the taps; the file's header) |
 
 ### Validation against TR 0702 (4), and Dahl 2004's ASIAEX geometry (1) with its realistic-environment twin (1)
 
@@ -375,7 +377,7 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `flank_far_mover` | `flank_array` | eigenray | a ship-sized mover at 6 km, ownship at 1.5 m/s, six pings | gallery; `realistic_scenes` | CPU 4 min; L4 25.5 s |
 | `flank_far_mover_doppler` | `flank_array` | eigenray | `flank_far_mover` with the train of `flank_patrol_doppler`; noise-limited, so the tone keeps its margin (47.9 dB with the bank; D-231) | `doppler_scenes`; `doppler_study.py` | as above |
 
-### The 12 km design (17)
+### The 12 km design (46)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -395,6 +397,15 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `flank_12km_ocean_front` | `flank_long_range` | eigenray (`front` + `internal_waves`) | 12 km across a 2.5-D NE shelf-break thermal front with internal waves (one seeded realisation of WKB modes with Garrett–Munk-type modal weights, peak RMS 0.25 m/s by its inputs, ours; not a fitted Garrett–Munk spectrum) (`sonar-pup`: per-bearing `.ssp` sections) | `wakes_and_fronts` | seconds |
 | `flank_passive_moving_ships` | `flank_long_range_3row` | free (`transmit: false`, `ship_signature`) | passive listening (`96 ch`): two closing ships (`4`-blade `120 RPM` freighter & `5`-blade `150 RPM` patrol vessel) with `Wales–Heitmeyer` + `Ross` cavitation, `DEMON` blade-rate envelopes, and machinery harmonics (D-305) | `passive_ship_signature` | ~4 s (`engine=cpp`) |
 | `flank_passive_moving_ships_realenv` | `flank_long_range_3row` | eigenray (N x 2-D over relief; `transmit: false`) | sonar-umqd twin: late-summer shelf, 150 m over sand shoaling towards the ships (ours), in place of the base's no-bottom water | `realenv_twins` | CPU 178 s a capture (about 12 min for 4); `docs/tasks/REALENV_TWINS.md` |
+| `flank_12km_wind`, `flank_12km_ocean_front_wind` | `flank_long_range` | eigenray | sonar-h8wx wind twins: the base's stated flat-surface override (`propagation.wind_speed: 0.0`) dropped, so the surface bounces take the site's wind (`time_spread.surface`, D-351's default); the bases stay as controls | `wind_twins`; `eigenray_wind_paths.py` | about 30 times the base on a CPU (the taps; the files' headers) |
+| `flank_env_winter_sand_200m_wind`, `flank_env_summer_mud_60m_wind`, `flank_env_gravel_30m_wind`, `flank_env_deep_silt_1000m_wind` | `flank_long_range` | eigenray | the same wind twins of the four site scenes | `wind_twins`; `eigenray_wind_paths.py` | about 30 times the base on a CPU (the taps) |
+| `flank_12km_summer_profile`, `flank_12km_winter_profile` | `flank_long_range` | eigenray | `flank_12km` with a depth-varying profile (ILLUSTRATIVE, ours): a downward-refracting summer thermocline (1522 m/s above 15 m, 1492 m/s at 30 m) and an upward-refracting winter mixed layer (a surface duct); `flank_12km` stays the constant-speed control | `flank_12km_profiles`, `wind_twins`; `flank_12km_study.py` | not recorded |
+| `flank_12km_woa_boston_mass_bay_summer`, `flank_12km_woa_boston_mass_bay_winter`, `flank_12km_woa_giuk_denmark_strait_summer`, `flank_12km_woa_giuk_denmark_strait_winter`, `flank_12km_woa_giuk_iceland_faroe_summer`, `flank_12km_woa_giuk_iceland_faroe_winter` | `flank_long_range` | eigenray | sonar-pavk: `flank_12km` in WOA23 climatological water at a real place (Massachusetts Bay 80 m, Denmark Strait 600 m, Iceland-Faroe Ridge 450 m), summer and winter; water depth and bed (sand) are ours, WOA gives neither; written by `tools/woa_site_profile.py` | `woa_site_profile` (by pattern) | not recorded |
+| `flank_12km_woa_med_east_levantine_summer`, `flank_12km_woa_med_east_levantine_winter`, `flank_12km_woa_med_west_gulf_of_lion_summer`, `flank_12km_woa_med_west_gulf_of_lion_winter`, `flank_12km_woa_sydney_shelf_summer`, `flank_12km_woa_sydney_shelf_winter` | `flank_long_range` | eigenray | the same at the Levantine shelf off Israel (120 m), the Gulf of Lion shelf (90 m) and the NSW shelf off Sydney (120 m) | `woa_site_profile` (by pattern) | not recorded |
+| `flank_env_winter_sand_200m_woa`, `flank_env_summer_mud_60m_woa`, `flank_env_gravel_30m_woa`, `flank_env_deep_silt_1000m_woa` | `flank_long_range` | eigenray | sonar-pavk: the four site scenes with the WOA23 water of an analogue place (Celtic Sea outer shelf, New England Mud Patch, Dover Strait approaches, Tasman slope; the analogue is ours, `configs/sites.yaml`); every other line the base's | `woa_site_profile` | not recorded |
+| `flank_bottom_chalk`, `flank_bottom_moraine` | `flank_face_1row` | image | sonar-z25q: a bottom-bottom echo over an elastic bed (Jensen et al. 2011 Table 1.3 rows, confirmed) at about 39.8 deg grazing: chalk loses about 9 dB a bounce where the same row as a fluid loses 0.04 dB; moraine about 1.1 dB | `new_physics_examples`; `examples/new_physics_comparisons.py` | seconds (one ping, 0.25 s pulse) |
+| `flank_rain_25mmh`, `flank_rain_100mmh` | `flank_face_1row` | image | sonar-z25q: the opt-in rain noise (`receiver.ambient_noise.rain_rate_mm_hr`, Ma, Nystuen and Lien 2005, confirmed) at 5 m/s wind: about 64.0 and 74.8 dB re 1 uPa^2/Hz at 5 kHz against the Wenz 51.5 dB | `rain_noise`, `new_physics_examples` | seconds |
+| `flank_deep_chen_millero` | `flank_face_1row` | eigenray | sonar-z25q: a deep-water echo through a profile from the Chen-Millero / UNESCO equation for an ILLUSTRATIVE cast (ours) to 1000 m | `new_physics_examples`; `examples/new_physics_comparisons.py` | seconds |
 
 ### Stacked rows: elevation and depth (5)
 
