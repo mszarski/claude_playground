@@ -229,7 +229,8 @@ What was built:
    exp(-(k sigma n.(s + r))^2 / 2), i.e. the coherent intensity by exp(-g), g = k^2 sigma^2 C^2,
    C = -(cos theta_1 + cos theta_2) (Jafari et al. 2005, arXiv:physics/0504149, eqs. 2 and 11, `confirmed`; after
    Ogilvy, `via secondary`), per facet at its centroid, both mesh engines (applied after the C++ or NumPy PO sum).
-   Not applied to SBR bounces. The energy taken is not handed to the diffuse layer.
+   Not applied to SBR bounces by default (opt-in `roughness_bounces: all` since sonar-h5es, section 13.1). The energy
+   taken is not handed to the diffuse layer.
 5. **Hull variety:** `ship_hull` takes `deckhouse_position: midship` (a bridge amidships in place of the hold). The
    SAS pair (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`) now carries a 22 m x 5.6 m x 3.2 m midship-bridge
    wreck with no hold instead of the 18 m FLS hull; the harbour hull (14 m) and the long-range vessel (10 m) were
@@ -765,3 +766,74 @@ kHz, lies at about -10 to +5 dB (read from figure) between our rigid mesh's free
 phase); Kim et al.'s nine 5 mm rods (-23 to -10 dB at ka 0.6-2.7) are outside physical optics. Urick and Pryce (1956)
 report submarine beam-aspect values of 12 to 37 dB re 1 yd and no surface-ship data since the war, consistent with
 Urick's "highly uncertain". No document disagrees with Urick's tables in the repository.
+
+
+### 13.1 Per-bounce roughness, measured (`roughness_bounces: all`, sonar-h5es; the owner's "build both as opt-in", 2026-12-09)
+
+Built: `roughness_bounces` on a mesh item or material, `first` (default: the single-bounce PO facets only, today's
+result to the bit) or `all` (also every bounce of every SBR ray tube). Each bounce b takes the single-bounce factor at
+its own geometry, exp(-(k sigma n_b.(k_out,b - k_in,b))^2 / 2), the last bounce's out direction being the receiver's;
+at a specular bounce that is exp(-2 (k sigma cos theta_b)^2). The per-bounce form is the single-bounce form the code
+already used (Jafari et al. 2005 eq. 2, `confirmed`); multiplying the bounces' factors is `ours`. In the NumPy engine
+(`_sbr_evaluate`), the C++ host kernel (`MeshBvh::sbr_evaluate`, `rough_sigma`) and the CUDA kernel (`SbrKernel`),
+binding argument `roughness_rms_m` of `sim_mesh_sbr_evaluate`. Tests: `tests/python/test_mesh_roughness_bounces.py`
+(default and `first` bit for bit; a dihedral's tubes lose exp(-2 (k sigma)^2 cos^2 elevation) and a trihedral's
+three-bounce tubes exp(-2 (k sigma)^2), each the product of the bounces' own factors; NumPy and C++ equal to 1e-12);
+the CUDA kernel against the host in `tests/python/test_mesh_cuda.py` (device-gated, not run here).
+
+What got worse or is not done, first:
+
+- **With heavy calcareous fouling (and medium at 330 kHz and above) the hull IS the unsourced diffuse layer.**
+  Measured in-scene, 97 to 100 % of the hull's energy then comes from the -20 dB placeholder; the level drops 6 to
+  21 dB and its spread over the track collapses to 0.1-0.3 dB. At 120 kHz medium fouling leaves SBR carrying 93 %
+  (-4.8 dB). Any default built on these rows is a default on the placeholder.
+- **At Urick's band nothing changes.** At 25 kHz the beam-aspect excess stays +10.2 to +21.7 dB for every condition:
+  the flat-sided procedural hull, not roughness, sets it.
+- **No single condition fits Urick across bands** at the scenes' own frequency (medium calcareous: +5.6 / +6.2 dB at
+  330 kHz, -4.8 at 400, +30.1 at 120, -52 to -57 at 600-750 kHz).
+- **The image part is not measured here**: the formed-image object level over the bed needs the GPU (job line below).
+- Light slime (Schultz "deteriorated coating or light slime", 106 um rms) moves every scene by 0.0 to -1.4 dB.
+
+Measured (`ours`; one CPU core; each hull item alone, monostatic, 9 positions on the scene's own track as in section
+7; rms in um at factor 0.354; roughness on every bounce). Level: mean over positions of the incoherent echo energy,
+path loss removed, dB re 1 m^2 (change from today). Carried by: share of the energy summed over the 9 positions (PO
+single-bounce facets, SBR multi-bounce tubes, diffuse layer; edge diffraction is off in all six scenes, so it carries
+nothing). Beam: exact horizontal beam aspect, far field, coherent, the item's own `sbr_bounces`, dB re 1 m, total
+(PO and SBR parts) / minus Urick's +24.2 dB re 1 m, at the scene's band and at 25 kHz. Worst first by level change.
+
+| scene | condition (rms um) | in-scene level | spread | carried by | beam at band / - Urick | beam at 25 kHz / - Urick |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fls_330k_mesh_shipwreck` 330 kHz | smooth (today) (0) | 18.1 (+0.0) | 2.8 | SBR 98 %, PO 1 %, diffuse 1 % | 67.2 (PO 67.2, SBR -5.9) / +43.0 | 36.8 (SBR -27.0) / +12.6 |
+|  | light slime (106) | 17.7 (-0.4) | 2.8 | SBR 98 %, PO 1 %, diffuse 1 % | 66.8 (PO 66.8, SBR -6.3) / +42.6 | 36.8 (SBR -27.0) / +12.6 |
+|  | medium calcareous (1062) | -2.8 (-20.9) | 0.1 | diffuse 97 %, SBR 3 % | 29.8 (PO 29.8, SBR -43.0) / +5.6 | 36.6 (SBR -27.2) / +12.4 |
+|  | heavy calcareous (3540) | -2.9 (-21.0) | 0.1 | diffuse 100 % | -49.8 (PO -49.8, SBR below -99) / -74.0 | 34.4 (SBR -29.4) / +10.2 |
+| `fls_400k_mesh_shipwreck` 400 kHz | smooth (today) (0) | 16.5 (+0.0) | 4.0 | SBR 99 %, diffuse 1 %, PO 1 % | 74.4 (PO 74.4, SBR -4.8) / +50.2 | 36.8 (SBR -27.0) / +12.6 |
+|  | light slime (106) | 15.9 (-0.5) | 4.0 | SBR 99 %, diffuse 1 %, PO 1 % | 73.9 (PO 73.9, SBR -5.4) / +49.7 | 36.8 (SBR -27.0) / +12.6 |
+|  | medium calcareous (1062) | -3.0 (-19.5) | 0.2 | diffuse 100 % | 19.4 (PO 19.4, SBR -59.3) / -4.8 | 36.6 (SBR -27.2) / +12.4 |
+|  | heavy calcareous (3540) | -3.0 (-19.5) | 0.2 | diffuse 100 % | -47.6 (PO -47.6, SBR below -99) / -71.8 | 34.4 (SBR -29.4) / +10.2 |
+| `fls_120k_mesh_shipwreck` 120 kHz | smooth (today) (0) | 15.4 (+0.0) | 1.0 | SBR 96 %, PO 3 %, diffuse 2 % | 59.2 (PO 59.2, SBR -9.4) / +35.0 | 36.8 (SBR -22.7) / +12.6 |
+|  | light slime (106) | 15.4 (-0.0) | 1.0 | SBR 96 %, PO 3 %, diffuse 2 % | 59.2 (PO 59.2, SBR -9.5) / +35.0 | 36.8 (SBR -22.7) / +12.6 |
+|  | medium calcareous (1062) | 10.7 (-4.8) | 0.9 | SBR 93 %, diffuse 4 %, PO 3 % | 54.3 (PO 54.3, SBR -14.3) / +30.1 | 36.6 (SBR -22.9) / +12.4 |
+|  | heavy calcareous (3540) | -2.8 (-18.3) | 0.1 | diffuse 100 % | 4.1 (PO 4.1, SBR -63.9) / -20.1 | 34.4 (SBR -25.1) / +10.2 |
+| `fls_750k_mesh_harbour_hull` 750 kHz | smooth (today) (0) | 3.4 (+0.0) | 5.2 | SBR 86 %, PO 7 %, diffuse 6 % | 75.0 (PO 75.0, SBR -5.2) / +50.8 | 40.8 (SBR -31.4) / +16.6 |
+|  | light slime (106) | 2.0 (-1.4) | 4.8 | SBR 83 %, diffuse 10 %, PO 7 % | 73.1 (PO 73.1, SBR -7.1) / +48.9 | 40.8 (SBR -31.4) / +16.6 |
+|  | medium calcareous (1062) | -5.6 (-9.1) | 0.2 | diffuse 100 % | -32.6 (PO -32.6, SBR below -99) / -56.8 | 40.6 (SBR -31.7) / +16.4 |
+|  | heavy calcareous (3540) | -5.6 (-9.1) | 0.2 | diffuse 100 % | -44.0 (PO -44.0, SBR below -99) / -68.2 | 38.4 (SBR -33.8) / +14.2 |
+| `sas_uhf_mesh_shipwreck` 600 kHz | smooth (today) (0) | 3.0 (+0.0) | 9.8 | SBR 98 %, diffuse 2 % | 62.5 (PO 62.5, SBR 1.9) / +38.3 | 45.9 (SBR -22.9) / +21.7 |
+|  | light slime (106) | 2.6 (-0.4) | 9.3 | SBR 98 %, diffuse 2 % | 61.3 (PO 61.3, SBR 0.7) / +37.1 | 45.9 (SBR -22.9) / +21.7 |
+|  | medium calcareous (1062) | -3.1 (-6.1) | 0.2 | diffuse 100 % | -27.6 (PO -27.6, SBR below -99) / -51.8 | 45.7 (SBR -23.1) / +21.5 |
+|  | heavy calcareous (3540) | -3.1 (-6.1) | 0.2 | diffuse 100 % | -50.9 (PO -50.9, SBR below -99) / -75.1 | 43.5 (SBR -25.2) / +19.3 |
+| `sas_minsas_mesh_shipwreck` 330 kHz | smooth (today) (0) | 2.8 (+0.0) | 8.8 | SBR 97 %, diffuse 3 % | 67.8 (PO 67.8, SBR -1.3) / +43.6 | 45.9 (SBR -22.7) / +21.7 |
+|  | light slime (106) | 2.6 (-0.1) | 8.7 | SBR 97 %, diffuse 3 % | 67.4 (PO 67.4, SBR -1.6) / +43.2 | 45.9 (SBR -22.7) / +21.7 |
+|  | medium calcareous (1062) | -3.0 (-5.8) | 0.3 | diffuse 99 %, SBR 1 % | 30.4 (PO 30.4, SBR -38.4) / +6.2 | 45.7 (SBR -22.9) / +21.5 |
+|  | heavy calcareous (3540) | -3.1 (-5.8) | 0.2 | diffuse 100 % | -38.5 (PO -38.5, SBR below -99) / -62.7 | 43.5 (SBR -25.1) / +19.3 |
+
+The measured medium and heavy rows equal section 12's 90-degree-corner estimate to 0.1 dB: the hulls' SBR returns are
+two-bounce corners close to 90 degrees.
+
+**GPU job (owed; the formed-image object level over the bed).** `tools/mesh_scenarios_showcase.py` now takes
+`--hull-roughness CONDITION --roughness-bounces all` (opt-in, scene copies in memory; nothing shipped changes); its
+JSON gives `wreck_peak_db` / `wreck_p995_db` (SAS, over the sunlit seabed's mean) and `peak_db_mid` / `peak_db_close`
+(FLS, over the sunlit seabed's median). Run four times on the device, once without the two flags and once with each of
+`deteriorated_coating_or_light_slime`, `medium_calcareous_fouling`, `heavy_calcareous_fouling`:
+`python3 tools/mesh_scenarios_showcase.py --backend cuda --only sas_minsas_mesh_shipwreck,sas_uhf_mesh_shipwreck,fls_120k_mesh_shipwreck,fls_330k_mesh_shipwreck,fls_400k_mesh_shipwreck,fls_750k_mesh_harbour_hull --hull-roughness <condition> --roughness-bounces all --out-dir /work/hullrough/<condition> --json /work/hullrough/<condition>.json`.

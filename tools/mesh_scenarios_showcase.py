@@ -64,7 +64,35 @@ def parse_args(argv=None) -> argparse.Namespace:
         default=None,
         help="optional path to write run timings and dB contrast metrics JSON",
     )
+    ap.add_argument(
+        "--hull-roughness",
+        default=None,
+        metavar="CONDITION",
+        help="opt-in study (sonar-h5es): give every `ship_hull` mesh item `roughness: CONDITION` (a name of "
+             "`roughness_conditions` in configs/materials/mesh_materials.yaml) before simulating; shipped scenes unchanged",
+    )
+    ap.add_argument(
+        "--roughness-bounces",
+        choices=("first", "all"),
+        default=None,
+        help="with --hull-roughness: `roughness_bounces` of those items (first: single-bounce facets, the default; "
+             "all: also every SBR bounce)",
+    )
     return ap.parse_args(argv)
+
+
+HULL_OVERRIDE: dict = {}   # set by --hull-roughness / --roughness-bounces (sonar-h5es); empty: the scenes as shipped
+
+
+def _apply_hull_override(cfg: dict) -> dict:
+    """The scene with HULL_OVERRIDE merged into its `ship_hull` mesh items (a copy; nothing when empty)."""
+    if not HULL_OVERRIDE:
+        return cfg
+    cfg = copy.deepcopy(cfg)
+    for it in cfg.get("scene") or []:
+        if it.get("type") == "mesh" and it.get("shape") == "ship_hull":
+            it.update(HULL_OVERRIDE)
+    return cfg
 
 
 def resolve_backend(name: str):
@@ -291,7 +319,7 @@ def simulate_and_image_sas(name: str, backend, quick: bool) -> dict:
     from gpusonar.sim import run_scenario
 
     spec = SAS_SPECS[name]
-    cfg = load_scenario_config(name)
+    cfg = _apply_hull_override(load_scenario_config(name))
     if spec.get("leg_only") is not None and "legs" in cfg.get("platform", {}):
         cfg = copy.deepcopy(cfg)
         cfg["platform"]["legs"] = [cfg["platform"]["legs"][int(spec["leg_only"])]]
@@ -400,7 +428,7 @@ def simulate_and_image_fls(name: str, backend, quick: bool) -> dict:
     from gpusonar.sim import run_scenario
 
     spec = FLS_SPECS[name]
-    cfg = load_scenario_config(name)
+    cfg = _apply_hull_override(load_scenario_config(name))
     if quick:
         cfg = _thin_cfg_for_quick(cfg)
 
@@ -903,6 +931,10 @@ def render_all(
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    if args.hull_roughness:
+        HULL_OVERRIDE["roughness"] = args.hull_roughness
+        if args.roughness_bounces:
+            HULL_OVERRIDE["roughness_bounces"] = args.roughness_bounces
     t0 = time.perf_counter()
     summary = render_all(
         out_dir=args.out_dir,

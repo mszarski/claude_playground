@@ -133,10 +133,12 @@ class MeshBvh {
   void po_evaluate(const Vec3d& tx, const Vec3d& rx, double k, bool self_shadow,
                    double* out_points, std::complex<double>* out_amp) const;
 
-  /// Multi-bounce shooting-and-bouncing rays (SBR) evaluation across `sbr_mesh` ray tubes.
+  /// Multi-bounce shooting-and-bouncing rays (SBR) evaluation across `sbr_mesh` ray tubes. `rough_sigma` > 0
+  /// (opt-in, sonar-h5es) multiplies each tube by exp(-sigma^2 sum_b (k n_b.(k_out,b - k_in,b))^2 / 2): the facet
+  /// roughness factor at every bounce's own geometry (the last bounce's out direction is the receiver's); 0 = smooth.
   void sbr_evaluate(const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
                     double k, int sbr_bounces, bool self_shadow, double* out_points,
-                    std::complex<double>* out_amp) const;
+                    std::complex<double>* out_amp, double rough_sigma = 0.0) const;
 
  private:
   std::int64_t n_faces_ = 0;
@@ -172,6 +174,6 @@ void mesh_po_evaluate_cuda(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx,
                            double* out_points, std::complex<double>* out_amp, int device = 0);
 void mesh_sbr_evaluate_cuda(const MeshBvh& bvh, const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
                             double k, int sbr_bounces, bool self_shadow, double* out_points,
-                            std::complex<double>* out_amp, int device = 0);
+                            std::complex<double>* out_amp, int device = 0, double rough_sigma = 0.0);
 
 }  // namespace sonar::sim

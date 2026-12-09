@@ -11,6 +11,9 @@
 # roughness (optional, sonar-h5es): a named hull condition from `roughness_conditions` below in place of
 #   `roughness_rms_m` (not both); its rms is rt50_um x 1e-6 x `roughness_rt50_to_rms` (python/gpusonar/sim/
 #   mesh_targets.py `hull_roughness_rms`). Opt-in like `roughness_rms_m`; no row below and no shipped scene sets it.
+# roughness_bounces (optional, sonar-h5es): `first` (default: the single-bounce PO facets only, as before) or `all`
+#   (also every bounce of the SBR ray tubes, each at its own geometry, exp(-(k sigma n.(k_out - k_in))^2 / 2) a bounce;
+#   multiplying the bounces' factors is ours). Opt-in; no row below and no shipped scene sets it.
 #
 # STATUS OF THE NUMBERS: `ours, unconfirmed`. A search of the open literature (arXiv and open-access papers,
 # 2026-12-08) found no measured diffuse or Lambert backscatter strength for corroded steel hulls, concrete or
