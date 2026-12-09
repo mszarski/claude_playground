@@ -23,7 +23,10 @@ def built():
     return design_report.build(write=False)
 
 
-def test_every_requirement_is_met(built):
+def test_no_requirement_fails_and_only_flk3_is_partly_met(built):
+    """Was `test_every_requirement_is_met` (D-360 to 2026-12-08). The owner's decision of 2026-12-09 makes FLK-3 `partly met`
+    (range errors with real-site summer profiles), so the rule is now: no requirement fails outright (`met` false), and the
+    one `partly met` is FLK-3 (`met` true with status `partly met`, the PART convention of D-329)."""
     _, reqs, _ = built
     assert len(reqs) >= 30
     assert {"FLK-3", "FLK-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks

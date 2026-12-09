@@ -59,8 +59,11 @@ def test_no_shipped_scenario_but_the_new_one_uses_the_new_keys():
     # eigenray3d.
     twins = ["fls_120k_transit_realenv", "fls_170k_traffic_realenv", "sas_auv_multipath_realenv", "flank_target_1km_realenv",
              "flank_target_5km_realenv", "flank_trial_1000m_realenv", "flank_passive_moving_ships_realenv"]
+    # wave 10: sonar-0r95's flank_seamount_3d_own3d (the tier with our own 3-D tracer) and sonar-mrjd's
+    # fls_120k_thermocline_terrace (a top-level `bathymetry` on the refracted tier's curved paths).
+    later = ["flank_seamount_3d_own3d", "fls_120k_thermocline_terrace"]
     assert users == sorted(["flank_bank_3d", "flank_canyon_3d", "flank_level_3d", "flank_ridge_3d", "flank_seamount_3d",
-                            "flank_seamount_3d_opening"] + twins)
+                            "flank_seamount_3d_opening"] + twins + later)
 
 
 def _stand_in(self, key, it, iz, ir):
