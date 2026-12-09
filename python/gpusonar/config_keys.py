@@ -83,8 +83,9 @@ POSE_TICK = ("t", "position", "rpy", "velocity", "rates")
 PINGS = ("count", "interval", "start_ns", "transmit")
 RECEIVER = ("noise_rms", "adc")
 AMBIENT_NOISE = ("model", "level_db", "wind_speed", "shipping", "spectrum", "coherence", "components", "extra",
-                 # model: fitted (sim/noise_fit.py, "rain_rate_mm_hr")
-                 "file", "gain_db", "channels", "include_tones", "allow_uncovered")
+                 # model: fitted (sim/noise_fit.py)
+                 "file", "gain_db", "channels", "include_tones", "allow_uncovered",
+                 "rain_rate_mm_hr")   # sonar-z25q: rain noise, Ma, Nystuen and Lien (2005)
 AMBIENT_STATISTICS = ("model", "shape", "alpha", "common", "correlation_time")
 SYNTHESIS = ("beam_floor_db", "per_path_targets", "per_path_shadows", "exact_ray_doppler", "per_path_refracted",
              "hfm_reseed_interval")
@@ -119,6 +120,7 @@ SCENE_ITEM = (                       # one union over the item types (sim/scene.
     "density", "mu_db", "edge_u", "edge_v", "centre", "radius", "caps", "waypoints", "length", "beam", "depth", "keel_down",
     "x_range", "y_range", "radius_range", "size_range", "lambert_mu_db", "model", "slope", "isotropic_db", "coherent",
     "waves", "frozen", "offset_db", "sediment", "sediment_file", "rho", "nu", "delta", "w2", "gamma2", "sigma2",
+    "synthesis",                     # seafloor: points (default) | convolution (sim/fast_seabed.py, sonar-43ov)
     # boat
     "draft", "keel_depth", "keel_density", "propeller_points", "propeller_ts_db",
     # target (sim/targets.py HighlightTarget)

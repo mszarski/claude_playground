@@ -86,7 +86,10 @@ Keys used below, per scene entry of `gallery.json`:
 field: no floor or surface multipath, which a real pool will have strongly. In
 `pool_fls_l12_5d` the rope is barely visible (3.8 dB over the median) and a patch at left
 is the side wall seen through a grating lobe, not an object. The `fls_750k` sonar file
-behind the harbour scene is a placeholder.
+behind the harbour scene is a placeholder. The harbour and seafloor pictures and the table below were
+made without receiver noise; since `sonar-lhd7` both scenes have it (white, at the in-band Wenz level
+against a 210 dB source, ours): the harbour's shadows fill to about -14 dB re the clean image's median
+(the noise is 2 dB under it); the seafloor scene's noise is 38 dB under its seabed, so its shadows stay dark.
 
 ![pool_fls_l12_5d](../figures/pool_fls_l12_5d.png)
 
@@ -253,11 +256,15 @@ Look at the two cylinders, the sphere and the rocks, each with a highlight towar
 
 **Wrong or missing:** free field, as every gallery SAS scene (section 1.4). Navigation is exact in these five scenes; no motion is estimated.
 Fainter copies ("ghosts") of bright objects appear about 10 m up and down the track in the
-sparse scenes (a grating lobe of the receive array; -47 to -54 dB on a point target,
-`tests/python/test_minsas_resolution.py`); they are covered only in the scene with
-developed speckle. The wreck's mast barely shows (1.2 and 4.0 dB over the median).
-The survey, boulder and ripple seabeds have 8 to 18 scatterers per square metre against
-about 2000 resolution cells, so they image as separate points. Rocks are rough spheres
+sparse scenes (a grating lobe of the receive array; -47 to -54 dB at the peak of a point target,
+`tests/python/test_minsas_resolution.py`, but about -30 dB in energy, so an extended object's copy stands about
+30 dB under it: `docs/tasks/SAS_IMAGE_QUALITY.md` section 7). On developed speckle they fall to a few dB over the
+bed beside bright objects (+2.8 dB measured beside a box 17 dB over the bed); they are not removed. The wreck's mast barely shows (1.2 and 4.0 dB over the median).
+The committed figures and the table below show the survey, boulder and ripple seabeds at 8 to 18 scatterers
+per square metre against about 2500 resolution cells, so they image as separate points. **Since `sonar-2djs` the
+scenes carry 5000 per square metre (two per cell), Wenz receiver noise, and their figures are scaled to the seabed
+mean, not the median; the figures and the numbers here wait for their GPU re-render (`GPUSONAR_JOB=gallery`) and
+are the old state until then** (`docs/tasks/SAS_IMAGE_QUALITY.md` section 7). Rocks are rough spheres
 with no facets. `rail_objects` uses exact rail positions; the perturbed case
 (`rail_position_errors`) is not imaged with correction.
 

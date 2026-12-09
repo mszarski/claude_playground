@@ -51,6 +51,28 @@ regenerated; two small runs were made in scratch (section 6).
    [read: `docs/SYSTEM_SUMMARY.md` 11.1; seen in `docs/figures/mesh_showcase/fls_120k_mesh_shipwreck.png` and
    `docs/figures/mesh_showcase/sas_minsas_mesh_shipwreck.png`]. Real shadows are filled to the noise, multipath and
    volume level, typically 15 to 30 dB below the seabed [inferred, practitioner's figure, no source].
+   **FLS noise added (`sonar-lhd7`, 2026-12-08; shadows filled on most, not all; the SAS part is a separate package):** 25 of the 26 silent FLS scenes
+   now have receiver noise; 39 of 40 have some. Levels: Wenz (`ambient_noise: {model: wenz}`, the four-term fit,
+   via secondary; the environment's wind and shipping, else the stated defaults 5 m/s and 0.5, ours) on the 17 scenes
+   whose sonar is calibrated (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`, `fls_330k_3d`), as the nine FLS scenes
+   at sea that had noise; on the uncalibrated `fls_300k` and `fls_750k` (6 scenes) white `noise_rms` at the same
+   in-band Wenz level against the FLS design source level 210 dB (ours; 4.7e-7 to 3.7e-6 in their units); on the two
+   pool-probe scenes the white level of their pool scene (3.0e-4, ours). Measured here, first ping, noise-free run
+   against the run with noise, same seed (CPU, `fan_image`; ours): the darkest 2 % of the image against its 90th
+   percentile rose from -80 to -126 dB to -32 to -34 dB on the thermocline family, `fls_170k_ship_wake_curtain` and
+   `fls_750k_mesh_harbour_hull`, and to -19 dB on `fls_120k_sea_state_mine`; on `fls_120k_mesh_shipwreck` from -104
+   to -23 dB re the image median; on `harbour_fls_750k` (a sparse floor) the noise sits 2 dB under the clean image's
+   median and the darkest 2 % rose from -22.6 to -14.1 dB re it. **Still dark (worst first):**
+   `seafloor_objects_fls` and `fls_glints_on_sediment` (300 kHz at 1 to 10 m): the noise is 38 and 42 dB under the
+   seabed's median, so their shadows stay at about -40 dB, black on a 40 dB display; `fls_330k_mesh_shipwreck` and
+   `fls_400k_mesh_shipwreck` reach only -50 dB re the 90th percentile. Ambient noise against a 210 dB source at tens
+   of metres is that low; what fills a real shadow at these ranges is multipath, volume return and receiver
+   self-noise, none of which these free-field scenes or sonar files carry (items 3, 5 and 9 of section 7).
+   **Left silent:** `point_grid_p4_2v` (the pool's two-ADC-step
+   noise at the grid's bare gain put the image peak 11.5 dB over its median: far targets lost; reported, not changed).
+   Smallest margins after: `fls_330k_3d_thermocline` image peak 43 dB over the noise (record 25 dB),
+   `pool_wires_l12_5d` 41 dB, `point_grid_fls_300k` weakest target (250 m, 40 deg) 28.5 dB. Figures still show the
+   noise-free runs until the orchestrator's GPU redraw. `tests/python/test_fls_receiver_noise.py`.
 7. **`docs/handoff/OUTPUTS.md` sections 1.2 and 1.3 printed D-297's FLS tables, not the committed `gallery.json` of
    D-354** [read]. Corrected in this package: `fls_120k_transit` 5 -> 7 confirmed tracks (2 `uncertain`),
    `fls_330k_transit` anchored boat `static` -> `uncertain` (0.95 m/s), `fls_170k_traffic` 13 -> 11 tracks, and every
@@ -98,7 +120,7 @@ showcases, `docs/handoff/examples/fls_seafloor_objects_quick.png`, `docs/layouts
 | physics | state |
 | --- | --- |
 | surface and bed multipath | off in 20 of 40 (free field); `image_source` with `max_order: 1` in the transit scenes [read] |
-| ambient and receiver noise | none in 26, white in 5, Wenz in 9 [read] |
+| ambient and receiver noise | none in 26, white in 5, Wenz in 9 [read]; since `sonar-lhd7`: none in 1 (`point_grid_p4_2v`), white in 13, Wenz in 26 |
 | boundary reverberation | none in 15 [read] |
 | sea surface as moving facets | one scene (`fls_120k_rough_surface`); no breaking, bubble plumes, crest shadowing or orbital Doppler, per its header [read] |
 | ownship attitude (roll, pitch, heave) | no FLS scene; option exists (`platform.rates`, `PoseRingBuffer`) [read] |
@@ -148,6 +170,11 @@ Looked at: `docs/figures/wreck_sas.png`, `docs/figures/minefield_sas.png`, `docs
 | platform motion | sway and heave in 3 scenes (`wreck_sas`, `minefield_sas`, `rail_position_errors`); exact navigation elsewhere; no yaw or surge error [read] |
 | element errors, self-noise | as FLS (no YAML key, no option) [read] |
 | absorption | on [read] |
+
+Since `sonar-2djs` (after this review): receiver noise in all 22 SAS scenes, seabeds of 5000 per square metre in the
+MINSAS and `sas_auv` scenes (12,500 on `sas_uhf_mesh_shipwreck`, 3.0e+6 on the rail floor, 1500 on the buried-objects
+interface), and SAS figures scaled to the seabed mean; the ghosts are measured in `docs/tasks/SAS_IMAGE_QUALITY.md`
+section 7. The rows above are the state this review saw.
 
 ## 3. Long-range active (Flank)
 
@@ -279,7 +306,7 @@ scene above is unchanged. Still illustrative (ours), not measured sites: `docs/t
 | --- | --- | --- | --- |
 | 1 | Teach `python/gpusonar/viz/trace.py` the `refracted` tier (profile, bottom, curved rays) and `paths: own` (own rays, own provenance); redraw the 13 refracted pages, the 35 eigenray pages and the 47 pictures with old names | no (pictures only) | 1 to 2 days of code and tests; one GPU page job |
 | 2 | Put the site's wind on the 24 long-range `eigenray` paths (drop the "so that the record does not change" overrides) | yes: owner decision, before -> after on `flank_12km` first | config only; one gallery GPU run |
-| 3 | Give every SAS and FLS scene a noise floor (Wenz or a stated receiver noise) and fill shadows with it | yes | config; GPU rerun of the gallery and showcases |
+| 3 | Give every SAS and FLS scene a noise floor (Wenz or a stated receiver noise) and fill shadows with it (FLS done, `sonar-lhd7`, but for `point_grid_p4_2v`; SAS open) | yes | config; GPU rerun of the gallery and showcases |
 | 4 | Replace the sparse point seabeds with developed speckle (at least one scatterer per resolution cell, or `WorldTexture` K-clutter) in the survey, boulder, ripple, wreck and minefield scenes | yes | compute: about 0.4 M scatterers per small patch (`sas_minsas_speckle`), GPU |
 | 5 | Run the SAS and mesh FLS scenes with surface and bed multipath (`image_source`) instead of free field | yes | config; GPU; `sas_auv_multipath` already shows the cost (`docs/handoff/OUTPUTS.md` 1.4) |
 | 6 | A passive set: a bottom, minutes of data, several ships, directional shipping noise, and LOFARgram, DEMON and bearing-time pictures from the chain's own outputs | no (new opt-in scenes) | a few days: scenes, a figure tool, GPU time |

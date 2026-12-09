@@ -6,6 +6,8 @@
 # strakes, 90-degree SBR corner seams, and acoustic shadow silhouettes (`ours`).
 # Mesh quality (sonar-r6hk): lambda/8 chord sagitta (`max_sagitta_m`), diffuse layer from each `material`
 # (ours, unconfirmed; configs/materials/mesh_materials.yaml) at 2500 points per square metre.
+# Seabed (sonar-2djs): 12,500 scatterers per square metre (was 420), one per 1.0 cm x 0.8 cm resolution cell, about
+# 13.6 million points: a GPU scene. Two per cell (25,000, 27 million points) was judged too costly. Wenz receiver noise.
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 16 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: sas_uhf_mesh_shipwreck
@@ -23,7 +25,7 @@ platform:
     - {start: [2.6, 0.0, 24.0], heading_deg: 0.0, pings: 64}
 pings: {interval: 0.25}
 scene:
-  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 420.0, lambert_mu_db: -26.0}
+  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 12500.0, lambert_mu_db: -26.0}   # sonar-2djs: 1 per 0.8 cm^2 cell (was 420)
   - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 40.0], heading_deg: 2.5,
      length_m: 22.0, beam_m: 5.6, depth_m: 3.2, deckhouse: true, deckhouse_position: midship, cargo_hold: false, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
@@ -41,5 +43,10 @@ scene:
      edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
      sbr_bounces: 3, cast_shadow: true}
 synthesis: {beam_floor_db: -40.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
+# through the sonar's design source level and sensitivity (configs/sonars/sas_uhf_600k.yaml, ours, unconfirmed).
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}
 seed: 601
