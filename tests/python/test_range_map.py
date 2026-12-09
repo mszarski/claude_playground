@@ -111,6 +111,20 @@ def test_timing_the_strongest_family_instead_of_the_first(own_12km):
     assert abs(r_strong - 12000.0) < abs(C_REC * strong - 12000.0)
 
 
+def test_the_profile_s_own_error_widens_the_sigma(own_12km):
+    """`profile_sigma_m_s`: the profile's one-sigma error (a climatology's spread) adds r x sigma / c to the range sigma, in
+    quadrature with the depth spread; the range itself does not move. A wrong profile can be worse than none
+    (test_wrong_profile_sensitivity): this is how a chain says it does not trust its profile."""
+    r_flat = C_REC * own_12km[10.0]["first"]
+    plain = core.LiveRangeMapper(water_depth=100.0)
+    plain.prepare(_record(SUMMER), 10.0)
+    wide = core.LiveRangeMapper(water_depth=100.0, profile_sigma=10.0)
+    wide.prepare(_record(SUMMER), 10.0)
+    a, b = plain.map(r_flat), wide.map(r_flat)
+    assert a[0] == b[0] and a[3] == b[3] == "profile"
+    assert b[2] == pytest.approx(np.hypot(a[2], b[0] * 10.0 / C_REC))
+
+
 def test_no_profile_one_speed_and_flat_mode_are_not_mapped():
     """What keeps every chain without a varying profile as before, bit for bit: the mapper does not even build."""
     for rec in (_record(None), _record({"depth": [0.0, 100.0], "speed": [1500.0, 1500.0]}), _record({"depth": [5.0], "speed": [1500.0]})):
@@ -244,7 +258,7 @@ def test_both_engines_map_alike_and_the_map_moves_toward_the_truth(thermocline):
     for a, b in zip(got["python"], got["cpp"]):
         assert len(a["detections"]) == len(b["detections"]) > 0
         for x, y in zip(a["detections"], b["detections"]):
-            assert x["range_mapping"] == y["range_mapping"]
+            assert x["range_mapping"] == y["range_mapping"] and x["range_mapping_source"] == y["range_mapping_source"] == "record"
             for k in ("range_m", "range_flat_m", "range_mapping_sigma_m"):
                 if k in x or k in y:
                     assert x[k] == pytest.approx(y[k], abs=0.05), k
@@ -281,8 +295,9 @@ def test_an_old_record_file_without_a_profile_loads_and_maps_flat(thermocline, t
 def test_program_options_carry_the_section():
     from gpusonar import live
     assert not [k for k in live.program_options(_chain()) if k.startswith("range_mapping")]
-    flat = live.program_options(_chain(range_mapping={"mode": "flat", "target_depth_m": 4.0, "depth_interval_m": [2.0, 6.0]}))
+    flat = live.program_options(_chain(range_mapping={"mode": "flat", "target_depth_m": 4.0, "depth_interval_m": [2.0, 6.0], "profile_sigma_m_s": 3.0}))
     assert flat["range_mapping"] == "flat" and float(flat["range_mapping_target_depth_m"]) == 4.0
+    assert float(flat["range_mapping_profile_sigma_m_s"]) == 3.0
     with pytest.raises(ValueError, match="range_mapping.mode"):
         LiveChain(_chain(range_mapping={"mode": "on"}))
     with pytest.raises(ValueError, match="unknown key"):

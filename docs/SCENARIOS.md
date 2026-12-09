@@ -1032,6 +1032,11 @@ the constant-speed control. Waters (ILLUSTRATIVE, ours; no measured cast): `conf
 1481.7 m/s, the gradient of `winter_200m_sand_profile`: a surface duct). `tools/flank_12km_study.py` runs them first,
 with the `flank_env_*` sites, and reports them worst first before the control. Pages are not drawn yet.
 
+`flank_12km_summer_profile_unmeasured` (sonar-iiql) is the summer scene with `profile_known: false`: the same samples, a
+record without the profile, so the chain maps echo time to range with the record's one speed and the ship lies about 200 m
+too far; `flank_12km_summer_profile` carries the profile and the chain maps through it by default
+(`docs/tasks/PROFILE_RANGE.md`).
+
 ### Wind twins (sonar-h8wx)
 
 The long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override

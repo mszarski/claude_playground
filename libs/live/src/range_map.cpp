@@ -144,7 +144,7 @@ RangeMapper::RangeMapper(RangeMappingOptions options) : opt_(std::move(options))
   if (opt_.mode != "auto" && opt_.mode != "flat") throw std::invalid_argument("range_mapping: mode '" + opt_.mode + "' (auto or flat)");
   const bool interval_default = std::isnan(opt_.depth_lo) && std::isnan(opt_.depth_hi);
   if (!(std::isnan(opt_.target_depth) || opt_.target_depth >= 0.0) || !(interval_default || (opt_.depth_lo >= 0.0 && opt_.depth_hi >= opt_.depth_lo)) ||
-      !(opt_.step > 0.0) ||
+      !(opt_.step > 0.0) || !(opt_.profile_sigma >= 0.0) ||
       !(opt_.max_angle_deg > 0.0 && opt_.max_angle_deg < 90.0) || opt_.rays < 2 || opt_.max_bounces < 0 || !(opt_.depth_quantum > 0.0)) {
     throw std::invalid_argument("range_mapping: target_depth_m >= 0 (NaN: the array's), depth_interval_m [lo, hi] with 0 <= lo <= hi (NaN, NaN: the column)");
   }
@@ -194,7 +194,11 @@ RangeMapResult RangeMapper::map(double r_flat) const {
     out.range = r_flat;
     return out;
   }
-  return table_->map(r_flat);
+  RangeMapResult out = table_->map(r_flat);
+  if (out.status == RangeMapStatus::Profile && opt_.profile_sigma > 0.0) {
+    out.sigma = std::hypot(out.sigma, out.range * opt_.profile_sigma / table_->c_rec);   // the profile's own error, first order
+  }
+  return out;
 }
 
 }  // namespace sonar::live

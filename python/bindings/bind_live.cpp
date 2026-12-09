@@ -1641,7 +1641,7 @@ void bind_live(py::module_& m) {
       "range_map.hpp). `prepare(record, receive_depth, water_depth)` once a ping (True: mapped; the table cached), then\n"
       "`map(r_flat)` -> (range, correction, sigma, status) with status 'off', 'profile', 'flat_shadow' or 'flat_outside_table'.")
       .def(py::init([](const std::string& mode, double water_depth, double target_depth, double depth_lo, double depth_hi, double step,
-                       double max_angle_deg, std::int64_t rays, int max_bounces) {
+                       double max_angle_deg, std::int64_t rays, int max_bounces, double profile_sigma) {
              live::RangeMappingOptions o;
              o.mode = mode;
              o.water_depth = water_depth;
@@ -1652,11 +1652,12 @@ void bind_live(py::module_& m) {
              o.max_angle_deg = max_angle_deg;
              o.rays = rays;
              o.max_bounces = max_bounces;
+             o.profile_sigma = profile_sigma;
              return live::RangeMapper(o);
            }),
            py::arg("mode") = "auto", py::arg("water_depth") = kNaN, py::arg("target_depth") = kNaN, py::arg("depth_lo") = kNaN,
            py::arg("depth_hi") = kNaN, py::arg("step") = 10.0, py::arg("max_angle_deg") = 30.0, py::arg("rays") = 2001,
-           py::arg("max_bounces") = 400)
+           py::arg("max_bounces") = 400, py::arg("profile_sigma") = 0.0)
       .def(
           "prepare",
           [](live::RangeMapper& r, const PingRecord& record, double receive_depth, double water_depth) {
@@ -2193,6 +2194,7 @@ void bind_live(py::module_& m) {
         }
         get("range_mapping_water_depth_m", o.range_mapping.water_depth);
         get("range_mapping_target_depth_m", o.range_mapping.target_depth);
+        get("range_mapping_profile_sigma_m_s", o.range_mapping.profile_sigma);
         if (kw.contains("range_mapping_depth_interval_m")) {
           const auto q = kw["range_mapping_depth_interval_m"].cast<std::vector<double>>();
           if (q.size() != 2 || !(q[0] >= 0.0) || !(q[1] >= q[0])) throw py::value_error("range_mapping_depth_interval_m: [lo, hi] with 0 <= lo <= hi");

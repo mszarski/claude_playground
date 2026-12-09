@@ -48,4 +48,32 @@ falls back to one speed beyond the direct-ray shadow (8.85 km here), and simulat
 
 ## Numbers
 
-NUMBERS_PLACEHOLDER
+Table level (`tests/python/test_range_map.py`; the first arrival from the simulator's own tracer `sim/own_rays.py`, NumPy,
+independent of the chain's `RayFan`; flank_12km_summer_profile's water over the shelf's sand, the array at 10 m, the ship
+at 12 km; ours, measured 2026-12-09):
+
+| case | range error |
+| --- | --- |
+| the record's one speed (1522 m/s), flat | +203 m |
+| through the record's true profile (`auto`) | -0.6 m (sigma over the whole column 5.5 m) |
+| through the winter profile as recorded (1480-1481.7 m/s; a climatology 42 m/s off at the array) | **-131 m** |
+| through the winter profile anchored to the record's 1522 m/s at the array | +206 m (no better than flat) |
+| timing the strongest family instead of the first (ship at 4 m) | +0.33 m on top (0.216 ms later) |
+
+**A wrong profile can be worse than none.** The winter climatology recorded for summer water moves the ship 131 m short;
+anchored to the measured speed at the array it does nothing for a bottom-bounce field whose effective speed is set by
+the slow water below the thermocline. The chain says where the range came from (`range_mapping_source: record`) and how
+uncertain it is (`range_mapping_sigma_m`, the depth spread; with `profile_sigma_m_s` the profile's own error, r x sigma
+/ c, added in quadrature): a deployment whose profile is a climatology should state its spread there.
+
+On the test scene `flank_live_thermocline` (800 m, the target at the array's 60 m depth; imaging off) both engines map
+alike and the mapped range is nearer the truth than the one-speed range (`test_both_engines_map_alike_and_the_map_moves_toward_the_truth`).
+
+Scene level (before: `--range-mapping flat`, records without a profile and the chain at one speed; after: the default).
+BEFORE, from the L4/A10G study logs of 2026-12-08/09 (`tools/flank_12km_study.py`, one row, on-bearing range error at
+10 km unless said; GPU): illustrative summer profile +64 / +88 / +122 / +155 m at 4 / 6 / 8 / 10 km, ~+200 m at 12 km;
+WOA23 summer sites at 10 km: Boston +196 m, Denmark Strait +116 m, Iceland-Faroe +122 m, Levantine +89 m, Sydney shelf
++54 m; slope over silt +300 to +375 m. The winter (well-mixed) twins sit within 7 m. AFTER: owed by the GPU runs launched
+from `d57d733` and later heads (the job lines are in the package report); a reduced scene did not finish on one CPU core in
+30 minutes.
+

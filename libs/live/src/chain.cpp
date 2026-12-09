@@ -1859,7 +1859,7 @@ Report LiveChain::process(PingRecord& record) {
     }
     if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
       std::ostringstream ms;
-      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_flat_m\": " << h.range;
+      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << h.range;
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }

@@ -211,11 +211,21 @@ def class_scenario(rows: int, what: str, range_m: float, own_depth: float, bellh
     return cfg
 
 
+def _recorded(cfg: dict) -> dict:
+    """sonar-iiql: with --range-mapping flat the records carry no profile either (`profile_known: false`), as every record
+    before sonar-iiql: so `imaging_profile: scene` takes no cast from them and the run is the one before, end to end."""
+    if RANGE_MAPPING == "flat" and cfg.get("environment") is not None:
+        env = cfg["environment"]
+        cfg["environment"] = dict(env, profile_known=False) if isinstance(env, dict) else {"base": env, "profile_known": False}
+    return cfg
+
+
 def chain_for(rows: int, depth: float) -> dict:
     chain = load_yaml(ROOT / "configs" / "deploy" / f"{DEPLOY[rows]}.yaml")["chain"]
     chain.pop("sync", None)                                                  # these pings are at baseband with ideal clocks
     if chain.get("elevation"):
         chain["elevation"] = dict(chain["elevation"], water_depth=depth)             # None: no bottom, no depth bound for two rows
+    chain["range_mapping"] = {"mode": RANGE_MAPPING}                         # sonar-iiql: auto (the chain's default) or flat (before)
     return chain
 
 
@@ -228,6 +238,7 @@ def _span(d: dict) -> tuple:
     return lo, max(lo + ext, float(d["range_m"]))
 
 
+RANGE_MAPPING = "auto"     # --range-mapping (sonar-iiql): the chain's echo-time-to-range mapping; flat reproduces the runs before it
 BACKEND, SIM_BACKEND = "host", "host"      # --backend, --sim-backend (opt-in): the chain's and the simulator's; host as every committed run
 
 
@@ -241,7 +252,7 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     own to within 20 m: with many bounced arrivals merged into one detection its mean range lies behind the ship by a share of
     its extent. A track is the ship's within 30 m of the ship or of the ranges its detection covers on that ping."""
     t0 = time.time()
-    records = run_scenario(copy.deepcopy(cfg), backend=_sim_backend()).records
+    records = run_scenario(_recorded(copy.deepcopy(cfg)), backend=_sim_backend()).records
     t_sim = time.time() - t0
     ship = cfg["scene"][0]
     pos0 = np.asarray(ship["positions"] if "positions" in ship else [ship["origin"]], dtype=float)
@@ -354,6 +365,9 @@ def main(argv=None):
     ap.add_argument("--classes", action="store_true", help="only the target-class cases (ship at depth, submerged mover, cylinder): written under class_cases, the rest of the file kept")
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
+    ap.add_argument("--range-mapping", choices=("auto", "flat"), default="auto", help="sonar-iiql: the chain's echo time to range: auto (default: "
+                    "through the record's sound-speed profile when it carries one) or flat (the records carry no profile and the chain maps with the "
+                    "record's one speed: the runs before sonar-iiql)")
     ap.add_argument("--range", type=float, help="opt-in (sonar-h8wx): every case with the ship moved to this range (m), window and grid with it; for where an undetected case is detected (use with --out)")
     ap.add_argument("--group", choices=GROUPS, default="all", help="which cases (sonar-h8wx): all (default; real sites first, then the illustrative profiles, the "
                     "flank_env_* sites, the control and the image-source references), or one group alone")
@@ -376,8 +390,9 @@ def main(argv=None):
                 if not over:
                     cfg.pop("environment_overrides")
             return cfg
-    global BACKEND, SIM_BACKEND
+    global BACKEND, SIM_BACKEND, RANGE_MAPPING
     BACKEND, SIM_BACKEND = args.backend, args.sim_backend
+    RANGE_MAPPING = args.range_mapping
     out_path = Path(args.out) if args.out else ROOT / "docs" / "design" / "flank_12km.json"
     if args.classes:
         return class_cases(args, out_path)

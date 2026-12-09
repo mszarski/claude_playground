@@ -51,6 +51,9 @@ struct RangeMappingOptions {
   /// m: the interval whose spread is the reported range sigma; NaN: the whole water column, the surface to the bed (no
   /// bed: to the profile's deepest sample)
   double depth_lo = kNaN, depth_hi = kNaN;
+  /// m/s: the one-sigma error of the record's profile (a cast's or a climatology's: the record does not say which); its
+  /// share of the range sigma is r x sigma / c (ours, first order). 0 (default): none claimed, the sigma is the depth's only.
+  double profile_sigma = 0.0;
   double step = 10.0;          ///< m: the table's range grid (ours)
   double max_angle_deg = 30.0; ///< the fan's half width at the array (ours)
   std::int64_t rays = 2001;    ///< rays in the fan (ours)
@@ -59,7 +62,7 @@ struct RangeMappingOptions {
   static bool same(double a, double b) { return (a != a && b != b) || a == b; }
   bool operator==(const RangeMappingOptions& o) const {
     return mode == o.mode && same(water_depth, o.water_depth) &&
-           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && step == o.step &&
+           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && profile_sigma == o.profile_sigma && step == o.step &&
            max_angle_deg == o.max_angle_deg && rays == o.rays && max_bounces == o.max_bounces && depth_quantum == o.depth_quantum;
   }
 };

@@ -164,11 +164,12 @@ DEFAULTS = {
     # of more than one speed: the first arrival's two-way time against horizontal range at the nominal target depth
     # target_depth_m (None: the array's own, the plane D-353's imaging takes), from the array's depth, with a bed
     # (water_depth_m; None: elevation.water_depth, the record's, coverage.water_depth_m), and the spread over
-    # depth_interval_m ([lo, hi] m; None: the surface to the bed) reported as range_mapping_sigma_m; a record without a
+    # depth_interval_m ([lo, hi] m; None: the surface to the bed) reported as range_mapping_sigma_m, with profile_sigma_m_s (the
+    # profile's own one-sigma error, m/s; 0: none claimed) adding r x sigma / c in quadrature; a record without a
     # profile, or one of one speed, keeps the record's one speed bit for bit. "flat": always the one speed (the chain before
     # sonar-iiql). libs/live range_map.hpp (RangeMappingOptions, the one class both engines map with) is the same; the method
     # and its limits are docs/tasks/PROFILE_RANGE.md.
-    "range_mapping": {"mode": "auto", "water_depth_m": None, "target_depth_m": None, "depth_interval_m": None},
+    "range_mapping": {"mode": "auto", "water_depth_m": None, "target_depth_m": None, "depth_interval_m": None, "profile_sigma_m_s": 0.0},
     "dead_channels": [],                       # channel rows (after synchronisation) left out of every stage
     "classify": {"min_speed": 1.0, "static_speed": 1.0, "max_fit_rms": None,
                  # Opt-in: through the measured positions at most one point the per-axis deleted-residual test finds an
@@ -920,6 +921,8 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
             o["range_mapping_water_depth_m"] = float(rm["water_depth_m"])
         if rm["target_depth_m"] is not None:
             o["range_mapping_target_depth_m"] = float(rm["target_depth_m"])
+        if float(rm["profile_sigma_m_s"]) != 0.0:
+            o["range_mapping_profile_sigma_m_s"] = float(rm["profile_sigma_m_s"])
         if rm["depth_interval_m"] is not None:
             o["range_mapping_depth_interval_m"] = [float(v) for v in rm["depth_interval_m"]]
     if decimate_options(cfg.get("decimate")) is not None:
@@ -1739,6 +1742,9 @@ def range_mapping_options(cfg: dict) -> dict:
     if di is not None and not (isinstance(di, (list, tuple)) and len(di) == 2 and all(v is not None and np.isfinite(float(v)) for v in di)
                                and 0.0 <= float(di[0]) <= float(di[1])):
         raise ValueError(f"chain.range_mapping.depth_interval_m: {di!r} ([lo, hi] metres, 0 <= lo <= hi; None: the surface to the bed)")
+    ps = rm["profile_sigma_m_s"]
+    if ps is None or not (np.isfinite(float(ps)) and float(ps) >= 0.0):
+        raise ValueError(f"chain.range_mapping.profile_sigma_m_s: {ps!r} (m/s, 0 or more)")
     return rm
 
 
@@ -1831,7 +1837,7 @@ class LiveChain:
             di = rm_cfg["depth_interval_m"] or (nan, nan)
             self._range_map = core.LiveRangeMapper(rm_cfg["mode"], nan if rm_cfg["water_depth_m"] is None else float(rm_cfg["water_depth_m"]),
                                                    nan if rm_cfg["target_depth_m"] is None else float(rm_cfg["target_depth_m"]),
-                                                   float(di[0]), float(di[1]))
+                                                   float(di[0]), float(di[1]), profile_sigma=float(rm_cfg["profile_sigma_m_s"]))
         self.tracker = None                    # built at the first ping, once its sigmas are known (Python engine)
         self._multipath = None                 # hook: depth from multipath timing, Python engine (the C++ engine runs it itself)
         if self.cfg.get("multipath_depth") is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
@@ -3008,7 +3014,7 @@ class LiveChain:
             rm = None
             if rm_on and not (self._imaging is not None and self._sample_range(rm_ref, h.range, h.bearing) != h.range):
                 rm = self._range_map.map(float(h.range))           # (range, correction, sigma, status)
-                rm_extra[i] = {"range_mapping": rm[3], "range_flat_m": float(h.range),
+                rm_extra[i] = {"range_mapping": rm[3], "range_mapping_source": "record", "range_flat_m": float(h.range),
                                **({"range_mapping_sigma_m": rm[2]} if rm[3] == "profile" else {})}
             rm_mapped = rm is not None and rm[3] == "profile"
             h_base = rm[0] if rm_mapped else h.range
