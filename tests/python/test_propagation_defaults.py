@@ -128,3 +128,73 @@ def test_arrivals_kept_follow_the_energy_criterion():
     with pytest.warns(RuntimeWarning, match="cut at the cap of 6 per point"):
         rays = capped.eigenrays(SRC, PTS)
     assert rays.valid.sum(axis=1).tolist() == [6, 6, 6] and capped.truncation["dropped_energy"] == pytest.approx(np.sum(amps[6:] ** 2) / np.sum(amps ** 2))
+
+
+def test_the_arrival_cap_default_is_128_on_every_eigenray_provider():
+    """The owner raised the arrival cap from 64 to 128 (2026-12-09, sonar-emsw): one constant, the default of the
+    Bellhop provider, our own tracer on both engines (the cap is applied in the shared Python lookup) and Bellhop3D."""
+    import inspect
+    from gpusonar.sim import bellhop, bellhop3d
+    from gpusonar.sim.own_rays import make_eigenray_provider
+    assert bellhop.DEFAULT_MAX_ARRIVALS_CAP == 128
+    assert inspect.signature(BellhopProvider.__init__).parameters["max_arrivals_cap"].default == 128
+    assert inspect.signature(bellhop3d.Bellhop3DProvider.__init__).parameters["max_arrivals_cap"].default == 128
+    ocean = OceanEnvironment(depth=100.0, bottom_speed=1650.0, bottom_density=1.9, bottom_attenuation=0.8)
+    for engine in ("numpy", "cpp"):
+        assert make_eigenray_provider(ocean, {"frequency": 5000.0, "max_range": 3200.0}, engine=engine).max_arrivals_cap == 128
+        assert make_eigenray_provider(ocean, {"frequency": 5000.0, "max_range": 3200.0, "max_arrivals_cap": 64},
+                                      engine=engine).max_arrivals_cap == 64       # a stated cap keeps its value
+
+
+@pytest.mark.parametrize("engine", ["numpy", "cpp"])
+def test_more_than_64_significant_arrivals_are_kept_under_the_default_cap(engine):
+    """100 arrivals 0.15 dB apart all lie within 20 dB of the strongest: the default cap (128) keeps them all, silently;
+    under the cap of 64 before sonar-emsw they were cut with a warning. Same on both engines' providers."""
+    from gpusonar.sim.own_rays import make_eigenray_provider
+    ocean = OceanEnvironment(depth=100.0, bottom_speed=1650.0, bottom_density=1.9, bottom_attenuation=0.8)
+    amps = 1e-3 * 10.0 ** (-np.arange(100) * 0.15 / 20.0)
+    prov = _fake(make_eigenray_provider(ocean, {"frequency": 5000.0, "max_range": 3200.0, "range_step": 100.0, "depth_step": 10.0},
+                                        engine=engine), amps)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rays = prov.eigenrays(SRC, PTS)
+    assert prov.arrivals_used == 100 and rays.valid.sum(axis=1).tolist() == [100, 100, 100] and prov.truncation is None
+    old = _fake(make_eigenray_provider(ocean, {"frequency": 5000.0, "max_range": 3200.0, "range_step": 100.0, "depth_step": 10.0,
+                                              "max_arrivals_cap": 64}, engine=engine), amps)
+    with pytest.warns(RuntimeWarning, match="cut at the cap of 64 per point"):
+        assert old.eigenrays(SRC, PTS).valid.sum(axis=1).tolist() == [64, 64, 64]
+
+
+def _gravel_target_rays(engine, cap=None):
+    """flank_env_gravel_30m's eigenray provider (our tracer) from the array to its ship (hard bottom, 30 m: far more than
+    64 arrivals within 20 dB at 12 km)."""
+    from gpusonar import acoustics, environment as site
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim.propagation import make_provider
+    from gpusonar.sonar import SonarModel
+    cfg = acoustics.resolve_sea_state(load_scenario_config("flank_env_gravel_30m", expand=False))
+    env = site.resolve(cfg.get("environment"), strict=True)
+    cfg = site.apply_to_scenario(cfg, env, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides")))
+    opts = dict(cfg["propagation"], **({} if cap is None else {"max_arrivals_cap": cap}))
+    prov = make_provider("eigenray", env["sound_speed"], opts, engine=engine)
+    ship = np.array([p for item in cfg["scene"] for p in item.get("positions", [])], dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return prov, prov.eigenrays(np.asarray(cfg["platform"]["position"], dtype=float), ship)
+
+
+def test_a_hard_shallow_bottom_keeps_more_than_64_arrivals_on_both_engines():
+    """On a shipped scene with more than 64 significant arrivals at the target the default now keeps them (sonar-emsw),
+    and the two engines' tracers agree on what is kept."""
+    out = {}
+    for engine in ("cpp", "numpy"):
+        prov, rays = _gravel_target_rays(engine)
+        assert prov.max_arrivals_cap == 128 and prov.arrivals_used > 64
+        out[engine] = (prov.arrivals_used, rays)
+    (ka, a), (kb, b) = out["cpp"], out["numpy"]
+    assert ka == kb and np.array_equal(a.valid, b.valid)
+    ea, eb = (np.sum(np.abs(r.amplitude) ** 2, axis=1) for r in (a, b))
+    assert np.allclose(ea, eb, rtol=1e-6)
+    _, old = _gravel_target_rays("cpp", cap=64)
+    gain_db = 10.0 * np.log10(ea / np.sum(np.abs(old.amplitude) ** 2, axis=1))
+    assert np.all(gain_db > 0.0)                         # more of the target's arrival energy is kept than at the cap of 64

@@ -43,6 +43,12 @@ from . import engine as _engine
 from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
 
+# The most arrivals kept per field point when `max_arrivals` is not stated (D-105's energy rule: those within
+# `arrival_floor_db` of the strongest, up to this cap). 64 from D-105; 128 since the owner's decision of 2026-12-09
+# (sonar-emsw). One constant for every eigenray provider: BellhopProvider (`paths: bellhop`), OwnRaysProvider
+# (`paths: own`, both engines: the cap is applied here, in Python, after either engine's tracer) and Bellhop3DProvider.
+DEFAULT_MAX_ARRIVALS_CAP = 128
+
 
 class BellhopError(RuntimeError):
     pass
@@ -790,7 +796,7 @@ class BellhopProvider(EigenrayProvider):
     def __init__(self, env: OceanEnvironment, frequency: float, max_range: float,
                  range_step: float | None = None, depth_step: float | None = None,
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
-                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
+                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = DEFAULT_MAX_ARRIVALS_CAP,
                  reflection_phase: str = "exp_plus_iwt", *, front=None, internal_waves=None,
                  azimuth_step_deg: float = 10.0, ocean_3d=None, bathymetry=None, bathymetry_step: float = 50.0):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival

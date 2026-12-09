@@ -38,6 +38,7 @@ import numpy as np
 
 from . import engine as _engine
 from .propagation import EigenrayProvider
+from .bellhop import DEFAULT_MAX_ARRIVALS_CAP
 
 
 class Bellhop3DError(RuntimeError):
@@ -462,7 +463,7 @@ class Bellhop3DProvider(EigenrayProvider):
                  depth_step: float | None = None, bearing_step: float = 0.5, min_range: float = 1.0,
                  n_alpha: int = 241, angles=(-30.0, 30.0), n_beta: int = 361, azimuth_span: float = 120.0,
                  grid_step: float = 12.5, max_arrivals: int | None = None, arrival_floor_db: float = 20.0,
-                 max_arrivals_cap: int = 64, wind_speed: float = 0.0, max_file_mb: float = 300.0,
+                 max_arrivals_cap: int = DEFAULT_MAX_ARRIVALS_CAP, wind_speed: float = 0.0, max_file_mb: float = 300.0,
                  track_tolerance: float = 1.0, timeout: float = 3600.0,
                  reflection_phase: str = "exp_plus_iwt", tl_run_type: str = "I"):
         from .bathymetry import make_bathymetry, Bathymetry

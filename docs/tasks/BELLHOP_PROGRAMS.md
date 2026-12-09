@@ -23,7 +23,7 @@ arguments; `compare` and the scene tests run the program as the simulator does.
 1. **Results move by several dB, both ways, and one target appears.** As the simulator runs them (all cores but one),
    both programs write the two steps of a pair as two arrivals where Fortran writes one (their `src/mode/arr.hpp`:
    arrivals are merged only on one thread; opened). The simulator's arrival selection (the strongest within
-   `arrival_floor_db` = 20 dB, at most `max_arrivals_cap` = 64 a point, `sim/bellhop.py`) and its reverberation (incoherent
+   `arrival_floor_db` = 20 dB, at most `max_arrivals_cap` = 64 a point at the time, 128 since sonar-emsw, `sim/bellhop.py`) and its reverberation (incoherent
    `|A|^2` sums, `sim/reverb.py`) then see different arrivals. Through the deployment chain, same seeds, 4 pings, simulator
    and chain on an A10G (job `6b120ff29a452457e1866d43`), against Fortran, worst first:
 
