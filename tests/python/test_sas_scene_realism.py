@@ -195,7 +195,7 @@ def test_sas_self_noise_false_is_todays_record():
 
 @pytest.mark.parametrize("name", ["sas_minsas_survey", "sas_uhf_mesh_shipwreck", "wreck_sas", "stripmap_points", "rail_objects"])
 def test_sas_self_noise_has_its_level(name):
-    """N0 = 10^((L + S) / 10), L the Mellen (1952) p. 480 self-noise level at the centre frequency (F 3 dB, eta 10 %),
+    """N0 = 10^((L + S) / 10), L the sonar file's self-noise level at the centre frequency (the flat 36 dB since 2026-12-09),
     S the sensitivity with gain (calibrated) or 20 log10(A / sqrt 2) - reference_source_level_db (uncalibrated):
     baseband E|x|^2 = 2 N0 fs, real E x^2 = N0 fs / 2, within 4 % (the FLS test's pattern, tests/python/test_fls_receiver_noise.py)."""
     from gpusonar.sim import noise
@@ -205,7 +205,9 @@ def test_sas_self_noise_has_its_level(name):
     sens = (float(r["sensitivity_db"]) + float(r.get("gain_db", 0.0)) if r.get("sensitivity_db") is not None
             else 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(fig["reference_source_level_db"]))
     level = float(noise.self_noise_level_db({k: v for k, v in fig.items() if k != "reference_source_level_db"}, sonar.center_frequency))
-    assert level - float(noise.thermal_noise_db(sonar.center_frequency, 283.0)) == pytest.approx(12.78, abs=0.01)   # 10 log10(F / eta - 1), F/eta = 19.95
+    # Re-pinned (sonar-lhd7, owner's decision 2026-12-09): the sonar files' self-noise is the flat 36 dB re 1 uPa^2/Hz input
+    # noise density (Butler 2018's 20 nV/sqrt(Hz) over -190 dB; ours), no longer 12.78 dB over the thermal floor (F/eta 19.95).
+    assert level == pytest.approx(36.0, abs=1e-9)
     n0 = 10.0 ** ((level + sens) / 10.0)
     fs = sonar.sample_rate
     want = 2.0 * n0 * fs if np.iscomplexobj(quiet) else n0 * fs / 2.0

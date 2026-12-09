@@ -43,7 +43,8 @@ LEFT_SILENT = {"point_grid_p4_2v"}          # targets lost with the pool's noise
 # (+ _line: the anchored boat's track speed 1.34 m/s against a 1.2 limit), fls_170k_traffic (the closing boat at 400 m
 # not classified on one of three seeds, test_fls_170k_false_movers_stay_rare_over_seeds), fls_330k_3d_avoidance (a
 # 13.0 dB detection on a far sidelobe of the 76.5 dB target in the 1-row sub-aperture, test_fls3d.py).
-NO_SELF_NOISE = {"fls_120k_cluttered_seabed", "fls_120k_cluttered_seabed_line", "fls_170k_traffic", "fls_330k_3d_avoidance"}   # the twins inherit their base's receiver by `base:` (sonar-umqd)
+NO_SELF_NOISE = {"fls_120k_cluttered_seabed", "fls_120k_cluttered_seabed_line", "fls_170k_traffic", "fls_170k_traffic_realenv",
+                 "fls_330k_3d_avoidance"}   # the twins inherit their base's receiver by `base:` (sonar-umqd)
 
 
 @pytest.fixture(scope="module")
