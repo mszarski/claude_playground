@@ -62,6 +62,10 @@ class EigenraySet:
     # [S, K] m/s, or None: rate of change of the ray's path length from a moving boundary
     # (sim/timespread.py, `doppler`). The ray is then shifted in frequency by -f rate / c.
     range_rate: np.ndarray | None = None
+    # m/s, or None: the sound speed AT THE SOURCE, the speed of Snell's invariant cos(launch) / c_source. Set where it
+    # differs from `sound_speed` (the speed the kernel turns apparent distances into time with, sonar-iiql), so that a
+    # wrapper that refracts the launch angle to a boundary (sim/timespread.py) uses the source's own speed (sonar-nye6).
+    source_sound_speed: float | None = None
 
     @property
     def n_rays(self) -> int:

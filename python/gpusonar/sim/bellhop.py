@@ -1244,7 +1244,7 @@ class BellhopProvider(EigenrayProvider):
                     delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
                     launch=np.zeros((0, k0, 3)), arrival=np.zeros((0, k0, 3)),
                     n_surface=np.zeros((0, k0), dtype=int), n_bottom=np.zeros((0, k0), dtype=int),
-                    valid=np.zeros((0, k0), dtype=bool), sound_speed=_kernel_speed(self, c_src),
+                    valid=np.zeros((0, k0), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
                 )
             horiz = points[:, :2] - source[:2]
             psi = np.arctan2(horiz[:, 1], horiz[:, 0])
@@ -1276,7 +1276,7 @@ class BellhopProvider(EigenrayProvider):
                 delay=np.zeros((s, k_max)), amplitude=np.zeros((s, k_max), dtype=complex),
                 launch=np.zeros((s, k_max, 3)), arrival=np.zeros((s, k_max, 3)),
                 n_surface=np.zeros((s, k_max), dtype=int), n_bottom=np.zeros((s, k_max), dtype=int),
-                valid=np.zeros((s, k_max), dtype=bool), sound_speed=_kernel_speed(self, c_src),
+                valid=np.zeros((s, k_max), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
             )
             for idx, es_b in sector_sets:
                 kb = es_b.delay.shape[1]
@@ -1330,7 +1330,7 @@ class BellhopProvider(EigenrayProvider):
             delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
             launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
             n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-            valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src))
+            valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (s, 1)), where=rng[:, None] > 0)
         if s > 0:
             if self.env.ssp_range is None:
