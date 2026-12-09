@@ -583,3 +583,22 @@ bit). No refracted scene shipped before wave 10 has `bathymetry`, so none moves.
 | slope 1e-6 and 1e-8 | flat tier; the change linear in the slope | 2e-7 s at 1e-6; 1.02 % of it at 1e-8 | 1.1e-7 s |
 | point moved 2e-6 m through a bed vertex | itself (a straight move changes a delay by at most 1.34e-9 s) | delay 1.4e-9 s, amplitude 1e-5 rel. | 1.32e-9 s, 1.3e-7 |
 | NumPy against C++ trace (20000 rays, plane and ridge) | each other | x 1e-9 m, t 1e-13 s, sine 1e-8 | 5.4e-11 m, 3.6e-14 s, 1.6e-9 |
+
+### Before -> after on the twins, and cost (one ping, C++ engine, one core of the shared machine, 2026-12-09)
+
+"Before" is the same scene with the tier's bed made level (the provider's `bathymetry` dropped; the bistatic
+reverberation still lies on the relief, as the twins had it). Record change: total power, and the rms of the
+difference over the rms of before.
+
+| scene | s/ping before -> after | power | rms of the difference |
+|---|---|---|---|
+| `sas_auv_multipath_realenv` (1 degree cross-track plane) | 7.2 -> 11.0 | +0.018 dB | 78.7 % (every seabed scatterer's bed-bounce path moves) |
+| `fls_120k_thermocline_terrace` (new) | 151.3 -> 176.8 | +0.017 dB | 7.6 % (the spheres alone: above 10 %, the test) |
+| `fls_120k_transit_realenv` (4 m ridge) | 222.4 -> 259.4 | +0.005 dB | 2.1 % |
+| `fls_170k_traffic_realenv` (1 % plane) | 316.1 -> 307.3 (load) | +0.002 dB | 1.05 % |
+| `sas_auv_mesh_multipath_realenv` | no relief: unchanged | | |
+
+Without bathymetry the code path is the flat tier's (`fls_120k_thermocline`: 3.6 s a ping here, 4.1 s on the base
+build under heavier load; its tests pass unchanged). The FLS twins' ping time is the bistatic reverberation over relief
+(262 000 cells a call), as before; the bed adds one trace per cell path (+17 % on the transit twin), and the bed-bounce
+paths to the targets and seabed scatterers about 20 traces each (+53 % on the SAS twin).
