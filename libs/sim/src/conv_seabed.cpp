@@ -13,6 +13,7 @@
 
 #include "pocketfft_hdronly.h"
 #include "sonar/core/parallel.hpp"
+#include "sonar/sim/mesh_targets.hpp"
 
 namespace sonar::sim {
 
@@ -79,6 +80,53 @@ void conv_seabed_floor_mask(const ConvBed& bed, const ConvPingInput& in, std::ui
       keep[i] = 1;
     }
   });
+}
+
+void conv_seabed_mesh_hidden(const ConvBed& bed, ConvPingInput& in) {
+  if (in.meshes.empty()) return;
+  const std::int64_t P = bed.size();
+  if (in.mesh_spheres.size() != 4 * in.meshes.size()) throw std::invalid_argument("conv_seabed: mesh_spheres [meshes, 4]");
+  if (in.hidden.empty()) in.hidden.assign(static_cast<std::size_t>(P), 0);
+  std::vector<const MeshBvh*> meshes;
+  meshes.swap(in.meshes);
+  std::vector<std::uint8_t> keep(static_cast<std::size_t>(P));
+  conv_seabed_floor_mask(bed, in, keep.data());          // with the caller's mask: hidden points are not tested again
+  std::vector<std::int64_t> idx;
+  for (std::int64_t i = 0; i < P; ++i) {
+    if (keep[static_cast<std::size_t>(i)]) idx.push_back(i);
+  }
+  const auto K = static_cast<std::int64_t>(idx.size());
+  const double* pos = bed.positions.data();
+  const ConvScalars& s = in.s;
+  for (std::size_t mi = 0; mi < meshes.size(); ++mi) {
+    const double* sp = in.mesh_spheres.data() + 4 * mi;
+    for (const double* sensor : {s.tx_position, s.rx_reference}) {
+      // The cone of the bounding sphere seen from the sensor (fast_seabed.py `_visible`).
+      Occluder sphere;
+      sphere.kind = OccluderKind::Sphere;
+      for (int x = 0; x < 4; ++x) sphere.v[x] = sp[x];
+      const ConvCone k = conv_cone(sphere, sensor);
+      const Vec3d origin{sensor[0], sensor[1], sensor[2]};
+      constexpr std::int64_t kBlock = 4096;
+      parallel_for_host((K + kBlock - 1) / kBlock, [&](std::int64_t blk) {
+        const std::int64_t k1 = std::min(K, (blk + 1) * kBlock);
+        for (std::int64_t kk = blk * kBlock; kk < k1; ++kk) {
+          const std::int64_t i = idx[static_cast<std::size_t>(kk)];
+          if (in.hidden[static_cast<std::size_t>(i)]) continue;
+          const double* q = pos + 3 * i;
+          if (!k.test_all) {
+            const double d[3] = {q[0] - sensor[0], q[1] - sensor[1], q[2] - sensor[2]};
+            const double r = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            const double dot = d[0] * k.to_c[0] + d[1] * k.to_c[1] + d[2] * k.to_c[2];
+            if (!(dot >= k.cos_cone * k.dist * r && r >= k.dist - k.rad * 1.001)) continue;
+          }
+          if (meshes[mi]->occluded_one(origin, Vec3d{q[0], q[1], q[2]}, 1e-5, s.t_end)) {
+            in.hidden[static_cast<std::size_t>(i)] = 1;
+          }
+        }
+      });
+    }
+  }
 }
 
 void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vector<std::int64_t>& kept,
@@ -170,12 +218,12 @@ void conv_seabed_cull_prep(const ConvBed& bed, const ConvPingInput& in, std::vec
 
 void conv_seabed_templates_host(const ConvScalars& s, double kappa_bin, std::complex<double>* P) {
   const std::int64_t n_fft = s.n_fft;
-  const int K = s.n_knots;
+  const int K = conv_trains(s);
   std::fill(P, P + K * n_fft, Cd(0.0, 0.0));
   const std::int64_t margin = conv_template_margin(s, kappa_bin);
   const auto j_hi = static_cast<std::int64_t>(std::floor(s.duration * s.fu)) + margin;
   for (std::int64_t j = -margin; j <= j_hi; ++j) {
-    double v[2 * kConvMaxKnots];
+    double v[2 * kConvMaxTrains];
     conv_template_value(s, kappa_bin, j, v);
     const std::int64_t at = ((j % n_fft) + n_fft) % n_fft;
     for (int k = 0; k < K; ++k) P[k * n_fft + at] = Cd(v[2 * k], v[2 * k + 1]);
@@ -204,7 +252,7 @@ void conv_seabed_finish_row(const ConvScalars& s, std::int64_t m, std::complex<d
 void conv_seabed_add_bin_host(const ConvScalars& s, std::int64_t M, const std::complex<float>* trains,
                               const std::complex<double>* P, std::complex<double>* spec) {
   const std::int64_t n_fft = s.n_fft;
-  const int K = s.n_knots;
+  const int K = conv_trains(s);
   const pocketfft::shape_t shape{static_cast<std::size_t>(n_fft)};
   const pocketfft::stride_t stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
   parallel_for_host(M, [&](std::int64_t m) {
@@ -245,7 +293,7 @@ void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* o
   const auto NB = static_cast<std::int64_t>(bin_value.size());
   const std::int64_t n_fft = s.n_fft;
   // The bins' pulse spectra (OpenMP over bins).
-  const int K = s.n_knots;
+  const int K = conv_trains(s);
   std::vector<Cd> tpl(static_cast<std::size_t>(K * NB * n_fft));
   parallel_for_host(NB, [&](std::int64_t b) {
     conv_seabed_templates_host(s, static_cast<double>(bin_value[static_cast<std::size_t>(b)]) * s.kappa_width,
@@ -265,7 +313,7 @@ void conv_seabed_ping_host(const ConvBed& bed, const ConvPingInput& in, float* o
       std::fill(h.begin(), h.end(), Cd(0.0, 0.0));
       const double k_b = static_cast<double>(bin_value[static_cast<std::size_t>(b)]) * s.kappa_width;
       for (std::int64_t o = bin_start[static_cast<std::size_t>(b)]; o < bin_start[static_cast<std::size_t>(b + 1)]; ++o) {
-        double w[2 * kConvMaxKnots], L[4];
+        double w[2 * kConvMaxTrains], L[4];
         std::int64_t first = 0;
         if (!conv_pair(s, pos + 3 * kept[static_cast<std::size_t>(o)], prep[static_cast<std::size_t>(o)], k_b, e, pat, w,
                        &first, L)) {
@@ -369,7 +417,9 @@ void conv_seabed_float_setup(const ConvBed& bed, const ConvPingInput& in, const 
 
 void conv_seabed_ping_float_host(const ConvBed& bed, const ConvPingInput& in, float* out_real,
                                  std::complex<float>* out_complex, ConvStats* stats) {
-  const ConvScalars& s = in.s;
+  // The Metal arithmetic (conv_seabed_float.hpp) has the sonar-43ov ramp: n_knots trains.
+  ConvScalars s = in.s;
+  s.ramp_order = 0;
   const std::int64_t M = in.n_elements();
   const std::int64_t n_fft = s.n_fft;
   std::vector<std::int64_t> kept, bins;

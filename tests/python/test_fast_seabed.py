@@ -65,7 +65,23 @@ def test_the_record_agrees_with_the_point_kernel_on_a_sparse_bed():
         energy = np.sum(np.abs(a[k]) ** 2)
         assert energy > 0
         err_db = 10.0 * np.log10(np.sum(np.abs(a[k] - b[k]) ** 2) / energy)
-        assert err_db < -50.0, err_db       # measured -59.4 and -59.0 dB (sonar-43ov)
+        assert err_db < -50.0, err_db       # measured -59.4 and -59.0 dB (sonar-43ov); with the sonar-lnnh ramp see below
+
+
+@pytest.mark.parametrize("x_range,bound", [([0.0, 4.0], -60.0), ([4.0, 8.0], -55.0), ([8.0, 13.0], -55.0)])
+def test_the_record_agrees_with_the_point_kernel_off_the_main_lobe_while_moving(x_range, bound):
+    # sonar-lnnh: the ping at x = -5 m, the patch 5 to 18 m ahead of broadside at 50 m (outside the 3.5 degree transmit
+    # main lobe, in the patterns' sidelobes), the platform at its 2.176 m/s. With two band knots and the first-order
+    # remainder ramp on the constant term only (sonar-43ov) this was -24.9, -22.7 and -19.3 dB; with four knots -36.9 dB
+    # at worst. Measured now (4 knots, second-order ramp on the whole amplitude polynomial): -67.3, -60.9, -58.5 dB.
+    cfg = _cfg(50.0, pings=1)
+    cfg["platform"]["legs"] = [{"start": [-5.0, 0.0, 28.0], "heading_deg": 0.0, "pings": 1}]
+    cfg["scene"][0]["x_range"] = list(x_range)
+    cfg["synthesis"] = {"beam_floor_db": -40.0}
+    a, b = _records(cfg, "points")[0], _records(cfg, "convolution")[0]
+    err_db = 10.0 * np.log10(np.sum(np.abs(a - b) ** 2) / np.sum(np.abs(a) ** 2))
+    print(f"off the main lobe {x_range}: {err_db:.1f} dB")
+    assert err_db < bound, err_db
 
 
 def test_the_fine_grid_interpolation_is_exact_to_the_stated_floor():
@@ -105,6 +121,7 @@ def test_a_shadowed_bed_returns_nothing():
 def test_the_beam_floor_culls_the_same_points_as_the_point_bed():
     cfg = _cfg(20.0, pings=1)
     cfg["scene"][0]["x_range"] = [-40.0, 40.0]
+    cfg["scene"][0]["synthesis"] = "points"      # the point bed, named (the SAS default is convolution since sonar-lnnh)
     calls = []
     orig = simulator.core.synthesize_into
 
@@ -158,3 +175,54 @@ def test_the_cone_prefiltered_shadow_test_is_the_scene_s_own():
         want = scene.visible(sensor, pts)
         assert (~want).sum() > 100
         assert np.array_equal(fast_seabed._visible(scene, sensor, pts), want)
+
+
+# --- the SAS default (the owner, 2026-12-09: "make the fast seabed the default for sas"; sonar-lnnh) --------------
+
+def _resolved(name, mutate=None):
+    from gpusonar.sim import propagation
+    from gpusonar.sonar import SonarModel
+    cfg = copy.deepcopy(load_scenario_config(name, None, expand=False))
+    if mutate:
+        mutate(cfg)
+    sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+    provider = propagation.make_provider(cfg.get("fidelity", "free_field"), 1500.0)
+    return fast_seabed.resolve_defaults(cfg["scene"], cfg, sonar, provider)
+
+
+def test_a_sas_scenario_s_seabed_takes_the_convolution_bed_by_default(caplog):
+    with caplog.at_level("WARNING", logger="gpusonar.sim.fast_seabed"):
+        items = _resolved("sas_minsas_survey")
+    assert items[0]["type"] == "seafloor" and items[0]["synthesis"] == "convolution"
+    assert not caplog.records
+
+
+def test_an_unsupported_sas_scenario_falls_back_to_the_point_bed_with_one_log_line(caplog):
+    with caplog.at_level("WARNING", logger="gpusonar.sim.fast_seabed"):
+        items = _resolved("sas_auv_multipath")
+    beds = [it for it in items if it.get("type") == "seafloor"]
+    assert beds and all(it["synthesis"] == "points" for it in beds)
+    assert len(caplog.records) == len(beds) and "image_source" in caplog.records[0].getMessage()
+    with caplog.at_level("WARNING", logger="gpusonar.sim.fast_seabed"):
+        caplog.clear()
+        items = _resolved("sas_minsas_speckle", lambda c: c["scene"][0].update(velocity=[0.1, 0.0, 0.0]))
+    assert items[0]["synthesis"] == "points" and "moving bed" in caplog.records[0].getMessage()
+
+
+def test_an_explicit_choice_is_kept_and_other_modes_are_unchanged(caplog):
+    items = _resolved("sas_minsas_survey", lambda c: c["scene"][0].update(synthesis="points"))
+    assert items[0]["synthesis"] == "points"
+    with caplog.at_level("WARNING", logger="gpusonar.sim.fast_seabed"):
+        for name in ("seafloor_objects_fls", "fls_120k_mesh_shipwreck"):
+            items = _resolved(name)
+            assert all("synthesis" not in it for it in items if it.get("type") == "seafloor")
+    assert not caplog.records
+    # An explicit convolution bed where the scenario cannot take it still refuses by name (at its first ping).
+    cfg = copy.deepcopy(load_scenario_config("sas_auv_multipath", None, expand=False))
+    for it in cfg["scene"]:
+        if it.get("type") == "seafloor":
+            it["synthesis"] = "convolution"
+            it["density"] = 1.0
+    cfg.setdefault("pings", {})["count"] = 1
+    with pytest.raises(ValueError, match="free_field"):
+        simulator.run_scenario(cfg)

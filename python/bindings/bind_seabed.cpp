@@ -19,6 +19,7 @@
 #include "sonar/core/parallel.hpp"
 #include "sonar/core/platform.hpp"
 #include "sonar/sim/conv_seabed.hpp"
+#include "sonar/sim/mesh_targets.hpp"
 
 namespace py = pybind11;
 using sonar::Backend;
@@ -98,6 +99,9 @@ sonar::sim::ConvPingInput make_input(const ConvSeabedPy& self, const py::dict& s
       throw std::invalid_argument("sim_conv_seabed: 2 to 4 band knots: ratios [K], alphas [K], minv [K, K]");
     }
     s.n_knots = static_cast<std::int32_t>(K);
+    s.ramp_order = sc.contains("ramp_order") ? static_cast<std::int32_t>(num(sc, "ramp_order")) : 0;
+    if (s.ramp_order < 0 || s.ramp_order > 2) throw std::invalid_argument("sim_conv_seabed: ramp_order 0, 1 or 2");
+    s.band = sc.contains("band") ? num(sc, "band") : 0.0;
     for (py::ssize_t i = 0; i < K; ++i) {
       s.ratio[i] = ratios.data()[i];
       s.alpha[i] = alphas.data()[i];
@@ -212,10 +216,22 @@ void bind_seabed(py::module_& m) {
           [](ConvSeabedPy& self, const py::dict& sc, const ArrD& elements, const ArrD& element_patterns,
              const py::array_t<std::int32_t, py::array::c_style | py::array::forcecast>& occluder_kinds,
              const ArrD& occluder_values, const std::optional<py::array_t<std::uint8_t, py::array::c_style | py::array::forcecast>>& hidden,
-             Backend backend, int device) {
-            namespace ss = sonar::sim;
+             Backend backend, int device, const py::object& meshes) {
             namespace ss = sonar::sim;
             ss::ConvPingInput in = make_input(self, sc, elements, element_patterns, occluder_kinds, occluder_values, hidden);
+            // Mesh occluders (sonar-lnnh): [(MeshBvhCpp, [cx, cy, cz, radius]), ...], tested in C++ on the host.
+            std::vector<std::shared_ptr<ss::MeshBvh>> keep_alive;
+            if (!meshes.is_none()) {
+              for (const py::handle item : meshes) {
+                const auto pair = py::cast<py::tuple>(item);
+                if (pair.size() != 2) throw std::invalid_argument("sim_conv_seabed: meshes are (bvh, [cx, cy, cz, r])");
+                keep_alive.push_back(py::cast<std::shared_ptr<ss::MeshBvh>>(pair[0]));
+                in.meshes.push_back(keep_alive.back().get());
+                const ArrD sp = py::cast<ArrD>(pair[1]);
+                if (sp.size() != 4) throw std::invalid_argument("sim_conv_seabed: a mesh's sphere is [cx, cy, cz, r]");
+                in.mesh_spheres.insert(in.mesh_spheres.end(), sp.data(), sp.data() + 4);
+              }
+            }
             const ss::ConvScalars& s = in.s;
             const auto M = static_cast<py::ssize_t>(in.n_elements());
             // Test hook: the Metal path's single-precision pairs, run on the host (conv_seabed_float.hpp).
@@ -228,6 +244,7 @@ void bind_seabed(py::module_& m) {
             ss::ConvStats st;
             {
               py::gil_scoped_release release;
+              ss::conv_seabed_mesh_hidden(self.bed, in);
               if (backend == Backend::Host && emulate_float) {
                 ss::conv_seabed_ping_float_host(self.bed, in, out_r, out_c, &st);
               } else if (backend == Backend::Host) {
@@ -245,6 +262,7 @@ void bind_seabed(py::module_& m) {
 #endif
               } else {
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+                in.s.ramp_order = 0;   // the Metal kernel has the sonar-43ov ramp (n_knots trains) until it is ported
                 ss::conv_seabed_ping_metal(self.bed, in, out_r, out_c, &st, device);
 #else
                 throw std::runtime_error("sim_conv_seabed: built without the Metal backend");
@@ -260,7 +278,7 @@ void bind_seabed(py::module_& m) {
           },
           py::arg("scalars"), py::arg("elements"), py::arg("element_patterns"), py::arg("occluder_kinds"),
           py::arg("occluder_values"), py::arg("hidden") = py::none(), py::arg("backend") = Backend::Host,
-          py::arg("device") = 0,
+          py::arg("device") = 0, py::arg("meshes") = py::none(),
           "One ping of the bed's echoes: (array [M, n] float32 (real records) or complex64 (baseband), stats dict "
           "points, kept, pairs, bins). `scalars` as sim/fast_seabed.py `_cpp_scalars` builds them.");
 }

@@ -1265,7 +1265,10 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         provider = basin.attach(provider, cfg["basin_reverberation"], seed=int(cfg.get("seed", 0)))
     _timer.run_lap("config_and_provider")
     rng = np.random.default_rng(int(cfg.get("seed", 0)))
-    scene = build_scene(cfg.get("scene", []), rng)
+    # The SAS default seabed (sonar-lnnh): a SAS scenario's seafloor items without `synthesis` take the convolution bed
+    # where it supports the scenario, the point bed otherwise (one log line why); every other mode is unchanged.
+    from .fast_seabed import resolve_defaults as _seabed_defaults
+    scene = build_scene(_seabed_defaults(cfg.get("scene", []), cfg, sonar, provider), rng)
     _timer.run_lap("scene_build")
     sources = None
     if cfg.get("sources"):

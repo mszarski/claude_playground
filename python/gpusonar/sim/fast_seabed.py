@@ -42,6 +42,7 @@ float tolerance stated in tests/python/test_conv_seabed_cpp.py.
 from __future__ import annotations
 
 import dataclasses
+import logging
 import os
 
 import numpy as np
@@ -55,14 +56,17 @@ METHODS = ("points", "convolution")
 # Fine grid: at least this many fine samples per cycle of the highest baseband frequency of the pulse (ours: cubic
 # Lagrange interpolation error at 1/16 of the fine rate is below -80 dB; measured in tests/python/test_fast_seabed.py).
 SAMPLES_PER_CYCLE = 16.0
-# Doppler bins (ours): a bin's compressed pulse is exact at its centre; the remainder's phase at the pulse's ends is
-# at most this (rad), and its first-order term is carried by the second train (second-order error below -50 dB).
-KAPPA_BIN_PHASE = 0.15
+# Doppler bins (ours): a bin's compressed pulse is exact at its centre; the remainder's phase at the pulse's ends is at
+# most this (rad) and is carried to second order on the whole amplitude polynomial (RAMP_ORDER), so the bins can be
+# twice as wide as with the first-order ramp of sonar-43ov (0.15): measured in docs/tasks/SAS_IMAGE_QUALITY.md 9.4.
+KAPPA_BIN_PHASE = 0.3
 ARRIVAL_PASSES = 3
 # Knots of the amplitude across the pulse (ours, sonar-lnnh): the patterns' sidelobes change across a 12 % band faster
 # than a straight line follows (a scatterer 5 m ahead of broadside at 50 m on `sas_minsas_speckle`: -22.7 dB record error
 # with two knots); 4 knots, a cubic, one more impulse train each.
 BAND_KNOTS = 4
+# Order of the time-compression remainder's phase ramp within a bin (sonar-lnnh): one more impulse train each.
+RAMP_ORDER = 2
 
 
 class FastBed:
@@ -92,7 +96,11 @@ def _bounding_sphere(occ):
     if kind == "capsule":
         p0, p1 = (np.asarray(v, dtype=float) for v in a)
         return 0.5 * (p0 + p1), 0.5 * float(np.linalg.norm(p1 - p0)) + float(b)
-    v = getattr(a, "vertices", None) if kind == "mesh" else None
+    v = None
+    if kind == "mesh":                 # a TriangleMesh, or the MeshBVH a MeshShape registers (sim/mesh_targets.py)
+        v = getattr(a, "vertices", None)
+        if v is None:
+            v = getattr(getattr(a, "mesh", None), "vertices", None)
     if v is not None and len(v):
         lo, hi = np.min(v, axis=0), np.max(v, axis=0)
         return 0.5 * (lo + hi), 0.5 * float(np.linalg.norm(hi - lo))
@@ -128,10 +136,66 @@ def _visible(scene, sensor, pts):
 
 
 def check_method(item: dict) -> str:
+    """The item's `synthesis` (absent: points; a SAS scenario's run fills it in first, `resolve_defaults`)."""
     m = item.get("synthesis", "points")
     if m not in METHODS:
         raise ValueError(f"seafloor synthesis: {m!r} unknown; one of {list(METHODS)}")
     return m
+
+
+_ANALYTIC_WAVES = ("cw", "lfm", "hfm", "gaussian")
+_log = logging.getLogger("gpusonar.sim.fast_seabed")
+
+
+def unsupported_reason(item: dict, cfg: dict, sonar, provider) -> str | None:
+    """Why the convolution bed cannot take this `type: seafloor` item in this scenario (None: it can). The same
+    conditions the convolution path refuses at build or ping time, read from the configuration before the run, plus
+    what it does not model and a SAS run may use (cross-ping echoes, an INS pose table, wake curtains)."""
+    if getattr(provider, "tier", None) != "free_field":
+        return f"the {getattr(provider, 'tier', '?')} tier (the convolution bed takes the free_field tier only)"
+    if cfg.get("basin_reverberation"):
+        return "basin reverberation"
+    if item.get("model", "lambert") != "lambert" or item.get("lambert_mu_db") is None:
+        return "not a Lambert bed (a `model`, or no lambert_mu_db)"
+    if any(float(v) != 0.0 for v in (item.get("velocity") or (0.0, 0.0, 0.0))):
+        return "a moving bed"
+    w = sonar.waveform_config
+    if getattr(sonar, "sampled_waveform", None) is not None or str(w.get("type", "")).lower() not in _ANALYTIC_WAVES:
+        return f"the {w.get('type')!r} pulse (analytic CW, LFM, HFM and Gaussian only)"
+    if getattr(sonar, "beam_plan", None) is not None:
+        return "steered transmit lines, beams or a coded schedule"
+    for b in getattr(sonar, "boards", []) or []:
+        if any(float(b.get(k, 0.0)) != 0.0 for k in ("clock_offset", "clock_drift_ppm", "jitter_rms")):
+            return "board clock errors"
+    pings = cfg.get("pings") or {}
+    if pings.get("cross_ping") or (pings.get("short_range") or {}).get("cross_ping"):
+        return "cross-ping echoes (not modelled for the convolution bed)"
+    if (cfg.get("platform") or {}).get("pose_ticks"):
+        return "an INS pose table (platform.pose_ticks; not modelled for the convolution bed)"
+    for other in cfg.get("scene") or []:
+        if isinstance(other, dict) and other.get("wake") and (other["wake"] or {}).get("cast_curtain", True):
+            return "a wake curtain (not modelled for the convolution bed)"
+    return None
+
+
+def resolve_defaults(items, cfg: dict, sonar, provider) -> list:
+    """The scenario's scene items with the seabed synthesis filled in (the owner, 2026-12-09: "make the fast seabed
+    the default for sas"; sonar-lnnh): a `type: seafloor` item with no `synthesis` key in a SAS-mode scenario (the
+    sonar's `mode: sas`) gets `convolution` where the convolution bed supports the scenario (`unsupported_reason`)
+    and `points` otherwise, with one log line naming the bed and why. Other modes, and items that name `synthesis`,
+    are left as they are (an explicit `convolution` that the scenario cannot take still refuses by name)."""
+    if str(getattr(sonar, "mode", "")).lower() != "sas":
+        return items
+    out = []
+    for item in items or []:
+        if isinstance(item, dict) and item.get("type") == "seafloor" and "synthesis" not in item:
+            why = unsupported_reason(item, cfg, sonar, provider)
+            item = dict(item, synthesis="convolution" if why is None else "points")
+            if why is not None:
+                _log.warning("seafloor %r: the SAS default convolution bed does not take %s; using the point bed "
+                             "(set `synthesis: points` to choose it, sonar-lnnh)", item.get("label", "seafloor"), why)
+        out.append(item)
+    return out
 
 
 def _body_axes(boresight):
@@ -337,7 +401,8 @@ def cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_f
         "tx_vel": np.asarray(tx_pose.velocity, dtype=float), "rx_vel": np.asarray(rx_pose.velocity, dtype=float),
         "rx_mean": e_pos.mean(axis=0), "tx_dir": _pattern(tx_pose, g.tx),
         "ratios": np.asarray(ratios, dtype=float), "alphas": np.asarray([alpha_at(float(f)) for f in f_knots]),
-        "minv": np.ascontiguousarray(minv, dtype=float),
+        "minv": np.ascontiguousarray(minv, dtype=float), "ramp_order": RAMP_ORDER,
+        "band": float(f_knots[-1]) - float(f_knots[0]),
         "c": float(record.environment.sound_speed), "fc": fc, "fs": fs, "start": start, "duration": T, "f_mid": f_mid,
         "kappa_width": KAPPA_BIN_PHASE / (np.pi * max(f_mid, 1.0) * T), "fu": fu, "t_lo": start - T,
         "t_hi": start + n / fs, "n": n, "n_fft": n_fft, "offset": off, "U": U, "passes": ARRIVAL_PASSES,
@@ -377,20 +442,29 @@ def _add_cpp(record, scene, beds, *, tx_position, rx_reference, absorption, spre
     with _timer.section("fast_seabed.setup"):
         sc, e_pos, pats = cpp_scalars(record, tx_position, rx_reference, absorption, spreading, beam_floor_db)
         kinds, values, rest = _occluder_arrays(scene.occluders)
-        hidden = None
+        hidden, meshes = None, None
         if rest:
-            # Meshes: their own LBVH test (sim/mesh_targets.py) on the points above the beam floor (C++) inside their
-            # cones, as a mask.
-            cand = obj.floor_candidates(sc, e_pos, pats)
-            hidden = np.zeros(len(positions), dtype=np.uint8)
-            pts = positions[cand]
+            # Meshes (sonar-lnnh): their C++ LBVH (sim/mesh_targets.py) and bounding sphere; the C++ tests each on the
+            # points above the beam floor inside its cone. Anything else (a mesh without a C++ BVH): tested here.
+            meshes, other = [], []
             for occ in rest:
-                one = dataclasses.replace(scene, occluders=[occ])
-                for sensor in (tx_position, rx_reference):
-                    hidden[cand] |= (~_visible(one, sensor, pts)).astype(np.uint8)
+                bvh = getattr(occ[1], "_get_cpp_bvh", None) if occ[0] == "mesh" else None
+                bs = _bounding_sphere(occ)
+                if bvh is not None and bs is not None:
+                    meshes.append((bvh(), np.array([*bs[0], bs[1]], dtype=float)))
+                else:
+                    other.append(occ)
+            if other:
+                cand = obj.floor_candidates(sc, e_pos, pats)
+                hidden = np.zeros(len(positions), dtype=np.uint8)
+                pts = positions[cand]
+                for occ in other:
+                    one = dataclasses.replace(scene, occluders=[occ])
+                    for sensor in (tx_position, rx_reference):
+                        hidden[cand] |= (~_visible(one, sensor, pts)).astype(np.uint8)
     be = conv_backend(backend)
     with _timer.section("fast_seabed.ping"):
-        out, st = obj.ping(sc, e_pos, pats, kinds, values, hidden, backend=be, device=0)
+        out, st = obj.ping(sc, e_pos, pats, kinds, values, hidden, backend=be, device=0, meshes=meshes or None)
     _engine.ran("synthesis", _engine.on_backend(be))
     if stats is not None:
         for k in ("points", "kept", "pairs"):
@@ -538,9 +612,9 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
             pts=pts[sel], a_tx=[a[sel] for a in a_tx], ts=ts[sel], r_o=r_o[sel], kappa_tx=kappa_tx[sel] - k_b, e_pos=e_pos,
             e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel, c=c, ratios=ratios, alphas=alphas, minv=minv,
             spreading=bool(spreading), fc=fc, start=start, fu=fu, T=T, off=off, n_fft=n_fft, t_lo=t_lo, t_hi=t_hi,
-            f_mid=f_mid)
-        P = _templates(w, fc, fu, k_b, n_fft, K)
-        for k in range(K):
+            f_mid=f_mid, band=float(f_knots[-1]) - float(f_knots[0]))
+        P = _templates(w, fc, fu, k_b, n_fft, len(trains))
+        for k in range(len(trains)):
             spec += np.fft.fft(trains[k], axis=1) * P[k][None, :]
         n_pairs += int(np.sum(counts))
     out = np.fft.ifft(spec, axis=1)[:, off:off + n_fine:U][:, :n]
@@ -553,13 +627,14 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
 
 
 def trains_numpy(*, pts, a_tx, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios, alphas, minv, spreading, fc,
-                 start, fu, T, off, n_fft, t_lo, t_hi, f_mid):
-    """The impulse trains [K, M, n_fft] (train k: the amplitude polynomial's coefficient of x^k; train 1 also carries
-    the time compression) and the pairs inside the window per element: the NumPy reference of the C++ path
+                 start, fu, T, off, n_fft, t_lo, t_hi, f_mid, band=0.0):
+    """The impulse trains [K + RAMP_ORDER, M, n_fft] (train j: the coefficient of x^j of the amplitude polynomial times
+    the time-compression remainder's phase) and the pairs inside the window per element: the NumPy reference of the C++ path
     (libs/sim/include/sonar/sim/conv_seabed.hpp `conv_pair`)."""
     M = len(e_pos)
     K = len(ratios)
-    trains = np.zeros((K, M, n_fft), dtype=complex)
+    D = K + RAMP_ORDER                                                    # trains: the amplitude cubic times the ramp
+    trains = np.zeros((D, M, n_fft), dtype=complex)
     counts = np.zeros(M, dtype=np.int64)
     for m in range(M):
         axes = (e_axes[m, 0:3], e_axes[m, 3:6], e_axes[m, 6:9])
@@ -591,10 +666,21 @@ def trains_numpy(*, pts, a_tx, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c
             return (np.bincount(ig, weights=val.real, minlength=n_fft)[:n_fft]
                     + 1j * np.bincount(ig, weights=val.imag, minlength=n_fft)[:n_fft])
         coef = [sum(minv[k, i] * knots[i] for i in range(K)) for k in range(K)]
-        # Time compression within the pulse, first order: kappa = -(v_tx . u_out + v_rx . u_back) / c, the phase ramp
-        # exp(-2 pi i f_mid kappa (u - T/2)) ~ 1 - 2 pi i f_mid kappa T x: on train 1, with the amplitude at x = 0.
+        # Time compression within the pulse relative to the bin's: kappa = -(v_tx . u_out + v_rx . u_back) / c less the
+        # bin's, the phase exp(-i theta x), theta = 2 pi f_mid kappa T, x = u / T - 1/2, to order RAMP_ORDER in theta,
+        # applied to the whole amplitude polynomial (sonar-lnnh: only to its constant term before, which left a quadratic
+        # phase error near pattern nulls, where the amplitude changes fast across the band).
         kappa = kappa_tx[ok] - (d_b / r_bo[:, None]) @ rx_vel / c
-        coef[1] = coef[1] + coef[0] * (-2j * np.pi * f_mid * kappa * T)
-        for k in range(K):
-            trains[k, m] = train(coef[k])
+        # The phase is 2 pi kappa (u - T/2) f(u), f(u) = f_mid + band x across a chirp: theta1 x + theta2 x^2.
+        theta1 = 2.0 * np.pi * f_mid * kappa * T
+        theta2 = 2.0 * np.pi * band * kappa * T
+        ramp = [np.ones_like(theta1, dtype=complex), -1j * theta1]
+        if RAMP_ORDER >= 2:
+            ramp.append(-1j * theta2 - 0.5 * theta1 ** 2)
+        for j in range(D):
+            acc = 0.0
+            for k in range(K):
+                if 0 <= j - k <= RAMP_ORDER:
+                    acc = acc + coef[k] * ramp[j - k]
+            trains[j, m] = train(acc)
     return trains, counts
