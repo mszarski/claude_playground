@@ -632,7 +632,7 @@ Wreck timings, A10G, later-ping median (`convgpu13` at b62a382; both runs on the
 
 | scene | static `points` (default) | static `convolution` | echo stage (point kernel + static synthesis) |
 | --- | --- | --- | --- |
-| `sas_uhf_mesh_shipwreck` | 16.39 s | 10.75 s | 6.66 -> 1.09 s (0.60 s of it paths left on the point kernel on later pings) |
+| `sas_uhf_mesh_shipwreck` | 16.39 s | 10.75 s | 6.66 -> 1.09 s (of it 0.60 s timed in the point-kernel call on later pings, 0.0002 s on the first; not traced) |
 | `sas_minsas_mesh_shipwreck` | 3.44 s | 2.61 s | 1.34 -> 0.45 s |
 
 What is left of a UHF wreck ping with both: the seabed on the device 6.0 s (96 elements, 6 trains), the mesh physical
