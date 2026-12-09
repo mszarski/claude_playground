@@ -262,7 +262,8 @@ def thermocline():
 def _chain(**kw):
     from gpusonar.config import load_yaml
     chain = load_yaml(ROOT / "configs" / "deploy" / "flank_vehicle_elevation.yaml")["chain"]
-    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
+    # the file's range_mapping (the ship's 4 m) is left out: this scene's target is at the array's depth (the code's default)
+    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation", "range_mapping")}
     return dict(chain, backend="host", **{"imaging_profile": {"mode": "off"}, **kw})
 
 

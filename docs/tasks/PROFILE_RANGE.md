@@ -119,3 +119,48 @@ AFTER for the fixed head: owed by the GPU runs launched
 from `d57d733` and later heads (the job lines are in the package report); a reduced scene did not finish on one CPU core in
 30 minutes.
 
+### The 88f4f96 runs (A10G, 2026-12-09) and what is still wrong
+
+On-bearing strongest detection's range error, before (flat) -> after, and pings with a detection in the 20 m gate after
+(the in-gate detection can be another detection than the on-bearing strongest: the gate counts any detection whose
+covered ranges, `first_range_m` to `first_range_m + extent_m`, reach the ship; the new study prints both). Worst first:
+
+| case | range | before | after | in gate after |
+| --- | --- | --- | --- | --- |
+| deep silt (1000 m, array 50 m) | 4 km | +360 m | +360 m | 0/6 |
+| Denmark Strait summer (600 m) | 4 / 6 / 8 / 10 / 12 km | +161 / +108 / +83 / +116 / +33 m | +163 / +111 / +87 / +121 / +39 m | 0, 0, 0, 0, 2 of 6 |
+| Iceland-Faroe summer (450 m) | 12 km | +251 m | +124 m | 0/6 |
+| Levantine summer (120 m) | 4 / 6 / 8 km | +31 / +39 / +68 m | +31 / +39 / +36 m | 1, 0, 0 of 6 |
+| Gulf of Lion winter (90 m) | 4 km | -83 m | -81 m | 6/6 |
+| Boston summer (80 m) | 4 / 6 / 8 / 10 / 12 km | +71 / +112 / +162 / +196 / +234 m | -20 / -38 / -28 / -44 / -65 m | 6/6 each |
+| Iceland-Faroe summer | 4 / 6 / 8 / 10 km | +137 / +121 / +120 / +122 m | -4 / -7 / -7 / -5 m | 6/6 each |
+| Sydney shelf summer | 4 / 6 / 8 / 10 / 12 km | +13 / +25 / +29 / +54 / +48 m | -11 / 0 / +4 / +5 / 0 m | 6/6 each |
+| illustrative summer | 4 / 6 / 8 / 10 / 12 km | (+64 / +88 / +122 / +155 / +188 m) | 0 / -8 / -7 / -6 / -5 m | 6/6 each |
+| Levantine summer | 10 / 12 km | +89 / +89 m | -6 / 0 m | 6, 4 of 6 |
+| deep silt | 6 / 8 / 10 / 12 km | (+300 to +375 m) | +1 / -4 / -7 / -11 m | 6/6 each |
+| winters and the constant-speed control | all | within 12 m | within 10 m (Boston winter -2 -> +10 m at 12 km) | 6/6 |
+
+Gulf of Lion summer and `flank_env_summer_mud_60m`: nothing on the ship's bearing before or after (not a range problem).
+
+Table level, reproducing these: the mapper given the BEFORE run's range as the detector's time gives the AFTER numbers
+to within 1 m in every row checked (Denmark Strait +163.1 / +87.0 / +39.0, Iceland-Faroe 12 km +123.9, deep silt 4 km
++357.7, Boston -19.7 / -65.8, Sydney +4.7, illustrative -6.6). So the chain does what the table says; the faults are in
+what the table is built for, or in what time the detector reports:
+
+- **Nominal depth.** The code's default nominal depth is the array's (10 m; 50 m for deep silt). The ship is at 4 m. In
+  Denmark Strait's surface duct and deep silt's 1000 m of refracting water the first arrival at 10 m (50 m) and at 4 m
+  differ by up to 170 m (4 km) of range; the reported sigma said so (Denmark Strait 4 km: 86.8 m). The flank deployment
+  files now set `range_mapping: {target_depth_m: 4.0, depth_interval_m: [2.0, 6.0]}` (the ship class's depth). Predicted
+  from the BEFORE times: Denmark Strait -8.5 / +1.4 / -16.7 m at 4 / 8 / 12 km; deep silt 4 km +358 -> -159 m (better, still
+  wrong); Levantine 4 km -0.8 -> +30.9 m and Boston 8 km -19.7 -> -47.2 m (both worse than with the array's depth, both still
+  no worse than flat). A submerged target is now mapped as a ship.
+- **The detector's time is not the ship's first arrival** in four rows, and I have not found why: at Boston the BEFORE
+  range (+162 m at 8 km) is 47 m EARLIER than the own-rays first arrival at 4 m (+209 m flat), so any correct table maps
+  it short (-47 m); deep silt at 4 km the same way (-159 m); Iceland-Faroe at 12 km the other way (+124 m: a later family
+  timed); Gulf of Lion winter at 4 km is -83 m before and after (not the mapping). Finding out needs the chain's per-ping
+  report (first range, extent, arrivals) beside the simulator's arrivals for the same pings: the study's JSON (`--out`
+  without `--no-write`).
+
+**So it is not a general fix.** Fixed at every range: the illustrative summer profile, Sydney, Iceland-Faroe to 10 km,
+Levantine at 10-12 km, deep silt from 6 km. Predicted fixed by the 4 m nominal depth: Denmark Strait. Open: Boston
+(over-corrected 20-65 m), deep silt at 4 km, Iceland-Faroe at 12 km, Levantine at 4-6 km.
