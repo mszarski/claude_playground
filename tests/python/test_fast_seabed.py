@@ -8,6 +8,7 @@ beam floor culls the same points; the unsupported cases refuse.
 """
 
 import copy
+import types
 
 import numpy as np
 import pytest
@@ -137,6 +138,23 @@ def test_unsupported_cases_refuse():
                       "synthesis": "statistical"}], np.random.default_rng(0))
     cfg = _cfg(2.0, pings=1)
     cfg["scene"][0]["synthesis"] = "convolution"
-    cfg["fidelity"] = "image_source"
+    scene = build_scene(cfg["scene"], np.random.default_rng(0))
+    rec = simulator.run_scenario(cfg).records[0]
     with pytest.raises(ValueError, match="free_field"):
-        simulator.run_scenario(cfg)
+        fast_seabed.add_fast_beds(rec, scene, types.SimpleNamespace(tier="image_source"), tx_position=np.zeros(3),
+                                  rx_reference=np.zeros(3), absorption=(1.0, 2.0, [0.0] * 4))
+    with pytest.raises(ValueError, match="still Lambert bed"):
+        build_scene([dict(cfg["scene"][0], velocity=[0.1, 0.0, 0.0])], np.random.default_rng(0))
+
+
+def test_the_cone_prefiltered_shadow_test_is_the_scene_s_own():
+    from gpusonar.sim.scene import Scene
+    scene = Scene()
+    scene.occluders += [("sphere", np.array([2.0, 49.0, 39.5]), 0.5), ("box", np.array([0.5, 50.0, 39.2]), np.array([1.5, 50.6, 40.0])),
+                        ("capsule", (np.array([2.5, 51.0, 39.8]), np.array([3.5, 52.0, 39.8])), 0.15)]
+    rng = np.random.default_rng(1)
+    pts = np.column_stack([rng.uniform(0.0, 4.0, 20000), rng.uniform(47.0, 53.0, 20000), np.full(20000, 40.0)])
+    for sensor in (np.array([2.0, 0.0, 28.0]), np.array([-3.0, 1.0, 28.0])):
+        want = scene.visible(sensor, pts)
+        assert (~want).sum() > 100
+        assert np.array_equal(fast_seabed._visible(scene, sensor, pts), want)

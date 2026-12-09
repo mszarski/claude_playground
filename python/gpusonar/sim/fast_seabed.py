@@ -63,6 +63,52 @@ class FastBed:
         return len(self.positions)
 
 
+def _bounding_sphere(occ):
+    """(centre [3], radius) enclosing an occluder of Scene.occluders, or None when not known (then every point is tested)."""
+    kind, a, b = occ
+    if kind == "sphere":
+        return np.asarray(a, dtype=float), float(b)
+    if kind == "box":
+        lo, hi = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        return 0.5 * (lo + hi), 0.5 * float(np.linalg.norm(hi - lo))
+    if kind == "capsule":
+        p0, p1 = (np.asarray(v, dtype=float) for v in a)
+        return 0.5 * (p0 + p1), 0.5 * float(np.linalg.norm(p1 - p0)) + float(b)
+    v = getattr(a, "vertices", None) if kind == "mesh" else None
+    if v is not None and len(v):
+        lo, hi = np.min(v, axis=0), np.max(v, axis=0)
+        return 0.5 * (lo + hi), 0.5 * float(np.linalg.norm(hi - lo))
+    return None
+
+
+def _visible(scene, sensor, pts):
+    """Scene.visible(sensor, pts), each occluder tested only on the points inside the cone from `sensor` that holds its
+    bounding sphere (a line outside that cone cannot meet it): the same answer, at the cost of one dot product a point
+    for the rest (ours; sonar-43ov)."""
+    import dataclasses
+    sensor = np.asarray(sensor, dtype=float)
+    d = pts - sensor
+    r = np.linalg.norm(d, axis=1)
+    ok = np.ones(len(pts), dtype=bool)
+    for occ in scene.occluders:
+        one = dataclasses.replace(scene, occluders=[occ])
+        bs = _bounding_sphere(occ)
+        if bs is None:
+            ok &= one.visible(sensor, pts)
+            continue
+        c, rad = bs
+        to_c = c - sensor
+        dist = float(np.linalg.norm(to_c))
+        if dist <= rad * 1.001:                                      # the sensor inside the sphere: test all
+            ok &= one.visible(sensor, pts)
+            continue
+        cos_cone = np.sqrt(max(1.0 - (rad * 1.001 / dist) ** 2, 0.0))
+        cand = np.flatnonzero(((d @ to_c) >= cos_cone * dist * r) & (r >= dist - rad * 1.001))
+        if len(cand):
+            ok[cand] &= one.visible(sensor, pts[cand])
+    return ok
+
+
 def check_method(item: dict) -> str:
     m = item.get("synthesis", "points")
     if m not in METHODS:
@@ -169,7 +215,7 @@ def add_fast_beds(record, scene, provider, *, tx_position, rx_reference, absorpt
                 keep &= gain >= floor
             idx = np.flatnonzero(keep)
             if scene.occluders and len(idx):
-                seen = scene.visible(tx_position, pts[idx]) & scene.visible(rx_reference, pts[idx])
+                seen = _visible(scene, tx_position, pts[idx]) & _visible(scene, rx_reference, pts[idx])
                 idx = idx[seen]
             # Lambert's law, as propagation.pair_eigenrays: sqrt(sin g_in sin g_out), the sines from the bed's normal
             # (or the vertical for a horizontal bed), the return leg from the array centre.
