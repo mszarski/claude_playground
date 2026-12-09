@@ -368,8 +368,8 @@ job (an A10G box, the CUDA kernel as it was at the start of wave 10, before the 
 
 **What is still slow or not done, first.** The convolution seabed's cull, shadow test and FFTs are NumPy on one host
 core and its impulse trains C++ on the host cores: no CUDA or Metal kernel yet (specified below for the `cpp` package).
-On one CPU core the survey takes 39.5 s a ping with it (about 1.8 h for 160 pings), not minutes; minutes need the
-device kernel. The point bed stays the default and the reference; nothing shipped changed.
+On one CPU core the survey takes 39.5 s a ping with it (about 1.8 h for 160 pings), on the A10G box's host 24.7 s
+a ping (66 min; before the cone-limited shadow test), not minutes; minutes need the device kernel. The point bed stays the default and the reference; nothing shipped changed.
 
 ### 9.1 Where the time goes (the cost model)
 
@@ -486,16 +486,19 @@ the measured constants (host 4.9 us a bed point a ping; kernel 2.64 ns a sample 
 a ping for 48 elements, scaled by elements; kept fraction 0.45 where a -40 dB floor is set and not measured, 1.0
 without a floor); L4 taken equal to the A10G (not measured). Objects other than the bed are left out of (c).
 
-| scene | bed points | pings | (a) points, A10G | (b) quarter density, A10G | (c) convolution, 1 CPU core |
-| --- | --- | --- | --- | --- | --- |
-| `sas_minsas_survey` | 6.16 M | 160 | 3.7 h (m: 83 s a ping) | 0.9 h (x) | 1.8 h (m: 39.5 s a ping) |
-| `sas_minsas_speckle` | 0.39 M | 44 | 12 min (m: 16 s a ping) | 3 min (x) | 3 min (m: 4.4 s a ping) |
-| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | 5.22 M | 64 | 1.3 h each (x) | 0.3 h (x) | 0.6 h each (x) |
-| `sas_minsas_mesh_shipwreck` | 5.44 M | 64 | 1.3 h (x, plus the mesh) | 0.33 h (x) | 0.6 h (x, plus the mesh) |
-| `sas_uhf_mesh_shipwreck` | 13.6 M | 64 | 11.5 h (x, 96 elements x 375 samples) | 2.9 h (x) | 3.0 h (x) |
-| `wreck_sas`, `minefield_sas` (no beam floor) | 2.38 M | 80 | 42 min each (x) | 11 min (x) | 15 min each (x) |
-| `rail_objects` | 0.28 M | 151 | 11 min (m: 667 s on an L4) | 3 min (x) | 13 min (x): no gain |
+| scene | bed points | pings | (a) points, A10G | (b) quarter density, A10G | (c) convolution, 1 CPU core | (c) convolution, A10G box (whole ping) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_minsas_survey` | 6.16 M | 160 | 3.7 h (m: 83 s a ping) | 0.9 h (x) | 1.8 h (m: 39.5 s a ping) | 66 min (m: 24.7 s a ping, 19.1 s of it the NumPy cull before the cone test) |
+| `sas_minsas_speckle` | 0.39 M | 44 | 12 min (m: 16 s a ping) | 3 min (x) | 3 min (m: 4.4 s a ping) | 3.0 min (m: 4.0 s a ping) |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | 5.22 M | 64 | 1.3 h each (x) | 0.3 h (x) | 0.6 h each (x) | about 25 min each (x) |
+| `sas_minsas_mesh_shipwreck` | 5.44 M | 64 | 1.3 h (x, plus the mesh) | 0.33 h (x) | 0.6 h (x, plus the mesh) | about 25 min plus the mesh (x) |
+| `sas_uhf_mesh_shipwreck` | 13.6 M | 64 | 11.5 h (x, 96 elements x 375 samples) | 2.9 h (x) | 3.0 h (x) | 52 min (m: 49 s a ping; the bed 18.6 s, the mesh hull and its diffuse layer 27.2 s on the old kernel) |
+| `wreck_sas`, `minefield_sas` (no beam floor) | 2.38 M | 80 | 42 min each (x) | 11 min (x) | 15 min each (x) | under 10 min each (x) |
+| `rail_objects` | 0.28 M | 151 | 11 min (m: 667 s on an L4) | 3 min (x) | 13 min (x): no gain | not measured |
 
-With the `cpp` agent's restructured kernel the survey's point bed was 41 s a ping (1.8 h); the convolution bed on a
-GPU box uses the host's cores for the trains (GPU job owed: `tools/sas_synth_cost.py --bed convolution --backend
-cuda` on the survey), and the device kernel specified in the package report is what brings a survey to minutes.
+The A10G-box column (jobs `sasfast2` at 6e42538 and `sasfast3` at 88aa21c, 48 host cores, NumPy cull and FFTs on one
+of them, the trains on all) predates the cone-limited shadow test, which took the survey's cull from 19 to 20 s to
+7.7 s a ping on one core here; a rerun at the final head is owed. With the `cpp` agent's restructured kernel the
+survey's point bed was 41 s a ping (1.8 h). The device kernel specified in the package report (one thread per pair,
+atomic adds into the trains, batched FFTs; the static bed uploaded once, the cull and shadows on the device) is what
+brings a survey to minutes.
