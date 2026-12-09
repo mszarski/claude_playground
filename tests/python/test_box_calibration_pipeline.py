@@ -257,6 +257,7 @@ def start_cfg(surface=True):
     cfg.pop("propagation")
     if not surface:                                   # the seabed alone: no Rayleigh surface item over the K bed
         cfg["reverberation"] = cfg["reverberation"][:1]
+    cfg["receiver"].pop("self_noise", None)      # the scene's receiver self-noise (sonar-lhd7) is not a term the box fits
     return cfg
 
 

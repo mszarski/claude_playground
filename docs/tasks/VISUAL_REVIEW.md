@@ -73,6 +73,28 @@ regenerated; two small runs were made in scratch (section 6).
    Smallest margins after: `fls_330k_3d_thermocline` image peak 43 dB over the noise (record 25 dB),
    `pool_wires_l12_5d` 41 dB, `point_grid_fls_300k` weakest target (250 m, 40 deg) 28.5 dB. Figures still show the
    noise-free runs until the orchestrator's GPU redraw. `tests/python/test_fls_receiver_noise.py`.
+   **Then receiver self-noise (owner 2026-12-08: "dont keep shadows dark"; `sonar-lhd7`).** 28 of the 34 sea FLS
+   scenes set `receiver.self_noise: true` (the pool probes keep their ADC-step noise; six are left out, below): the
+   sonar file's general figure F = 3 dB, eta = 0.1 (ours, unconfirmed; Mellen 1952 p. 480's factor, 12.8 dB over the
+   thermal floor). Measured as above (first ping, with against without, same seed; ours), worst first by the image peak
+   over the self-noise: `fls_330k_transit` 15.8 dB, `point_grid_fls_300k` 20.4 (its weakest target, 250 m at -40 deg,
+   15.5 dB), `fls_170k_transit` 23.6, `fls_170k_traffic` 24.4, `fls_330k_3d_thermocline` 29.9, `point_grid_fls_750k` 32.2, `fls_120k_thermocline_obj` 34.9;
+   all others over 40. Darkest 2 % of the central (+-15 deg) image re its median, before -> after: `seafloor_objects_fls`
+   -43.9 -> -32.8 dB (re the seabed median in 3.5-10 m: -41.7 -> -32.8; noise 37.8 -> 25.1 dB under the seabed),
+   `fls_glints_on_sediment` -47.7 -> -36.2, `fls_120k_mesh_shipwreck` -38.8 -> -28.9, `fls_400k_mesh_shipwreck` -34.7 ->
+   -23.1, `fls_330k_mesh_shipwreck` -32.7 -> -20.7, `fls_120k_quay_multipath` -41.1 -> -33.3, the 120k thermocline family
+   -20.7 -> -16, `fls_750k_mesh_harbour_hull` -22.4 -> -11.4, `harbour_fls_750k` -16.3 -> -6.4, the transit scenes
+   -16 to -25 -> -6 to -23. So the shadows now sit 6 to 36 dB under the scene, most inside the 15 to 30 dB a
+   practitioner expects [inferred, no source: an open paper with measured FLS shadow contrast was not found; Cook and
+   Brown's SAS shadow-contrast paper (Institute of Acoustics proceedings) defines the contrast ratio, with 3 dB where the
+   noise equals the bottom return, via a search excerpt only: the file would not open]. **Left without self-noise
+   (stop rule; their before -> after above is what it did):** `fls_330k_transit` (the boat under way no longer tracked),
+   `fls_170k_traffic` (the closing boat no longer tracked), `fls_170k_transit` (the boat tracked at 2.3 m/s, true 4.0),
+   `fls_120k_cluttered_seabed` and its `_line` twin (the anchored boat at 1.32 m/s against a 1.2 limit), all in
+   `tests/python/test_realistic_scenes.py`'s quick form; `fls_330k_3d_avoidance` (its 1-row sub-aperture gave two sidelobe
+   detections, `tests/python/test_fls3d.py`). Re-pinned: `test_seafloor_objects_and_harbour`'s harbour bounds (the
+   median of the sparse floor is now the noise, about 10 dB up: pilings > 50 -> > 40, quay > 50 -> > 40, block > 35 ->
+   > 25; measured 43.4, 45.7, 28.8; every object still detected by `configs/deploy/fls_750k.yaml`).
 7. **`docs/handoff/OUTPUTS.md` sections 1.2 and 1.3 printed D-297's FLS tables, not the committed `gallery.json` of
    D-354** [read]. Corrected in this package: `fls_120k_transit` 5 -> 7 confirmed tracks (2 `uncertain`),
    `fls_330k_transit` anchored boat `static` -> `uncertain` (0.95 m/s), `fls_170k_traffic` 13 -> 11 tracks, and every

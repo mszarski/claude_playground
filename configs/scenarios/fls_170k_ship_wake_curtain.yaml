@@ -59,6 +59,7 @@ scene:
     positions: [[225.0, 65.0, 2.0]]
     target_strength_db: 12.0
 receiver:
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
   adc: false
   ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping: the environment's
 seed: 170

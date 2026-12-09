@@ -24,6 +24,7 @@ def start_cfg():
     assert cfg["propagation"]["bottom_z"] == 45.0 and cfg["reverberation"][0]["boundary_z"] == 45.0
     cfg["fidelity"] = "free_field"
     cfg.pop("propagation")
+    cfg["receiver"].pop("self_noise", None)      # the scene's receiver self-noise (sonar-lhd7) is not a term calibrate_fls fits
     return cfg
 
 

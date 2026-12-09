@@ -312,6 +312,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     amb = rx.get("ambient_noise")
     if isinstance(amb, dict) and amb:
         noise.append(str(amb.get("model", "wenz")) + (" by component" if amb.get("components") else ""))
+    if rx.get("self_noise"):
+        noise.append("receiver self-noise")
     noise_txt = ", ".join(noise) or "none"
 
     # targets

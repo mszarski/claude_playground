@@ -37,6 +37,14 @@ FLS_DESIGN_SOURCE_LEVEL_DB = 210.0          # configs/sonars/fls_120k.yaml (ours
 POOL_LEVELS = {"l12_5d": 3.0e-4, "p4_2v": 1.0e-3}   # pool_fls_l12_5d, pool_fls_p4_2v
 KEPT_WHITE = {"fls_120k_cross_narrow_avoidance": 1.0e-5, "fls_330k_3d_avoidance": 1.0e-5}
 LEFT_SILENT = {"point_grid_p4_2v"}          # targets lost with the pool's noise at the grid's bare gain (see above)
+# Left without receiver self-noise (sonar-lhd7, stop rule): with it the 1-row sub-aperture of fls_330k_3d_avoidance
+# gave two more detections, at the target's range on its +-8.25 deg sidelobes (14.2 dB), where tests/python/test_fls3d.py
+# holds one; the scene keeps the white 1.0e-5 V it had.
+# Also left without it (stop rule, tests/python/test_realistic_scenes.py, quick form): fls_330k_transit lost the boat under
+# way (not tracked); fls_170k_traffic lost the closing boat; fls_170k_transit tracked the boat at 2.3 m/s (true 4.0);
+# fls_120k_cluttered_seabed read the anchored boat at 1.32 m/s (limit 1.2).
+NO_SELF_NOISE = {"fls_330k_3d_avoidance", "fls_330k_transit", "fls_170k_traffic", "fls_170k_transit",
+                 "fls_120k_cluttered_seabed"}
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +85,10 @@ def test_each_fls_scene_has_the_noise_of_its_sonar_kind(fls_rows):
         rx = cfg["receiver"]
         calibrated = sonar.source_level_db_rms is not None and sonar.config["receive"].get("sensitivity_db") is not None
         base_sonar = cfg["sonar"].removesuffix("_cross")
+        if base_sonar not in POOL_LEVELS and name not in NO_SELF_NOISE:   # every sea FLS scene: its sonar's self-noise
+            assert rx.get("self_noise") is True and sonar.config["receive"].get("self_noise"), name
+        if name in NO_SELF_NOISE:
+            assert not rx.get("self_noise"), name
         if name in LEFT_SILENT:
             assert not rx.get("noise_rms") and not rx.get("ambient_noise"), name
         elif name in KEPT_WHITE:
@@ -127,14 +139,17 @@ def _images(name, receiver):
 def test_seafloor_objects_has_noise_at_the_link_budget_level_under_its_seabed():
     """seafloor_objects_fls (one ping, 3.5 to 10 m, +-15 deg): the image of the noise alone (with noise - silent, same
     seed) against the silent image's median (the seabed). Before sonar-lhd7 the scene was silent: no noise at all.
-    Now the noise sits 37.8 dB under the seabed (measured here). Also what is still wrong: that is too low to fill its
-    shadows (they stay near -40 dB, docs/tasks/VISUAL_REVIEW.md item 6); at 1 to 10 m against a 210 dB source the
-    ambient noise is that far down, and multipath, volume and self-noise are not in this free-field scene."""
+    With the link-budget Wenz level only it was 37.8 dB under the seabed (shadows near -40 dB); with the receiver
+    self-noise (general figure F/eta = 13 dB, owner 2026-12-08 "dont keep shadows dark") it is 25.1 dB under it and
+    the darkest 2 % of the image rose from -41.7 to -32.8 dB re the seabed (measured here)."""
     silent, noisy = _images("seafloor_objects_fls", {"noise_rms": 0.0, "adc": False})
+    seabed = float(np.median(np.abs(silent) ** 2))
     noise = float(np.mean(np.abs(noisy - silent) ** 2))
-    level = 10.0 * np.log10(max(noise, 1e-300) / float(np.median(np.abs(silent) ** 2)))
-    print(f"seafloor_objects_fls noise re seabed median: {level:.1f} dB")
-    assert -45.0 < level < -30.0
+    level = 10.0 * np.log10(max(noise, 1e-300) / seabed)
+    p2 = 10.0 * np.log10(np.percentile(np.abs(noisy) ** 2, 2) / seabed)
+    print(f"seafloor_objects_fls noise re seabed median: {level:.1f} dB, darkest 2 %: {p2:.1f} dB")
+    assert -30.0 < level < -20.0
+    assert -38.0 < p2 < -28.0
 
 
 def test_the_thermal_term_is_mellen_1952_eq_3():
