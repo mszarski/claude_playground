@@ -159,8 +159,8 @@ kernel void conv_seabed_pairs_kernel(constant MetalConvParams& s [[buffer(0)]],
   if (s.ramp_order <= 0) {
     const float mr = w[0];
     const float mi = w[1];
-    w[2] -= mi * th1;
-    w[3] += mr * th1;
+    w[2] += mi * th1;   // w_1 += w_0 (-i th1), conv_seabed.hpp conv_pair
+    w[3] -= mr * th1;
   } else {
     const float th2 = 6.28318531f * s.band * kappa * s.duration;
     const float r_re[3] = {1.0f, 0.0f, -0.5f * th1 * th1};
