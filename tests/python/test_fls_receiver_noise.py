@@ -238,3 +238,25 @@ def test_self_noise_has_its_level_on_real_and_baseband_calibrated_and_uncalibrat
     if r.get("tvg") or r.get("gain_ramp"):
         pytest.skip("a gain ramp scales the noise after it is added")
     assert got == pytest.approx(want, rel=0.04)
+
+
+def test_self_noise_leaves_every_other_random_draw_of_the_run_alone():
+    """The self-noise has its own generator (seeded from the scene's seed): with it on, the second ping of a scene with
+    reverberation and Wenz noise differs from the run without it by the self-noise alone (white at N0 = 2 N0 fs per
+    complex sample, within 4 %), not by a new reverberation realisation. Before (one shared generator) the second ping's
+    difference held the reverberation too."""
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim import noise, run_scenario
+    from gpusonar.sonar import SonarModel
+    cfg = load_scenario_config("fls_120k_sea_state_mine")
+    cfg["reverberation"] = [{"mu_db": -27.0}]
+    rx = {k: v for k, v in cfg["receiver"].items() if k != "self_noise"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        off = run_scenario({**cfg, "receiver": rx}).records[1].samples.array
+        on = run_scenario({**cfg, "receiver": {**rx, "self_noise": True}}).records[1].samples.array
+    sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+    r = sonar.config["receive"]
+    n0 = 10.0 ** ((float(noise.self_noise_level_db(r["self_noise"], sonar.center_frequency))
+                   + float(r["sensitivity_db"]) + float(r.get("gain_db", 0.0))) / 10.0)
+    assert float(np.mean(np.abs(on - off) ** 2)) == pytest.approx(2.0 * n0 * sonar.sample_rate, rel=0.04)
