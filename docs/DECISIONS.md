@@ -8250,3 +8250,96 @@ put to the owner before); it was reported to the owner the same day.
 - **Fixed, no default moved:** the K texture band in `tools/run_box_calibration.py` is the longest bottom-dominated run (`k_shape` 11.5 to 7.1, truth 2.5); `k_clutter_fit.detrend` no longer crashes on short frames; non-finite scatterers and poses are refused (`sim/scene.py`, `sim/simulator.py`); board `.wav` files are read in natural order (`trial_ingest.py`: `board10` to `board12` were read between `board1` and `board2`); the two `test_sim_engine_record.py` tests that have failed since D-379 wherever Bellhop is built now ask for `paths: bellhop` by name and also check the default.
 - **Checked and found right:** simulator NumPy against C++ on 14 option sets (largest relative difference 4.0e-7); live chain Python against C++ on 16 option sets; the sonar equation against simulated matched-filter SNR within 0.2 to 0.65 dB on five cases. Caveat: "NumPy engine" runs still call the C++ echo kernel for LFM, HFM and CW pulses, so that kernel has no independent check.
 - **Tests:** new `tests/python/test_project_audit.py` (7 tests, 2 strict xfails); two new tests in `test_box_calibration_pipeline.py`.
+
+### D-388 Wave 10, first merge (2026-12-09): what was merged, what the suite said, and the owner's decisions of the day
+
+- **Worse or open, first.**
+  1. *FLK-3 is "partly met" (the owner, 2026-12-09).* It was met on the constant-speed case (D-360). With measured summer profiles at real sites (D-397) the chain's one-sound-speed range was 33 to 251 m long at five of six sites and two cases were misses (Gulf of Lion summer, the shipped summer-mud case); source: ours, `docs/RESULTS.md` (12 km site study), `docs/tasks/PROFILE_RANGE.md`. D-403 corrects part of it.
+  2. *Not in this merge, on their branches:* the fast (convolution) seabed as SAS default and its device kernel (`sonar-lnnh`), the eigenray tier's echo-timing fix found on 2026-12-09 (`sonar-iiql`, later commits), the flat 36 dB receiver self-noise and the shadow fill (`sonar-lhd7`, later commits), the MINSAS 120 swap of the `sas_auv` scenes (`sonar-v6rn`, later commits), the small-craft hull form (`sonar-ba7d`), Metal completeness (`sonar-jc0k`), per-bounce hull roughness (`sonar-h5es`, later commits), the spline-profile fix (`sonar-nye6`), and the second reference batch (`sonar-v6ax`).
+  3. *Known failing or owed at this merge:* two eigenray scenes fail the Bellhop gate on arrival share while agreeing in level (`flank_12km_summer_profile` 0.215, target +0.07 dB; `flank_12km_ocean_front_wind` 0.743, target -0.03 dB; gate 0.95; source: ours, `docs/own_rays_vs_bellhop.json`), cause not found, no xfail added. The Sensor Bridge loopback bound of 5 ms is a host-speed assumption that fails on A10G and L40S (sonar-4zx). `tests/python/test_timespread.py::test_flank_static_trial_2row_and_perpath_bit_exact_regression` holds its pin in the GPU job's environment (numpy 2.5.5, g++ 13.2.0) and not on the development machine (numpy 2.5.3, g++ 13.3): `docs/handoff/TESTS.md` section 4.
+- **The full GPU suite on the merged tree** (six shards, commit 3752635, shard 1 rerun on ec5076d; logs of 2026-12-09): 6,438 passed, 59 failed. The failures were scenario counts and rows for new scenes, Bellhop comparison rows not yet made for 25 new eigenray scenes, four scene-page tests owed to a GPU redraw, and merge slips (D-405 lists them). One real fault of a merged package: on the C++ engine a reverberation law lost its out-of-range warnings (D-401, fixed here).
+- **The owner's decisions of 2026-12-08 and 2026-12-09 that this merge carries:** `per_path_refracted` on by default; wind scenes additive (`_wind` twins, shipped scenes unchanged); environment twins added, nothing changed; receiver noise in the SAS scenes and in the sea FLS scenes; SAS seabeds at 5000 points per m2 or more (MINSAS) with figures scaled to the seabed mean; Del Grosso pressure as gauge with the reference noted; SAS along-track ambiguity suppression on by default with the guard and -20 dB; the adaptive ambiguity blend opt-in and the ghosts left in the `sas_auv` images; FLK-3 partly met; `own_delay: full` and `paths: own3d` stay opt-in; the arrival cap stays 64 (128 was tried and measured on 2026-12-09: +0.05 dB one-way on `flank_12km` for 1.4 times the GPU time, +0.74 dB on `flank_env_gravel_30m` for 2.1 times; source: ours, job logs cap-t0 to cap-t2; branch `pkg/w10-cap`).
+
+### D-389 K-aware FLS calibration (`sonar-s9mc`)
+
+- **Weak first.** Separating a Rayleigh surface from a K bottom where both overlap in a cell is not solved. The correction is opt-in in `calibrate_fls` (the box runner applies it when the texture fit finds K).
+- **Built.** A median correction for the fitted K shape (`k_median_ratio`), a noise-share correction of the texture fit (`fit_k_clutter_texture(row_share=)`, `nu_from_log_variance_mixed`), a block bootstrap. The hidden-K recovery test is no longer an expected failure: five seeds give a mean shape of 2.51 against a truth of 2.5 (ours, the package's test). Sources: Lyons and Abraham (1999), Abraham and Lyons (2002), reading note in `docs/references/` (confirmed).
+
+### D-390 MVDR beamformer: ghost ranges and sidelobe detections (`sonar-gw0o`)
+
+- **Worse first.** MVDR stays opt-in; no shipped deployment uses it. A white-noise-gain limit of 3 dB is ours.
+- **Fixed.** Four faults, each measured (the audit document `docs/tasks/PROJECT_AUDIT_2026_12.md` section A4 has the numbers): brick-wall sub-bands (now blended), loading tied to each sub-band's noise floor, a white-noise-gain limit, and the detector's sidelobe rule taking the adaptive weights' own response. Before -> after, six pings, both engines equal: 96 to 103 detections and 16 to 18 tracks -> 12 detections and 2 tracks at both noise levels, as backprojection gives.
+
+### D-391 Unknown configuration keys are refused; non-finite input is refused by name (`sonar-6u7a`)
+
+- **Worse first.** The checker found tests and files of ours that set keys nothing reads: a CFAR test named for 16 channels ran 64, a hull-detection test meant to run isotropic noise at 30 dB ran the wind model at 5 m/s, and others set dead keys (`n_pings`, `scene[].velocities`, `scene[].extent`, a calibration file's `receive.adc`). All now use the real keys; none of the committed numbers moved. One test was widened and says so: the site-stated-once check allows `ssp_interpolation` (a tracer option, not a site value).
+- **Built.** `python/gpusonar/config_keys.py`: every scenario and sonar key is declared; an unknown key is refused with the nearest known name. The live chain refuses non-finite record metadata by name in both engines; the synthesis kernels skip non-finite input. `docs/CONFIGURATION.md` names only declared keys (a test holds it).
+
+### D-392 The refracted tier's per-path treatment is the default; `exact_ray_doppler` per path (`sonar-rwcl`)
+
+- **Worse first.** `per_path_refracted` is not applied to cross-ping ghost echoes. This is a default move the owner chose on 2026-12-08; the before -> after is in the package's section of `docs/RESULTS.md`.
+- **Built.** `synthesis.per_path_refracted: true` by default on the `refracted` tier; `exact_ray_doppler` and pose-ticked targets take the per-path treatment instead of switching it off.
+
+### D-393 Chen-Millero sound speed, rain noise, and the seabed rows of Table 1.3 (`sonar-z25q`)
+
+- **Weak first.** The Table 1.3 rows are reflection-only (no scattering parameters); the page number of the photographed table is not known. Rain noise is Ma, Nystuen and Lien (2005) at 1 to 50 kHz only.
+- **Built, opt-in.** Chen and Millero (1977) with Wong and Zhu (1995) (confirmed, owner's copies), `receiver.ambient_noise.rain_rate_mm_hr` (confirmed), eight sediment rows of Jensen et al. (2011) Table 1.3 (confirmed from the owner's photograph), examples and end-to-end checks; reading notes in `docs/references/`. Del Grosso stays "gauge" with the reference noted (Leroy et al. 2008, Del Grosso 1974: confirmed).
+
+### D-394 Mesh targets: materials, tessellation, Urick's forms, opt-in edge diffraction, sourced hull roughness (`sonar-r6hk`, `sonar-h5es`)
+
+- **Worse first.** Smooth hulls at exact horizontal beam aspect are 35 to 51 dB above Urick's nominal ship value at the scenes' bands and +12.6 to +21.7 dB at 25 kHz (ours); the flat-sided procedural hull sets it, and no roughness cures it. No shipped scene looks at a hull horizontally. The diffuse strengths (-20 / -20 / -25 dB) have no source: Urick (ch. 9), Bell and Linnett (1997), Schultz (2007), SERDP MR-2231, Urick and Pryce (1956) and Kim et al. (2010) give none. Schultz gives peak-to-trough heights, not an rms: the factor 0.354 is ours, unconfirmed (range 0.20 to 0.5).
+- **Built.** A material table (`configs/materials/mesh_materials.yaml`), diffuse on the wreck and mine meshes, a closed mine, distinct hulls; the physical-optics model agrees with Urick's Table 9.1 forms within 0.3 dB (`tests/python/test_mesh_urick_forms.py`); opt-in edge diffraction (Svensson, Fred and Vanderkooy 1999, confirmed); Schultz's Table I as named hull conditions selectable by `roughness: <condition>` (opt-in; no default, scene or material changed). `docs/tasks/SAS_IMAGE_QUALITY.md` sections 7, 9, 10, 13.
+
+### D-395 Receiver noise in the FLS scenes, and a receiver self-noise option (`sonar-lhd7`)
+
+- **Worse first.** The self-noise figure merged here (noise figure 3 dB, efficiency 0.1: 12.8 dB over the thermal floor) is ours and unconfirmed, and two sources read on 2026-12-09 do not support its form (flat equivalent noise pressure, 3 to 30 dB lower at 120 kHz to 2.72 MHz: Butler 2018, Chen et al. 2019; branch `pkg/w10-refs2`). The owner chose the flat 36 dB form on 2026-12-09; it is on branch `pkg/w10-flsnoise`, not in this merge. Six sea FLS scenes carry no self-noise here because a detection test got worse with it. Harbour bounds were re-pinned (pilings and quay > 50 -> > 40, mooring block > 35 -> > 25) and the seafloor noise bound moved, as the test file states.
+- **Built.** Every sea FLS scene has receiver noise at its link-budget level; the thermal term is Mellen (1952) Eq. 3 (confirmed); `receive.self_noise` / `receiver.self_noise` with its keys. `docs/references/thermal_noise_mellen_1952.md`, `docs/tasks/VISUAL_REVIEW.md`.
+
+### D-396 SAS scenes: dense seabeds, receiver noise, figures scaled to the seabed mean (`sonar-2djs`)
+
+- **Worse first.** Dense point seabeds are slow: `sas_minsas_survey` took 14 to 15 s a ping on an A10G after the kernel work of D-401 (62 to 64 s before). The fast seabed that cures it is on branch `pkg/w10-lnnh` work (`pkg/w10-convgpu`), not here. The SAS ghosts are the receive array's grating lobe (D-402). The rail scene's bounds were re-pinned for its noise (30/28/25/25 -> 22/20/17/17).
+- **Built.** 5000 points per m2 or more on the MINSAS beds, receiver noise on every SAS scene (self-noise on 20), gallery figures scaled to the seabed mean. `docs/tasks/SAS_IMAGE_QUALITY.md` sections 8 and 11.
+
+### D-397 Wind on the long-range scenes as twins, real-site profiles, a site crawler, and the 12 km site study (`sonar-h8wx`, `sonar-pavk`, `sonar-umqd`)
+
+- **Worse first.** On real summer profiles the chain's range was wrong (D-388 item 1); wind costs the 12 km control 6.2 dB (ours, `docs/RESULTS.md`). The environments other than the WOA23 ones are illustrative.
+- **Built, additive (no shipped scene changed).** Seven `_wind` twins; the 12 km headline case with a varying profile (`flank_12km_summer_profile`, `_winter_profile`); twelve `flank_12km_woa_*` scenes and four `flank_env_*_woa` twins from World Ocean Atlas 2023 profiles (public domain; committed by the owner's ruling) for sites near Boston, Sydney, the GIUK gap and the Mediterranean; `configs/sites.yaml`, `tools/woa_site_profile.py`, `python/gpusonar/woa_profiles.py` (the crawler for new sites); nine environment twins; `tools/flank_12km_study.py` reworked (on-bearing scoring, no Bellhop needed).
+
+### D-398 A sloping or measured bed on the refracted tier (`sonar-mrjd`)
+
+- **Built, opt-in.** `bathymetry` under `fidelity: refracted` (`python/gpusonar/sim/refraction_bed.py`, `libs/sim/src/refraction_bed.cpp`, 28 tests, engines equal), scene `fls_120k_thermocline_terrace`. GPU gate 116 passed, 9 skipped (job log refbathy1).
+
+### D-399 Our own 2-D tracer: Bellhop's options, C++ assembly, many sectors in one call (`sonar-pygu`)
+
+- **Worse first.** 39 of 51 of Bellhop's documented options are built (`docs/tasks/OWN_TRACER_CAPABILITIES.md` lists the rest). The relief twin is still minutes a ping (244.8 -> 179.6 s on one core; the C++ trace itself is 120.6 s). `own_delay: full` makes no difference to Bellhop agreement on the 41 scenes compared (largest move 0.09 dB) and stays opt-in. The spline-profile twin disagreed with Bellhop by 1.63 dB at the target; its fix is on branch `pkg/w10-spline`.
+- **Built.** Transmission-loss runs, Gaussian and Cerveny beams, source patterns, the N, S and P profile types, non-vacuum surfaces, rigid and vacuum bottoms, range-dependent geoacoustics; the arrival assembly in C++ for every construction (within 2.2e-10 relative of NumPy on 41 scenes), sectors batched with OpenMP; records bit-identical on the three timed scenes. Twins `flank_12km_gaussbeam`, `flank_12km_txpattern`, `flank_env_summer_mud_60m_spline`.
+
+### D-400 Our own 3-D tracer, opt-in (`sonar-0r95`)
+
+- **Worse first.** No 3-D Cerveny beams; compared with Bellhop3D on a few scenes only; the six `eigenray3d` scenes keep Bellhop3D (the owner, 2026-12-09).
+- **Built.** `paths: own3d` (`python/gpusonar/sim/own_rays3d.py`, `libs/sim/src/own_rays3d.cpp`, 25 tests), `tools/own_rays3d_vs_bellhop3d.py`, scene `flank_seamount_3d_own3d`, `docs/tasks/OWN_RAYS_3D.md`.
+
+### D-401 Python and C++ parity, and the device paths' speed (`sonar-7n1z`)
+
+- **Worse first.** `sas_minsas_survey` stays at 14 to 15 s a ping on an A10G: the point kernel is at the device's double-precision throughput. Fixed-point and "lanes" Stage B variants measured slower and remain options only. Metal is source only, never compiled. Two `test_reverb_bistatic.py` tests went from exact equality to 1e-10 on the C++ engine. A fault found by the suite and fixed in this merge: the C++ reverberation laws dropped the Python laws' out-of-range warnings.
+- **Built.** `docs/tasks/CPP_PARITY.md`; per-path pairing, component sums and shadow tests in C++ (identical records); the D-378 laws as the C++ engine's laws (bit-for-bit records on five scenes); CUDA mesh PO/SBR and passive kernels; a Stage B that fills the device. A10G seconds a ping, ordered kernel -> now (ours, job logs cpp4 to cpp6): speckle 10.6-16.8 -> 2.3-2.5; survey 62.6-64.0 -> 13.9-15.4; mesh FLS 15.7-20.7 -> 4.1-4.5; patrol 7.4-10.8 -> 5.2-5.4; FLS transit 4.6-5.3 -> 2.7-3.0; passive 4.5-4.6 -> 1.6-1.9.
+
+### D-402 SAS along-track ambiguity suppression (`sonar-v6rn`)
+
+- **Worse first.** On MINSAS (gallery imaging, reduced strip; ours) the along-track main lobe widens 1.84 -> 2.35 cm and the peak sidelobe rises -34.1 -> -30.4 dB; the copy is weaker, not gone (-30.8 -> -36.3 dB of a point's energy). Five bounds in `test_minsas_resolution.py` were re-pinned to it (the old ones are held with `ambiguity_suppression: none`). The eight `sas_auv` scenes are not suppressed: 2 cm phase centres against 4 cm patterns is a sampling ambiguity (copy -16.3 dB, measured); a guard (`max_widening` 1.2) leaves them bit for bit.
+- **Built.** A per-ping, per-pixel weight in the shared backprojection kernel (host, CUDA, Metal source), default -20 dB; an opt-in adaptive blend for the arrays the guard refuses (copy -32.2 dB with no widening; nonlinear, 2.4 times the imaging time). The owner (2026-12-09): the blend stays opt-in and the ghosts stay in; the `sas_auv` scenes are to be remodelled on the MINSAS 120 (branch, not in this merge).
+
+### D-403 Profile-aware range in the live chain, first version (`sonar-iiql`)
+
+- **Worse first.** Merged here is the version of commit 7be9952: Denmark Strait summer was still 33 to 163 m long with it (the ship's depth was not used), Boston summer over-corrected by 20 to 65 m. Later commits on the branch fix Denmark Strait (-15 to +4 m), add a 3 dB leading-edge margin, and find that the eigenray tier's echoes were early by (c at the source / c of the record - 1) x range (35 m at 8 km at Boston): a simulator fault that moves 24 scenes. None of that is in this merge.
+- **Built.** The simulator writes the scene's profile into the record (`environment.profile_known: false` opts out; schema stays 1.1.0); the chain's `range_mapping` (`auto` uses the record's profile, flat only when none is present, as the owner specified), in both engines; `docs/tasks/PROFILE_RANGE.md`.
+
+### D-404 References read on 2026-12-08 and 2026-12-09
+
+- Reading notes with page citations in `docs/references/` (owner's copies; no document committed): Urick ch. 9, Bell and Linnett (1997), Svensson et al. (1999), Mellen (1952), Lyons and Abraham (1999), Abraham and Lyons (2002), Leroy et al. (2008), Del Grosso (1974), Chen and Millero (1977), Wong and Zhu (1995), Ma et al. (2005), Jensen et al. (2011) Table 1.3, Schultz (2007), SERDP MR-2231 (Kargl 2015), Urick and Pryce (1956, declassified and public), Kim et al. (2010). The distribution-limited report named in `docs/REFERENCES.md` was not opened; where a paper quotes it, the value is recorded as that paper prints it.
+
+### D-405 Integration of wave 10: what the merge itself changed
+
+- **Merge slips found by the suite and fixed:** the shared C++ test record's profile was 2.5 m/s from its sound speed against D-403's 2 m/s validator rule (fixture made consistent); the spline twin was counted as a fifth FLK-4 site and as a study site; generated deployment files had been edited by hand (the `range_mapping` section now lives in the build specs); an evidence line and two software-diagram rows followed moved code; two quotations of the owner's plan had been changed by the D-364 rename and are restored.
+- **Tests whose rule changed, said plainly:** `test_every_requirement_is_met` became `test_no_requirement_fails_and_only_flk3_is_partly_met` (the owner's FLK-3 decision); count pins follow the tree (177 scenarios; 67 files state `fidelity: eigenray`).
+- **Counts.** 177 scenario files (141 before the wave). Every eigenray scene has a row in `docs/own_rays_vs_bellhop.json` (25 added from GPU-box CPU runs of 2026-12-09).
