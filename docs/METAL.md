@@ -116,7 +116,7 @@ and (device memory) `atomic_float` (section 6.16.4.5, confirmed). An exact order
 | --- | --- | --- | --- | --- |
 | passive tones | (b) `ds_float` for `f (T0 + u)`, the receive time, the ray delay; float elsewhere | the tone phase at an hour of scenario time is ~1e7 cycles (float spacing 1-2 cycles; `test_float32_alone_cannot_hold_a_tone_phase`) | record within 2e-6 of its peak | MEAS_PASSIVE_TONES |
 | passive series | (b) `ds_float` for the series position `(u - first) rate` (split into an exact integer and a float fraction) and the carrier | a series index of 1e6-1e7 samples with a 1e-6 fraction | 2e-6 of the peak | MEAS_PASSIVE_SERIES |
-| mesh PO | (a) float in a local frame (origin: the root box's centre); facet vertices relative to their centroid formed in double on the host; points (centroids) written by the host | none once no absolute phase is formed: the echo's phase `k |path|` is the synthesis kernel's (`ds_float`) | amplitudes 1e-4 of the largest except <= 1 % (edge-grazing ray decisions in float), coherent sum 1e-4 | MEAS_MESH_PO |
+| mesh PO | (a) float in a local frame (origin: the root box's centre); facet vertices relative to their centroid formed in double on the host; points (centroids) written by the host | none once no absolute phase is formed: the echo's phase `k |path|` is the synthesis kernel's (`ds_float`) | amplitudes 1e-4 of the largest except <= 1 % (edge-grazing ray decisions in float), coherent sum 1e-3 (it includes the tubes decided differently) | MEAS_MESH_PO |
 | mesh SBR | (a) as PO; the virtual bounce point and spreading formed in double on the host from the device's exit point and inside path | the exit point carries the frame's float spacing (2^-24 of the mesh size) | as PO; points 1e-4 m | MEAS_MESH_SBR |
 | convolution bed pairs | (a) float with relative delays (before this package, `sonar-lnnh`) | delays of 0.07 s to 1e-10 s; handled by subtracting each point's arrival at the array centre on the host | 1e-4 of the peak | with the float FFTs: MEAS_CONV |
 | convolution bed FFTs and products | (a) float radix-2 Stockham (new) | none: the trains are float already; FFT rounding ~ log2(n) x 6e-8 of the RMS | 1e-4 of the peak (same test) | as above |
@@ -169,7 +169,7 @@ Nothing here has run. In order; stop at the first failure and send back what the
    the GPU): `python3 -m pytest tests/python/test_metal_emulation.py -q -p no:cacheprovider -k "not on_metal"`.
 5. **Device against host, new kernels** (each prints its measured number):
    `python3 -m pytest tests/python/test_metal_emulation.py -q -s -p no:cacheprovider -k on_metal`
-   - mesh PO/SBR on Metal vs host: amplitudes 1e-4 of the peak except <= 1 %, coherent sum 1e-4, points 1e-4 m;
+   - mesh PO/SBR on Metal vs host: amplitudes 1e-4 of the peak except <= 1 %, coherent sum 1e-3, points 1e-4 m;
    - passive tones and series on Metal vs host: 2e-6 of the peak;
    - convolution bed on Metal vs host: 1e-4 of the peak.
    A failure here with step 4 passing means the compiler or device differs from the emulation (contraction, math

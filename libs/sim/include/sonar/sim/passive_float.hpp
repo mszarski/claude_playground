@@ -147,7 +147,10 @@ SONAR_DS_INLINE void passive_float_sample(SONAR_DS_ADDRESS_CONST PassiveFloatPar
     const float gn = gain[gk + j0] + alpha * (gain[gk + j0 + 1] - gain[gk + j0]);
     float frac = 0.0f;
     const sonar_ds_int64 n0 = ds_floor_int64(ds_mul(ds_sub(u, p.series_first), p.series_rate), frac);
-    const float sin_pi_frac = ds_sin_f(kPi * frac);
+    // sin(pi frac) from the nearer integer: sin(pi (1 - frac)) = sin(pi frac), and 1 - frac is exact for frac >= 1/2.
+    // Formed as sin(kPi * frac) near frac = 1 it would carry float pi's error (8.7e-8) against a value ~ pi (1 - frac):
+    // measured 2.5e-4 of the peak on flank_passive_moving_ships where the delay walks through whole samples.
+    const float sin_pi_frac = ds_sin_f(kPi * (frac < 0.5f ? frac : 1.0f - frac));
     const int half_taps = p.taps / 2;
     const sonar_ds_int64 sbase = 2 * r * p.series_len;
     float v_re = 0.0f;
