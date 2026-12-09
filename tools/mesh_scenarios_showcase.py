@@ -78,20 +78,32 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="with --hull-roughness: `roughness_bounces` of those items (first: single-bounce facets, the default; "
              "all: also every SBR bounce)",
     )
+    ap.add_argument(
+        "--hull-form",
+        choices=("displacement",),
+        default=None,
+        help="opt-in study (sonar-ba7d): every `ship_hull` mesh item becomes a `displacement_hull` (round bilges, bow "
+             "flare, raked stem, sheer; configs/meshes/hull_forms.yaml) of the same length, beam, depth, deckhouse, hold, "
+             "mast and settings before simulating; shipped scenes unchanged",
+    )
     return ap.parse_args(argv)
 
 
+HULL_FORM: dict = {}       # set by --hull-form (sonar-ba7d); empty: the scenes' ship_hull as shipped
 HULL_OVERRIDE: dict = {}   # set by --hull-roughness / --roughness-bounces (sonar-h5es); empty: the scenes as shipped
 
 
 def _apply_hull_override(cfg: dict) -> dict:
     """The scene with HULL_OVERRIDE merged into its `ship_hull` mesh items (a copy; nothing when empty)."""
-    if not HULL_OVERRIDE:
+    if not HULL_OVERRIDE and not HULL_FORM:
         return cfg
     cfg = copy.deepcopy(cfg)
     for it in cfg.get("scene") or []:
         if it.get("type") == "mesh" and it.get("shape") == "ship_hull":
             it.update(HULL_OVERRIDE)
+            if HULL_FORM:
+                it["shape"] = "displacement_hull"
+                it.pop("n_waterlines", None)
     return cfg
 
 
@@ -935,6 +947,8 @@ def main(argv=None) -> int:
         HULL_OVERRIDE["roughness"] = args.hull_roughness
         if args.roughness_bounces:
             HULL_OVERRIDE["roughness_bounces"] = args.roughness_bounces
+    if args.hull_form:
+        HULL_FORM["form"] = args.hull_form
     t0 = time.perf_counter()
     summary = render_all(
         out_dir=args.out_dir,

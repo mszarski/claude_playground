@@ -18,8 +18,8 @@ from gpusonar.sim.mesh_targets import (MeshShape, TriangleMesh, _refine_tensor_g
 from gpusonar.sim.scene import build_scene
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-CLOSED = {"manta_mine", "box", "cylinder_hull"}          # solids: must be watertight
-OPEN = {"ship_hull", "dihedral", "trihedral", "plate"}   # open by design (thin walls, plates)
+CLOSED = {"manta_mine", "box", "cylinder_hull", "small_craft_hull"}   # solids: must be watertight
+OPEN = {"ship_hull", "dihedral", "trihedral", "plate", "displacement_hull"}   # open by design (thin walls, plates, hold)
 
 # The scenes whose wreck and mine meshes carry a material since sonar-r6hk (the owner's decision of 2026-12-08).
 MATERIAL_SCENES = ["fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
@@ -35,6 +35,9 @@ def _shipped_mesh_items():
         for item in cfg.get("scene") or []:
             if item.get("type") == "mesh":
                 out.append((os.path.basename(path)[:-5], item))
+            elif item.get("type") == "boat" and item.get("hull_mesh"):     # a boat's mesh hull (sonar-ba7d)
+                from gpusonar.sim.scene import boat_mesh_item
+                out.append((os.path.basename(path)[:-5], boat_mesh_item(item)))
     return out
 
 

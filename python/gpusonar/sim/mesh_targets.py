@@ -955,6 +955,43 @@ class TriangleMesh:
         return merged
 
 
+    @classmethod
+    def small_craft_hull(cls, length_m: float = 12.0, beam_m: float = 3.6, draft_m: float = 0.8, *,
+                         depth_m: float | None = None, form: str = "small_craft", form_overrides: dict | None = None,
+                         keel: bool = False, rudder: bool = False, shaft: bool = False, propeller=False,
+                         cabin: bool = False, waterline_cut: bool = True, reference: str = "waterline",
+                         n_stations: int = 24, n_girth: int = 12, reflection: complex = 1.0,
+                         max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """A planing / semi-displacement small craft from the form table (sonar-ba7d, `sim/hull_forms.py`): hard chine,
+        deadrise, flare, raked stem, sheer, transom; optional skeg (`keel`), `rudder`, `shaft`, `propeller` ('disc' or
+        'bladed') and `cabin`. With `waterline_cut` (default) only the part in the water is kept, closed by a
+        waterplane lid of reflection 0. Body frame NED, origin amidships on the waterline. Illustrative."""
+        from .hull_forms import build_hull
+        return build_hull(cls, "small_craft", length_m=length_m, beam_m=beam_m, draft_m=draft_m, depth_m=depth_m,
+                          form=form, form_overrides=form_overrides, keel=keel, rudder=rudder, shaft=shaft,
+                          propeller=propeller, cabin=cabin, waterline_cut=waterline_cut, reference=reference,
+                          n_stations=n_stations, n_girth=n_girth, reflection=reflection, max_sagitta_m=max_sagitta_m)
+
+    @classmethod
+    def displacement_hull(cls, length_m: float = 18.0, beam_m: float = 4.5, depth_m: float = 3.0, *,
+                          draft_m: float | None = None, form: str = "displacement", form_overrides: dict | None = None,
+                          deckhouse: bool = True, cargo_hold: bool = True, mast: bool = True,
+                          deckhouse_position: str = "aft", keel: bool = False, rudder: bool = False,
+                          shaft: bool = False, propeller=False, waterline_cut: bool = False, reference: str = "keel",
+                          n_stations: int = 24, n_girth: int = 12, reflection: complex = 1.0,
+                          max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """A round-bilge displacement hull (trawler / coaster) from the form table (sonar-ba7d, `sim/hull_forms.py`):
+        bilge radius, flare at the bow, raked stem, sheer, transom; deckhouse, cargo hold and mast laid out as
+        `ship_hull` lays them out, the same appendages as `small_craft_hull`. `reference: keel` (default) puts the
+        lowest point at z = 0 (a wreck upright on the bed). Illustrative."""
+        from .hull_forms import build_hull
+        return build_hull(cls, "displacement", length_m=length_m, beam_m=beam_m, draft_m=draft_m, depth_m=depth_m,
+                          form=form, form_overrides=form_overrides, keel=keel, rudder=rudder, shaft=shaft,
+                          propeller=propeller, deckhouse=deckhouse, cargo_hold=cargo_hold, mast=mast,
+                          deckhouse_position=deckhouse_position, waterline_cut=waterline_cut, reference=reference,
+                          n_stations=n_stations, n_girth=n_girth, reflection=reflection, max_sagitta_m=max_sagitta_m)
+
+
 # --- vectorized Morton-sorted linear bounding volume hierarchy (LBVH) ------------------------
 
 def _expand_bits_10(v: np.ndarray) -> np.ndarray:
@@ -1688,6 +1725,9 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
     if mesh.n_faces == 0:
         return np.zeros((0, 3)), np.zeros((0, 3))
     weight = mesh.areas.copy()
+    # Facets that return nothing (reflection 0: the waterplane lid of a hull cut at the waterline, sonar-ba7d) carry
+    # no points either; no shipped mesh had such a facet before.
+    weight[np.abs(mesh.reflection) == 0.0] = 0.0
     if max_down_cos is not None:
         weight[mesh.normals[:, 2] > float(max_down_cos)] = 0.0
     n = int(round(float(weight.sum()) * float(density)))
@@ -1930,6 +1970,32 @@ def mesh_from_config(item: dict) -> TriangleMesh:
                 reflection=refl, max_sagitta_m=sag,
                 deckhouse_position=str(item.get("deckhouse_position", "aft")),
             )
+        elif kind in ("small_craft_hull", "displacement_hull"):
+            small = kind == "small_craft_hull"
+            kw = dict(length_m=float(item.get("length_m", item.get("length", 12.0 if small else 18.0))),
+                      beam_m=float(item.get("beam_m", item.get("beam", 3.6 if small else 4.5))),
+                      form=str(item.get("form", "small_craft" if small else "displacement")),
+                      form_overrides=item.get("hull_form"),
+                      keel=bool(item.get("keel", False)), rudder=bool(item.get("rudder", False)),
+                      shaft=bool(item.get("shaft", False)), propeller=item.get("propeller", False) or False,
+                      waterline_cut=bool(item.get("waterline_cut", small)),
+                      reference=str(item.get("reference", "waterline" if small else "keel")),
+                      n_stations=int(item.get("n_stations", 24)), n_girth=int(item.get("n_girth", 12)),
+                      reflection=refl, max_sagitta_m=sag)
+            draft = item.get("draft_m", item.get("draft"))
+            depth = item.get("depth_m", item.get("depth"))
+            if small:
+                mesh = TriangleMesh.small_craft_hull(draft_m=float(draft if draft is not None else 0.8),
+                                                     depth_m=None if depth is None else float(depth),
+                                                     cabin=bool(item.get("cabin", False)), **kw)
+            else:
+                mesh = TriangleMesh.displacement_hull(depth_m=float(depth if depth is not None else 3.0),
+                                                      draft_m=None if draft is None else float(draft),
+                                                      deckhouse=bool(item.get("deckhouse", True)),
+                                                      cargo_hold=bool(item.get("cargo_hold", True)),
+                                                      mast=bool(item.get("mast", True)),
+                                                      deckhouse_position=str(item.get("deckhouse_position", "aft")),
+                                                      **kw)
         else:
             raise ValueError(f"mesh_from_config: unknown or missing mesh specification in {sorted(item)}")
 

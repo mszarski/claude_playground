@@ -133,7 +133,10 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "mast", "n_stations", "n_waterlines", "reference", "max_edge_m", "centre", "length", "radius", "caps", "cast_shadow",
     "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position",   # sonar-r6hk
     "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg",           # opt-in edge diffraction (sonar-r6hk)
-    "roughness", "roughness_bounces")  # named hull roughness (Schultz 2007 Table I); first | all bounces (sonar-h5es)
+    "roughness", "roughness_bounces",  # named hull roughness (Schultz 2007 Table I); first | all bounces (sonar-h5es)
+    # small_craft_hull / displacement_hull (sim/hull_forms.py, sonar-ba7d)
+    "form", "keel", "rudder", "shaft", "propeller", "cabin", "waterline_cut", "draft_m", "n_girth")
+HULL_FORM = Delegated("sim/hull_forms.py hull_form: FORM_KEYS (configs/meshes/hull_forms.yaml)")
 SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")
 SCENE_RIPPLES = ("amplitude", "wavelength", "direction_deg")
@@ -273,9 +276,11 @@ def scenario_schema() -> dict:
                                 scatterer_motion=Delegated("sim/reverb.py add_reverberation: velocity, rms_speed, rms_vertical_speed, wind_speed"),
                                 bathymetry=bathymetry)),
         scene=Each(keys(*_union(SCENE_ITEM, MESH, wakes._WAKE_KEYS), diffuse=keys(*SCENE_DIFFUSE), wake=keys(*SCENE_BOAT_WAKE),
+                        hull_form=HULL_FORM,
+                        hull_mesh=keys(*MESH, "label", "material", hull_form=HULL_FORM, diffuse=keys(*SCENE_DIFFUSE)),
                         ship_wake=ship_wake, ripples=keys(*SCENE_RIPPLES), waves=Each(keys(*SCENE_WAVE)),
                         spectrum=keys(*SCENE_SPECTRUM), bathymetry=bathymetry, highlights=Each(highlight),
-                        shapes=Each(keys(*_union(TARGET_SHAPE, MESH))), aspect_table=keys(*ASPECT_TABLE))),
+                        shapes=Each(keys(*_union(TARGET_SHAPE, MESH), hull_form=HULL_FORM)), aspect_table=keys(*ASPECT_TABLE))),
         sources=Each(keys(*SOURCE_ITEM, stream=Delegated("sim/sources.py build_sources: knot_interval, oversample"),
                           signal=Open("sources[].signal: ship_signature's keys are refused by sim/sources.py "
                                       "(SHIP_SIGNATURE_KEYS); noise, tonals, waveform and file are not enumerated"))),
