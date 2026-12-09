@@ -56,6 +56,11 @@ Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`Wave
 - **`environment/sound_speed` is the sound speed at the sonar.** Where the simulated water
   has a profile, or a profile that changes with range (D-110, D-111), the record carries
   the local profile's value at the sonar's depth, which is what a vehicle would measure.
+  Since `sonar-iiql` (the owner, 2026-12-09) the simulator takes that depth from each ping's
+  receive pose (the array's reference point, z down from the sea surface; a towed or
+  several-row array: its reference point, not each row); before, it wrote the profile at the
+  environment's `reference_depth_m` (the surface by default), which on 25 site scenes was up to
+  6.9 m/s off the array's. No field changed (still 1.1.0).
   It is not a mean over the path. `profile_depth` and `profile_speed`, when present, are
   the local profile too; the record has no field for water that changes with range.
 - **`environment/profile_depth` and `profile_speed` (`sonar-iiql`).** Depth in metres below the sea surface, positive
