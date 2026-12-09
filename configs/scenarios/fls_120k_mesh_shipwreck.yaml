@@ -36,7 +36,7 @@ scene:
      reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 2, cast_shadow: true,
      material: smooth_casing, max_sagitta_m: 1.5e-3}
 receiver:
-  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
   adc: false
   ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 seed: 4120

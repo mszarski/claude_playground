@@ -22,6 +22,6 @@ scene:
 # over the record's 625 kHz real band, against the FLS design source level 210 dB re 1 uPa at 1 m
 # (configs/sonars/fls_120k.yaml, ours), in this uncalibrated chain's units; white and independent between hydrophones.
 # Below one ADC step, so the quantiser removes most of it.
-# receiver.self_noise (sonar-lhd7): the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
+# receiver.self_noise (sonar-lhd7): the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
 receiver: {self_noise: true, noise_rms: 9.5e-7, adc: true}
 seed: 1

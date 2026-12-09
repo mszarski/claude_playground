@@ -35,7 +35,7 @@ reverberation:
   - {mu_db: -27.0}
   - {model: chapman_harris}
 receiver:
-  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 2120
