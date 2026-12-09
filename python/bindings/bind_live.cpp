@@ -1641,7 +1641,8 @@ void bind_live(py::module_& m) {
       "range_map.hpp). `prepare(record, receive_depth, water_depth)` once a ping (True: mapped; the table cached), then\n"
       "`map(r_flat)` -> (range, correction, sigma, status) with status 'off', 'profile', 'flat_shadow' or 'flat_outside_table'.")
       .def(py::init([](const std::string& mode, double water_depth, double target_depth, double depth_lo, double depth_hi, double step,
-                       double max_angle_deg, std::int64_t rays, int max_bounces, double profile_sigma) {
+                       double max_angle_deg, std::int64_t rays, int max_bounces, double profile_sigma,
+                       const std::string& arrival, double bottom_speed, double bottom_density, double bottom_attenuation) {
              live::RangeMappingOptions o;
              o.mode = mode;
              o.water_depth = water_depth;
@@ -1653,11 +1654,16 @@ void bind_live(py::module_& m) {
              o.rays = rays;
              o.max_bounces = max_bounces;
              o.profile_sigma = profile_sigma;
+             o.arrival = arrival;
+             o.bottom_speed = bottom_speed;
+             o.bottom_density = bottom_density;
+             o.bottom_attenuation = bottom_attenuation;
              return live::RangeMapper(o);
            }),
            py::arg("mode") = "auto", py::arg("water_depth") = kNaN, py::arg("target_depth") = kNaN, py::arg("depth_lo") = kNaN,
            py::arg("depth_hi") = kNaN, py::arg("step") = 10.0, py::arg("max_angle_deg") = 30.0, py::arg("rays") = 2001,
-           py::arg("max_bounces") = 400, py::arg("profile_sigma") = 0.0)
+           py::arg("max_bounces") = 400, py::arg("profile_sigma") = 0.0,
+           py::arg("arrival") = "leading_edge", py::arg("bottom_speed") = 0.0, py::arg("bottom_density") = 0.0, py::arg("bottom_attenuation") = 0.0)
       .def(
           "prepare",
           [](live::RangeMapper& r, const PingRecord& record, double receive_depth, double water_depth) {
@@ -1667,12 +1673,13 @@ void bind_live(py::module_& m) {
           py::arg("record"), py::arg("receive_depth"), py::arg("water_depth") = kNaN)
       .def(
           "map",
-          [](const live::RangeMapper& r, double r_flat) {
-            const live::RangeMapResult x = r.map(r_flat);
+          [](const live::RangeMapper& r, double r_flat, double margin_db) {
+            const live::RangeMapResult x = r.map(r_flat, margin_db);
             return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
           },
-          py::arg("r_flat"))
+          py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity())
       .def_property_readonly("active", &live::RangeMapper::active)
+      .def_property_readonly("bed_source", &live::RangeMapper::bed_source)
       .def_property_readonly("builds", &live::RangeMapper::builds)
       .def(
           "table",
@@ -1685,6 +1692,7 @@ void bind_live(py::module_& m) {
             d["depths"] = t->depths;
             d["ranges"] = t->ranges;
             d["t1"] = t->t1;
+            d["arrivals"] = t->arrivals;
             return d;
           },
           "The last prepared table (None when off): depths (nominal first), ranges, one-way first-arrival times [depth][range].");
@@ -2195,6 +2203,13 @@ void bind_live(py::module_& m) {
         get("range_mapping_water_depth_m", o.range_mapping.water_depth);
         get("range_mapping_target_depth_m", o.range_mapping.target_depth);
         get("range_mapping_profile_sigma_m_s", o.range_mapping.profile_sigma);
+        if (kw.contains("range_mapping_arrival")) {
+          o.range_mapping.arrival = kw["range_mapping_arrival"].cast<std::string>();
+          if (o.range_mapping.arrival != "leading_edge" && o.range_mapping.arrival != "first") throw py::value_error("range_mapping_arrival: leading_edge or first");
+        }
+        get("range_mapping_bottom_speed", o.range_mapping.bottom_speed);
+        get("range_mapping_bottom_density", o.range_mapping.bottom_density);
+        get("range_mapping_bottom_attenuation", o.range_mapping.bottom_attenuation);
         if (kw.contains("range_mapping_depth_interval_m")) {
           const auto q = kw["range_mapping_depth_interval_m"].cast<std::vector<double>>();
           if (q.size() != 2 || !(q[0] >= 0.0) || !(q[1] >= q[0])) throw py::value_error("range_mapping_depth_interval_m: [lo, hi] with 0 <= lo <= hi");
