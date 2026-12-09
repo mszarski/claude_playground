@@ -826,13 +826,13 @@ brackets) is refused. Switches are `1` or `0`. "Derived" means: left out, the ch
 | `blanking`, `decimate` (`source.decimate`: `decimate_streaming=1`) | `blanking=1`, `blanking_<name>`; `decimate=1`, `decimate_<name>` | as in their tables | off |
 
 Options of the C++ program only. They are in no deployment file, the export never writes them, and the Python
-engine has no counterpart (its MVDR uses the library's 32 sub-bands and loading 0.03, fixed; its SBL runs in the C++
-engine anyway):
+engine has no counterpart (its MVDR uses the library's 32 sub-bands, loading 0.03, noise loading 10 and white-noise-gain
+limit 3 dB, fixed; its SBL runs in the C++ engine anyway):
 
 | `sonar_live` key | Unit | Default | What it is |
 | --- | --- | --- | --- |
 | `mvdr_subbands` | count | 32 | sub-bands of the MVDR beamformer (`MvdrOptions::n_subbands`, `beamform.hpp`): each must be narrow against c / aperture; more leave fewer snapshots per covariance |
-| `mvdr_loading` | fraction | 0.03 | diagonal loading, as a fraction of the mean element power in the training data |
+| `mvdr_loading` | fraction | 0.03 | diagonal loading, as a fraction of the mean element power in the training data; never less than `MvdrOptions::noise_loading` (10, no key) times the sub-band's noise floor, the mean of the smaller half of the eigenvalues of its covariance over the whole record (`sonar-gw0o`: without it, about 175 snapshots per sub-band left random sidelobes some 20 dB below the beam, which the detector took for echoes). Neighbouring sub-bands share the bins between their centres (cos^2 / sin^2, `mvdr_subband_weights`), not brick-wall edges, whose gain steps put ghost echoes every c / (2 x sub-band width) in range (`sonar-gw0o`). A beam whose noise gain n_el abs(w)^2 would exceed the conventional beam's by more than `MvdrOptions::wng_db` (3 dB, no key) gets the least extra loading that meets it (white-noise-gain constraint against signal self-nulling, `sonar-gw0o`), and with `beamformer: mvdr` the detector's sidelobe rule also takes the adaptive weights' own response to the stronger echo's bearing at each cell's range (`MvdrWeights::response`, both engines) |
 | `gate_fft` | samples | 0 | samples per SBL range gate; 0: the next power of two (at least 16) above fs (2 L / c + 4 / B), L the row's length, B the band (`chain.cpp`) |
 | `sbl_kernels` | 1 or 0 | 1 | 0 runs SBL on the host's Eigen reference instead of the kernels (about half as fast; for checking the kernels) |
 

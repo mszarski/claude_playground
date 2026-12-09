@@ -196,7 +196,15 @@ and for Apple Metal in `backproject_metal.mm`, and reached from Python as `core.
 | Elevation at each detection (stacked rows) | `elevation.py`, `libs/live/src/elevation.cpp`: the whole array steered over elevation with the same kernel |
 
 The far-field and MVDR beamformers (`libs/live/src/beamform.cpp`) are alternatives the chain
-can select (`beamformer: farfield | mvdr`); the default is the kernel.
+can select (`beamformer: farfield | mvdr`); the default is the kernel. The detector's sidelobe rule models the
+conventional (rect-window for MVDR) beam. With `beamformer: mvdr` it also takes MVDR's own beams: the map keeps its
+weights (`MvdrWeights`, `keep_weights`) and a flagged cell is put down to a stronger cell's sidelobes against the largest
+response, over the sub-bands and the range blocks of the cell, of each beam to the stronger cell's bearing (and the
+bearings next to it), where that exceeds the conventional envelope (`detect.py` `_adaptive_envelope`,
+`libs/live/src/detector.cpp` `multiscale_group`'s `BearingResponse`; not with a Doppler bank of several hypotheses).
+The beamformer itself blends its sub-bands (`mvdr_subband_weights`), loads at least 10 times each sub-band's noise floor,
+and limits each beam's noise gain to 3 dB above the conventional beam's (`mvdr_wng_limit`, against signal self-nulling;
+`sonar-gw0o`). Held by `tests/python/test_beamform_cpp.py`.
 
 The kernel's options that change the travel time (`BpOptions`, `libs/recon/include/sonar/recon/backproject.hpp`), all
 off by default: `refraction` (a flat water-sediment interface, D-23; Newton per path and element in double) and, since

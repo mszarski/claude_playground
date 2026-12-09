@@ -397,8 +397,20 @@ def _pulse_edge_range(idx, line, fine_ranges, factor: float, plan: dict) -> floa
     return r_sum / w_sum if w_sum > 0.0 else r0
 
 
+def _adaptive_envelope(e_b: np.ndarray, maybe: np.ndarray, fb: np.ndarray, fj: np.ndarray, b0: int, bearing_response) -> np.ndarray:
+    """The bearing envelope of the flagged cells `maybe` raised to the adaptive beams' response to bearing b0 at each
+    cell's range (sonar-gw0o; libs/live detector.cpp the same)."""
+    idx = np.flatnonzero(maybe)
+    if not len(idx):
+        return e_b
+    out = np.array(e_b, dtype=float, copy=True)
+    for i in idx:
+        out[i] = max(out[i], float(bearing_response(b0, int(fj[i]))[int(fb[i])]))
+    return out
+
+
 def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges, bearings, guard: int, train: int,
-               plan: dict, level: np.ndarray | None = None) -> tuple[list[Detection], np.ndarray]:
+               plan: dict, level: np.ndarray | None = None, bearing_response=None) -> tuple[list[Detection], np.ndarray]:
     """Detections on a map `fine` [n_bearing, n_cells * k] (power, k samples per range cell) with `cell_mean`
     [n_bearing, n_cells] its cell means, and the background of each cell. A cell is flagged when its strongest
     sample, its mean, or the mean of several cells about it exceeds that statistic's threshold over the background
@@ -406,7 +418,11 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
     dropped; touching cells are one detection at the energy-weighted position of their samples, with the strongest
     sample over the background as its snr_db and the range it spans as its extent. `level` [n_bearing, n_cells]: the
     background to test against instead of the estimate from `cell_mean` (the thresholds still count the training cells);
-    the live chain's Doppler bank with combine cfar (libs/live multiscale_detect's `given_level`). None: as before."""
+    the live chain's Doppler bank with combine cfar (libs/live multiscale_detect's `given_level`). None: as before.
+    `bearing_response(b0, j)` (the chain with `beamformer: mvdr`, sonar-gw0o; libs/live the same): [n_bearing] the power
+    each beam passes, at range cell j, of an echo from bearing index b0 (flank.MvdrWeights.response); a flagged cell is
+    then also put down to a stronger cell's sidelobes against that response where it exceeds the plan's (conventional)
+    bearing envelope. None: the plan's envelope alone."""
     from . import _gpusonar as core
     check_plan(plan)
     k = int(plan["samples_per_cell"])
@@ -497,8 +513,13 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
                 cand = weaker & ~core_mask & ~owned
                 dc_h = np.maximum(np.abs(fj - fj[q]) - smear - hull_half, 0)
                 e_rh = env_r[np.minimum(dc_h, n_c)]
-                drop_std = (f_kind != 2) & (fp <= plan["margin"] * e_r * e_b * fp[q])
-                drop_hull = (f_kind == 2) & ((e_b < 1.0) | (dc_h >= 2)) & (fh <= plan["margin"] * e_rh * e_b * fp[q])
+                e_bs = e_b
+                if bearing_response is not None:
+                    maybe = cand & (((f_kind != 2) & (fp <= plan["margin"] * e_r * fp[q])) |
+                                    ((f_kind == 2) & ((e_b < 1.0) | (dc_h >= 2)) & (fh <= plan["margin"] * e_rh * fp[q])))
+                    e_bs = _adaptive_envelope(e_b, maybe, fb, fj, int(fb[q]), bearing_response)
+                drop_std = (f_kind != 2) & (fp <= plan["margin"] * e_r * e_bs * fp[q])
+                drop_hull = (f_kind == 2) & ((e_b < 1.0) | (dc_h >= 2)) & (fh <= plan["margin"] * e_rh * e_bs * fp[q])
                 alive &= ~(cand & (drop_std | drop_hull))
             flag_u8 = np.zeros_like(flag_u8)
             flag_u8[fb[alive], fj[alive]] = f_kind[alive]
@@ -578,7 +599,10 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
                 weaker = alive & (fp < fp[q])
                 core = (e_r >= 1.0) & (e_b >= 1.0)
                 owned |= weaker & core
-                alive &= ~(weaker & ~core & ~owned & (fp <= plan["margin"] * e_r * e_b * fp[q]))
+                cand = weaker & ~core & ~owned
+                if bearing_response is not None:
+                    e_b = _adaptive_envelope(e_b, cand & (fp <= plan["margin"] * e_r * fp[q]), fb, fj, int(fb[q]), bearing_response)
+                alive &= ~(cand & (fp <= plan["margin"] * e_r * e_b * fp[q]))
             flag = np.zeros_like(flag)
             flag[fb[alive], fj[alive]] = True
             fb, fj = fb[alive], fj[alive]

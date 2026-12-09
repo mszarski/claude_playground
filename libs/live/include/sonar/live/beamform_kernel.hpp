@@ -6,7 +6,7 @@
 // factors and the solves are double precision, as there.
 //
 //   FarfieldSumKernel    one (bearing, frequency bin): the weighted, steered sum over elements
-//   MvdrBandKernel       one (sub-band, channel, bin): the channel's spectrum inside the sub-band
+//   MvdrBandKernel       one (sub-band, channel, bin): the channel's spectrum, weighted by the sub-band's share of the bin
 //   MvdrTransposeKernel  [sub-band][channel][time] -> [sub-band][time][channel]
 //   MvdrOuterKernel      one element of the lower triangle of one range block's x x^H
 //   MvdrTotalKernel      the same summed over the blocks
@@ -66,7 +66,8 @@ struct FarfieldSumKernel {
 
 struct MvdrBandKernel {
   const float* x;            ///< [n_el][n] complex spectra
-  const std::int32_t* band;  ///< [n] sub-band of each bin, or -1
+  const std::int32_t* band;  ///< [n] the lower sub-band of each bin, or -1 (mvdr_subband_weights)
+  const float* weight;       ///< [n] the share of sub-band band[k]; band[k] + 1 takes 1 - weight[k]
   const std::int32_t* sub;   ///< [n_sub] the sub-bands of this run
   float* y;                  ///< [n_sub][n_el][n] complex
   std::int64_t n, n_el;
@@ -74,9 +75,10 @@ struct MvdrBandKernel {
 
   SONAR_HD void operator()(std::int64_t i) const {
     const std::int64_t k = i % n, c = (i / n) % n_el, s = i / (n * n_el);
-    if (band[k] == sub[s]) {
-      y[2 * i] = x[2 * (c * n + k)] * scale;
-      y[2 * i + 1] = x[2 * (c * n + k) + 1] * scale;
+    const float share = band[k] < 0 ? 0.0F : band[k] == sub[s] ? weight[k] : band[k] + 1 == sub[s] ? 1.0F - weight[k] : 0.0F;
+    if (share > 0.0F) {
+      y[2 * i] = x[2 * (c * n + k)] * (scale * share);
+      y[2 * i + 1] = x[2 * (c * n + k) + 1] * (scale * share);
     } else {
       y[2 * i] = 0.0F;
       y[2 * i + 1] = 0.0F;
@@ -142,6 +144,7 @@ struct MvdrTotalKernel {
 struct MvdrFactorKernel {
   const double* outer;   ///< [n_sub][n_blocks][n_el][n_el] complex
   const double* total;   ///< [n_sub][n_el][n_el] complex
+  const double* least;   ///< [n_sub] the least loading of each sub-band (noise_loading times its noise floor; 0: none)
   double* r;             ///< [n_sub][n_blocks][n_el][n_el] complex: the Cholesky factor (lower) out
   std::int32_t* status;  ///< [n_sub][n_blocks]: 0, or 1 when the covariance is not positive definite
   std::int64_t n, n_el, n_blocks, block, guard_blocks;
@@ -173,7 +176,8 @@ struct MvdrFactorKernel {
       }
       trace += m[2 * (p * n_el + p)];
     }
-    const double load = loading * (trace / static_cast<double>(n_el));
+    const double by_power = loading * (trace / static_cast<double>(n_el));
+    const double load = by_power > least[s] ? by_power : least[s];
     for (std::int64_t p = 0; p < n_el; ++p) m[2 * (p * n_el + p)] += load;
     // Cholesky, lower triangle in place (the diagonal is real).
     for (std::int64_t j = 0; j < n_el; ++j) {
