@@ -86,7 +86,7 @@ def test_summer_12km_the_one_speed_is_200_m_long_and_the_table_takes_it_out(own_
         t1 = own_12km[z]["first"]
         r_flat = C_REC * t1
         assert 180.0 < r_flat - 12000.0 < 230.0                       # the bias the L4 study saw
-        m = core.LiveRangeMapper(water_depth=100.0, **kw)
+        m = core.LiveRangeMapper(water_depth=100.0, arrival="first", **kw)   # the first arrival's time is what is given
         assert m.prepare(_record(SUMMER), 10.0, float("nan"))
         rng, corr, sigma, status = m.map(r_flat)
         assert status == "profile"
@@ -123,6 +123,46 @@ def test_the_profile_s_own_error_widens_the_sigma(own_12km):
     a, b = plain.map(r_flat), wide.map(r_flat)
     assert a[0] == b[0] and a[3] == b[3] == "profile"
     assert b[2] == pytest.approx(np.hypot(a[2], b[0] * 10.0 / C_REC))
+
+
+@pytest.fixture(scope="module")
+def iceland_12km():
+    """flank_12km_woa_giuk_iceland_faroe_summer at 12 km (WOA23 site scene, 450 m): own rays from 10 m to the ship's centre
+    point at 4 m. Its first arrival is a weak family (about 10 dB under the strongest, 130 m of range earlier); the A10G run
+    of 2026-12-09 timed the strongest (the on-bearing detection 247.5 m flat against the strongest family's 257.9 m)."""
+    from gpusonar import environment as E
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim import own_rays
+    from gpusonar.sim.bellhop import OceanEnvironment
+    env = E.resolve(load_scenario_config("flank_12km_woa_giuk_iceland_faroe_summer")["environment"], depth=10.0)
+    p, b = env["profile"], env["bottom"]
+    oe = OceanEnvironment(depth=env["site_water_depth"], ssp_depth=np.array(p["depth"]), ssp_speed=np.array(p["speed"]),
+                          bottom_speed=b["speed"], bottom_density=b["density"], bottom_attenuation=b["attenuation"])
+    h = float(np.hypot(800.0, 12000.0))
+    a = own_rays.arrivals(oe, 5000.0, 10.0, [4.0], [h])
+    d, amp = np.asarray(a.delay[0][0]), np.abs(np.asarray(a.amplitude[0][0]))
+    return {"profile": p, "bed": env["site_water_depth"], "c": env["sound_speed"], "range": h,
+            "first": float(d.min()), "first_db": float(20 * np.log10(amp[np.argmin(d)] / amp.max())), "strongest": float(d[np.argmax(amp)])}
+
+
+def test_a_weak_precursor_is_not_the_timed_family(iceland_12km):
+    """arrival: leading_edge with its 3 dB cap: a first arrival far under the strongest family (here about 10 dB) is not
+    what the detector times, so the strongest family's time maps back to the ship's range; the first-arrival map puts it
+    ~130 m long. The family ambiguity is in the sigma: at least half the distance between the two maps."""
+    s = iceland_12km
+    assert s["first_db"] < -6.0 and s["strongest"] - s["first"] > 0.05
+    prof = {"depth": s["profile"]["depth"], "speed": s["profile"]["speed"]}
+    rec = _record(prof, c=s["c"], window=(11300.0, 12700.0))
+    lead = core.LiveRangeMapper(water_depth=s["bed"], target_depth=4.0)
+    first = core.LiveRangeMapper(water_depth=s["bed"], target_depth=4.0, arrival="first")
+    lead.prepare(rec, 10.0)
+    first.prepare(rec, 10.0)
+    r_flat = s["c"] * s["strongest"]
+    rl, rf = lead.map(r_flat, 12.6), first.map(r_flat, 12.6)          # 12.6 dB: the run's SNR 21.6 over min_snr_db 9
+    print(f"Iceland-Faroe 12 km, strongest family: leading_edge {rl[0] - s['range']:+.1f} m (sigma {rl[2]:.1f}), first {rf[0] - s['range']:+.1f} m")
+    assert abs(rl[0] - s["range"]) < 15.0
+    assert rf[0] - s["range"] > 80.0
+    assert rl[2] >= 0.5 * abs(rf[0] - rl[0]) - 1e-6
 
 
 def test_no_profile_one_speed_and_flat_mode_are_not_mapped():
@@ -215,7 +255,7 @@ def test_wrong_profile_sensitivity(own_12km):
     winter_anchored = {"depth": WINTER["depth"], "speed": [v + (C_REC - WINTER["speed"][0]) for v in WINTER["speed"]]}
     out = {}
     for name, prof in (("truth", SUMMER), ("winter", WINTER), ("winter_anchored", winter_anchored)):
-        m = core.LiveRangeMapper(water_depth=100.0)
+        m = core.LiveRangeMapper(water_depth=100.0, arrival="first")
         m.prepare(_record(prof), 10.0)
         out[name] = m.map(C_REC * t1)
     print({k: (round(v[0] - 12000.0, 1), v[3]) for k, v in out.items()})
@@ -314,6 +354,8 @@ def test_both_engines_map_alike_and_the_map_moves_toward_the_truth(thermocline, 
         assert len(a["detections"]) == len(b["detections"]) > 0
         for x, y in zip(a["detections"], b["detections"]):
             assert x["range_mapping"] == y["range_mapping"] and x["range_mapping_source"] == y["range_mapping_source"] == "record"
+            assert x["range_mapping_depth_m"] == pytest.approx(y["range_mapping_depth_m"]) == pytest.approx(60.0)   # the array's: said
+            assert x["range_mapping_depth_interval_m"] == pytest.approx(y["range_mapping_depth_interval_m"])
             for k in ("range_m", "range_flat_m", "range_mapping_sigma_m"):
                 if k in x or k in y:
                     assert x[k] == pytest.approx(y[k], abs=0.05), k
@@ -353,6 +395,8 @@ def test_program_options_carry_the_section():
     flat = live.program_options(_chain(range_mapping={"mode": "flat", "target_depth_m": 4.0, "depth_interval_m": [2.0, 6.0], "profile_sigma_m_s": 3.0}))
     assert flat["range_mapping"] == "flat" and float(flat["range_mapping_target_depth_m"]) == 4.0
     assert float(flat["range_mapping_profile_sigma_m_s"]) == 3.0
+    assert "range_mapping_arrival_margin_db" not in flat                  # 3 dB, the default, is not said
+    assert float(live.program_options(_chain(range_mapping={"arrival_margin_db": 6.0}))["range_mapping_arrival_margin_db"]) == 6.0
     with pytest.raises(ValueError, match="range_mapping.mode"):
         LiveChain(_chain(range_mapping={"mode": "on"}))
     with pytest.raises(ValueError, match="unknown key"):

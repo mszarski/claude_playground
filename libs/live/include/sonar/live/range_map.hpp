@@ -62,6 +62,11 @@ struct RangeMappingOptions {
   /// SNR over `min_snr_db`, what the detector could see below its strongest; ours); "first": the first arrival whatever its
   /// level. Levels: spreading (RayFan) and, with a bottom given, |R| of the bed per bottom contact (surface |R| = 1).
   std::string arrival = "leading_edge";
+  /// dB: the leading_edge margin's cap, whatever the detection's SNR: arrivals more than this below the strongest family
+  /// at that range do not set the time the detector reports (ours, from the 2026-12-09 A10G runs: first arrivals 4.8 to
+  /// 10 dB under the strongest family were not timed at Iceland-Faroe 12 km and Levantine 4 to 12 km; one value for every
+  /// site, not tuned per site). The sigma takes the family ambiguity: half the distance to the first-arrival map.
+  double arrival_margin_db = 3.0;
   double bottom_speed = 0.0, bottom_density = 0.0, bottom_attenuation = 0.0;   ///< the bed for the levels; speed 0: no bottom loss
   double step = 10.0;          ///< m: the table's range grid (ours)
   double max_angle_deg = 30.0; ///< the fan's half width at the array (ours)
@@ -71,7 +76,7 @@ struct RangeMappingOptions {
   static bool same(double a, double b) { return (a != a && b != b) || a == b; }
   bool operator==(const RangeMappingOptions& o) const {
     return mode == o.mode && same(water_depth, o.water_depth) &&
-           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && profile_sigma == o.profile_sigma && arrival == o.arrival &&
+           same(target_depth, o.target_depth) && same(depth_lo, o.depth_lo) && same(depth_hi, o.depth_hi) && profile_sigma == o.profile_sigma && arrival == o.arrival && arrival_margin_db == o.arrival_margin_db &&
            bottom_speed == o.bottom_speed && bottom_density == o.bottom_density && bottom_attenuation == o.bottom_attenuation && step == o.step &&
            max_angle_deg == o.max_angle_deg && rays == o.rays && max_bounces == o.max_bounces && depth_quantum == o.depth_quantum;
   }
