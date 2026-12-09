@@ -19,7 +19,7 @@ Wedge (`--wedge`; ours, illustrative): isovelocity water, a bed sloping 0.05 (2.
 200 m deep at the source (100 m deep), a sand half-space, 1 kHz; receivers 30 m deep along the slope (bearing 90
 degrees) and 10 degrees either side, 1 to 6 km. Incoherent levels: Bellhop3D's TL run ('I', hat beams) in its 3-D
 mode and in its N x 2-D mode, against ours in 3-D (own3d) and in N x 2-D (the 2-D own tracer, sim/own_rays.py, on
-each bearing's bed profile). Nothing here changes a scenario.
+each bearing's bed profile); and Bellhop3D's semi-coherent ('S') and coherent ('C') 3-D runs against ours (`field`). Nothing here changes a scenario.
 """
 
 from __future__ import annotations
@@ -167,6 +167,9 @@ def wedge(own_kw, own_only=False):
     out["own3d_seconds"] = time.perf_counter() - t0
     own3d = [[10 * math.log10(max(float(np.sum(np.abs(a3.amplitude[(ib, 0, ir)]) ** 2)), 1e-300)) for ir in range(len(rr))]
              for ib in range(len(brg))]
+    for kind in ("C", "S"):
+        p = o3.field(a3, kind, w["source_depth"], tr["c_source"])[:, 0, :]
+        out[f"own3d_{kind}_db"] = (20 * np.log10(np.maximum(p, 1e-300))).tolist()
     nx2d = []
     for b in brg:
         r = np.arange(0.0, rr.max() * 1.05 + 200.0, 10.0)
@@ -185,24 +188,27 @@ def wedge(own_kw, own_only=False):
         z, c = env.profile()
         deepest = float(bed.depth(np.array([-reach]), np.array([0.0]))[0])
         z, c = np.r_[z, deepest], np.r_[c, c[-1]]
-        for mode in ("3", "2"):
+        for mode, kind in (("3", "I"), ("2", "I"), ("3", "S"), ("3", "C")):
             with tempfile.TemporaryDirectory(prefix="gpusonar_w3d_") as tmp:
                 b3.write_bty3d(f"{tmp}/run.bty", lambda x, y: bed.depth(x, y), gx, gx)
                 b3.write_env3d(f"{tmp}/run.env", frequency=f, profile=(z, c), depth=deepest,
                                bottom=(1600.0, 1.8, 0.5), source_depth=w["source_depth"], receiver_depths=[zr], ranges=rr,
-                               bearings_deg=brg, run_type="I", mode=mode, n_alpha=481, alpha_deg=(-30.0, 30.0),
+                               bearings_deg=brg, run_type=kind, mode=mode, n_alpha=481, alpha_deg=(-30.0, 30.0),
                                n_beta=241, beta_deg=(30.0, 150.0), box_km=(reach / 1000.0, reach / 1000.0), beam="G")
                 t0 = time.perf_counter()
                 b3._run(exe, tmp, 3600.0)
                 tl = b3._read_tl(f"{tmp}/run.shd")
-                out[f"bellhop3d_mode{mode}_seconds"] = time.perf_counter() - t0
-                out[f"bellhop3d_mode{mode}_db"] = (20 * np.log10(np.maximum(tl[:, 0, :], 1e-300))).tolist()
+                tag = f"mode{mode}" if kind == "I" else f"mode{mode}_{kind}"
+                out[f"bellhop3d_{tag}_seconds"] = time.perf_counter() - t0
+                out[f"bellhop3d_{tag}_db"] = (20 * np.log10(np.maximum(tl[:, 0, :], 1e-300))).tolist()
         d3 = np.array(own3d) - np.array(out["bellhop3d_mode3_db"])
         d2 = np.array(nx2d) - np.array(out["bellhop3d_mode2_db"])
         out["own3d_minus_bellhop3d_db"] = d3.tolist()
         out["own_nx2d_minus_bellhop3d_nx2d_db"] = d2.tolist()
         out["horizontal_refraction_own_db"] = (np.array(own3d) - np.array(nx2d)).tolist()
         out["horizontal_refraction_bellhop3d_db"] = (np.array(out["bellhop3d_mode3_db"]) - np.array(out["bellhop3d_mode2_db"])).tolist()
+        for kind in ("S", "C"):
+            out[f"own3d_minus_bellhop3d_{kind}_db"] = (np.array(out[f"own3d_{kind}_db"]) - np.array(out[f"bellhop3d_mode3_{kind}_db"])).tolist()
     return out
 
 
