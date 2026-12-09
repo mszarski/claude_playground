@@ -118,12 +118,16 @@ def stripmap_grid(records, ground_range, pixel, *, plane_z: float | str = 0.0, b
     return StripmapGrid(s, g, plane_z, pts)
 
 
-AMBIGUITY_METHODS = ("none", "weight")
+AMBIGUITY_METHODS = ("none", "weight", "adaptive")
 AMBIGUITY_DEFAULTS = {
     "method": "weight",   # sonar-v6rn: the owner's 2026-12-08 decision ("use ambiguity suppression"); "none" = before
     "level_db": -20.0,    # ambiguity-to-signal amplitude ratio at which a look's weight is 1/2 (ours, by measurement)
     "max_widening": 1.2,  # the weight is applied only if the predicted along-track -3 dB width stays within this many
                           # times D/2 (D the transmit aperture); else the image is as before. None: no limit (ours)
+    # `adaptive` only (opt-in, sonar-v6rn follow-up, ours): the weighted image where the local energy of the band's
+    # edge looks over its centre exceeds what a scatterer gives by more than the margin (a copy), the full image elsewhere
+    "window_m": 0.3,             # side of the square window the local energies are averaged over, m
+    "margin_db": [3.0, 9.0],     # edge/centre energy ratio over the scatterer's own: full image below, weighted above
 }
 
 
@@ -146,6 +150,11 @@ def _parse_ambiguity_options(spec) -> dict:
         raise ValueError(f"ambiguity_suppression.method: must be one of {AMBIGUITY_METHODS}, got {cfg['method']!r}")
     if not np.isfinite(float(cfg["level_db"])) or float(cfg["level_db"]) >= 0.0:
         raise ValueError("ambiguity_suppression.level_db: must be a finite number of dB below 0")
+    if not float(cfg["window_m"]) > 0.0:
+        raise ValueError("ambiguity_suppression.window_m: must be > 0")
+    lo_hi = [float(v) for v in cfg["margin_db"]]
+    if len(lo_hi) != 2 or not lo_hi[0] < lo_hi[1]:
+        raise ValueError("ambiguity_suppression.margin_db: must be [low, high] with low < high")
     if cfg["max_widening"] is not None and not float(cfg["max_widening"]) > 0.0:
         raise ValueError("ambiguity_suppression.max_widening: must be a positive factor or null")
     return cfg
@@ -248,7 +257,7 @@ def _ambiguity_arg(records, spec, *, fov_factor: float = 1.13, directivity_weigh
         du = None
     else:
         out["grating_spacing"] = du
-        if cfg["max_widening"] is not None:
+        if cfg["max_widening"] is not None and cfg["method"] == "weight":
             width, half_d = predicted_width(records, du, float(cfg["level_db"]), fov_factor=fov_factor,
                                             directivity_weight=directivity_weight)
             out.update(predicted_width_m=width, half_aperture_m=half_d)
@@ -261,6 +270,49 @@ def _ambiguity_arg(records, spec, *, fov_factor: float = 1.13, directivity_weigh
     if du is None:
         return None
     return (du, float(10.0 ** (float(cfg["level_db"]) / 20.0)))
+
+
+def _edge_to_centre_ratio(records, du: float, level_db: float, *, fov_factor: float,
+                          directivity_weight: bool) -> float:
+    """What a scatterer's own image gives for |full - weighted|^2 over |weighted|^2 (energy, Parseval over the processed
+    looks of the pattern model; ours): the reference the adaptive blend measures copies against."""
+    r0 = records[0]
+    bw_tx = float(r0.geometry.tx.beamwidth_az)
+    bw_rx = float(r0.geometry.rx[0].beamwidth_az)
+    u_max = float(np.sin(min(0.5 * fov_factor * bw_tx, 0.5 * np.pi))) if fov_factor > 0 else 1.0
+    u = np.linspace(-u_max, u_max, 801)
+    base = np.ones_like(u)
+    for bw in (bw_tx, bw_rx):
+        if np.isfinite(bw):
+            base = base * np.sinc(0.886 * u / bw)
+    sig = base * (base if directivity_weight else 1.0)
+    w = ambiguity_weight(u, bw_tx, bw_rx, du, level_db)
+    return float(np.sum(((1.0 - w) * sig) ** 2) / max(np.sum((w * sig) ** 2), 1e-30))
+
+
+def _adaptive_blend(full: np.ndarray, weighted: np.ndarray, points: np.ndarray, r0: float, cfg: dict):
+    """full where the local edge/centre energy ratio is a scatterer's own, weighted where a copy raises it (ours).
+
+    Both images are linear in the data: weighted = sum of w * looks, full - weighted = sum of (1 - w) * looks (the
+    band's edge looks, where a grating-lobe copy lives). A scatterer's image holds them in the ratio r0 of its pattern;
+    a copy holds mostly edge looks. The mask is 1 up to margin_db[0] over r0 and 0 from margin_db[1], linear in dB.
+    """
+    from scipy import ndimage
+    shape = full.shape
+    steps = []
+    for axis in (0, 1):
+        if shape[axis] > 1:
+            d = np.diff(points, axis=axis)
+            steps.append(max(float(np.median(np.linalg.norm(d, axis=-1))), 1e-6))
+        else:
+            steps.append(1.0)
+    size = tuple(max(1, int(round(float(cfg["window_m"]) / st))) if n > 1 else 1 for st, n in zip(steps, shape))
+    edge = ndimage.uniform_filter(np.abs(full - weighted).astype(np.float64) ** 2, size=size)
+    centre = ndimage.uniform_filter(np.abs(weighted).astype(np.float64) ** 2, size=size)
+    ratio_db = 10.0 * np.log10((edge + 1e-30) / (centre + 1e-30) / max(r0, 1e-30))
+    lo, hi = (float(v) for v in cfg["margin_db"])
+    m = np.clip((hi - ratio_db) / (hi - lo), 0.0, 1.0)
+    return (weighted + m * (full - weighted)).astype(full.dtype, copy=False), m
 
 
 MULTIPATH_MODES = ("off", "auto", "insas_gate", "subaperture", "combined")
@@ -523,6 +575,8 @@ def sas_multipath_gate(records, points: np.ndarray, *, interp: str = "sinc", fov
     amb_info: dict = {}
     amb = _ambiguity_arg(records, ambiguity_suppression, fov_factor=fov_factor,
                          directivity_weight=directivity_weight, info=amb_info)
+    if amb_info.get("method") == "adaptive":
+        raise ValueError("ambiguity_suppression: 'adaptive' is not combined with multipath_suppression; use 'weight'")
     if amb is not None:
         bp_kw["ambiguity"] = amb
     if stats is not None:
@@ -829,6 +883,19 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
         img = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
                                directivity_weight=directivity_weight, position_lookup=position_lookup,
                                backend=backend, **kw)
+        if amb is not None and amb_info.get("method") == "adaptive":
+            cfg = _parse_ambiguity_options(ambiguity_suppression)
+            kw_full = {k: v for k, v in kw.items() if k not in ("ambiguity", "stats")}
+            full = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
+                                    directivity_weight=directivity_weight, position_lookup=position_lookup,
+                                    backend=backend, **kw_full).reshape(shape)
+            r0 = _edge_to_centre_ratio(records, amb[0], float(cfg["level_db"]), fov_factor=fov_factor,
+                                       directivity_weight=directivity_weight)
+            out, m = _adaptive_blend(full, img.reshape(shape), points, r0, cfg)
+            if stats is not None:
+                amb_info.update(scatterer_ratio_db=float(10 * np.log10(max(r0, 1e-30))),
+                                weighted_fraction=float(np.mean(m < 0.5)))
+            return out
         return img.reshape(shape)
     return sas_multipath_gate(
         records, points, interp=interp, fov_factor=fov_factor, directivity_weight=directivity_weight,
