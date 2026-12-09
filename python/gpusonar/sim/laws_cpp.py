@@ -53,6 +53,22 @@ def _bottom_kw(item: dict) -> dict | None:
     return kw
 
 
+# Grazing angles at which the Python law is evaluated once before its C++ twin replaces it (rad).
+_CHECK_GRAZING = np.radians(np.linspace(0.5, 89.5, 90))
+
+
+def _python_checks(strength, bistatic: bool) -> None:
+    """Evaluate the Python law once, on a grid of grazing angles (and the monostatic azimuth for a bistatic law), and
+    discard the values: the Python laws are lazy, so their checks and range warnings (dahl_1997's 26.5-70 kHz fit,
+    `bubble_layer_surface_db`'s stated range, ...) are raised only when a law is evaluated, which on the C++ engine it
+    never was (wave-10 integration). The numbers the C++ closure returns are not touched."""
+    g = _CHECK_GRAZING
+    if bistatic:
+        strength(g, g, np.pi)
+    else:
+        strength(g, g)
+
+
 def strength_on_engine(item: dict, frequency: float, sound_speed: float, strength):
     """`strength` (the Python law of `item`) as the C++ engine evaluates it: a closure over the C++ law with the same
     parameters and the same signature (with `azimuth` when the Python one takes it), or `strength` itself on the NumPy
@@ -63,6 +79,9 @@ def strength_on_engine(item: dict, frequency: float, sound_speed: float, strengt
     core = _engine.core
     from .reverb_bistatic import takes_azimuth
     bistatic = takes_azimuth(strength)
+    if (_surface_kw(item) is not None and hasattr(core, "sim_surface_strength")) or \
+            (_bottom_kw(item) is not None and hasattr(core, "sim_bottom_strength")):
+        _python_checks(strength, bistatic)
     surface_kw = _surface_kw(item)
     if surface_kw is not None and hasattr(core, "sim_surface_strength"):
         if bistatic:

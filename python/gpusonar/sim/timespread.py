@@ -801,6 +801,17 @@ def dahl_coherence_lengths(frequency: float, sound_speed: float, grazing, mean_s
     return factor / sin_g, factor / cos_g
 
 
+class BubbleIntensity:
+    """The intensity left after one surface bounce's bubble absorption at a grazing angle (rad), from a table of
+    (grazing, loss dB): what `TimeSpreadProvider` applies, given to the eigenray lookup to rank by (sonar-emsw)."""
+
+    def __init__(self, grazing, loss_db):
+        self.grazing, self.loss_db = np.asarray(grazing, dtype=float), np.asarray(loss_db, dtype=float)
+
+    def __call__(self, grazing):
+        return 10.0 ** (-np.interp(grazing, self.grazing, self.loss_db) / 10.0)
+
+
 class TimeSpreadProvider(EigenrayProvider):
     """An eigenray provider with time-spread bounce paths (see the module docstring).
 
@@ -864,6 +875,10 @@ class TimeSpreadProvider(EigenrayProvider):
         self.frequency = float(frequency)
         self.surface, self.bottom = surface, bottom
         self.surface_z, self.bottom_z = float(surface_z), (None if bottom_z is None else float(bottom_z))
+        if surface is not None and "bubble_loss" in surface and hasattr(inner, "selection_surface_intensity"):
+            # The eigenray tiers choose their arrivals (floor and cap) by what each will carry after this wrapper's
+            # bubble absorption at the surface bounces (sonar-emsw); the absorption itself is applied below, as before.
+            inner.selection_surface_intensity = BubbleIntensity(*surface["bubble_loss"])
         if isinstance(taps, (bool, np.bool_)) or int(taps) < 1:
             raise ValueError("time_spread: taps must be at least 1")
         self.taps = int(taps)
