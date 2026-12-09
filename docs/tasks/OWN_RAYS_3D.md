@@ -18,13 +18,18 @@ the repository).
 
 **Not built or weak (read first).**
 
-- **No C++ or CUDA port yet**: NumPy only. The owner asked for C++ with OpenMP over the fan (2026-12-08); it is the next
-  step of this package (section 6). On the CPU here a scene's eigenrays take 52 to 102 s (129,000 rays), about 0.5 to 1.1
-  times Bellhop3D's two runs on the level bed and 0.4 to 0.6 times over relief.
-- **Not carried, refused loudly**: Cerveny (paraxial, complex) beams; a sea-surface shape (altimetry) in 3-D; a bottom
-  type that varies over (x, y) (Bellhop3D's long `.bty`); `ssp_interpolation` other than c-linear (n2-linear, spline);
-  water that changes with range as `ssp_range` (use the 3-D grid); a top reflection-coefficient file. Point caustics are
-  counted as none (section 2.4).
+- **Cerveny (paraxial, complex) beams in 3-D are not built**: they need two more paraxial rays (source-position
+  perturbations), complex P, Q with the branch of det Q tracked, and a 3-D point-source normalisation that Porter (2019)
+  does not print; not done in this package (the 2-D tracer has them, sonar-pygu). No key: nothing to refuse.
+- **No CUDA version.** The C++ engine (`libs/sim/src/own_rays3d.cpp`, OpenMP over the fan) traces; the eigenray
+  constructions stay in NumPy (about 1 s). Measured (flank_seamount_3d's geometry, 129,000 rays to 4 km): NumPy 47.7 s,
+  C++ one thread 7.9 s; four threads 8.2 s on this shared machine at a load average of 4.4 to 5.4 on 4 cores (the
+  OpenMP speed-up was not measurable here).
+- **Not compared with Bellhop3D**: the 3-D altimetry, the bottom type per (x, y) and the 3-D sound-speed grid (our
+  wrapper writes neither Bellhop3D's `.ati` nor its long `.bty` nor its `.ssp`, and the guide does not state the
+  matrix orders); each is validated analytically (section 4). `ssp_interpolation` S and P come with the 2-D tracer's
+  `resample_profile` (sonar-pygu) once both branches are merged; until then they are refused here. Water that changes
+  with range as `ssp_range` stays refused (use the 3-D grid). Point caustics are counted as none (section 2.4).
 - **Gaussian beams near boundaries at short range**: 0.75 dB off the exact field three water depths out (0.06 dB beyond
   seven); the triangle and hat constructions are within 0.011 dB there.
 - **Against Bellhop3D, levels agree to 0.01 to 0.16 dB except the canyon (+2.76 dB) and the sill (−0.67 dB)**, the two
@@ -36,12 +41,14 @@ the repository).
 - Reverberation over relief through this provider was not measured. The 3-D sound-speed grid was not compared with
   Bellhop3D's `'H'` option: the guide does not state the order of the speed matrix in its `.ssp` file.
 
-**Built** (`python/gpusonar/sim/own_rays3d.py`, NumPy): Cartesian ray equations in c(x, y, z) (a c-linear profile, an
+**Built** (`python/gpusonar/sim/own_rays3d.py`, NumPy, and `libs/sim/src/own_rays3d.cpp`, C++ with OpenMP, held equal
+crossing by crossing within 1e-9): Cartesian ray equations in c(x, y, z) (a c-linear profile, an
 opt-in constant horizontal gradient, or an opt-in trilinear 3-D grid); reflection off a 3-D bed (normal from the
 bathymetry's gradient, curvature from its Hessian) and the flat pressure-release surface; Cartesian paraxial rays for the
 tube, the caustic count and the wavefront curvature; three constructions of the field from one fan (triangles of
 neighbouring rays, geometric hat beams, geometric Gaussian beams); N × 2-D through the same machinery; TL on a
-bearing × depth × range grid (coherent, incoherent, semi-coherent); a source beam pattern; `OwnRays3DProvider`, the
+bearing × depth × range grid (coherent, incoherent, semi-coherent); a source beam pattern; a shaped sea surface
+(3-D altimetry), a surface reflection table, a bottom type per (x, y); n2-linear profiles; `OwnRays3DProvider`, the
 tier's provider with `paths: own3d`; `tools/own_rays3d_vs_bellhop3d.py`.
 
 **Validated without any external program** (section 4): it reduces to the 2-D own tracer where nothing varies across the
@@ -162,20 +169,21 @@ From the BELLHOP3D user guide (2024), Porter (2019) and the BELLHOP manual (2011
 | Ray trace `'R'` (guide III.E) | yes, polylines (no `.ray` file) | `trace3d(keep_paths=)` | used by the example's plan view |
 | Eigenrays `'E'`, arrivals `'A'`/`'a'` (manual) | yes, per receiver (no file) | `arrivals3d` | images, Bellhop3D: section 5 |
 | Coherent / incoherent / semi-coherent TL `'C'`/`'I'`/`'S'` on bearing × depth × range (guide III.G, IV.H) | yes | `field`, `transmission_loss`, provider `transmission_loss` | images (C, I: 0.003 / 0.011 dB); Bellhop3D wedge (I, S, C): section 5.2 |
-| Cerveny (paraxial, complex) beams (guide II.A) | **no: refused** (no key) | | not built: the guide calls them research beams, accurate only near the axis |
+| Cerveny (paraxial, complex) beams (guide II.A; Porter 2019 eqs. (35)-(38)) | **no** (no key) | | not built in this package: two more paraxial rays, complex P, Q with the branch of det Q, and a 3-D source normalisation not printed in Porter (2019); the 2-D tracer has them (sonar-pygu) |
 | Geometric hat beams, ray-centred and Cartesian (guide II.A; Porter 2019 eqs. (56)–(58)) | yes (one coordinate-free form) | `construction="hat"` | images: 0.011 dB, 0.003 coherent |
 | Geometric Gaussian beams with minimum width (guide II.C; Porter 2019 eqs. (61)–(62)) | yes | `construction="gaussian"` | free space 0.002 dB; images 0.06 dB beyond 7 water depths, 0.75 dB at 3 |
 | Bathymetry `'R'` rectilinear grid, two triangles per rectangle (guide III.B) | different mechanism: the `bathymetry` description itself (analytic forms smooth; grids bilinear) | `Bed3D` | axisymmetric cone vs 2-D tracer: 0.05 dB |
-| Bottom type per (x, y), long `.bty` `'RL'` (guide III.D) | **no** (one half-space per scene) | | not built |
-| Altimetry in 3-D (guide III.B) | **no: refused** | `trace3d` | not built |
+| Bottom type per (x, y), long `.bty` `'RL'` (guide III.D) | yes: the type of the nearest node (ours; Bellhop3D's between-node rule is not stated) | `bottom_patches`, `own3d_bottom_patches`; C++ | all nodes of one type = that bottom (1e-12); a split bed: each one-bounce arrival has its bounce point's coefficient (0.029 dB); not against Bellhop3D (our wrapper writes no long `.bty`) |
+| Altimetry in 3-D (guide III.B) | yes: a sim/bathymetry.py description of the surface's depth, reflection off the local facet with its curvature | `altimetry`, `own3d_altimetry`; C++ | a 6° surface over a level bed = the wedge's images (delay 1e-6 s, 0.25 dB bounds); C++ = NumPy over a surface ridge (1e-9); not against Bellhop3D (our wrapper writes no `.ati`) |
 | SSP c-linear (guide III.C) | yes | `Medium3D` | 2-D tracer: 0.0000 dB |
-| SSP n2-linear, cubic spline (guide III.C) | **no: refused** | | not built |
+| SSP n2-linear (guide III.C) | yes (0.5 m c-linear layers) | `ssp_interpolation: N` | parabolic rays in 1 / c² linear: 0.05 m, 2e-6 s |
+| SSP cubic spline, PCHIP (guide III.C) | when merged with the 2-D tracer's `resample_profile` (one definition for both); refused until then | `resample` | the 2-D tracer's checks against Bellhop (sonar-pygu) |
 | Hexahedral 3-D SSP `'H'` + `.ssp` (guide III.C) | yes, trilinear grid | `own3d_ssp_grid`, `GridMedium3D` | grid holding the profile = profile (4e-13); grid holding a linear gradient = circle arcs (1e-7 s); not against Bellhop3D (its matrix order unstated) |
 | Source x, y, z arrays (guide III.D example) | one source a call; the provider caches per source position | `trace3d(source=)` | |
 | Declination and azimuth fans (guide III.A) | yes | `angles`, `own3d_alpha`, `azimuth_span`, `own3d_beta` | |
 | Source beam pattern `.sbp`, RunType third letter `'*'` (manual 4.2) | yes | `own3d_source_pattern` | −6 dB pattern scales every arrival exactly |
 | Bottom half-space: fluid, acousto-elastic; reflection-coefficient file `.brc` (manual) | yes (`BottomTable`: fluid, elastic, layered `env.layers` / `brc`) | `own_rays.BottomTable` | as the 2-D tracer |
-| Top reflection-coefficient file `.trc` | **no** (vacuum only, refused otherwise) | | |
+| Top reflection-coefficient file `.trc` | yes: (grazing, |R|, phase) rows, linear in the angle | `surface_reflection`, `own3d_surface_reflection`; C++ | |R| = 0.5, 180°: every arrival × 0.5^ns exactly (1e-12) |
 | Step size, box (guide III.A) | yes | `own3d_step`, the box from the ranges | |
 | Volume attenuation | as the tier: the kernel applies it along the delay | | |
 
@@ -202,6 +210,8 @@ From the BELLHOP3D user guide (2024), Porter (2019) and the BELLHOP manual (2011
 | hat / Gaussian on the same | image sum | hat 0.011 dB / 0.003; Gaussian 0.75 dB / 0.27 at 300 m, ≤ 0.06 dB / 0.03 from 700 m | 0.03 / 0.01; 1.0 / 0.35 |
 | perfect wedge π/6, mode coefficients at z = 2 km | Buckingham (1987) eq. (30), **confirmed** p. 202 (the image sum projected the same way equals it to 2e-9) | mode 1 within 0.2 %; mode 2 past its shadow edge (eq. (37b): 1342 m) under a tenth of its peak | 2 %; 0.1 × peak |
 | provider, level bed, points on nodes | image delays; 1 / R | 1.1e-6 s (coarse 121 × 31 fan); 0.1 dB | 5e-6 s; 0.1 dB |
+| C++ engine vs NumPy, 6 cases (level, seamount, ridge, 3-D grid, N × 2-D wedge, shaped surface + table + patches) | equal | every crossing; counts exact; floats 1e-9 relative; fields 1e-8 | 1e-9 / 1e-8 |
+| n2-linear profile | parabolic rays (closed form in the test) | within the bounds | 0.05 m, 2e-6 s |
 
 ### 4.2 Buckingham's perfect wedge, a sweep (ours, scratch script, not a test: 15 minutes)
 
@@ -282,12 +292,14 @@ are the canyon and the seamount (`docs/tasks/PROPAGATION_3D.md` section 0).
 
 ## 6. Not built, and follow-ups
 
-- **C++20 port with OpenMP over the fan, then bindings and an engine switch** (the owner, 2026-12-08). The rays are
-  independent until the eigenray construction, so the tracer parallelises over rays as `libs/sim/src/own_rays.cpp` does;
-  the constructions are per receiver. A CUDA version needs the same per-ray state machine (25 doubles a ray), the bed
-  description on the device (analytic forms or a grid), and a sort by bounce history for the triangles.
+- **CUDA**: the C++ tracer is a per-ray state machine (22 doubles a ray, no allocation but the crossing records), so a
+  CUDA kernel is one thread a ray with the medium, bed and tables in device memory and the crossings written to a
+  pre-sized buffer (count pass, then fill); the constructions would need a sort by bounce history on the device. Not
+  built: the CPU port was the owner's first ask and no GPU is on this machine.
+- Cerveny beams in 3-D (section 0).
 - Making `own3d` the tier's default: the owner's decision, with before → after on the six scenes (section 5.1).
-- Cerveny beams; altimetry; per-(x, y) bottom types; n2-linear and spline profiles; `.trc`: refused, not built.
+- Black-box comparisons with Bellhop3D of the altimetry, the per-(x, y) bottom and the 3-D grid need the wrapper to
+  write `.ati`, the long `.bty` and `.ssp`, whose layouts the guide gives only partly.
 - The `'H'` comparison with Bellhop3D needs the `.ssp` matrix order, which the guide does not state.
 - Reverberation over relief through this provider (`reverb_relief.py`) was not measured.
 - Porter (2019)'s benchmarks: the perfect wedge of section IV.A (1.2°, 10 Hz, source at 19.1 km from the apex, 8 m
@@ -300,5 +312,7 @@ are the canyon and the seamount (`docs/tasks/PROPAGATION_3D.md` section 0).
 `paths` (`bellhop3d` default, `own3d`), `own3d_alpha` (241), `own3d_beta` (241), `own3d_step`, `own3d_tube` (fd, drt),
 `own3d_caustic_clip` (10), `own3d_crossings` (2), `own3d_ssp_gradient` ([dc/dx, dc/dy]), `own3d_ssp_grid`
 ({x, y, z, c}), `own3d_mode` (3d, nx2d), `own3d_construction` (triangle, hat, gaussian), `own3d_source_pattern`
-({angles_deg, levels_db}). Bellhop3D-only keys (`n_alpha`, `n_beta`, `grid_step`, `max_file_mb`, `timeout`,
+({angles_deg, levels_db}), `own3d_altimetry` (a bathymetry-form description of the surface's depth), `own3d_surface_reflection`
+({grazing_deg, magnitude, phase_deg}), `own3d_bottom_patches` ({x, y, index, bottoms}); and `propagation.environment.ssp_interpolation: N`.
+The engine follows `sim/engine.py` (C++ when built). Bellhop3D-only keys (`n_alpha`, `n_beta`, `grid_step`, `max_file_mb`, `timeout`,
 `tl_run_type`) are refused under `own3d`, and own3d keys under `bellhop3d`. `docs/CONFIGURATION.md`.
