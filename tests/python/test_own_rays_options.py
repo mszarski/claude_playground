@@ -331,3 +331,33 @@ def test_the_source_pattern_is_refused_beside_a_transmitter_with_its_own_pattern
     assert transmitter_has_pattern(SonarModel.load(cfg["sonar"], cfg["sonar_overrides"]))
     with pytest.raises(ValueError, match="twice"):
         run_scenario(cfg)
+
+
+def test_full_second_order_delay_is_nearer_the_closed_form():
+    """Opt-in `own_delay: full` (sonar-pygu, after the 3-D agent's finding): the tangential second-order delay terms
+    beside dynamic ray tracing's normal p / (2 q) n^2. Against the exact closed form (`refracted`, two-layer profile,
+    paths without bottom bounce, 401 rays to 3 km), measured (ours): median delay error 3.9e-9 -> 1.1e-10 s, p90 1.2e-8 ->
+    1.1e-9 s (121 rays: median 2.9e-8 -> 3.2e-9 s; the largest errors, edge arrivals, unchanged). Bound (set after
+    measuring): the full form's median and p90 at least 5 times smaller."""
+    from gpusonar.sim import refraction as rf
+    z, c = [0.0, 30.0, 100.0], [1510.0, 1505.0, 1490.0]
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=z, ssp_speed=c, bottom_speed=1700.0, bottom_density=1.8,
+                              bottom_attenuation=0.5)
+    rd, rr = np.arange(5, 100, 10.0), np.array([1000.0, 2000.0, 3000.0])
+    sol = rf.solve(rf.LayeredProfile(z, c, 100.0), 30.0, np.repeat(rd, len(rr)), np.tile(rr, len(rd)), max_order=4,
+                   max_turns=6)
+    tr = orr.trace(env, 2000.0, 30.0, rr, n_rays=401)
+    stats = []
+    for full in (False, True):
+        arr = orr.arrivals(env, 2000.0, 30.0, rd, rr, traced=dict(tr, full_delay=full))
+        dt = []
+        for k in range(len(sol["t"])):
+            if sol["caustic"][k] or sol["n_bottom"][k] > 0:
+                continue
+            iz, ir = divmod(int(sol["point"][k]), len(rr))
+            m = (arr.n_surface[iz][ir] == sol["n_surface"][k]) & (arr.n_bottom[iz][ir] == 0)
+            if m.any():
+                dt.append(np.min(np.abs(arr.delay[iz][ir][m] - sol["t"][k])))
+        stats.append((np.median(dt), np.percentile(dt, 90)))
+    print(stats)
+    assert stats[1][0] < stats[0][0] / 5.0 and stats[1][1] < stats[0][1] / 5.0

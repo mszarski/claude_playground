@@ -828,6 +828,22 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
     return out
 
 
+def _tangential_second_order(med, r, z, xi, zeta, c, dz):
+    """The second-order delay terms a vertical offset dz from the ray point also carries (opt-in `own_delay: full`,
+    sonar-pygu, after the 3-D agent's finding): the travel time's Hessian in ray-centred coordinates has, besides the
+    normal-normal p / q of dynamic ray tracing, the tangential entries of the gradient of the slowness along the ray,
+    d(slowness)/ds = -grad(c) / c^2 (the ray equation): H_tt = -c_t / c^2, H_tn = -c_n / c^2 (ours, derived from the ray
+    equations of Porter and Bucker 1987 Eq. 1). With t = dz c zeta, n = dz c xi: -(c_n / c^2) n t - (c_t / c^2) t^2 / 2."""
+    k = med.range_cell(r)
+    j = med.depth_cell(z)
+    cc, cr, cz, _ = med.eval(r, z, k, j)
+    tr_, tz_ = c * xi, c * zeta
+    c_t = cr * tr_ + cz * tz_
+    c_n = -cr * tz_ + cz * tr_
+    t_, n_ = dz * tz_, dz * tr_
+    return -(c_n / cc ** 2) * n_ * t_ - 0.5 * (c_t / cc ** 2) * t_ * t_
+
+
 def hat_assembly_in_cpp() -> bool:
     """Whether the hat construction's sums run in C++ when the trace came from the C++ engine: the default since the
     owner's decision of 2026-12-09 (sonar-pygu: "make it all faster and equivalent between cpp and python"; bit for bit
@@ -917,7 +933,7 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
                 g[k] = np.concatenate([g[k], e[k]])
     z = g["z"]
     half_lo, half_hi = _beam_half_widths(g, da_minus, da_plus)
-    if tr.get("engine") == "cpp" and hat_assembly_in_cpp():
+    if tr.get("engine") == "cpp" and hat_assembly_in_cpp() and not tr.get("full_delay"):
         # opt-in (sonar-pygu): the same sums in C++ with OpenMP over ranges (libs/sim own_rays.cpp `gauss_beams`, hat mode)
         from . import engine as _engine
         beams = {k: np.ascontiguousarray(v) for k, v in g.items()}
@@ -955,6 +971,8 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
     n = dz * b["c"] * b["xi"]
     okq = np.abs(b["q"]) > 1e-6
     t = b["tau"] + dz * b["zeta"] + np.where(okq, 0.5 * b["p"] / np.where(okq, b["q"], 1.0) * n * n, 0.0)
+    if tr.get("full_delay") and "medium" in tr:
+        t = t + _tangential_second_order(tr["medium"], rr[jr], b["z"], b["xi"], b["zeta"], b["c"], dz)
     ns, nb = b["n_surface"], b["n_bottom"]
     arr_ang = np.arctan2(b["zeta"], b["xi"])
     # join consecutive beams of one history at one receiver whose delays agree within a tenth of a period
@@ -1533,7 +1551,7 @@ def make_eigenray_provider(env: OceanEnvironment, options: dict, engine: str | N
     return OwnRaysProvider(env, engine=engine, **opts)
 
 
-OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip", "own_construction", "own_bed", "own_source_pattern")
+OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip", "own_construction", "own_bed", "own_source_pattern", "own_delay")
 
 
 class OwnRaysProvider(BellhopProvider):
@@ -1546,7 +1564,8 @@ class OwnRaysProvider(BellhopProvider):
     caustic's amplitude (times spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
 
     def __init__(self, env, frequency, max_range, *, engine=None, own_rays=None, own_step=None,
-                 own_caustic_clip=10.0, own_construction="hat", own_bed="linear", own_source_pattern=None, **kw):
+                 own_caustic_clip=10.0, own_construction="hat", own_bed="linear", own_source_pattern=None,
+                 own_delay="normal", **kw):
         super().__init__(env, frequency, max_range, **kw)
         self.engine = engine
         self.own_rays = own_rays
@@ -1556,6 +1575,9 @@ class OwnRaysProvider(BellhopProvider):
             raise ValueError(f"propagation.own_construction {own_construction!r}: one of {list(CONSTRUCTIONS)}")
         self.own_construction = own_construction
         self.own_bed = own_bed
+        if own_delay not in ("normal", "full"):
+            raise ValueError(f"propagation.own_delay {own_delay!r}: normal (default) or full (opt-in, sonar-pygu)")
+        self.own_delay = own_delay
         # opt-in (sonar-pygu): a source beam pattern on the arrivals; sim/simulator.py refuses it beside a transmitter
         # that has a directivity of its own (which the simulator applies per path), so neither is applied twice
         self.source_pattern = (None if own_source_pattern is None
@@ -1585,6 +1607,8 @@ class OwnRaysProvider(BellhopProvider):
                 self.env, self.frequency, float(self.ranges[-1]), self.angles)
             traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step,
                               bed=self.own_bed, plane_wave=self.own_construction == "cerveny")
+            if self.own_delay == "full":
+                traced = dict(traced, full_delay=True)
             self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,
                                         reflection_phase=self.reflection_phase, caustic_clip=self.own_caustic_clip,
                                         traced=traced, construction=self.own_construction,
