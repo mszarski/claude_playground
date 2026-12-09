@@ -74,6 +74,48 @@ BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>
                          const std::vector<double>& half_lo = {}, const std::vector<double>& half_hi = {},
                          double caustic_clip = 10.0, double source_depth = 0.0);
 
+// The whole arrival assembly of one trace in C++ (sonar-pygu, wave 10: own_rays.py `_hat_arrivals`, `_gauss_arrivals`,
+// `_cerveny_arrivals`, the pair construction of `arrivals`, the image-beam set-up of all three beams, and `_pack`'s
+// ordering), so that nothing on a sector's path is NumPy under the C++ engine. NumPy stays the reference; every
+// expression follows it in the same order of operations.
+struct AssemblyOptions {
+  int construction = 1;  // 0 pair, 1 hat (default), 2 gaussian, 3 cerveny (needs a plane-wave trace)
+  int tube = 0;          // the pair construction's tube: 0 the pair's own separation, 1 |q| of dynamic ray tracing
+  double frequency = 0.0, caustic_clip = 10.0, source_depth = 0.0;
+  double line_source = 0.0;                       // > 0: a line source's K (own_rays.py `line_source_k`); 0 a point source
+  std::vector<double> pattern_deg, pattern_db;    // a source beam pattern (empty: none), linear in dB between rows
+  bool images = true;                             // image beams at the surface and the bed (hat; always for the others)
+  bool full_delay = false;                        // hat: the opt-in tangential second-order delay terms (`own_delay: full`)
+  bool conjugate = false;                         // reflection_phase legacy_d36: the amplitudes conjugated
+};
+
+// Arrivals node by node (node = iz * n_ranges + jr; `counts` per node, the columns in node order, within a node in
+// the construction's own order: own_rays.py `_pack`'s stable sort).
+struct PackedArrivals {
+  std::vector<std::int64_t> counts;
+  std::vector<std::complex<double>> a;
+  std::vector<double> t, launch, arrive;
+  std::vector<std::int64_t> ns, nb;
+  std::vector<std::int64_t> n_caustic;  // the pair construction's caustic counts in its own (unsorted) order
+  double c_source = 0.0;
+  std::int64_t extra = 0;
+};
+
+PackedArrivals assemble(const Medium& med, const Crossings& cr, const std::vector<double>& alpha, double c_s,
+                        const std::vector<double>& rd, const std::vector<double>& rr, const AssemblyOptions& opt);
+
+// One bearing sector: the trace and its assembly (`trace` then `assemble`), and many sectors at once with OpenMP over
+// the sectors (the loops inside a sector then run on the sector's thread); the results do not depend on the thread
+// count or on the batching (each sector is computed by the same code, alone).
+struct SectorJob {
+  Medium med;
+  std::vector<double> alpha, ranges, rd;
+  double zs = 0.0, h_max = 1.0, min_coefficient = 1e-6, tol = 1e-9;
+  AssemblyOptions opt;
+};
+PackedArrivals sector_arrivals(const SectorJob& job);
+std::vector<PackedArrivals> sector_arrivals_batch(const std::vector<SectorJob>& jobs);
+
 // Launch-angle fan on [angle_lo_rad, angle_hi_rad] from `n_base` uniform intervals, subdivided (2:1 graded, up to 8x)
 // across narrow critical/turning wedges and boundary-grazing / bottom-critical collars.
 std::vector<double> launch_angles(const Medium& med, double zs, double angle_lo_rad, double angle_hi_rad, int n_base,

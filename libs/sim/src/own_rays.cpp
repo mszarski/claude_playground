@@ -8,6 +8,11 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
+
+#if defined(_OPENMP)
+#include <omp.h>
+#endif
 
 namespace sonar::sim::own_rays {
 namespace {
@@ -338,7 +343,7 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
   };
   std::int64_t extra = 0;
 #if defined(_OPENMP)
-#pragma omp parallel for schedule(dynamic, 16) reduction(+ : extra)
+#pragma omp parallel for schedule(dynamic, 16) reduction(+ : extra) if (!omp_in_parallel())
 #endif
   for (int i = 0; i < n; ++i) {
     std::int64_t k = range_cell(0.0), j = depth_cell(zs);
@@ -485,28 +490,74 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
   return out;
 }
 
-BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>& tau, const std::vector<double>& xi,
-                         const std::vector<double>& zeta, const std::vector<double>& c, const std::vector<double>& q,
-                         const std::vector<double>& p, const std::vector<std::complex<double>>& refl,
-                         const std::vector<std::int64_t>& ns, const std::vector<std::int64_t>& nb,
-                         const std::vector<std::int64_t>& n_caustic, const std::vector<std::int64_t>& ray,
-                         const std::vector<std::int64_t>& jr, const std::vector<double>& sigma,
-                         const std::vector<double>& alpha, const std::vector<double>& d_cell,
-                         const std::vector<double>& gain, const std::vector<double>& rd, const std::vector<double>& rr,
-                         double c_s, double frequency, double reach, double line_source,
-                         const std::vector<double>& half_lo, const std::vector<double>& half_hi, double caustic_clip,
-                         double source_depth) {
-  const bool hat = !half_lo.empty();
-  const std::size_t n_rows = z.size();
+namespace {
+
+// One beam (a ray's crossing of a receiver range, or its image across the surface or the bed) in the assembly.
+struct Row {
+  double z, tau, xi, zeta, c, q, p, q1, p1;
+  std::complex<double> refl, lc;
+  std::int64_t ns, nb, nc, nbr, i, jr, lk;
+};
+
+bool in_parallel() {
+#if defined(_OPENMP)
+  return omp_in_parallel() != 0;
+#else
+  return false;
+#endif
+}
+
+std::int64_t range_cell_of(const Medium& m, double r) {
+  const std::int64_t n_int = static_cast<std::int64_t>(m.rb.size()) - 1;
+  const std::int64_t k = static_cast<std::int64_t>(std::upper_bound(m.rb.begin(), m.rb.end(), r) - m.rb.begin()) - 1;
+  return std::min(std::max<std::int64_t>(k, 0), n_int - 1);
+}
+
+std::int64_t depth_cell_of(const Medium& m, double z) {
+  const std::int64_t j = static_cast<std::int64_t>(std::upper_bound(m.zg.begin(), m.zg.end(), z) - m.zg.begin()) - 1;
+  return std::min(std::max<std::int64_t>(j, 0), static_cast<std::int64_t>(m.n_z) - 2);
+}
+
+// own_rays.py `pattern_gain`: 10^(dB / 20) of the pattern linear in angle (deg) at a launch angle (rad); 1 without one
+double pattern_gain(const AssemblyOptions& o, double launch_rad) {
+  if (o.pattern_deg.empty()) return 1.0;
+  return std::pow(10.0, interp(o.pattern_deg, o.pattern_db, launch_rad * (180.0 / M_PI)) / 20.0);
+}
+
+constexpr int kHat = 1, kGauss = 2, kCerveny = 3;
+
+// What the per-range sums need besides the rows: per row, how far the beam reaches above (ext_lo) and below (ext_hi)
+// its axis, and the mode's own per-row values.
+struct SumInput {
+  int mode = kHat;
+  std::vector<double> ext_lo, ext_hi;      // hat: the half widths; gaussian, cerveny: the reach
+  std::vector<double> half_lo, half_hi;    // hat
+  std::vector<double> sigma;               // gaussian
+  std::vector<std::complex<double>> factor, ratio;  // cerveny: the beam's amplitude factor and p / q
+  const std::vector<double>* alpha = nullptr;
+  const std::vector<double>* d_cell = nullptr;
+  std::vector<double> gain;                // per ray
+  const std::vector<double>* rd = nullptr;
+  const std::vector<double>* rr = nullptr;
+  double c_s = 0.0, frequency = 0.0, line_source = 0.0, caustic_clip = 10.0, source_depth = 0.0, omega = 0.0;
+  const Medium* full_delay = nullptr;      // hat with own_delay: full
+};
+
+// The beams of every range at their receivers, joined per node into arrivals (own_rays.py `_hat_arrivals`,
+// `_gauss_block`, `_cerveny_arrivals`), with OpenMP over ranges when not already inside a parallel region.
+BeamArrivals beam_sums(const std::vector<Row>& rows, const SumInput& in) {
+  const std::vector<double>& rd = *in.rd;
+  const std::vector<double>& rr = *in.rr;
+  const std::vector<double>& alpha = *in.alpha;
   const std::int64_t n_r = static_cast<std::int64_t>(rr.size());
-  // rows by range, in their given order (own_rays.py: a stable sort of the rows by range)
   std::vector<std::vector<std::size_t>> by_range(static_cast<std::size_t>(n_r));
-  for (std::size_t k = 0; k < n_rows; ++k) by_range[static_cast<std::size_t>(jr[k])].push_back(k);
+  for (std::size_t k = 0; k < rows.size(); ++k) by_range[static_cast<std::size_t>(rows[k].jr)].push_back(k);
   std::vector<BeamArrivals> parts(static_cast<std::size_t>(n_r));
   const std::complex<double> unit_pow[4] = {{1.0, 0.0}, {0.0, 1.0}, {-1.0, 0.0}, {0.0, -1.0}};
   const double sqrt_2pi = std::sqrt(2.0 * M_PI);
+  const bool serial = in_parallel();
 #if defined(_OPENMP)
-#pragma omp parallel for schedule(dynamic, 4)
+#pragma omp parallel for schedule(dynamic, 4) if (!serial)
 #endif
   for (std::int64_t j = 0; j < n_r; ++j) {
     struct Pair {
@@ -516,43 +567,70 @@ BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>
     };
     std::vector<Pair> pairs;
     for (const std::size_t k : by_range[static_cast<std::size_t>(j)]) {
-      const double sg = hat ? 1.0 : sigma[k], rch = reach * sg;
-      const std::int64_t first = std::upper_bound(rd.begin(), rd.end(), z[k] - (hat ? half_lo[k] : rch)) - rd.begin();
-      const std::int64_t last = std::lower_bound(rd.begin(), rd.end(), z[k] + (hat ? half_hi[k] : rch)) - rd.begin();
-      const std::int64_t i = ray[k];
-      if (hat) {
-        const std::complex<double> phh = refl[k] * unit_pow[((n_caustic[k] % 4) + 4) % 4];
+      const Row& b = rows[k];
+      const std::int64_t first = std::upper_bound(rd.begin(), rd.end(), b.z - in.ext_lo[k]) - rd.begin();
+      const std::int64_t last = std::lower_bound(rd.begin(), rd.end(), b.z + in.ext_hi[k]) - rd.begin();
+      const std::int64_t i = b.i;
+      const double ang = std::atan2(b.zeta, b.xi);
+      if (in.mode == kHat) {
+        const std::complex<double> phh = b.refl * unit_pow[((b.nc % 4) + 4) % 4];
         const double rng = rr[j];
-        const double amp2 = line_source > 0.0 ? line_source * c[k] / (c_s * std::max(std::abs(q[k]), 1e-300))
-                                               : c[k] * std::cos(alpha[i]) / (c_s * rng * std::max(std::abs(q[k]), 1e-300));
+        const double amp2 = in.line_source > 0.0 ? in.line_source * b.c / (in.c_s * std::max(std::abs(b.q), 1e-300))
+                                                 : b.c * std::cos(alpha[i]) / (in.c_s * rng * std::max(std::abs(b.q), 1e-300));
+        Grad gf{};
+        if (in.full_delay != nullptr) {
+          const Medium& m = *in.full_delay;
+          gf = eval(m, rng, b.z, range_cell_of(m, rng), depth_cell_of(m, b.z));
+        }
         for (std::int64_t iz = first; iz < last; ++iz) {
           const double zr = rd[iz];
-          const double dz = zr - z[k];
-          const double half_side = dz >= 0.0 ? half_hi[k] : half_lo[k];
+          const double dz = zr - b.z;
+          const double half_side = dz >= 0.0 ? in.half_hi[k] : in.half_lo[k];
           const double weight = 1.0 - std::abs(dz) / half_side;
-          const double sl = std::hypot(rng, zr - source_depth);
-          const double cap = line_source > 0.0 ? line_source * caustic_clip * caustic_clip / sl
-                                                : (caustic_clip / sl) * (caustic_clip / sl);
+          const double sl = std::hypot(rng, zr - in.source_depth);
+          const double cap = in.line_source > 0.0 ? in.line_source * in.caustic_clip * in.caustic_clip / sl
+                                                  : (in.caustic_clip / sl) * (in.caustic_clip / sl);
           std::complex<double> a = std::sqrt(std::min(amp2, cap)) * weight * phh;
-          a *= gain[i];
-          const double nn = dz * c[k] * xi[k];
-          const bool okq = std::abs(q[k]) > 1e-6;
-          const double t = tau[k] + dz * zeta[k] + (okq ? 0.5 * p[k] / q[k] * nn * nn : 0.0);
-          pairs.push_back({iz, ns[k], nb[k], i, a, t, std::atan2(zeta[k], xi[k])});
+          a *= in.gain[i];
+          const double nn = dz * b.c * b.xi;
+          const bool okq = std::abs(b.q) > 1e-6;
+          double t = b.tau + dz * b.zeta + (okq ? 0.5 * b.p / b.q * nn * nn : 0.0);
+          if (in.full_delay != nullptr) {  // own_rays.py `_tangential_second_order`
+            const double tr_ = b.c * b.xi, tz_ = b.c * b.zeta;
+            const double c_t = gf.cr * tr_ + gf.cz * tz_;
+            const double c_n = -gf.cr * tz_ + gf.cz * tr_;
+            const double t_ = dz * tz_, n_ = dz * tr_;
+            const double cc2 = gf.c * gf.c;
+            t = t + (-(c_n / cc2) * n_ * t_ - 0.5 * (c_t / cc2) * t_ * t_);
+          }
+          pairs.push_back({iz, b.ns, b.nb, i, a, t, ang});
         }
         continue;
       }
-      const double spread = line_source > 0.0 ? line_source : std::cos(alpha[i]) / rr[j];
-      const double base = std::sqrt(c[k] * spread * std::abs(q[k]) / c_s) * d_cell[i] / std::max(std::abs(c[k] * xi[k]), 1e-12);
-      const std::complex<double> ph = refl[k] * unit_pow[((n_caustic[k] % 4) + 4) % 4];
+      if (in.mode == kGauss) {
+        const double sg = in.sigma[k];
+        const double spread = in.line_source > 0.0 ? in.line_source : std::cos(alpha[i]) / rr[j];
+        const double base = std::sqrt(b.c * spread * std::abs(b.q) / in.c_s) * (*in.d_cell)[i] / std::max(std::abs(b.c * b.xi), 1e-12);
+        const std::complex<double> ph = b.refl * unit_pow[((b.nc % 4) + 4) % 4];
+        for (std::int64_t iz = first; iz < last; ++iz) {
+          const double dz = rd[iz] - b.z;
+          std::complex<double> a = base / (sqrt_2pi * sg) * std::exp(-0.5 * (dz / sg) * (dz / sg)) * ph;
+          a *= in.gain[i];
+          const double nn = dz * b.c * b.xi;
+          const bool okq = std::abs(b.q) > 1e-6;
+          const double t = b.tau + dz * b.zeta + (okq ? 0.5 * b.p / b.q * nn * nn : 0.0);
+          pairs.push_back({iz, b.ns, b.nb, i, a, t, ang});
+        }
+        continue;
+      }
+      // cerveny (own_rays.py `_cerveny_arrivals`)
       for (std::int64_t iz = first; iz < last; ++iz) {
-        const double dz = rd[iz] - z[k];
-        std::complex<double> a = base / (sqrt_2pi * sg) * std::exp(-0.5 * (dz / sg) * (dz / sg)) * ph;
-        a *= gain[i];
-        const double nn = dz * c[k] * xi[k];
-        const bool okq = std::abs(q[k]) > 1e-6;
-        const double t = tau[k] + dz * zeta[k] + (okq ? 0.5 * p[k] / q[k] * nn * nn : 0.0);
-        pairs.push_back({iz, ns[k], nb[k], i, a, t, std::atan2(zeta[k], xi[k])});
+        const double dz = rd[iz] - b.z;
+        const double nn = dz * b.c * b.xi;
+        std::complex<double> a = in.factor[k] * std::exp(std::complex<double>(0.0, -1.0) * in.omega * 0.5 * in.ratio[k] * nn * nn) * b.refl;
+        a *= in.gain[i];
+        const double t = b.tau + dz * b.zeta;
+        pairs.push_back({iz, b.ns, b.nb, i, a, t, ang});
       }
     }
     std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y) {
@@ -566,7 +644,7 @@ BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>
     while (s0 < pairs.size()) {
       std::size_t e = s0 + 1;
       while (e < pairs.size() && pairs[e].iz == pairs[e - 1].iz && pairs[e].ns == pairs[e - 1].ns && pairs[e].nb == pairs[e - 1].nb &&
-             pairs[e].i - pairs[e - 1].i <= 1 && std::abs(pairs[e].t - pairs[e - 1].t) < 0.1 / frequency)
+             pairs[e].i - pairs[e - 1].i <= 1 && std::abs(pairs[e].t - pairs[e - 1].t) < 0.1 / in.frequency)
         ++e;
       double wsum = 0.0, wt = 0.0, wl = 0.0, wa = 0.0;
       for (std::size_t m = s0; m < e; ++m) wsum += std::abs(pairs[m].a);
@@ -575,7 +653,7 @@ BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>
       const double tm = wsum > 0.0 ? wt / wdiv : pairs[s0].t;
       std::complex<double> ag(0.0, 0.0);
       for (std::size_t m = s0; m < e; ++m)
-        ag += pairs[m].a * std::exp(std::complex<double>(0.0, -2.0 * M_PI * frequency * (pairs[m].t - tm)));
+        ag += pairs[m].a * std::exp(std::complex<double>(0.0, -2.0 * M_PI * in.frequency * (pairs[m].t - tm)));
       for (std::size_t m = s0; m < e; ++m) wl += std::abs(pairs[m].a) * alpha[pairs[m].i];
       for (std::size_t m = s0; m < e; ++m) wa += std::abs(pairs[m].a) * pairs[m].ang;
       out.iz.push_back(pairs[s0].iz);
@@ -602,5 +680,372 @@ BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>
   }
   return all;
 }
+
+// own_rays.py `_pack`'s ordering: a stable counting sort of the arrivals by node iz * n_ranges + jr
+PackedArrivals pack(std::size_t nd, std::size_t nr, const std::vector<std::int64_t>& iz, const std::vector<std::int64_t>& jr,
+                    const std::vector<std::complex<double>>& a, const std::vector<double>& t, const std::vector<double>& launch,
+                    const std::vector<double>& arrive, const std::vector<std::int64_t>& ns, const std::vector<std::int64_t>& nb) {
+  PackedArrivals o;
+  const std::size_t n = a.size();
+  o.counts.assign(nd * nr, 0);
+  std::vector<std::size_t> node(n);
+  for (std::size_t k = 0; k < n; ++k) {
+    node[k] = static_cast<std::size_t>(iz[k]) * nr + static_cast<std::size_t>(jr[k]);
+    ++o.counts[node[k]];
+  }
+  std::vector<std::size_t> at(nd * nr + 1, 0);
+  for (std::size_t m = 0; m < nd * nr; ++m) at[m + 1] = at[m] + static_cast<std::size_t>(o.counts[m]);
+  o.a.resize(n);
+  o.t.resize(n);
+  o.launch.resize(n);
+  o.arrive.resize(n);
+  o.ns.resize(n);
+  o.nb.resize(n);
+  for (std::size_t k = 0; k < n; ++k) {
+    const std::size_t d = at[node[k]]++;
+    o.a[d] = a[k];
+    o.t[d] = t[k];
+    o.launch[d] = launch[k];
+    o.arrive[d] = arrive[k];
+    o.ns[d] = ns[k];
+    o.nb[d] = nb[k];
+  }
+  return o;
+}
+
+PackedArrivals pack_beams(std::size_t nd, std::size_t nr, BeamArrivals&& b) {
+  return pack(nd, nr, b.iz, b.jr, b.a, b.t, b.launch, b.arrive, b.ns, b.nb);
+}
+
+// The image beams (own_rays.py `_hat_arrivals` and the others): a beam within its reach of the surface or the bed lends
+// its mirrored part to the next bounce history (heading for the boundary: times the boundary's coefficient) or to the
+// history before (just off it: divided by that reflection's coefficient). Appended after the rows in the order top
+// forward, top back, bed forward, bed back, each in row order.
+void add_images(std::vector<Row>& rows, const Medium& med, const std::vector<double>& rr, const std::vector<double>& reach_lo,
+                const std::vector<double>& reach_hi) {
+  const std::size_t n0 = rows.size();
+  std::vector<double> z_top(n0), z_bed(n0);
+  for (std::size_t k = 0; k < n0; ++k) {
+    const double r = rr[static_cast<std::size_t>(rows[k].jr)];
+    const std::int64_t kk = range_cell_of(med, r);
+    z_top[k] = med.top_za[kk] + med.top_sl[kk] * (r - med.top_ra[kk]);
+    z_bed[k] = med.bed_za[kk] + med.bed_sl[kk] * (r - med.bed_ra[kk]);
+  }
+  std::vector<Row> extra;
+  for (int kind = 1; kind <= 2; ++kind) {
+    for (int sign = 1; sign >= -1; sign -= 2) {
+      for (std::size_t k = 0; k < n0; ++k) {
+        const Row& g = rows[k];
+        const double zb = kind == 1 ? z_top[k] : z_bed[k];
+        const bool toward = kind == 1 ? g.zeta < 0.0 : g.zeta > 0.0;
+        const bool near = std::abs(g.z - zb) < (kind == 1 ? reach_lo[k] : reach_hi[k]);
+        if (!near) continue;
+        if (sign > 0 ? !toward : (toward || g.lk != kind)) continue;
+        Row e = g;
+        e.z = 2.0 * zb - e.z;
+        e.zeta = -e.zeta;
+        if (kind == 1)
+          e.ns = e.ns + sign;
+        else
+          e.nb = e.nb + sign;
+        if (sign > 0) {
+          const double sin_g = std::min(std::max(std::abs(e.c * e.zeta), 0.0), 1.0);
+          std::complex<double> coef;
+          if (kind == 1)
+            coef = med.tt_kind == 0 ? std::complex<double>(-1.0, 0.0) : top_at(med, std::asin(sin_g));
+          else
+            coef = bottom_at(med, std::asin(sin_g), rr[static_cast<std::size_t>(e.jr)]);
+          e.refl = e.refl * coef;
+        } else {
+          e.refl = e.refl / (e.lc != std::complex<double>(0.0, 0.0) ? e.lc : std::complex<double>(1.0, 0.0));
+        }
+        extra.push_back(e);
+      }
+    }
+  }
+  rows.insert(rows.end(), extra.begin(), extra.end());
+}
+
+// own_rays.py `_beam_half_widths`
+void half_widths(const std::vector<Row>& rows, const std::vector<double>& dm, const std::vector<double>& dp,
+                 std::vector<double>& lo, std::vector<double>& hi) {
+  lo.resize(rows.size());
+  hi.resize(rows.size());
+  for (std::size_t k = 0; k < rows.size(); ++k) {
+    const Row& g = rows[k];
+    const double scale = std::abs(g.q) / std::max(std::abs(g.c * g.xi), 1e-12);
+    const double flip = (((g.ns + g.nb) % 2) + 2) % 2 == 0 ? 1.0 : -1.0;
+    const bool pos = (g.q * g.xi * flip) >= 0.0;
+    const std::size_t i = static_cast<std::size_t>(g.i);
+    lo[k] = scale * (pos ? dm[i] : dp[i]);
+    hi[k] = scale * (pos ? dp[i] : dm[i]);
+  }
+}
+
+constexpr double kGaussReach = 3.5;    // own_rays.py GAUSS_REACH
+constexpr double kCervenyReach = 5.0;  // own_rays.py CERVENY_REACH
+
+// The pair construction (own_rays.py `arrivals`, construction "pair"): every pair of neighbouring rays of one bounce
+// history bracketing a receiver depth at a receiver range gives one arrival, interpolated between them.
+PackedArrivals pair_arrivals(const Crossings& cr, const std::vector<double>& alpha, double c_s, const std::vector<double>& rd,
+                             const std::vector<double>& rr, const AssemblyOptions& opt) {
+  const std::size_t n = static_cast<std::size_t>(cr.n_rays), nr = static_cast<std::size_t>(cr.n_ranges);
+  std::vector<std::int64_t> iz_o, jr_o, ns_o, nb_o, nc_o;
+  std::vector<std::complex<double>> a_o;
+  std::vector<double> t_o, l_o, ar_o;
+  const std::complex<double> unit_pow[4] = {{1.0, 0.0}, {0.0, 1.0}, {-1.0, 0.0}, {0.0, -1.0}};
+  const auto paraxial = [&](std::size_t at, double zr) {
+    const double dz = zr - cr.z[at];
+    const double q = cr.q[at];
+    const double nn = dz * cr.c[at] * cr.xi[at];
+    const bool ok = std::abs(q) > 1e-6;
+    const double second = ok ? 0.5 * cr.p[at] / q * nn * nn : 0.0;
+    return cr.tau[at] + dz * cr.zeta[at] + second;
+  };
+  for (std::size_t i = 0; i + 1 < n; ++i) {
+    for (std::size_t j = 0; j < nr; ++j) {
+      const std::size_t a0 = i * nr + j, a1 = (i + 1) * nr + j;
+      if (!(cr.have[a0] && cr.have[a1] && cr.n_surface[a0] == cr.n_surface[a1] && cr.n_bottom[a0] == cr.n_bottom[a1])) continue;
+      const double za = cr.z[a0], zb = cr.z[a1];
+      const double lo_z = std::min(za, zb), hi_z = std::max(za, zb);
+      const std::size_t first = static_cast<std::size_t>(std::lower_bound(rd.begin(), rd.end(), lo_z) - rd.begin());
+      const std::size_t last = static_cast<std::size_t>(std::lower_bound(rd.begin(), rd.end(), hi_z) - rd.begin());
+      for (std::size_t iz = first; iz < last; ++iz) {
+        const double zr = rd[iz];
+        const double dz = cr.z[a1] - cr.z[a0];
+        const double w = dz != 0.0 ? (zr - cr.z[a0]) / dz : 0.5;
+        const double t0 = paraxial(a0, zr), t1 = paraxial(a1, zr);
+        const double delay = (1.0 - w) * t0 + w * t1;
+        const double q = (1.0 - w) * cr.q[a0] + w * cr.q[a1];
+        const double da_pair = std::abs(alpha[i + 1] - alpha[i]);
+        const double q_fd = std::abs(dz) * std::abs(cr.xi[a0] * cr.c[a0]) / std::max(da_pair, 1e-300);
+        const double launch = (1.0 - w) * alpha[i] + w * alpha[i + 1];
+        const double c_r = (1.0 - w) * cr.c[a0] + w * cr.c[a1];
+        const double rng = rr[j];
+        const double q_use = opt.tube == 1 ? std::abs(q) : q_fd;
+        const double amp2 = opt.line_source > 0.0 ? opt.line_source * c_r / (c_s * std::max(q_use, 1e-300))
+                                                  : c_r * std::cos(launch) / (c_s * rng * std::max(q_use, 1e-300));
+        const double slant = std::hypot(rng, zr - opt.source_depth);
+        const double cap = (opt.caustic_clip / slant) * (opt.caustic_clip / slant);
+        const double amp = std::sqrt(std::min(amp2, cap));
+        const std::size_t near = w < 0.5 ? a0 : a1;
+        const std::int64_t n_caustic = cr.n_caustic[near];
+        const std::complex<double> refl = (1.0 - w) * cr.refl[a0] + w * cr.refl[a1];
+        std::complex<double> ac = amp * refl * unit_pow[((n_caustic % 4) + 4) % 4];
+        if (!opt.pattern_deg.empty()) ac = ac * pattern_gain(opt, launch);
+        if (opt.conjugate) ac = std::conj(ac);
+        const double xi = (1.0 - w) * cr.xi[a0] + w * cr.xi[a1];
+        const double ze = (1.0 - w) * cr.zeta[a0] + w * cr.zeta[a1];
+        iz_o.push_back(static_cast<std::int64_t>(iz));
+        jr_o.push_back(static_cast<std::int64_t>(j));
+        a_o.push_back(ac);
+        t_o.push_back(delay);
+        l_o.push_back(launch);
+        ar_o.push_back(std::atan2(ze, xi));
+        ns_o.push_back(cr.n_surface[a0]);
+        nb_o.push_back(cr.n_bottom[a0]);
+        nc_o.push_back(n_caustic);
+      }
+    }
+  }
+  PackedArrivals o = pack(rd.size(), nr, iz_o, jr_o, a_o, t_o, l_o, ar_o, ns_o, nb_o);
+  o.n_caustic = std::move(nc_o);
+  return o;
+}
+
+}  // namespace
+
+BeamArrivals gauss_beams(const std::vector<double>& z, const std::vector<double>& tau, const std::vector<double>& xi,
+                         const std::vector<double>& zeta, const std::vector<double>& c, const std::vector<double>& q,
+                         const std::vector<double>& p, const std::vector<std::complex<double>>& refl,
+                         const std::vector<std::int64_t>& ns, const std::vector<std::int64_t>& nb,
+                         const std::vector<std::int64_t>& n_caustic, const std::vector<std::int64_t>& ray,
+                         const std::vector<std::int64_t>& jr, const std::vector<double>& sigma,
+                         const std::vector<double>& alpha, const std::vector<double>& d_cell,
+                         const std::vector<double>& gain, const std::vector<double>& rd, const std::vector<double>& rr,
+                         double c_s, double frequency, double reach, double line_source,
+                         const std::vector<double>& half_lo, const std::vector<double>& half_hi, double caustic_clip,
+                         double source_depth) {
+  const bool hat = !half_lo.empty();
+  const std::size_t n_rows = z.size();
+  std::vector<Row> rows(n_rows);
+  for (std::size_t k = 0; k < n_rows; ++k)
+    rows[k] = Row{z[k], tau[k], xi[k], zeta[k], c[k], q[k], p[k], 0.0, 0.0, refl[k], {1.0, 0.0}, ns[k], nb[k], n_caustic[k], 0,
+                  ray[k], jr[k], 0};
+  SumInput in;
+  in.mode = hat ? kHat : kGauss;
+  in.alpha = &alpha;
+  in.d_cell = &d_cell;
+  in.gain = gain;
+  in.rd = &rd;
+  in.rr = &rr;
+  in.c_s = c_s;
+  in.frequency = frequency;
+  in.line_source = line_source;
+  in.caustic_clip = caustic_clip;
+  in.source_depth = source_depth;
+  if (hat) {
+    in.ext_lo = half_lo;
+    in.ext_hi = half_hi;
+    in.half_lo = half_lo;
+    in.half_hi = half_hi;
+  } else {
+    in.sigma = sigma;
+    in.ext_lo.resize(n_rows);
+    for (std::size_t k = 0; k < n_rows; ++k) in.ext_lo[k] = reach * sigma[k];
+    in.ext_hi = in.ext_lo;
+  }
+  return beam_sums(rows, in);
+}
+
+PackedArrivals assemble(const Medium& med, const Crossings& cr, const std::vector<double>& alpha, double c_s,
+                        const std::vector<double>& rd, const std::vector<double>& rr, const AssemblyOptions& opt) {
+  if (opt.construction < 0 || opt.construction > 3) throw std::invalid_argument("own_rays: construction 0 pair, 1 hat, 2 gaussian, 3 cerveny");
+  if (opt.pattern_deg.size() != opt.pattern_db.size()) throw std::invalid_argument("own_rays: source pattern of unequal columns");
+  const std::size_t n = static_cast<std::size_t>(cr.n_rays), nr = static_cast<std::size_t>(cr.n_ranges);
+  if (alpha.size() != n || rr.size() != nr) throw std::invalid_argument("own_rays: crossings, fan and ranges of inconsistent sizes");
+  if (opt.construction == 0) {
+    PackedArrivals o = pair_arrivals(cr, alpha, c_s, rd, rr, opt);
+    o.c_source = c_s;
+    return o;
+  }
+  const bool plane = opt.construction == kCerveny;
+  if (plane && cr.q1.size() != n * nr) throw std::invalid_argument("own_rays: the cerveny construction needs a plane-wave trace");
+  // the beams: every ray's crossing of every range (numpy.nonzero order: ray by ray, range by range)
+  std::vector<Row> rows;
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = 0; j < nr; ++j) {
+      const std::size_t at = i * nr + j;
+      if (!cr.have[at]) continue;
+      rows.push_back(Row{cr.z[at], cr.tau[at], cr.xi[at], cr.zeta[at], cr.c[at], cr.q[at], cr.p[at], plane ? cr.q1[at] : 0.0,
+                         plane ? cr.p1[at] : 0.0, cr.refl[at], cr.last_coef[at], cr.n_surface[at], cr.n_bottom[at],
+                         cr.n_caustic[at], plane ? cr.n_branch[at] : 0, static_cast<std::int64_t>(i),
+                         static_cast<std::int64_t>(j), cr.last_kind[at]});
+    }
+  std::vector<double> dm(n), dp(n), d_cell(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    const double left = i > 0 ? std::abs(alpha[i] - alpha[i - 1]) : (n > 1 ? std::abs(alpha[1] - alpha[0]) : 0.0);
+    const double right = i + 1 < n ? std::abs(alpha[i + 1] - alpha[i]) : (n > 1 ? std::abs(alpha[n - 1] - alpha[n - 2]) : 0.0);
+    dm[i] = left;
+    dp[i] = right;
+    d_cell[i] = 0.5 * (dm[i] + dp[i]);
+  }
+  SumInput in;
+  in.mode = opt.construction;
+  in.alpha = &alpha;
+  in.d_cell = &d_cell;
+  in.rd = &rd;
+  in.rr = &rr;
+  in.c_s = c_s;
+  in.frequency = opt.frequency;
+  in.line_source = opt.line_source;
+  in.caustic_clip = opt.caustic_clip;
+  in.source_depth = opt.source_depth;
+  in.omega = 2.0 * M_PI * opt.frequency;
+  in.gain.resize(n);
+  for (std::size_t i = 0; i < n; ++i) in.gain[i] = pattern_gain(opt, alpha[i]);
+  std::vector<double> eps;
+  if (plane) {
+    eps.resize(n);
+    for (std::size_t i = 0; i < n; ++i) eps[i] = 2.0 * c_s * c_s / (in.omega * d_cell[i] * d_cell[i]);
+  }
+  // per-row widths, as the NumPy functions `widths` / `beam` / `_beam_half_widths` compute them
+  const auto gauss_sigma = [&](const Row& g) {
+    const double w = std::abs(g.q) * d_cell[static_cast<std::size_t>(g.i)] / std::max(std::abs(g.c * g.xi), 1e-12);
+    return std::max(w, std::sqrt(g.c / opt.frequency * rr[static_cast<std::size_t>(g.jr)] / M_PI));
+  };
+  const auto cerveny_beam = [&](const Row& g, std::complex<double>& qc, std::complex<double>& ratio) {
+    const double e = eps[static_cast<std::size_t>(g.i)];
+    qc = c_s * g.q + std::complex<double>(0.0, 1.0) * e * g.q1;
+    const std::complex<double> pc = c_s * g.p + std::complex<double>(0.0, 1.0) * e * g.p1;
+    ratio = pc / qc;
+    const double im = std::min(ratio.imag(), -1e-300);
+    const double radius = std::sqrt(-2.0 / (in.omega * im));
+    return radius / std::max(std::abs(g.c * g.xi), 1e-12);
+  };
+  if (opt.construction == kHat) {
+    if (opt.images) {
+      std::vector<double> lo0, hi0;
+      half_widths(rows, dm, dp, lo0, hi0);
+      add_images(rows, med, rr, lo0, hi0);
+    }
+    half_widths(rows, dm, dp, in.half_lo, in.half_hi);
+    in.ext_lo = in.half_lo;
+    in.ext_hi = in.half_hi;
+    if (opt.full_delay) in.full_delay = &med;
+  } else if (opt.construction == kGauss) {
+    std::vector<double> r0(rows.size());
+    for (std::size_t k = 0; k < rows.size(); ++k) r0[k] = kGaussReach * gauss_sigma(rows[k]);
+    add_images(rows, med, rr, r0, r0);
+    in.sigma.resize(rows.size());
+    in.ext_lo.resize(rows.size());
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+      in.sigma[k] = gauss_sigma(rows[k]);
+      in.ext_lo[k] = kGaussReach * in.sigma[k];
+    }
+    in.ext_hi = in.ext_lo;
+  } else {
+    std::vector<double> r0(rows.size());
+    std::complex<double> qc, ratio;
+    for (std::size_t k = 0; k < rows.size(); ++k) r0[k] = kCervenyReach * cerveny_beam(rows[k], qc, ratio);
+    add_images(rows, med, rr, r0, r0);
+    in.ext_lo.resize(rows.size());
+    in.factor.resize(rows.size());
+    in.ratio.resize(rows.size());
+    const std::complex<double> e_quarter = std::exp(std::complex<double>(0.0, 1.0) * M_PI / 4.0);
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+      const Row& g = rows[k];
+      const std::size_t i = static_cast<std::size_t>(g.i);
+      in.ext_lo[k] = kCervenyReach * cerveny_beam(g, qc, ratio);
+      in.ratio[k] = ratio;
+      const std::complex<double> q0(0.0, eps[i]);
+      const std::complex<double> root =
+          std::sqrt(g.c / (rr[static_cast<std::size_t>(g.jr)] * qc)) * ((((g.nbr % 2) + 2) % 2) == 1 ? -1.0 : 1.0);
+      in.factor[k] = d_cell[i] / c_s * e_quarter * std::sqrt(q0 * in.omega * std::cos(alpha[i]) / (2.0 * M_PI)) * root;
+    }
+    in.ext_hi = in.ext_lo;
+  }
+  PackedArrivals o = pack_beams(rd.size(), nr, beam_sums(rows, in));
+  if (opt.conjugate)
+    for (auto& v : o.a) v = std::conj(v);
+  o.c_source = c_s;
+  return o;
+}
+
+PackedArrivals sector_arrivals(const SectorJob& job) {
+  const Medium& m = job.med;
+  const Crossings cr = trace(m, job.alpha, job.zs, job.ranges, job.h_max, job.min_coefficient, job.tol,
+                             job.opt.construction == kCerveny);
+  const double c_s = eval(m, 0.0, job.zs, range_cell_of(m, 0.0), depth_cell_of(m, job.zs)).c;
+  PackedArrivals o = assemble(m, cr, job.alpha, c_s, job.rd, job.ranges, job.opt);
+  o.extra = cr.extra;
+  return o;
+}
+
+std::vector<PackedArrivals> sector_arrivals_batch(const std::vector<SectorJob>& jobs) {
+  std::vector<PackedArrivals> out(jobs.size());
+  const std::int64_t n = static_cast<std::int64_t>(jobs.size());
+  bool failed = false;
+  std::string what;
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(dynamic, 1)
+#endif
+  for (std::int64_t s = 0; s < n; ++s) {
+    try {
+      out[static_cast<std::size_t>(s)] = sector_arrivals(jobs[static_cast<std::size_t>(s)]);
+    } catch (const std::exception& e) {
+#if defined(_OPENMP)
+#pragma omp critical(own_rays_batch_error)
+#endif
+      {
+        failed = true;
+        what = e.what();
+      }
+    }
+  }
+  if (failed) throw std::invalid_argument(what);
+  return out;
+}
+
 
 }  // namespace sonar::sim::own_rays

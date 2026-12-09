@@ -1141,6 +1141,11 @@ class BellhopProvider(EigenrayProvider):
                 )
         return self._sector_cache[cache_key]
 
+    def prefetch_sectors(self, providers, source_depths) -> int:
+        """Make the arrivals of many sector providers at once where that is cheaper (`own_rays.OwnRaysProvider`); the
+        Bellhop program runs sector by sector as `arrivals_for` asks, so nothing here."""
+        return 0
+
     def _clone_local(self, ssp_depth: np.ndarray, ssp_speed: np.ndarray) -> "BellhopProvider":
         import copy
         other = copy.copy(self)
@@ -1196,6 +1201,10 @@ class BellhopProvider(EigenrayProvider):
             n_sec = max(1, int(round(360.0 / az_step)))
             step = 2.0 * np.pi / n_sec
             bins = np.floor((psi % (2.0 * np.pi)) / step + 0.5).astype(int) % n_sec
+            # every sector this call needs, made at once where the provider can (own tracer on the C++ engine: one
+            # C++ call, OpenMP over the sectors; sonar-pygu): the same arrivals as sector by sector
+            self.prefetch_sectors([self.sector_provider_for(source[:2], float(b) * step, quantize=True)
+                                   for b in np.unique(bins)], [source[2]])
             sector_sets = []
             for b in np.unique(bins):
                 idx = np.flatnonzero(bins == int(b))

@@ -855,6 +855,67 @@ def hat_assembly_in_cpp() -> bool:
     return os.environ.get("GPUSONAR_OWN_HAT_NUMPY", "") != "1" and hasattr(_engine.core, "sim_own_rays_gauss_beams")
 
 
+def assembly_in_cpp() -> bool:
+    """Whether the whole arrival assembly of a C++ trace runs in C++ (sonar-pygu, wave 10; the owner, 2026-12-09: "make
+    it all faster and equivalent between cpp and python"): the image beams, the hat / gaussian / cerveny sums or the pair
+    construction, and `_pack`'s ordering (libs/sim own_rays.cpp `assemble`), and with it one call a sector for the trace
+    and the assembly (`OwnRaysProvider.arrivals_for`) and many sectors in one call (`prefetch_arrivals`). NumPy stays the
+    reference; held equal to it at 1e-9 by tests/python/test_own_rays_cpp_assembly.py. GPUSONAR_OWN_HAT_NUMPY=1 selects
+    the NumPy assembly (every construction) for comparison. Needs a module with `sim_own_rays_sectors`."""
+    from . import engine as _engine
+    return hat_assembly_in_cpp() and hasattr(_engine.core, "sim_own_rays_sectors")
+
+
+CONSTRUCTION_CODE = {"pair": 0, "hat": 1, "gaussian": 2, "cerveny": 3}
+
+
+def _assembly_options(construction, frequency, source_depth, reflection_phase, caustic_clip, source_pattern,
+                      line_source=None, tube="pair", full_delay=False) -> dict:
+    """The C++ assembly's options (libs/sim own_rays.hpp `AssemblyOptions`)."""
+    p = None if source_pattern is None else np.asarray(source_pattern, dtype=float)
+    return {"construction": CONSTRUCTION_CODE[construction], "tube": 1 if tube == "drt" else 0, "frequency": float(frequency),
+            "caustic_clip": float(caustic_clip), "source_depth": float(source_depth),
+            "line_source": float(line_source or 0.0),
+            "pattern_deg": None if p is None else np.ascontiguousarray(p[:, 0]),
+            "pattern_db": None if p is None else np.ascontiguousarray(p[:, 1]),
+            "images": True, "full_delay": bool(full_delay) and construction == "hat",
+            "conjugate": reflection_phase == "legacy_d36"}
+
+
+def _unpack(frequency, source_depth, rd, rr, o) -> Arrivals:
+    """Arrivals in the run_bellhop layout from the C++ assembly's packed columns (node by node, `counts` per node):
+    the split of `_pack`, whose ordering the C++ did."""
+    cuts = np.cumsum(o["counts"])[:-1]
+    split = [np.split(o[k], cuts) for k in ("amplitude", "delay", "launch", "arrival", "n_surface", "n_bottom")]
+    out = Arrivals(float(frequency), rd, rr, source_depth=float(source_depth))
+    nr = len(rr)
+    for a_iz in range(len(rd)):
+        lo, hi = a_iz * nr, (a_iz + 1) * nr
+        out.amplitude.append(split[0][lo:hi])
+        out.delay.append(split[1][lo:hi])
+        out.launch_angle.append(split[2][lo:hi])
+        out.arrival_angle.append(split[3][lo:hi])
+        out.n_surface.append(split[4][lo:hi])
+        out.n_bottom.append(split[5][lo:hi])
+    if len(o["n_caustic"]):
+        out.n_caustic = o["n_caustic"]           # the pair construction's (as `arrivals` sets it)
+    return out
+
+
+def _assemble_cpp(tr, construction, frequency, source_depth, rd, rr, reflection_phase, caustic_clip, source_pattern,
+                  tube="pair") -> Arrivals:
+    """`arrivals` from a C++ trace with the assembly in C++ (libs/sim own_rays.cpp `assemble`)."""
+    from . import engine as _engine
+    if construction == "cerveny" and "q1" not in tr["cross"]:
+        raise OwnRaysError("own rays: construction cerveny needs a trace with plane_wave=True (transmission_loss and the "
+                           "provider make one)")
+    opts = _assembly_options(construction, frequency, source_depth, reflection_phase, caustic_clip, source_pattern,
+                             tr.get("line_source"), tube, tr.get("full_delay"))
+    o = _engine.call("sim_own_rays_assemble", _medium_tables(tr["medium"], tr["bottom"]), tr["cross"], tr["alpha"],
+                     float(tr["c_source"]), np.ascontiguousarray(rd, dtype=float), np.ascontiguousarray(rr, dtype=float), opts)
+    return _unpack(frequency, source_depth, rd, rr, o)
+
+
 def _beam_half_widths(g, da_minus, da_plus):
     """(half_lo, half_hi): vertical reach of each ray's hat beam above (-z) and below (+z) its axis on a (possibly
     non-uniform) launch-angle mesh `alpha`. On [alpha_i, alpha_{i+1}] both ray i's side facing i + 1 and ray i + 1's
@@ -1448,6 +1509,10 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
         # opt-in (sonar-pygu): Bellhop's line source ('X', Cartesian); the ray tube has no azimuthal width, so the
         # amplitude is sqrt(K c / (c_s |q|)) with K = LINE_SOURCE_K (`line_source_k`)
         tr = dict(tr, line_source=line_source_k(float(frequency), tr["c_source"]))
+    if tr.get("engine") == "cpp" and assembly_in_cpp():
+        # the C++ engine (sonar-pygu, wave 10): image beams, sums or pairs and the packing in C++ (`_assemble_cpp`)
+        return _assemble_cpp(tr, construction, float(frequency), float(source_depth), rd, rr, reflection_phase,
+                             caustic_clip, source_pattern, tube)
     if construction == "hat":
         if source_pattern is None:
             return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip)
@@ -1596,10 +1661,34 @@ class OwnRaysProvider(BellhopProvider):
                 f"{_engine._module_file()} lacks (older than the sources): rebuild it, or select engine='numpy'")
         return name
 
+    def _sector_job(self, key: float) -> dict:
+        """The C++ job of one source depth on this provider's grid (`prefetch_arrivals`, `sim_own_rays_sectors`): the
+        same set-up, fan and options `arrivals_for` hands the separate trace and assembly."""
+        n = int(self.own_rays) if self.own_rays else default_ray_count(self.env, self.frequency, float(self.ranges[-1]),
+                                                                       self.angles)
+        ranges, _, _, alpha, h_max, zs, tables = _cpp_setup(self.env, self.frequency, key, self.ranges, self.angles, n, None,
+                                                            self.own_step, self.own_bed)
+        opts = _assembly_options(self.own_construction, self.frequency, key, self.reflection_phase, self.own_caustic_clip,
+                                 self.source_pattern, None, "pair", self.own_delay == "full")
+        return {"medium": tables, "alpha": np.ascontiguousarray(alpha, dtype=float), "zs": float(zs),
+                "ranges": np.ascontiguousarray(ranges, dtype=float), "rd": np.ascontiguousarray(self.depths, dtype=float),
+                "h_max": float(h_max), "min_coefficient": 1e-6, "tol": 1e-9, "options": opts}
+
+    def _batched(self) -> bool:
+        """Whether this provider's arrivals come from the C++ sector call (the C++ engine with the C++ assembly)."""
+        return self._engine_name() == "cpp" and assembly_in_cpp()
+
+    def prefetch_sectors(self, providers, source_depths) -> int:
+        """Make the arrivals of many bearing sectors' providers at once (`prefetch_arrivals`); returns how many."""
+        return prefetch_arrivals(providers, source_depths)
+
     def arrivals_for(self, source_depth: float) -> Arrivals:
         key = round(float(source_depth), 2)
         if key not in self._cache:
             Medium(self.env, 1.0)
+            if self._batched():
+                prefetch_arrivals([self], [key])
+                return self._cache[key]
             name = self._engine_name()
             # `own_rays` is the fan; else the validated `default_ray_count` (`n_beams` is strictly Bellhop's beam count
             # when `paths: bellhop` is used)
@@ -1617,6 +1706,38 @@ class OwnRaysProvider(BellhopProvider):
 
     def _eigenray_label(self) -> str:
         return "own_" + self._engine_name()
+
+
+def prefetch_arrivals(providers, source_depths) -> int:
+    """Fill the arrival caches of many providers, one per bearing sector (the N x 2-D sections of a 3-D bathymetry or
+    ocean, the reverberation-over-relief fan), for the given source depths in ONE C++ call with OpenMP over the sectors
+    (libs/sim own_rays.cpp `sector_arrivals_batch`; sonar-pygu, wave 10). Each sector is computed by the same code as
+    alone (`arrivals_for`), so the arrivals are the same bit for bit whether batched or not
+    (tests/python/test_own_rays_cpp_assembly.py). Providers that are not ours on the C++ engine with the C++ assembly,
+    or that hold the depth already, are left alone. Returns the number of sectors made."""
+    from . import engine as _engine
+    from . import stage_timer as _timer
+    jobs, slots, seen = [], [], set()
+    for prov in providers:
+        if not isinstance(prov, OwnRaysProvider) or not prov._batched():
+            continue
+        for d in source_depths:
+            key = round(float(d), 2)
+            if key in prov._cache or (id(prov), key) in seen:
+                continue
+            seen.add((id(prov), key))
+            jobs.append(prov._sector_job(key))
+            slots.append((prov, key))
+    if not jobs:
+        return 0
+    _t = _timer.start()
+    outs = _engine.call("sim_own_rays_sectors", jobs)
+    _timer.stop("own_rays.sectors", _t)
+    _t = _timer.start()
+    for (prov, key), o in zip(slots, outs):
+        prov._cache[key] = _unpack(prov.frequency, key, prov.depths, prov.ranges, o)
+    _timer.stop("own_rays.unpack", _t)
+    return len(jobs)
 
 
 def trace_on(engine: str, env, frequency, source_depth, ranges, angles, n_rays, step=None, bed="linear", plane_wave=False):
@@ -1761,9 +1882,8 @@ def _engine_unavailable(what: str):
                                      "select engine='numpy'")
 
 
-def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays=0, r_box=None, step=None,
-              min_coefficient: float = 1e-6, bed: str = "linear", plane_wave: bool = False):
-    """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
+def _cpp_setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed):
+    """`_setup` for the C++ engine: the medium's tables and the fan from libs/sim (`launch_angles`)."""
     from . import engine as _engine
     ranges, med, bottom, _, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
     tables = _medium_tables(med, bottom)
@@ -1771,6 +1891,15 @@ def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays
         n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
         alpha = _engine.call("sim_own_rays_launch_angles", tables, zs, np.radians(float(angles[0])),
                              np.radians(float(angles[1])), n_base, _fan_bottom_speed(env))
+    return ranges, med, bottom, alpha, h_max, zs, tables
+
+
+def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays=0, r_box=None, step=None,
+              min_coefficient: float = 1e-6, bed: str = "linear", plane_wave: bool = False):
+    """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
+    from . import engine as _engine
+    ranges, med, bottom, alpha, h_max, zs, tables = _cpp_setup(env, frequency, source_depth, ranges, angles, n_rays, r_box,
+                                                               step, bed)
     n = len(alpha)
     if plane_wave or bottom.top is not None or bottom.pt_r is not None:
         if not hasattr(_engine.core, "sim_own_rays_gauss_beams"):

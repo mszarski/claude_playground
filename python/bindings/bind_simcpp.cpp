@@ -925,6 +925,131 @@ void bind_simcpp(py::module_& m) {
       py::arg("frequency"), py::arg("reach"), py::arg("line_source"), py::arg("half_lo") = py::none(),
       py::arg("half_hi") = py::none(), py::arg("caustic_clip") = 10.0, py::arg("source_depth") = 0.0,
       "own_rays.py `_gauss_block` in C++ with OpenMP over ranges (sonar-pygu): geometric Gaussian beams joined into arrivals.");
+  // sonar-pygu (wave 10): the arrival assembly in C++ (own_rays.cpp `assemble`), one trace-and-assembly per sector and
+  // many sectors in one call with OpenMP over the sectors (`sector_arrivals_batch`)
+  const auto make_own_options = [](const py::dict& o) {
+    sim::own_rays::AssemblyOptions a;
+    a.construction = o["construction"].cast<int>();
+    a.tube = o.contains("tube") ? o["tube"].cast<int>() : 0;
+    a.frequency = o["frequency"].cast<double>();
+    a.caustic_clip = o.contains("caustic_clip") ? o["caustic_clip"].cast<double>() : 10.0;
+    a.source_depth = o["source_depth"].cast<double>();
+    a.line_source = o.contains("line_source") ? o["line_source"].cast<double>() : 0.0;
+    if (o.contains("pattern_deg") && !o["pattern_deg"].is_none()) {
+      const auto d = o["pattern_deg"].cast<ArrD>(), l = o["pattern_db"].cast<ArrD>();
+      a.pattern_deg.assign(d.data(), d.data() + d.size());
+      a.pattern_db.assign(l.data(), l.data() + l.size());
+    }
+    a.images = o.contains("images") ? o["images"].cast<bool>() : true;
+    a.full_delay = o.contains("full_delay") ? o["full_delay"].cast<bool>() : false;
+    a.conjugate = o.contains("conjugate") ? o["conjugate"].cast<bool>() : false;
+    return a;
+  };
+  const auto packed_to_dict = [](sim::own_rays::PackedArrivals&& o) {
+    const auto n = static_cast<py::ssize_t>(o.a.size());
+    py::dict d;
+    d["counts"] = to_array(std::move(o.counts), {static_cast<py::ssize_t>(o.counts.size())});
+    d["amplitude"] = to_array(std::move(o.a), {n});
+    d["delay"] = to_array(std::move(o.t), {n});
+    d["launch"] = to_array(std::move(o.launch), {n});
+    d["arrival"] = to_array(std::move(o.arrive), {n});
+    d["n_surface"] = to_array(std::move(o.ns), {n});
+    d["n_bottom"] = to_array(std::move(o.nb), {n});
+    const auto nc = static_cast<py::ssize_t>(o.n_caustic.size());
+    d["n_caustic"] = to_array(std::move(o.n_caustic), {nc});
+    d["c_source"] = o.c_source;
+    d["extra"] = o.extra;
+    return d;
+  };
+  m.def(
+      "sim_own_rays_assemble",
+      [make_own_medium, make_own_options, packed_to_dict](const py::dict& med, const py::dict& cross, const ArrD& alpha, double c_s,
+                                                          const ArrD& rd, const ArrD& rr, const py::dict& options) -> py::dict {
+        const auto m = make_own_medium(med);
+        const auto opt = make_own_options(options);
+        const auto vec = [&](const char* key) {
+          const auto a = cross[key].cast<ArrD>();
+          return std::vector<double>(a.data(), a.data() + a.size());
+        };
+        const auto ivec = [&](const char* key) {
+          const auto a = cross[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::int64_t>(a.data(), a.data() + a.size());
+        };
+        const auto cvec = [&](const char* key) {
+          const auto a = cross[key].cast<py::array_t<std::complex<double>, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::complex<double>>(a.data(), a.data() + a.size());
+        };
+        sim::own_rays::Crossings c;
+        const auto have = cross["have"].cast<py::array_t<bool, py::array::c_style | py::array::forcecast>>();
+        if (have.ndim() != 2) throw std::invalid_argument("sim_own_rays_assemble: crossings must be [n_rays, n_ranges]");
+        c.n_rays = static_cast<int>(have.shape(0));
+        c.n_ranges = static_cast<int>(have.shape(1));
+        c.have.assign(have.data(), have.data() + have.size());
+        c.z = vec("z");
+        c.tau = vec("tau");
+        c.xi = vec("xi");
+        c.zeta = vec("zeta");
+        c.c = vec("c");
+        c.q = vec("q");
+        c.p = vec("p");
+        c.n_surface = ivec("n_surface");
+        c.n_bottom = ivec("n_bottom");
+        c.n_caustic = ivec("n_caustic");
+        c.refl = cvec("refl");
+        c.last_kind = ivec("last_kind");
+        c.last_coef = cvec("last_coef");
+        if (cross.contains("q1")) {
+          c.q1 = vec("q1");
+          c.p1 = vec("p1");
+          c.n_branch = ivec("n_branch");
+        }
+        const std::size_t total = c.have.size();
+        for (const auto* v : {&c.z, &c.tau, &c.xi, &c.zeta, &c.c, &c.q, &c.p})
+          if (v->size() != total) throw std::invalid_argument("sim_own_rays_assemble: crossings of inconsistent sizes");
+        const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), rdv(rd.data(), rd.data() + rd.size()),
+            rrv(rr.data(), rr.data() + rr.size());
+        sim::own_rays::PackedArrivals o;
+        {
+          py::gil_scoped_release release;
+          o = sim::own_rays::assemble(m, c, al, c_s, rdv, rrv, opt);
+        }
+        return packed_to_dict(std::move(o));
+      },
+      py::arg("medium"), py::arg("cross"), py::arg("alpha"), py::arg("c_s"), py::arg("rd"), py::arg("rr"), py::arg("options"),
+      "own_rays.py's arrival assembly in C++ (sonar-pygu): the image beams, the hat / gaussian / cerveny sums or the pair "
+      "construction, packed node by node (`counts` per node iz * n_ranges + jr).");
+  m.def(
+      "sim_own_rays_sectors",
+      [make_own_medium, make_own_options, packed_to_dict](const py::list& jobs) -> py::list {
+        std::vector<sim::own_rays::SectorJob> js;
+        js.reserve(py::len(jobs));
+        for (const auto& item : jobs) {
+          const auto d = item.cast<py::dict>();
+          sim::own_rays::SectorJob j;
+          j.med = make_own_medium(d["medium"].cast<py::dict>());
+          const auto al = d["alpha"].cast<ArrD>(), rr = d["ranges"].cast<ArrD>(), rd = d["rd"].cast<ArrD>();
+          j.alpha.assign(al.data(), al.data() + al.size());
+          j.ranges.assign(rr.data(), rr.data() + rr.size());
+          j.rd.assign(rd.data(), rd.data() + rd.size());
+          j.zs = d["zs"].cast<double>();
+          j.h_max = d["h_max"].cast<double>();
+          j.min_coefficient = d["min_coefficient"].cast<double>();
+          j.tol = d["tol"].cast<double>();
+          j.opt = make_own_options(d["options"].cast<py::dict>());
+          js.push_back(std::move(j));
+        }
+        std::vector<sim::own_rays::PackedArrivals> out;
+        {
+          py::gil_scoped_release release;
+          out = sim::own_rays::sector_arrivals_batch(js);
+        }
+        py::list res;
+        for (auto& o : out) res.append(packed_to_dict(std::move(o)));
+        return res;
+      },
+      py::arg("jobs"),
+      "own_rays.py `trace` and the arrival assembly of many bearing sectors in one call, OpenMP over the sectors "
+      "(sonar-pygu): each job {medium, alpha, zs, ranges, rd, h_max, min_coefficient, tol, options}; a list of packed arrivals.");
   m.def(
       "sim_refracted_solve",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,
