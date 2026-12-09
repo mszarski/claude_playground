@@ -266,6 +266,13 @@ The opt-in `synthesis: convolution` seabed (`python/gpusonar/sim/fast_seabed.py`
 - mesh occluders stay Python (their LBVH test, `sim/mesh_targets.py`) on the points the C++ beam floor keeps, passed in
   as a mask; `GPUSONAR_CONVBED_BACKEND=host` keeps the host C++ path on a CUDA or Metal ping;
 - the earlier trains-only binding `sim_seabed_trains` is removed (the NumPy engine keeps `trains_numpy`, the reference).
+- later in `sonar-lnnh`: the SAS default (a SAS scenario's seafloor takes this bed where supported), a second-order
+  compression ramp on the whole 4-knot amplitude polynomial (6 trains; off-lobe record error -37 -> -58 dB; the CUDA
+  bed 1.6 times slower than with 4 trains: survey 0.76 -> 1.21 s a ping, job log `convgpu8`), mesh-occluder shadows in
+  C++ (`conv_seabed_mesh_hidden`: minsas wreck 1.20 -> 0.009 s a ping), and the opt-in raw mode behind
+  `synthesis.static_scatterers: convolution` (`docs/tasks/SAS_IMAGE_QUALITY.md` section 9.5). The Metal kernel keeps
+  the first-order ramp (`ramp_order` 0, forced in the binding) until it is ported: its port needs n_knots + 2 trains
+  and the ramp r_1 = -i theta1, r_2 = -i theta2 - theta1^2 / 2 on every coefficient (`conv_pair`).
 
 ## 4. What other agents of wave 10 owe in C++
 
