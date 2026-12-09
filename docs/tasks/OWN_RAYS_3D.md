@@ -31,8 +31,8 @@ the repository).
   scenes where Bellhop3D's own arrivals miss its TL run by 10.4 and 3.3 dB (its provider rescales them); our levels need no
   rescaling. Coherent sums differ by up to 3.1 dB on the 1° bank: there our delays are within 2.3e-8 s of the exact
   image delays and Bellhop3D's arrivals are 28 to 41 µs off (median), so the difference is Bellhop3D's (section 5).
-- The semi-coherent weight (2 sin² of the Lloyd-mirror phase) is ours; Bellhop3D's `'S'` black-box comparison on the
-  wedge is in section 5.2 when its run finishes (the tool prints it).
+- The semi-coherent weight (2 sin² of the Lloyd-mirror phase) is ours: against Bellhop3D's `'S'` run on the wedge it is
+  within ±0.6 dB, not closer (section 5.2); Bellhop3D's form is not printed in its documentation.
 - Reverberation over relief through this provider was not measured. The 3-D sound-speed grid was not compared with
   Bellhop3D's `'H'` option: the guide does not state the order of the speed matrix in its `.ssp` file.
 
@@ -263,10 +263,22 @@ Reading it (ours):
 
 ### 5.2 The wedge, Bellhop3D's 3-D and N × 2-D modes
 
-`tools/own_rays3d_vs_bellhop3d.py --wedge` (slope 0.05, 200 m at the source, 1 kHz, sand; receivers 30 m deep along the
-slope and 10° either side, 1 to 6 km): incoherent levels of both programs in 3-D and N × 2-D, their difference
-(horizontal refraction), and the semi-coherent and coherent 3-D runs. Results: the package report (sonar-0r95), and the
-JSON the tool writes.
+`tools/own_rays3d_vs_bellhop3d.py --wedge`, `docs/own_rays3d_vs_bellhop3d_wedge.json` (ours, illustrative: slope 0.05
+shoaling to the north, 200 m deep at the source, source 100 m deep, sand 1600 m/s, 1.8, 0.5 dB/λ, 1 kHz; receivers 30 m
+deep on bearings 80, 90 and 100° (along the slope and 10° either side), 1 to 6 km; Bellhop3D hat beams 481 × 241; ours
+241 × 241). Own minus Bellhop3D, dB, 18 receivers:
+
+| Quantity | Worst | Spread |
+| --- | --- | --- |
+| Incoherent, 3-D mode (`'I'` run) | −0.02 | −0.02 to +0.01 |
+| Incoherent, N × 2-D mode (ours: the 2-D tracer on each bearing's profile) | 0.00 | within 0.005 |
+| Horizontal refraction, 3-D minus N × 2-D | ours +0.05 at 6 km; Bellhop3D's +0.06 | both 0.00 to 0.06, the same trend |
+| Semi-coherent (`'S'`) | +0.59 / −0.59 | −0.59 to +0.56 (our Lloyd-mirror weight is ours; Bellhop3D's form is not printed in its documentation) |
+| Coherent (`'C'`) | −1.51 (in an interference null) | −0.89 to +0.76 elsewhere |
+
+Times: ours 81 s (NumPy); Bellhop3D 158 s (`'I'`, 3-D), 2.6 s (N × 2-D), 154 s (`'S'`), 191 s (`'C'`). On this gentle
+slope (2.9°, 1 kHz, 6 km) the horizontal refraction is only 0.05 dB, and both programs say so; the scenes where it matters
+are the canyon and the seamount (`docs/tasks/PROPAGATION_3D.md` section 0).
 
 ## 6. Not built, and follow-ups
 
