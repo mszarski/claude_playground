@@ -58,7 +58,7 @@ CPU figures: C++ chain, pings of the flank_12km scenario's size (baseband, decim
 **Array hydrophones** — specified, not chosen.
 - Requirement (6: full face, 3 x 32): usable over 4–6 kHz; sensitivity as assumed in the files, -208 dB re 1 V/µPa (another value changes the full-scale pressure and the noise figure below, not the processing); own noise plus the input's below the sea's at 5 kHz: 51 dB re 1 µPa²/Hz at 5 m/s wind (15 nV/√Hz at the board input with that sensitivity; 40 dB, 4.0 nV/√Hz, in a calm sea); matched in phase between rows (5° of mismatch is 0.16° of elevation at a 1.5 m baseline: `sensitivity.phase_mismatch_error_deg` of the study) or calibrated in water; omnidirectional in the vertical plane over the searched sector.
 - Fixed by: `receive.sensitivity_db`; link budget of DESIGN.md Sec. 5 (ambient noise, `gpusonar.sim.noise.wenz_spectrum_db`); `sensitivity` of flank_elevation_study.json.
-- The plan (p. 12, Phase 0): "Flank doesn't list hydrophones of its own, so "Flank hydrophones" here means ordinary passive hydrophones wired to the board's inputs."
+- The plan (p. 12, Phase 0): "Popoto doesn't list hydrophones of its own, so "Popoto hydrophones" here means ordinary passive hydrophones wired to the board's inputs."
 - The plan (p. 12, Hardware design, item 1 (the integrated array, not the Flank boards)): "32 low-cost piezo elements potted in polyurethane along a 3 m strip, each with a low-noise preamp and band-pass filter (about 2–20 kHz) at the element, driving differential pairs."
 - Open: which hydrophone; its noise and band; whether the board's own input noise is below the figure above (the plan gives none).
 
@@ -98,7 +98,7 @@ CPU figures: C++ chain, pings of the flank_12km scenario's size (baseband, decim
 - Requirement (6: full face, 3 x 32): 197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path).
 - Fixed by: `transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`.
 - The plan (p. 13, Transmit (PMM6081 spec)): "190 dB re 1 µPa at 1 m with the PMT-28 transducer, 20–35 kHz"
-- The plan (p. 14): "The PMT-28 can't transmit there, so this needs a separate low-frequency speaker, and Flank should confirm the sample rate and filtering."
+- The plan (p. 14): "The PMT-28 can't transmit there, so this needs a separate low-frequency speaker, and Popoto should confirm the sample rate and filtering."
 - The plan (p. 12, Hardware design, item 4): "The FPGA plays the chirp through a DAC to a class-D power amplifier, matching transformer and projector. Stage 1 uses an underwater speaker; stage 2 uses a free-flooded ring or flextensional projector with a 1–2 kW amplifier and a capacitor bank."
 - Open: which projector; whether one exists at this level in this band at a size the platform takes; its beam pattern; its position.
 

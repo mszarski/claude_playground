@@ -75,8 +75,12 @@ def test_seafloor_objects_and_harbour():
     assert lv["sphere"] > 35 and lv["box"] > 35 and lv["rocks"] > lv["seafloor"]
     m = quick("harbour_fls_750k")
     lv = m["object_over_median_db"]
-    assert min(lv[f"piling_{i}"] for i in range(1, 7)) > 50
-    assert lv["quay_wall"] > 50 and lv["mooring_block"] > 35
+    # Re-pinned (sonar-lhd7, owner 2026-12-08 "dont keep shadows dark"): with the receiver self-noise the image median of
+    # this sparse floor is the noise, about 10 dB higher, so every object reads about 10 dB less over it (measured:
+    # pilings 43.4 to 47.4, quay 45.7, block 28.8; before: > 50, > 50, > 35). The objects' echoes are unchanged and the
+    # deployment file still detects all six pilings, the block and the quay (test_fls_deploy.py).
+    assert min(lv[f"piling_{i}"] for i in range(1, 7)) > 40
+    assert lv["quay_wall"] > 40 and lv["mooring_block"] > 25
     assert lv["seafloor"] < lv["quay_wall"] - 10
     assert m["hidden_fraction"] > 0.1                        # shadows behind pilings, block and rocks
 
@@ -84,7 +88,12 @@ def test_seafloor_objects_and_harbour():
 def test_rail_sas_over_a_floor_with_objects():
     m = quick("rail_objects")
     lv = m["object_over_median_db"]
-    assert lv["pipe"] > 30 and lv["brick"] > 28 and lv["ball"] > 25 and lv["pebbles"] > 25
+    # Re-pinned (sonar-2djs, owner-approved): the receiver's self-noise (Mellen 1952 F/eta, general figure) raises the
+    # thinned image's median, which is noise on this sparse quick floor, by 7.7 dB; every object moved by the same
+    # 7.7 dB (pipe 37.8 -> 30.0, brick 34.3 -> 26.6, ball 30.8 -> 23.1, pebbles 32.2 -> 24.5; the floor 35.1 -> 27.4), so
+    # the pins (were 30, 28, 25, 25) moved by 8 dB with their margins kept. Objects over the floor did not move.
+    assert lv["pipe"] > 22 and lv["brick"] > 20 and lv["ball"] > 17 and lv["pebbles"] > 17
+    assert lv["pipe"] - lv["floor"] > -1.0                  # 2.7 dB over the floor before and after
 
 
 @pytest.mark.skipif(not gs.core.HAVE_MOTION, reason="built without Ceres")

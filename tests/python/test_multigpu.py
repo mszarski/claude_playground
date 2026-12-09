@@ -13,7 +13,8 @@ from gpusonar.sim import run_scenario
 
 core = gs._gpusonar
 
-# sas_image's own defaults, spelled out for the tiled call (it takes core.backproject's).
+# sas_image's own defaults, spelled out for the tiled call (it takes core.backproject's). Since sonar-v6rn the default
+# includes the along-track ambiguity weight, `ambiguity=` (du, rho) of the records' array (added in the fixture).
 SAS_DEFAULTS = dict(interp="sinc", fov_factor=1.13, cull_block=16, position_lookup="analytic")
 
 
@@ -29,8 +30,10 @@ def stripmap():
 @pytest.mark.parametrize("n_tiles", [1, 3, 4])
 def test_host_tiles_equal_one_sas_image_call(stripmap, n_tiles):
     records, grid, reference = stripmap
+    amb = recon.sas._ambiguity_arg(records, recon.AMBIGUITY_DEFAULTS)
+    extra = {} if amb is None else {"ambiguity": amb}
     img = backproject_tiles(records, grid.points, devices=list(range(n_tiles)), backend=core.Backend.Host,
-                            **SAS_DEFAULTS)
+                            **SAS_DEFAULTS, **extra)
     assert img.shape == reference.shape
     assert np.abs(reference).max() > 0
     # Pixels are independent and each tile sums the same pings in the same order: equal to the bit.
@@ -58,7 +61,9 @@ def test_cuda_tiles_match_the_host_image(stripmap):
     if core.cuda_device_count() < 1:
         pytest.skip("CUDA build but no CUDA device visible")
     records, grid, reference = stripmap
-    img = backproject_tiles(records, grid.points, **SAS_DEFAULTS)            # default: one tile per device
+    amb = recon.sas._ambiguity_arg(records, recon.AMBIGUITY_DEFAULTS)    # the ambiguity weight on the device (sonar-v6rn)
+    extra = {} if amb is None else {"ambiguity": amb}
+    img = backproject_tiles(records, grid.points, **SAS_DEFAULTS, **extra)   # default: one tile per device
     scale = np.abs(reference).max()
     # The device kernel is not bit-equal to the host one (float32 order, fused multiply-adds): a relative rms bound.
     assert np.sqrt(np.mean(np.abs(img - reference) ** 2)) / scale < 1e-4

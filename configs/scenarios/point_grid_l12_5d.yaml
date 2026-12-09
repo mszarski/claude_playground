@@ -17,5 +17,5 @@ scene:
     ranges: [1.0, 1.5, 2.0, 2.5]
     bearings_deg: [-15, -7.5, 0, 7.5, 15]
     target_strength_db: 0.0
-receiver: {noise_rms: 0.0, adc: true}
+receiver: {noise_rms: 3.0e-4, adc: true}     # sonar-lhd7: a little over half an ADC step of noise, as pool_fls_l12_5d (ours; uncalibrated chain)
 seed: 1

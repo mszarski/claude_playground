@@ -1,0 +1,76 @@
+# Mesh materials (sonar-r6hk): what a `type: mesh` scene item gets through `material: <name>`.
+#
+# diffuse_mu_db: Lambert strength mu (dB) of the diffuse layer: points on the mesh's facets, each returning
+#   mu + 10 log10(cos_in cos_out) per unit area (python/gpusonar/sim/mesh_targets.py `mesh_diffuse_settings`,
+#   the same point model as the seabed). It adds to the specular Kirchhoff facets; it is not energy-balanced
+#   against them.
+# roughness_rms_m (optional): facet rms height roughness; the coherent facet return is multiplied by
+#   exp(-(k sigma n.(s + r))^2 / 2) (Jafari et al. 2005, arXiv:physics/0504149, Eqs. 2 and 11, `confirmed`).
+#   No row below sets it, and no shipped scene does: at 330 kHz 1 mm of roughness already takes 33 dB from a
+#   normal-incidence glint (0.3 mm: 3 dB; ours, from that formula). Opt-in, per item or per inline material.
+# roughness (optional, sonar-h5es): a named hull condition from `roughness_conditions` below in place of
+#   `roughness_rms_m` (not both); its rms is rt50_um x 1e-6 x `roughness_rt50_to_rms` (python/gpusonar/sim/
+#   mesh_targets.py `hull_roughness_rms`). Opt-in like `roughness_rms_m`; no row below and no shipped scene sets it.
+#
+# STATUS OF THE NUMBERS: `ours, unconfirmed`. A search of the open literature (arXiv and open-access papers,
+# 2026-12-08) found no measured diffuse or Lambert backscatter strength for corroded steel hulls, concrete or
+# mine casings at SAS/FLS frequencies (100 to 750 kHz). The values are the owner's placeholders of 2026-12-08:
+# about -20 dB for corroded steel and concrete, -25 dB for smooth casings, i.e. 7 and 2 dB above the -27 dB
+# Lambert seabed of the mesh scenes. Replace them with a measurement when one is available.
+# Checked against Urick, Principles of Underwater Sound, ch. 9, Table 9.3 (sonar-r6hk; docs/references/
+# target_strength_urick.md): the diffuse layer alone gives a Manta mine about -29 to -30 dB re 1 m (Urick's mines
+# off-beam: +9.2 to -25.8 dB re 1 m) and a hull -1 to -5 dB (ships off-beam: +14.2 dB re 1 m, "highly uncertain").
+# Table 9.3 is whole-target strength (glints and structure included), and the ship value would need mu above a
+# perfect Lambert surface's 1/pi (-5 dB), so it cannot set a diffuse strength; Bell and Linnett (1997) give objects
+# the seabed's law and no object values. The placeholders stay (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+# Five more documents read 2026-12-09 (sonar-h5es; docs/references/): Schultz 2007 (hull roughness, no acoustics),
+# SERDP MR-2231 (munitions at 1-30 kHz, levels only as figures), Urick and Pryce 1956 (qualitative), Kim et al. 2010
+# (5 mm rods) and the cover of Blondel 2009. None gives a diffuse or per-area strength of a man-made surface, nor data
+# from which one follows; the placeholders stay (docs/tasks/SAS_IMAGE_QUALITY.md section 13).
+materials:
+  corroded_steel:
+    diffuse_mu_db: -20.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "a steel wreck after years on the bed: rust scale, fouling, plate seams"
+  concrete:
+    diffuse_mu_db: -20.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "quay walls, blocks, ballast"
+  smooth_casing:
+    diffuse_mu_db: -25.0
+    status: "ours, unconfirmed (owner's placeholder, 2026-12-08)"
+    note: "a moulded or painted mine casing, recently laid"
+# Points per square metre of mesh surface when neither the material nor the item's `diffuse: {density}` gives one.
+# The mean level does not depend on it (each point's variance is mu / density); the speckle does (about 2 to 5 per
+# resolution cell for developed speckle). Synthesis cost is proportional to it (`ours`).
+diffuse_density: 1000.0
+# Each point is lifted this far along its facet's normal so the shadow test does not stop on its own facet.
+diffuse_lift_m: 2.0e-3
+# Facets facing down (NED +z) with a normal cosine above this get no points: the base of a mine or the keel strip
+# of a wreck resting on the bed, which no water touches (`ours`).
+diffuse_max_down_cos: 0.9
+# Hull coating and fouling conditions (sonar-h5es): Schultz, M. P. (2007), "Effects of coating roughness and
+# biofouling on ship resistance and powering", Biofouling 23 (5), 331-341, Table I, p. 336 (`confirmed`, read on the
+# page; "representative conditions based on the measurements and observations given in Schultz (2004)", not every
+# hull). Per row as printed: the US Navy NSTM fouling rating, the equivalent sand roughness height ks (um) and the
+# average hull roughness Rt50 (um). Rt50 is "the maximum peak to trough roughness height measured over a sampling
+# length of 50 mm" (BMT Hull Roughness Analyzer); for the fouled rows it is "the likely maximum peak to trough height
+# of the fouling" (p. 336). ks is a hydrodynamic equivalent (the sand that gives the same drag), not a height of the
+# surface: it is copied for the record and never used here. Neither is an rms height, and the paper gives no
+# relation to one. docs/references/hull_roughness_schultz_2007.md.
+# The ships of the paper are in service; a wreck after years on the bed (corrosion, concretion) is beyond the table.
+roughness_conditions:
+  hydraulically_smooth:      {nstm_rating: "0", ks_um: 0.0, rt50_um: 0.0}
+  as_applied_af_coating:     {nstm_rating: "0", ks_um: 30.0, rt50_um: 150.0}
+  deteriorated_coating_or_light_slime: {nstm_rating: "10-20", ks_um: 100.0, rt50_um: 300.0}
+  heavy_slime:               {nstm_rating: "30", ks_um: 300.0, rt50_um: 600.0}
+  small_calcareous_fouling_or_weed: {nstm_rating: "40-60", ks_um: 1000.0, rt50_um: 1000.0}
+  medium_calcareous_fouling: {nstm_rating: "70-80", ks_um: 3000.0, rt50_um: 3000.0}
+  heavy_calcareous_fouling:  {nstm_rating: "90-100", ks_um: 1.0e+4, rt50_um: 1.0e+4}
+# rms height = Rt50 x this factor. `ours, unconfirmed`: 1 / (2 sqrt 2), the rms of a sinusoid of peak-to-trough
+# height Rt50. The relation depends on the profile and cannot be taken from the paper. Bracket (ours): any profile
+# confined to a range Rt has rms <= Rt / 2 (factor 0.5, the hard upper bound); a Gaussian height profile's expected
+# range over N independent heights is 2.33 / 3.08 / 3.74 / 4.50 / 5.02 rms for N = 5 / 10 / 20 / 50 / 100 (Monte
+# Carlo, ours), i.e. factors 0.43 to 0.20. The coherent loss in dB scales with the factor squared: 0.2 gives 0.32 of
+# the loss at 0.354, 0.5 gives 2.0 times it.
+roughness_rt50_to_rms: 0.354

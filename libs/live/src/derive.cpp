@@ -27,7 +27,32 @@ void list(std::ostringstream& s, const char* name, const std::vector<std::string
   s << "]";
 }
 
+// A number for the JSON: a non-finite one is written `null` (bare `nan` is not JSON), as chain.cpp does.
+void num(std::ostringstream& s, double v) {
+  if (std::isfinite(v)) s << v; else s << "null";
+}
+
+void refuse_unless(bool ok, const char* field, const char* what, double v, const char* expected) {
+  if (ok) return;
+  std::ostringstream m;
+  m << "derive: the record's " << what << " (" << field << ") is " << v << ": " << expected;
+  throw std::invalid_argument(m.str());
+}
+
 }  // namespace
+
+void check_record(const PingRecord& record) {
+  const Samples& s = record.samples;
+  const Waveform& w = record.transmit.waveform;
+  refuse_unless(std::isfinite(s.sample_rate) && s.sample_rate > 0.0, "samples.sample_rate", "sample rate", s.sample_rate,
+                "a finite number of Hz above 0");
+  refuse_unless(std::isfinite(s.start_time), "samples.start_time", "start time", s.start_time, "a finite number of seconds");
+  refuse_unless(std::isfinite(s.center_frequency) && s.center_frequency >= 0.0, "samples.center_frequency",
+                "centre frequency", s.center_frequency, "a finite number of Hz, 0 or more");
+  refuse_unless(std::isfinite(w.f_start), "transmit.waveform.f_start", "pulse start frequency", w.f_start, "a finite number of Hz");
+  refuse_unless(std::isfinite(w.f_stop), "transmit.waveform.f_stop", "pulse stop frequency", w.f_stop, "a finite number of Hz");
+  refuse_unless(std::isfinite(w.duration), "transmit.waveform.duration", "pulse duration", w.duration, "a finite number of seconds");
+}
 
 double row_tolerance(const PingRecord& record, double given) {
   if (is_given(given) && given > 0.0) return given;
@@ -42,7 +67,8 @@ SonarFacts sonar_facts(const PingRecord& record, double tolerance, std::int64_t 
   const Waveform& w = record.transmit.waveform;
   const Samples& s = record.samples;
   f.sound_speed = record.environment.sound_speed;
-  if (!(f.sound_speed > 0.0)) throw std::invalid_argument("derive: the record has no sound speed");
+  if (!(f.sound_speed > 0.0) || !std::isfinite(f.sound_speed)) throw std::invalid_argument("derive: the record has no sound speed");
+  check_record(record);
   f.f_low = std::min(w.f_start, w.f_stop);
   f.f_high = std::max(w.f_start, w.f_stop);
   f.pulse = w.duration;
@@ -197,11 +223,20 @@ std::string ChainDefaults::json() const {
   list(s, "given", given);
   list(s, "scaled", scaled);
   list(s, "warnings", warnings);
-  s << ", \"sonar\": {\"sound_speed\": " << facts.sound_speed << ", \"f_low\": " << facts.f_low << ", \"f_high\": " << facts.f_high
-    << ", \"band\": " << facts.band << ", \"pulse\": " << facts.pulse << ", \"range_resolution_m\": " << facts.range_resolution
-    << ", \"wavelength_m\": " << facts.wavelength << ", \"channels\": " << facts.n_channels << ", \"rows\": " << facts.n_rows
-    << ", \"row_elements\": " << facts.row_elements << ", \"aperture_m\": " << facts.aperture << ", \"beamwidth_deg\": "
-    << facts.beamwidth * deg << ", \"sample_rate\": " << facts.sample_rate << ", \"window_m\": " << facts.window_m << "}}";
+  // Every number through num(): a non-finite one is `null`, never a bare `nan` (sonar-6u7a).
+  s << ", \"sonar\": {\"sound_speed\": ";
+  num(s, facts.sound_speed);
+  const std::pair<const char*, double> rest[] = {
+      {"f_low", facts.f_low}, {"f_high", facts.f_high}, {"band", facts.band}, {"pulse", facts.pulse},
+      {"range_resolution_m", facts.range_resolution}, {"wavelength_m", facts.wavelength},
+      {"channels", static_cast<double>(facts.n_channels)}, {"rows", static_cast<double>(facts.n_rows)},
+      {"row_elements", static_cast<double>(facts.row_elements)}, {"aperture_m", facts.aperture},
+      {"beamwidth_deg", facts.beamwidth * deg}, {"sample_rate", facts.sample_rate}, {"window_m", facts.window_m}};
+  for (const auto& [name, v] : rest) {
+    s << ", \"" << name << "\": ";
+    num(s, v);
+  }
+  s << "}}";
   return s.str();
 }
 

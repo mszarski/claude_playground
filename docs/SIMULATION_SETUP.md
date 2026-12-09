@@ -69,8 +69,9 @@ families is in [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md); the models' sources are
   `bragg_capillary` `68–750 kHz` surface scattering (`D-376`). A scene `sea_surface` item adds scattering points on
   a moving wave surface.
 - **Shadows** (`visible`): a scatterer hidden from the projector or from the array's centroid by an occluder
-  returns nothing; tested along each unfolded bounce/Bellhop leg by default (`sonar-kvjc`, or earliest curved path on
-  `refracted`).
+  returns nothing; tested along each unfolded bounce/Bellhop leg by default (`sonar-kvjc`; on `refracted` along each
+  ray's own curved polyline by default since `sonar-rwcl`, the earliest curved path with
+  `synthesis.per_path_refracted: false`).
 
 ## 3. Where rays start and end, tier by tier
 
@@ -91,8 +92,11 @@ return j) per scatterer.
   elastic $W_{pp}/W_{ps}$ shear `D-300`, and `penetration: rough`).
 - **`refracted`** (ours, opt-in, `RefractedProvider`, `libs/sim/src/refraction.cpp`): curved paths through the
   environment's depth-only profile, closed form per linear layer, with arbitrary-count `KMAH` turning-point phase and
-  smooth Airy/Fock $A_3/A_2$ near-grazing duct regularisation (`D-366`, `0` `SPARC` `xfail`s); the curved earliest path
-  also sets each rigid target's aspect and the shadow test.
+  smooth Airy/Fock $A_3/A_2$ near-grazing duct regularisation (`D-366`, `0` `SPARC` `xfail`s); a level bed, or with
+  the scenario's `bathymetry` a bed that is not level, N x 2-D over each bearing's section (`sonar-mrjd`,
+  `python/gpusonar/sim/refraction_bed.py`, `libs/sim/src/refraction_bed.cpp`); each pair of first-order
+  legs sets a rigid target's aspect along its own Snell-refracted arrival and each leg its own shadow test (default
+  since `sonar-rwcl`; `synthesis.per_path_refracted: false`: the curved earliest path for every pair, as before).
 
 ![Curved rays through the thermocline of fls_120k_thermocline](simulation_setup/refracted_rays.png)
 
@@ -229,7 +233,7 @@ our `own_rays` curved-ray paths (`paths: own`; the three-row face scenes are `fl
 | scene: cable `cable` | at None, -10 dB | `configs/scenarios/sas_minsas_survey.yaml` |
 | scene: rocks `rocks` | at x [3, 14], y [54, 61] m, -15 dB | `configs/scenarios/sas_minsas_survey.yaml` |
 | scene: box `calibration_cube` | at [31, 55, 39.5], -8 dB | `configs/scenarios/sas_minsas_survey.yaml` |
-| noise | white rms 0 | `configs/scenarios/sas_minsas_survey.yaml` |
+| noise | {'model': 'wenz', 'wind_speed': 5.0, 'shipping': 0.5} | `configs/scenarios/sas_minsas_survey.yaml` |
 
 #### long-range, 12 km: `flank_12km`
 

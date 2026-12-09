@@ -1,0 +1,29 @@
+# Realistic-environment twin of fls_120k_transit (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same sonar, platform, targets, pings, reverberation laws and seed (`base: fls_120k_transit`); only the water,
+# the bed and the tier that can carry them differ.
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): a temperate shelf in late summer, a
+# 10 m mixed layer at 16 deg C over a thermocline 15-30 m down to 11.2 deg C and 10.6 deg C at the bed, 35 PSU;
+# speeds by Mackenzie (1981, `acoustics.sound_speed`), 1509.8 m/s at the surface to 1492.9 m/s at 60 m. The sonar
+# (20 m) sits in the thermocline at 1503.8 m/s; the base has 1496.8 m/s (coastal_12c) everywhere. Absorption keeps
+# the base's 12 deg C.
+# Bed (ILLUSTRATIVE, ours): a sand wave crest 4 m high (Gaussian, sigma 12 m) lying across the look 150 m ahead
+# (`bathymetry: {ridge: ...}`), over the base's 60 m. The bottom reverberation lies on it (`geometry: bistatic`, the
+# form that takes relief; each cell at its own depth, slope and shadow, sim/reverb_relief.py).
+# Tier: `refracted` (curved paths through the profile; the base is `image_source`, straight paths).
+# Since sonar-mrjd the curved paths to the targets reflect from the ridge too (N x 2-D over each bearing's section,
+# sim/refraction_bed.py); the bistatic bottom reverberation takes the tier's paths that touch no bed.
+# Limits: N x 2-D (no ray leaves its bearing's plane); a depth-only profile (no change with range, no internal waves).
+base: fls_120k_transit
+name: fls_120k_transit_realenv
+fidelity: refracted
+environment:
+  reference_depth_m: 20.0
+  profile:
+    depth_m: [0.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 60.0]
+    speed_m_s: [1509.81, 1509.97, 1508.82, 1503.82, 1497.91, 1494.55, 1493.31, 1492.93]
+  illustrative: true
+  note: "late-summer temperate-shelf profile from an illustrative T(z) cast by Mackenzie (ours), sonar-umqd"
+bathymetry: {ridge: {depth: 60.0, height: 4.0, point: [150.0, 0.0], azimuth_deg: 90.0, sigma: 12.0}}
+reverberation:
+  - {mu_db: -27.0, geometry: bistatic}
+  - {model: chapman_harris}

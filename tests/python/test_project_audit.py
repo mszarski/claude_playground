@@ -51,22 +51,18 @@ def _tiny_fls(**extra):
     return cfg
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "Audit item B1 (reported, not fixed: refusing unknown keys could break user files): a scenario's reverberation items "
-    "and top-level keys are not checked, so `texture_corr_m` (the key docs/CONFIGURATION.md named until this audit; the "
-    "code reads correlation_length_m) and a misspelt `recevier` run with the default, without a word. The live chain "
-    "refuses unknown keys since sonar-6hf; the simulator does not."))
 def test_a_scenario_refuses_keys_it_does_not_read():
+    """Audit item B1 (fixed, sonar-6u7a): a scenario's reverberation items and top-level keys were not checked, so
+    `texture_corr_m` (the key docs/CONFIGURATION.md named until the audit; the code reads correlation_length_m) and a
+    misspelt `recevier` ran with the default, without a word. Now refused by name, with the path and the nearest known
+    key (python/gpusonar/config_keys.py; tests/python/test_config_keys.py)."""
     from gpusonar.sim import run_scenario
     cfg = _tiny_fls()
     cfg["reverberation"] = [dict(cfg["reverberation"][0], k_shape=2.0, texture_corr_m=50.0)]
-    refused = 0
-    for bad in (cfg, _tiny_fls(recevier={"noise_rms": 1.0})):
-        try:
-            run_scenario(bad)
-        except ValueError:
-            refused += 1
-    assert refused == 2
+    with pytest.raises(ValueError, match=r"reverberation\[0\]\.texture_corr_m: unknown key; did you mean 'correlation_length_m'\?"):
+        run_scenario(cfg)
+    with pytest.raises(ValueError, match=r"scenario recevier: unknown key; did you mean 'receiver'\?"):
+        run_scenario(_tiny_fls(recevier={"noise_rms": 1.0}))
 
 
 def _plate_cfg(**synthesis):
@@ -81,21 +77,28 @@ def _plate_cfg(**synthesis):
     return cfg
 
 
-def test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off():
-    """Audit item A2: `synthesis.exact_ray_doppler: true` on a static 2 m mesh plate in the image_source tier gave the
-    record of per_path_targets: false and per_path_shadows: false to the bit (echo energy -60.55 dB against -41.22 dB with
-    the default synthesis, measured at max_edge_m 0.1) without a word. The fall-back is unchanged (no result moves); it
-    now warns. The default synthesis does not warn."""
+def _energy_db(cfg):
     import warnings
     from gpusonar.sim import run_scenario
-    with pytest.warns(RuntimeWarning, match="per-path target aspect"):
-        run_scenario(_plate_cfg(exact_ray_doppler=True))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
-        try:
-            run_scenario(_plate_cfg())
-        except RuntimeWarning as w:
-            assert "per-path" not in str(w), w
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        a = np.asarray(run_scenario(cfg).records[0].samples.array).astype(np.complex128)
+    assert not [w for w in caught if "per-path" in str(w.message)], [str(w.message) for w in caught]
+    return 10.0 * np.log10(np.sum(np.abs(a) ** 2))
+
+
+def test_exact_ray_doppler_keeps_the_per_path_aspect():
+    """Audit item A2 (fixed in sonar-rwcl): `synthesis.exact_ray_doppler: true` on a static 2 m mesh plate in the
+    image_source tier gave the record of per_path_targets: false and per_path_shadows: false to the bit (echo energy
+    -60.55 dB against -41.22 dB with the default synthesis, measured at max_edge_m 0.1), from sonar-rwcl's audit to its
+    fix with a warning. Now the per-path treatment runs with it: the record's energy is the default synthesis's
+    (bound 0.001 dB, ours; nothing moves) and no per-path warning is given. Until sonar-rwcl this test checked the
+    warning; it now checks the level (tests/python/test_per_path_targets.py holds the motion cases)."""
+    exact = _energy_db(_plate_cfg(exact_ray_doppler=True))
+    default = _energy_db(_plate_cfg())
+    straight = _energy_db(_plate_cfg(per_path_targets=False, per_path_shadows=False))
+    assert abs(exact - default) < 1.0e-3, (exact, default)
+    assert default - straight > 6.0, (default, straight)
 
 
 def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
@@ -110,12 +113,11 @@ def test_a_directory_of_board_files_is_read_in_natural_order(tmp_path):
     assert boards.tolist() == list(range(1, 13))
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Audit item A4 (reported, not fixed: the fix is in libs/live derive.cpp, a C++ change): a record whose sample rate is "
-    "NaN is not refused by the chain's derive step; it writes `\"sample_rate\": nan` into its JSON, which the Python engine "
-    "then fails to parse (json.JSONDecodeError at char 669), while the C++ engine stops with 'FFT size is too large'. A "
-    "sound speed of 0 or NaN is refused by name in both ('derive: the record has no sound speed')."))
 def test_both_live_engines_refuse_a_record_without_a_sample_rate_by_name(flank):
+    """Audit item A5 (fixed, sonar-6u7a): a record whose sample rate is NaN was not refused by the chain's derive step;
+    it wrote `"sample_rate": nan` into its JSON, which the Python engine then failed to parse (json.JSONDecodeError at
+    char 669), while the C++ engine stopped with 'FFT size is too large'. Now both engines refuse it by name at their
+    input with the same message (libs/live derive.hpp check_record), and derive's JSON writes a non-finite number null."""
     from gpusonar.live import LiveChain
     chain = {"bearings_deg": [-40.0, 40.0, 1.0], "range_cell_m": 1.0, "backend": "host", "min_snr_db": 12.0}
     rec = _ping(flank, Scene().add_points([[0.0, 250.0, 0.0]], target_strength_db=10.0))
@@ -131,3 +133,10 @@ def test_both_live_engines_refuse_a_record_without_a_sample_rate_by_name(flank):
                     if "sample" in str(exc) and isinstance(exc, ValueError) and "Expecting value" not in str(exc):
                         raise
                     raise AssertionError(f"{engine}: {type(exc).__name__}: {exc}") from exc
+    messages = []
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(chain, engine=engine)) as ch:
+            with pytest.raises(ValueError) as err:
+                ch.run([rec.copy()])
+        messages.append(str(err.value))
+    assert messages[0] == messages[1] and "samples.sample_rate" in messages[0], messages

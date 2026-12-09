@@ -43,6 +43,13 @@ from . import engine as _engine
 from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
 
+# The most arrivals kept per field point when `max_arrivals` is not stated (D-105's energy rule: those within
+# `arrival_floor_db` of the strongest, up to this cap). 64 since D-105; 128 was tried and measured in sonar-emsw (the
+# gravel ship +0.74 dB one-way, 12 km +0.05 dB, for 1.4 to 3.5 times the GPU run time) and the owner kept 64
+# (2026-12-09: "lets just set 64 everywhere"). One constant for every eigenray provider: BellhopProvider (`paths: bellhop`), OwnRaysProvider
+# (`paths: own`, both engines: the cap is applied here, in Python, after either engine's tracer) and Bellhop3DProvider.
+DEFAULT_MAX_ARRIVALS_CAP = 64
+
 
 class BellhopError(RuntimeError):
     pass
@@ -235,6 +242,56 @@ def find_bellhop() -> str | None:
     return bhc_on_path("Bellhop", why)
 
 
+def _kernel_speed(provider, c_src: float) -> float:
+    """The speed an eigenray set's apparent positions are built with (EigenraySet.sound_speed). The synthesis kernel turns
+    an apparent position's distance back into time with the RECORD's sound speed (libs/sim synth.cpp), so the two must be
+    the same or every echo lands early or late by (c_src / c_record - 1) x range: Boston summer, array at 10 m where the
+    water is 6.5 m/s slower than the record's 1510.26 m/s, put the ship 35 m early at 8 km and 52 m at 12 km (sonar-iiql;
+    found 2026-12-09 by matched-filtering a simulated ping against the provider's own first eigenray). `make_provider`
+    sets `kernel_sound_speed` to the record's speed; a provider built without it (tools, tests) keeps the source's speed,
+    as before."""
+    k = getattr(provider, "__dict__", {}).get("kernel_sound_speed")
+    # Where the two agree (the source at the record's reference depth, or isovelocity water) the source's own value is
+    # kept, so those scenes' records are unchanged bit for bit.
+    return float(k) if k is not None and abs(float(k) - c_src) > 1e-9 * c_src else c_src
+
+
+SURFACES = ("vacuum", "rigid", "halfspace", "table")
+BOTTOM_BOUNDARIES = ("halfspace", "rigid", "vacuum")
+ATTENUATION_UNITS = ("W", "N", "F", "M", "Q", "L")
+
+
+def attenuation_db_per_wavelength(value: float, units: str, speed: float, frequency: float | None = None) -> float:
+    """An attenuation in one of Bellhop's units (`doc/EnvironmentalFile.htm` TOPOPT(3:3): confirmed, documentation
+    read) as dB per wavelength at a medium speed `speed` (m/s): W itself; N Np/m times 20 log10(e) dB/Np times the
+    wavelength; M dB/m times the wavelength; F dB/(m kHz) (the documentation's 'dB/(kmHz)': dB per m per kHz, the
+    usual reading; unconfirmed beyond the label) times f / 1000 times the wavelength = value * speed / 1000, independent
+    of frequency; Q a quality factor: delta = 1 / (2 Q) and dB/wavelength = 40 pi log10(e) delta (the repo's confirmed
+    relation, J&R (2.6), docs/REFERENCES.md 12.4); L Bellhop's loss parameter, taken as delta (black box, below). The conversion is checked against
+    Bellhop given the raw letter as a black box (tests/python/test_own_rays_boundaries.py)."""
+    value = float(value)
+    if units == "W":
+        return value
+    db_per_np = 20.0 * np.log10(np.e)
+    if units == "F":
+        return value * float(speed) / 1000.0
+    if units in ("N", "M"):
+        if frequency is None:
+            raise ValueError(f"attenuation units {units!r} per metre need the frequency to become dB per wavelength: give "
+                             "attenuation_frequency (Hz)")
+        lam = float(speed) / float(frequency)
+        return value * (db_per_np if units == "N" else 1.0) * lam
+    k = 40.0 * np.pi * np.log10(np.e)
+    if units == "Q":
+        return k / (2.0 * value) if value > 0.0 else 0.0
+    if units == "L":
+        # Bellhop's 'L' "loss parameter (a.k.a. loss tangent)": against Bellhop as a black box the parameter acts as
+        # delta itself (dB/wavelength = 40 pi log10(e) value: 0.00002 dB off), not as a loss tangent eta = 2 delta
+        # (0.72 dB off) (sonar-pygu)
+        return k * value
+    raise ValueError(f"attenuation units {units!r}")
+
+
 @dataclass
 class OceanEnvironment:
     """An ocean for Bellhop: a sound-speed profile over a flat bottom, or over a bottom
@@ -293,16 +350,37 @@ class OceanEnvironment:
     ssp_interpolation: str = "C"                   # Bellhop TOPOPT(1:1): C c-linear, N n2-linear, P PCHIP, S cubic spline
     altimetry: list = None                         # [[range_m, height_m (positive DOWN)], ...]: <root>.ati, TOPOPT(5:5) '~'
     geoacoustics_by_range: list = None             # one half-space per bathymetry point: <root>.bty long format 'LL'
+    # Opt-in (sonar-pygu): Bellhop's other top and bottom options and attenuation units (doc/EnvironmentalFile.htm)
+    surface_halfspace: dict = None                 # surface 'halfspace': {speed, density, attenuation[, shear_speed, shear_attenuation]}
+    surface_table: list = None                     # surface 'table': [[grazing_deg, |R|, phase_deg], ...] (the .trc form)
+    bottom_boundary: str = "halfspace"             # halfspace (the bottom description) | rigid | vacuum
+    attenuation_units: str = "W"                   # the typed attenuations' unit: W N F M Q L (converted to W)
+    attenuation_frequency: float = None            # Hz: needed by the per-metre units N and M to become dB per wavelength
+    geoacoustics_rule: str = "left"                # geoacoustics_by_range between two points (own tracer): left (Bellhop's, black box) | linear
+    # The Bellhop program's STEP (m; 0: its automatic step, the default, written as before). Opt-in, for the oracle's own
+    # step convergence (sonar-nye6: on the summer-mud spline the automatic step is not converged; tools/own_rays_vs_bellhop.py)
+    bellhop_step: float = 0.0
 
     def __post_init__(self):
-        if str(self.surface).lower() != "vacuum":
-            # write_env writes Bellhop's top option with a vacuum (pressure-release) surface whatever this field says;
-            # before sonar-1b94 another value was silently ignored. Refused instead (no shipped scene sets it).
-            raise ValueError(f"OceanEnvironment: surface {self.surface!r}: only 'vacuum' (a pressure-release sea surface) is "
-                             "written to Bellhop; another surface is not carried by the eigenray tier")
+        if str(self.surface).lower() not in SURFACES:
+            # Before sonar-1b94 another value was silently written as vacuum; refused since. Since sonar-pygu (opt-in) the
+            # top options of Bellhop's documentation (`doc/EnvironmentalFile.htm` TOPOPT(2:2)) are carried: 'R' rigid,
+            # 'A' an acousto-elastic half-space above (`surface_halfspace`), 'F' a top reflection table (`surface_table`).
+            raise ValueError(f"OceanEnvironment: surface {self.surface!r}: one of {list(SURFACES)} (vacuum: a pressure-release "
+                             "sea surface; rigid; halfspace with surface_halfspace; table with surface_table)")
+        surf = str(self.surface).lower()
+        if (surf == "halfspace") != (self.surface_halfspace is not None) or (surf == "table") != (self.surface_table is not None):
+            raise ValueError("OceanEnvironment: surface halfspace needs surface_halfspace {speed, density, attenuation}, surface "
+                             "table needs surface_table [[grazing_deg, |R|, phase_deg], ...]; neither is taken otherwise")
+        if self.bottom_boundary not in BOTTOM_BOUNDARIES:
+            raise ValueError(f"OceanEnvironment: bottom_boundary {self.bottom_boundary!r}: one of {list(BOTTOM_BOUNDARIES)}")
+        if self.attenuation_units not in ATTENUATION_UNITS:
+            raise ValueError(f"OceanEnvironment: attenuation_units {self.attenuation_units!r}: one of {list(ATTENUATION_UNITS)} "
+                             "(Bellhop's letters: W dB/wavelength, N Np/m, F dB/(m kHz), M dB/m, Q quality factor, L loss tangent)")
         if self.ssp_range is not None or self.ssp_speed_by_range is not None:
             self._check_sections()
-        typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
+        typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and f.name != "bottom_boundary"
+                 and getattr(self, f.name) is not None]
         if self.bottom is not None:
             if self.sediment is not None or typed:
                 raise ValueError("OceanEnvironment: give `bottom`, `sediment`, or the `bottom_*` numbers, not more than one")
@@ -363,8 +441,12 @@ class OceanEnvironment:
                 self.bottom = None
             else:
                 raise ValueError(f"OceanEnvironment: `bottom` must be a dict or sediment name, not {type(self.bottom).__name__}")
-            typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
-        if self.sediment is None:
+            typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and f.name != "bottom_boundary"
+                 and getattr(self, f.name) is not None]
+        if self.bottom_boundary != "halfspace":
+            if self.sediment is not None or typed or self.layers is not None or self.brc or self.geoacoustics_by_range is not None:
+                raise ValueError(f"OceanEnvironment: bottom_boundary {self.bottom_boundary!r} takes no bottom description")
+        elif self.sediment is None:
             # A bottom needs a description; none is assumed (D-104, as for image_source). Before: 1600 m/s,
             # 1.8 g/cm^3, 0.5 dB per wavelength, silently.
             missing = sorted({"bottom_speed", "bottom_density", "bottom_attenuation"} - set(typed))
@@ -393,6 +475,25 @@ class OceanEnvironment:
                 self.bottom_shear_speed, self.bottom_shear_attenuation = half["shear_speed"], half["shear_attenuation"]
             # The numbers now stand for the name, so that dataclasses.replace (along_profile) keeps them.
             self.sediment_name, self.sediment = self.sediment, None
+        if self.attenuation_units != "W":
+            # typed attenuations in another of Bellhop's units, held as dB per wavelength from here on (sonar-pygu)
+            self.attenuation_typed = {"units": self.attenuation_units}
+            if self.bottom_attenuation is not None:
+                self.attenuation_typed["bottom_attenuation"] = self.bottom_attenuation
+                self.bottom_attenuation = attenuation_db_per_wavelength(self.bottom_attenuation, self.attenuation_units, self.bottom_speed,
+                                                                         self.attenuation_frequency)
+            if self.bottom_shear_attenuation:
+                self.attenuation_typed["bottom_shear_attenuation"] = self.bottom_shear_attenuation
+                self.bottom_shear_attenuation = attenuation_db_per_wavelength(self.bottom_shear_attenuation, self.attenuation_units,
+                                                                             self.bottom_shear_speed, self.attenuation_frequency)
+            if self.surface_halfspace is not None:
+                h = dict(self.surface_halfspace)
+                h["attenuation"] = attenuation_db_per_wavelength(h.get("attenuation", 0.0), self.attenuation_units, h["speed"],
+                                                                 self.attenuation_frequency)
+                self.surface_halfspace = h
+            if self.layers is not None or self.geoacoustics_by_range is not None:
+                raise ValueError("OceanEnvironment: attenuation_units other than W apply to the half-space bottom and surface only")
+            self.attenuation_units = "W"
         if self.layers is not None:
             from . import bottom as bottom_mod
             bottom_mod._resolve_layers(self.layers, self.speed_at(self.depth))
@@ -534,7 +635,8 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
               receiver_depths, receiver_ranges, run_type: str = "A", n_beams: int = 0,
               angles=(-80.0, 80.0), title: str = "gpusonar") -> None:
     z, c = env.profile()
-    ssp_option = f"{env.ssp_interpolation}VW"
+    top_letter = {"vacuum": "V", "rigid": "R", "halfspace": "A", "table": "F"}[str(env.surface).lower()]
+    ssp_option = f"{env.ssp_interpolation}{top_letter}W"
     if env.ssp_range is not None:
         # Water that changes with range: Bellhop's 2-D field ('Q'). The `.env` keeps the local profile on the shared
         # depth grid (Bellhop takes the depths from it); the `.ssp` file holds one row per depth with one speed per
@@ -544,7 +646,7 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         env._check_sections()
         sr, z, cm = env.section()
         c = cm[0]
-        ssp_option = "QVW"
+        ssp_option = f"Q{top_letter}W"
         edge = max(1.05 * float(np.max(receiver_ranges)) + 100.0, sr[-1]) + 1000.0      # beyond the box
         cols = np.column_stack([cm[0], cm.T, cm[-1]])                                    # [n_depth, n_range + 2]
         with open(os.path.splitext(path)[0] + ".ssp", "w", encoding="ascii") as f:
@@ -559,8 +661,23 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         with open(os.path.splitext(path)[0] + ".ati", "w", encoding="ascii") as f:
             f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
         ssp_option = f"{ssp_option} ~"
-    lines = [f"'{title}'", f"{frequency:.6f}", "1", f"'{ssp_option}'", f"{len(z)}  0.0  {env.depth:.4f}"]
-    lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
+    lines = [f"'{title}'", f"{frequency:.6f}", "1", f"'{ssp_option}'"]
+    if str(env.surface).lower() == "halfspace":
+        # block (4a): ZT CPT CST RHOT APT AST (doc/EnvironmentalFile.htm)
+        h = env.surface_halfspace
+        lines.append(f" 0.0  {float(h['speed']):.4f} {float(h.get('shear_speed') or 0.0):.4f} {float(h['density']):.4f} "
+                     f"{float(h.get('attenuation') or 0.0):.4f} {float(h.get('shear_attenuation') or 0.0):.4f} /")
+    elif str(env.surface).lower() == "table":
+        t = np.asarray(env.surface_table, dtype=float)
+        with open(os.path.splitext(path)[0] + ".trc", "w", encoding="ascii") as f:
+            f.write(f"{len(t)}\n" + "".join(f"{a:.6f} {m:.8e} {ph:.6f}\n" for a, m, ph in t))
+    lines.append(f"{len(z)}  0.0  {env.depth:.4f}")
+    if str(env.surface).lower() == "halfspace":
+        # a '/' takes the rest of the line from the line before, which would be the top half-space's density and
+        # attenuation (seen in Bellhop's printout, sonar-pygu): the water's are written out (shear 0, density 1, no loss)
+        lines += [f"  {zi:.4f}  {ci:.4f}  0.0 1.0 0.0 0.0 /" for zi, ci in zip(z, c)]
+    else:
+        lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
     if env.bathymetry is not None:
         b = np.asarray(env.bathymetry, dtype=float)
         if b.ndim != 2 or b.shape[1] != 2 or np.any(np.diff(b[:, 0]) <= 0) or b[:, 1].max() > env.depth + 1e-6:
@@ -579,7 +696,10 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         else:
             with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
                 f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
-    if env.brc or env.layers is not None:
+    if env.bottom_boundary != "halfspace":
+        letter = "R" if env.bottom_boundary == "rigid" else "V"
+        lines += [f"'{letter}~' 0.0" if env.bathymetry is not None else f"'{letter}' 0.0", "1", f"{source_depth:.6f} /"]
+    elif env.brc or env.layers is not None:
         write_brc(os.path.splitext(path)[0] + ".brc", env, frequency)
         lines += ["'F~' 0.0" if env.bathymetry is not None else "'F' 0.0", "1", f"{source_depth:.6f} /"]
     else:
@@ -589,7 +709,8 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
     lines += [f"{len(rd)}", " ".join(f"{v:.6f}" for v in rd) + " /",
               f"{len(rr)}", " ".join(f"{v / 1000.0:.9f}" for v in rr) + " /",
               f"'{run_type}'", f"{n_beams}", f"{angles[0]:.3f} {angles[1]:.3f} /",
-              f"0.0  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
+              (f"{float(env.bellhop_step):g}" if env.bellhop_step else "0.0") +
+              f"  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
     with open(path, "w", encoding="ascii") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -758,6 +879,64 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
         return arrivals
 
 
+def read_shade_2d(path: str) -> np.ndarray:
+    """Complex pressure [n_rz, n_rr] of a 2-D Bellhop shade file (one source, one frequency, one bearing): the
+    Acoustics Toolbox's SHDFIL record layout as tools/eigenray_tl_check.py reads it (the record length in 4-byte
+    words first; the counts in record 2; the field from record 10, one record a receiver depth)."""
+    raw = open(path, "rb").read()
+    recl = 4 * int(np.frombuffer(raw, dtype="<i4", count=1)[0])
+    counts = np.frombuffer(raw[2 * recl:3 * recl], dtype="<i4", count=7)
+    n_rz, n_rr = int(counts[5]), int(counts[6])
+    return np.stack([np.frombuffer(raw[(10 + i) * recl:(11 + i) * recl], dtype="<c8", count=n_rr) for i in range(n_rz)])
+
+
+def run_bellhop_tl(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
+                   run_type: str = "C", n_beams: int = 0, angles=(-80.0, 80.0), executable: str | None = None,
+                   source_pattern=None, timeout: float = 600.0, volume_attenuation: str = "", env_edit=None) -> np.ndarray:
+    """Transmission loss (dB re 1 m) [n_rz, n_rr] of a Bellhop TL run (opt-in oracle, sonar-pygu): `run_type` is
+    Bellhop's RunType ('C' coherent, 'I' incoherent, 'S' semicoherent; a second letter the beam: 'G' geometric hat,
+    'B' geometric Gaussian; `doc/bellhop.htm`, read). `source_pattern` [[deg, dB], ...] is written as the `.sbp` file
+    and RunType(3:3) '*' set. Bellhop runs as a separate program; only its files are used."""
+    exe = executable or find_bellhop()
+    if exe is None:
+        raise BellhopError("Bellhop is not installed: set GPUSONAR_BELLHOP to bellhop.exe")
+    rt = str(run_type)
+    if source_pattern is not None:
+        rt = (rt + "G")[:2] + "*"
+    with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_tl_") as tmp:
+        write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths, receiver_ranges, rt,
+                  n_beams, angles)
+        if volume_attenuation:
+            # TOPOPT(4:4): 'T' Thorp, 'F' Francois-Garrison, 'B' biological (doc/EnvironmentalFile.htm); the top option is
+            # the env's fourth line, written as '<interp>VW' (or '<interp>VW ~' with altimetry)
+            path = os.path.join(tmp, "run.env")
+            lines = open(path).read().split("\n")
+            top = lines[3].strip("'")
+            lines[3] = "'" + top[:3] + str(volume_attenuation) + top[3:] + "'"
+            open(path, "w").write("\n".join(lines))
+        if env_edit is not None:
+            # a test's black-box variation of the written file (e.g. Bellhop's own attenuation letter): lines -> lines
+            path = os.path.join(tmp, "run.env")
+            lines = env_edit(open(path).read().split("\n"))
+            open(path, "w").write("\n".join(lines))
+        if source_pattern is not None:
+            p = np.asarray(source_pattern, dtype=float)
+            with open(os.path.join(tmp, "run.sbp"), "w", encoding="ascii") as f:
+                f.write(f"{len(p)}\n" + "".join(f"{a:.6f} {v:.6f}\n" for a, v in p))
+        proc = subprocess.run([exe, *program_args(exe), "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+        shd = os.path.join(tmp, "run.shd")
+        if proc.returncode != 0 or not os.path.exists(shd) or os.path.getsize(shd) == 0:
+            log = ""
+            prt = os.path.join(tmp, "run.prt")
+            if os.path.exists(prt):
+                with open(prt, "r", errors="replace") as f:
+                    log = f.read()[-800:]
+            raise BellhopError(f"Bellhop TL run failed (exit {proc.returncode}; {failure_note(exe)}): {proc.stderr[-300:]}\n{log}")
+        p = read_shade_2d(shd)
+    with np.errstate(divide="ignore"):
+        return -20.0 * np.log10(np.abs(p).astype(float))
+
+
 def _beams_from_print(prt: str) -> int | None:
     """The number of beams the program traced, from its own print file ("Number of beams in elevation = N", as
     Fortran Bellhop prints it; None when absent). For the beam-count convergence of tools/own_rays_vs_bellhop.py."""
@@ -790,7 +969,7 @@ class BellhopProvider(EigenrayProvider):
     def __init__(self, env: OceanEnvironment, frequency: float, max_range: float,
                  range_step: float | None = None, depth_step: float | None = None,
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
-                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
+                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = DEFAULT_MAX_ARRIVALS_CAP,
                  reflection_phase: str = "exp_plus_iwt", *, front=None, internal_waves=None,
                  azimuth_step_deg: float = 10.0, ocean_3d=None, bathymetry=None, bathymetry_step: float = 50.0):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival
@@ -802,6 +981,14 @@ class BellhopProvider(EigenrayProvider):
         self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray: reflection_phase")
         self.arrival_floor_db = float(arrival_floor_db)
         self.max_arrivals_cap = int(max_arrivals_cap)
+        # A per-surface-bounce intensity factor of the grazing angle (rad) that a wrapper applies after this lookup
+        # (the time-spread surface's bubble absorption, sim/timespread.py): the floor and the cap rank by it too
+        # (sonar-emsw); it does not change the amplitudes returned. None: no such loss.
+        self.selection_surface_intensity = None
+        # Opt-in until measured on every wind scene (sonar-emsw, paused): True ranks the floor and the cap by the amplitude
+        # each arrival carries after the wind's surface loss (and `selection_surface_intensity`); False (the default) is
+        # the rule before: the count by the flat-surface amplitudes, the order by the amplitudes after the wind's loss.
+        self.rank_after_loss = False
         self.arrivals_used = None
         self.dropped_energy = 0.0
         self.truncation = None
@@ -987,6 +1174,11 @@ class BellhopProvider(EigenrayProvider):
                 )
         return self._sector_cache[cache_key]
 
+    def prefetch_sectors(self, providers, source_depths) -> int:
+        """Make the arrivals of many sector providers at once where that is cheaper (`own_rays.OwnRaysProvider`); the
+        Bellhop program runs sector by sector as `arrivals_for` asks, so nothing here."""
+        return 0
+
     def _clone_local(self, ssp_depth: np.ndarray, ssp_speed: np.ndarray) -> "BellhopProvider":
         import copy
         other = copy.copy(self)
@@ -999,6 +1191,24 @@ class BellhopProvider(EigenrayProvider):
         other.bathymetry_3d = None
         other.sound_speed = other.env.speed_at(0.0)
         return other
+
+    def _carried(self, arr, jz, jr, c_src, c_surface):
+        """A grid node's arrivals as the run carries them: (amplitudes with the wind's coherent surface loss on each
+        surface bounce, the magnitudes the floor and the cap rank by: those, times a wrapper's per-bounce absorption,
+        `selection_surface_intensity`). With neither, the arrivals as Bellhop or the tracer gave them (sonar-emsw)."""
+        amp = arr.amplitude[jz][jr]
+        extra = self.selection_surface_intensity if self.rank_after_loss else None
+        if len(amp) == 0 or (self.wind_speed <= 0.0 and extra is None):
+            return amp, np.abs(amp)
+        # Grazing angle at the surface from the launch angle by Snell's law.
+        grazing = np.arccos(np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0))
+        if self.wind_speed > 0.0:
+            loss = acoustics.surface_coherent_reflection(grazing, self.wind_speed, self.frequency, c_surface)
+            amp = amp * loss ** arr.n_surface[jz][jr]
+        mag = np.abs(amp)
+        if extra is not None:
+            mag = mag * np.sqrt(np.asarray(extra(grazing), dtype=float)) ** arr.n_surface[jz][jr]
+        return amp, mag
 
     def _eigenray_label(self) -> str:
         """What the record's `engine.eigenrays` says ran: "bellhop" (sim/own_rays.py's provider says "own_numpy" or
@@ -1034,7 +1244,7 @@ class BellhopProvider(EigenrayProvider):
                     delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
                     launch=np.zeros((0, k0, 3)), arrival=np.zeros((0, k0, 3)),
                     n_surface=np.zeros((0, k0), dtype=int), n_bottom=np.zeros((0, k0), dtype=int),
-                    valid=np.zeros((0, k0), dtype=bool), sound_speed=c_src,
+                    valid=np.zeros((0, k0), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
                 )
             horiz = points[:, :2] - source[:2]
             psi = np.arctan2(horiz[:, 1], horiz[:, 0])
@@ -1042,6 +1252,10 @@ class BellhopProvider(EigenrayProvider):
             n_sec = max(1, int(round(360.0 / az_step)))
             step = 2.0 * np.pi / n_sec
             bins = np.floor((psi % (2.0 * np.pi)) / step + 0.5).astype(int) % n_sec
+            # every sector this call needs, made at once where the provider can (own tracer on the C++ engine: one
+            # C++ call, OpenMP over the sectors; sonar-pygu): the same arrivals as sector by sector
+            self.prefetch_sectors([self.sector_provider_for(source[:2], float(b) * step, quantize=True)
+                                   for b in np.unique(bins)], [source[2]])
             sector_sets = []
             for b in np.unique(bins):
                 idx = np.flatnonzero(bins == int(b))
@@ -1062,7 +1276,7 @@ class BellhopProvider(EigenrayProvider):
                 delay=np.zeros((s, k_max)), amplitude=np.zeros((s, k_max), dtype=complex),
                 launch=np.zeros((s, k_max, 3)), arrival=np.zeros((s, k_max, 3)),
                 n_surface=np.zeros((s, k_max), dtype=int), n_bottom=np.zeros((s, k_max), dtype=int),
-                valid=np.zeros((s, k_max), dtype=bool), sound_speed=c_src,
+                valid=np.zeros((s, k_max), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
             )
             for idx, es_b in sector_sets:
                 kb = es_b.delay.shape[1]
@@ -1088,12 +1302,15 @@ class BellhopProvider(EigenrayProvider):
         iz = np.clip(np.rint((points[:, 2] - self.depths[0]) / (self.depths[1] - self.depths[0])).astype(int),
                      0, len(self.depths) - 1)
         s, k = len(points), self.max_arrivals
+        carried = {}
         if k is None:
-            # The energy criterion, on the grid nodes these points use (flat-surface amplitudes: a rough-surface
-            # loss only lowers the later ones further).
+            # The energy criterion, on the grid nodes these points use, by the amplitudes the run will carry: with the
+            # wind's surface loss (and a wrapper's bubble absorption) on each surface bounce (sonar-emsw; before, by the
+            # flat-surface amplitudes, which kept arrivals the wind then emptied and could drop ones it left strongest).
             floor, need, over = 10.0 ** (-self.arrival_floor_db / 20.0), 1, 0.0
             for a_iz, a_ir in {(int(a), int(b)) for a, b in zip(iz, ir)}:
-                mag = np.sort(np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
+                carried[(a_iz, a_ir)] = self._carried(arr, a_iz, a_ir, c_src, c_surface)
+                mag = np.sort(carried[(a_iz, a_ir)][1] if self.rank_after_loss else np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
                 if len(mag) == 0:
                     continue
                 n = int(np.sum(mag >= floor * mag[0]))
@@ -1113,7 +1330,7 @@ class BellhopProvider(EigenrayProvider):
             delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
             launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
             n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-            valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
+            valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (s, 1)), where=rng[:, None] > 0)
         if s > 0:
             if self.env.ssp_range is None:
@@ -1138,19 +1355,13 @@ class BellhopProvider(EigenrayProvider):
         bounds = np.flatnonzero(np.diff(node[by_node])) + 1
         for g in np.split(by_node, bounds) if s > 0 else ():
             jz, jr = iz[g[0]], ir[g[0]]
-            amp = arr.amplitude[jz][jr]
+            amp, mag = carried.get((int(jz), int(jr))) or self._carried(arr, jz, jr, c_src, c_surface)
             if len(amp) == 0:
                 continue
-            if self.wind_speed > 0.0:
-                # Grazing angle at the surface from the launch angle by Snell's law.
-                cos_s = np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0)
-                loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed,
-                                                             self.frequency, c_surface)
-                amp = amp * loss ** arr.n_surface[jz][jr]
-            ranked = np.argsort(-np.abs(amp))
+            ranked = np.argsort(-mag)
             order = ranked[:k]
             if len(ranked) > k:
-                self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
+                self.dropped_energy = max(self.dropped_energy, float(np.sum(mag[ranked[k:]] ** 2) / max(np.sum(mag ** 2), 1e-300)))
             n = len(order)
             la, aa = arr.launch_angle[jz][jr][order], arr.arrival_angle[jz][jr][order]
             cos_la, sin_la, cos_aa, sin_aa = np.cos(la), np.sin(la), np.cos(aa), np.sin(aa)

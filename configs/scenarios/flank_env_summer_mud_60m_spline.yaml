@@ -1,0 +1,44 @@
+# flank_env_summer_mud_60m with ONE new option on: the site's 4-point summer profile (1522, 1520, 1492, 1490 m/s at
+# 0, 15, 30, 60 m) interpolated by a not-a-knot cubic spline in our own tracer (propagation.environment.ssp_interpolation:
+# S, opt-in, sonar-pygu; Bellhop's 'S' option, matched to it as a black box) instead of c-linear: the thermocline's corners
+# at 15 and 30 m become a smooth curve, which on these four knots overshoots to 1526.4 m/s at 6.3 m and dips to 1470.5 m/s
+# at 47.3 m (below every knot: a spline's wiggle, the caution the Bellhop documentation gives about splines). Everything
+# else is flank_env_summer_mud_60m's. Expected: the deeper sound-speed minimum guides more energy below the thermocline and
+# the near-surface overshoot refracts the shallow paths down, so the shallow target's level moves; the test holds the
+# direction measured (tests/python/test_own_rays_twins.py).
+# Since sonar-nye6 the tracer follows the cubic itself (c, c_z, c_zz of one curve; step at most 4.2 m here) instead of
+# 32 c-linear layers a knot interval, whose ray cycles were up to 1.4 m (20 m at the grazing ray) off the curve's own
+# and whose TL was not converged in the layer count (2.7 dB, 90th percentile). Against Bellhop 'S' run with STEP 0.5 m
+# (its automatic step is not converged here): target -0.17 dB, grid incoherent p90 0.76 dB, arrival share 0.80
+# (tools/own_rays_vs_bellhop.py; docs/tasks/OWN_TRACER_CAPABILITIES.md).
+name: flank_env_summer_mud_60m_spline
+sonar: flank_long_range
+fidelity: eigenray
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 8.0e+3, window: {range: [3300.0, 4700.0]}}
+environment: {base: summer_60m_mud_profile, temperature_c: 12.0, salinity_psu: 35.0, shipping: 0.5, absorption: ainslie_mccolm, water_depth_known: false}
+propagation:
+  paths: own
+  environment: {ssp_interpolation: S}   # the one new option (sonar-pygu)
+  n_beams: 20804
+  max_range: 5200.0
+  range_step: 40.0
+  depth_step: 1.5
+  wind_speed: 0.0          # a flat surface for the eigenrays: see environment_overrides
+platform: {position: [0, 0, 10.0], rpy: [0, 0, 0], velocity: [1.5, 0, 0]}
+pings: {count: 6, interval: 9.3}
+scene:
+  - type: points
+    label: ship
+    positions: [[740.0, 4000.0, 4.0], [770.0, 4000.0, 4.0], [800.0, 4000.0, 4.0], [830.0, 4000.0, 4.0], [860.0, 4000.0, 4.0]]
+    target_strength_db: 18.0
+    velocity: [-6.0, 0.0, 0.0]
+reverberation:
+  - {mu_db: -35.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {model: wenz}        # wind and shipping: the environment's
+seed: 51
+environment_overrides:
+  propagation.wind_speed: "the eigenrays reflect from a FLAT surface although the site has wind (surface reverberation and noise use it); as before, so that the record does not change"

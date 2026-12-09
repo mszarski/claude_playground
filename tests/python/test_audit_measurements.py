@@ -259,4 +259,5 @@ def test_the_d349_proof_pools_are_their_parts_and_the_documents_state_them():
     assert "3.0 to 4.5 times the detector's own budget" in text and "82 in 10000 and 71 in 10000" in text
     assert text in (ROOT / "docs" / "DESIGN.md").read_text()
     flk3 = next(r for r in json.loads((ROOT / "docs" / "design" / "derived.json").read_text())["requirements"] if r["id"] == "FLK-3")
-    assert flk3.get("status") == "met"
+    # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
+    assert flk3.get("status") == "partly met"

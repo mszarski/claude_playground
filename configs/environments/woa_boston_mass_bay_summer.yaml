@@ -1,0 +1,45 @@
+# Massachusetts Bay off Boston: WOA23 climatological water, summer (WOA field 15, Jul-Sep).
+# Written by tools/woa_site_profile.py (sonar-pavk); do not edit by hand: rerun the tool.
+# SOURCE (status: confirmed, read from the service): World Ocean Atlas 2023 (WOA23), NOAA NCEI; fields t_an (in situ temperature, deg C), s_an (practical salinity): objectively analysed means.
+#   grid 0.25 degree, averaging period decav, WOA time index 15 (Jul-Sep).
+#   titles: WOA23 1/4 degree SUMMER temperature Climatological mean | WOA23 1/4 degree SUMMER salinity Climatological mean
+#   cell centre 42.3750, -70.3750 (10.6 km from the asked point 42.35, -70.5).
+#   FALLBACK: the nearest cell (42.3750, -70.6250) was not used: values only to 50 m (needs 80 m).
+#   access csv on 2026-12-08; URL pattern https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/woa23_{period}_{v}{tt:02d}an{gg}.csv.gz
+#   (this field: https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/csv/decav/0.25/woa23_decav_t15an04.csv.gz).
+#   Citation: Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533.
+#   Terms: public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): "These data are openly available to the public. Please acknowledge the use of these data with the text given in the acknowledgment attribute." (no such attribute was found in the file header read; the WOA page's citation is used).
+#   Acknowledgment: Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information (NCEI Accession 0270533); cited as NCEI asks on the WOA page.
+# Sound speed: TEOS-10 75-term polynomial (Roquet et al. 2015, via secondary through GSW; envbuild.sound_speed -> environment_feeds.seawater_sound_speed) (ours: the conversion). The deepest knot is a WOA standard level.
+# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu
+# below are WOA's at 10 m and give absorption only; geometry uses the profile. WOA has no bottom type.
+# depth_m, temperature_c, salinity_psu, speed_m_s (WOA T and S, confirmed; speed ours):
+#       0.0   17.551   31.373   1510.26
+#       5.0   16.846   31.444   1508.30
+#      10.0   15.282   31.594   1503.71
+#      15.0   13.190   31.781   1497.21
+#      20.0   11.342   31.966   1491.20
+#      25.0    9.881   32.092   1486.22
+#      30.0    8.896   32.225   1482.84
+#      35.0    8.123   32.305   1480.11
+#      40.0    7.614   32.416   1478.39
+#      45.0    7.174   32.437   1476.79
+#      50.0    5.690   32.197   1470.69
+#      55.0    5.446   32.204   1469.79
+#      60.0    5.305   32.221   1469.32
+#      65.0    5.181   32.243   1468.92
+#      70.0    5.030   32.263   1468.41
+#      75.0    4.924   32.267   1468.06
+#      80.0    4.776   32.264   1467.53
+name: woa_boston_mass_bay_summer
+title: "Massachusetts Bay off Boston, WOA23 summer (Jul-Sep)"
+water_depth_m: 80.0
+bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}      # sand (illustrative, ours)
+bottom_scattering: {model: lambert, mu_db: -27.0}      # illustrative, ours
+profile: {depth_m: [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0], speed_m_s: [1510.26, 1508.30, 1503.71, 1497.21, 1491.20, 1486.22, 1482.84, 1480.11, 1478.39, 1476.79, 1470.69, 1469.79, 1469.32, 1468.92, 1468.41, 1468.06, 1467.53]}
+temperature_c: 15.28
+salinity_psu: 31.59
+wind_speed_m_s: 5.0
+shipping: 0.5
+illustrative: true
+note: "water column: WOA23 0.25 deg decav field 15, cell 42.3750 -70.3750, read 2026-12-08 (confirmed); depth and bottom ours"

@@ -5580,6 +5580,30 @@ the +j for one passage `confirmed` against Bellhop on these cases (a program, no
 passage not handled. The fix moves the phase 1 records of every path that turns in the profile (`refracted` tier
 only; no shipped default).
 
+**47.11 A bed that is not level (`sonar-mrjd`; `python/gpusonar/sim/refraction_bed.py`, `libs/sim/src/refraction_bed.cpp`;
+ours, derived here).** What is NOT carried first: the out-of-plane turn of a reflection from a bed that slopes across the
+bearing (N x 2-D, as the `eigenray` tier; `sim/bathymetry.py` `out_of_plane_turn` gives its size); the spreading across
+the plane is the cylindrical one about the source (R), so over a plane slope the amplitude differs from the 3-D image's
+1 / D' by sqrt(D' cos(a_s) / R) (measured up to 5 % at 30 m over a 5 % slope, 0.15 % at 400 m); diffraction into the
+shadow of relief; horizontal refraction.
+
+Within a layer of gradient g, from a point (z_a, S_a) on a ray (S the signed sine of the grazing angle, down positive,
+C = sqrt(1 - S^2)), the ray equations dx/ds = C, dz/ds = S, Snell's p = C / c give d(theta)/ds = -p g, so
+dS/dx = -p g and S(D) = S_a - p g D is linear in the horizontal distance D. Integrating dz/dx = S / C:
+z(D) - z_a = (C(D) - C_a) / (p g) = D (S_a + S(D)) / (C_a + C(D)), the last form multiplying through by
+(C + C_a) / (C + C_a) and using C^2 - C_a^2 = S_a^2 - S^2; it is exact, stable as g -> 0 (z = z_a + D tan(theta_a)) and
+passes through a turning point (S through 0). On a bed segment h(x) = h_k + m (x - r_k), G(D) = h - z has
+G'' = p g / C^3: convex, concave or linear, so its one extremum (S = m / sqrt(1 + m^2), D* = (S_a - S*) / (p g)) splits
+the segment into monotone pieces and the first crossing is bracketed exactly (none falls between samples). The
+reflection about the segment (direction angle theta, bed angle beta = atan(m)) is theta' = 2 beta - theta, with the
+local grazing angle theta - beta entering the bottom's reflection coefficient; the next leg keeps p' = cos(theta') / c
+at the contact. Delay, arc length and absorption of each leg are the depth closed forms of 47.1 from the leg's start to
+its contact. Amplitude is 47.5's tube with dX/da by central difference on the family over the bed. Checked: a plane
+slope in isovelocity equals the image construction (mirror in the sloping plane) in delay to 1.8e-15 s, arrival sine
+1.4e-15, amplitude 6.6e-11 relative against sqrt(cos a_s / (R D')); a slope of 0 equals the flat tier to the root
+tolerance; over a thermocline on a 3 % slope our own eigenray tracer (`own_rays`) agrees in delay within 3.7e-8 s
+(`tests/python/test_refraction_bed.py`). Status: ours (the geometry); the reflection law is the standard specular one.
+
 ## 48. The HFM re-seed interval of the echo kernel: the stepping error (`libs/sim/include/sonar/sim/synth_kernel.hpp`, `synth_metal.metal`, `sonar-td8u`) [OURS]
 
 **48.1 What the kernel does.** For each (path, channel) the kernel evaluates the carrier phase c(n) (cycles) of sample
@@ -5765,8 +5789,9 @@ The tree's Wenz fit (Coates 1990 via three open copies; `sim/noise.py`) has four
 shipping 40 + 20 (s - 0.5) + 26 log f - 60 log(f + 0.03), wind 50 + 7.5 w^0.5 + 20 log f - 40 log(f + 0.4), thermal
 -15 + 20 log f (f in kHz). `ambient_spectrum_db(include=...)` sums any subset in power, plus `extra` spectra the caller
 gives (a measured rain or shipping spectrum, the field of nearby ships `ship_noise_at_receiver`: source spectrum minus
-20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. No rain law is in the tree: no
-open source with its coefficients was read, and none is invented.
+20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. A rain law came later (sonar-z25q): Ma, Nystuen and Lien
+(2005), read in the owner's copy, opt-in as `receiver.ambient_noise.rain_rate_mm_hr` (`sim/noise.py`;
+`docs/references/rain_noise_ma_nystuen_lien_2005.md`).
 
 ### 50.4 Bands
 

@@ -230,7 +230,7 @@ def test_scenario_item_takes_dahl_1997():
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
     cfg = load_scenario_config("point_grid_fls_300k")
-    cfg["n_pings"] = 1
+    cfg["pings"] = dict(cfg["pings"], count=1)  # was `n_pings`, which nothing reads
     cfg["reverberation"] = [{"model": "bubble_layer_surface", "boundary_z": 0.0, "wind_speed": 8.0, "extinction": "dahl_1997"}]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -268,7 +268,7 @@ def test_scenario_item_defaults_to_dahl_1997():
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
     cfg = load_scenario_config("point_grid_fls_300k")
-    cfg["n_pings"] = 1
+    cfg["pings"] = dict(cfg["pings"], count=1)  # was `n_pings`, which nothing reads
     item = {"model": "bubble_layer_surface", "boundary_z": 0.0, "wind_speed": 8.0}
     out = {}
     with warnings.catch_warnings():

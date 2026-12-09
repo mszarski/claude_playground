@@ -79,7 +79,7 @@ def test_flat_deck_off_specular_returns_only_with_the_diffuse_term(scenario):
     energy = {}
     for key, item in (("po", plate), ("rough", dict(plate, diffuse={"mu_db": -15.0, "density": 4000.0}))):
         cfg["scene"] = [item]
-        cfg.setdefault("receiver", {}).update(noise_rms=0.0, adc=False)
+        cfg["receiver"] = {"noise_rms": 0.0, "adc": False}     # no noise: the scenes' Wenz noise off (sonar-2djs, sonar-lhd7)
         cfg.pop("reverberation", None)
         cfg.pop("noise", None)
         rec = run_scenario(cfg, backend=HOST).records[0]

@@ -1,0 +1,38 @@
+# A bottom bounce over chalk (sonar-z25q): the elastic row jensen_2011_chalk of configs/sediments.yaml (Jensen, Kuperman,
+# Porter and Schmidt 2011, Table 1.3: c_p 2400 m/s, c_s 1000 m/s, rho 2.2, 0.2 / 0.5 dB per wavelength; confirmed), under a
+# target 48 m off the Flank array at 50 m in 60 m of water, so the bottom-bottom echo meets the bed twice at about 39.8 deg
+# grazing (chalk's compressional critical angle is 51.3 deg).
+# What it shows: the record's bottom-bottom echo follows the elastic coefficient J&R (9.34)-(9.40): chalk loses about 9 dB per
+# bounce at this angle, where the same row as a fluid (bottom.reflection(..., shear=False))
+# would lose 0.04 dB: the shear wave, slower than the water, carries energy away (at 30 deg chalk loses 16 dB, limestone
+# 10 dB). Compare environment.bottom medium_sand (5.4 dB) and flank_bottom_moraine (examples/new_physics_comparisons.py;
+# tests/python/test_new_physics_examples.py: bed-to-bed differences of the bottom echo = twice the |R| difference).
+# Limits: the row gives no scattering, so there is no bottom reverberation; a flat bed; a half-space (no layering); the
+# 32-element array weights the direct and bottom paths differently, so compare beds with each other, not the bottom echo
+# with the direct one. Surface paths arrive at least 20 m (two-way) after the bottom-bottom echo. Short pulse: seconds.
+name: flank_bottom_chalk
+sonar: flank_face_1row
+fidelity: image_source
+sonar_overrides:
+  transmit:
+    waveform: {duration: 0.05}
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window: {range: [30.0, 110.0]}
+environment:
+  base: coastal_12c
+  water_depth_m: 60.0
+  bottom: jensen_2011_chalk
+  bottom_scattering: false
+  wind_speed_m_s: 5.0
+  absorption: ainslie_mccolm
+propagation:
+  max_order: 1
+platform: {position: [0.0, 0.0, 30.0], rpy: [0.0, 0.0, 0.0], velocity: [0.0, 0.0, 0.0]}
+pings: {count: 1, interval: 1.0}
+scene:
+  - {type: points, label: target, positions: [[0.0, 48.0, 50.0]], target_strength_db: 0.0}
+receiver:
+  adc: false
+seed: 2402

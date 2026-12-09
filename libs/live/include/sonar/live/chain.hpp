@@ -29,6 +29,7 @@
 #include "sonar/core/record.hpp"
 #include "sonar/live/beamform.hpp"
 #include "sonar/live/coverage.hpp"
+#include "sonar/live/range_map.hpp"
 #include "sonar/live/decimate.hpp"
 #include "sonar/live/derive.hpp"
 #include "sonar/live/detections.hpp"
@@ -130,6 +131,9 @@ struct ImagingProfileOptions {
   double water_depth = kNaN;                  ///< m: the bed for the tables (paths that touch it are not taken); NaN: none
   bool anchor_local = true;                   ///< the profile anchored to the record's speed at the array
   double anchor_decay_m = 0.0;                ///< m: the anchor's vertical Gaussian scale; 0: a uniform shift
+  /// scene mode: image through a record-borne profile (environment.profile_depth/speed). Off by default (wave-10
+  /// integration): the window-edge artefact of docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md.
+  bool record_profile = false;
 };
 
 struct ChainOptions {
@@ -232,6 +236,9 @@ struct ChainOptions {
   bool cuda_graph = false;           ///< opt-in steady-state CUDA Graph capture/replay on Backend::Cuda
   GratingVetoOptions grating_veto;   ///< opt-in sub-band split grating-lobe veto (sonar-68e); off by default
   ImagingProfileOptions imaging_profile;  ///< D-353: auto (on where a profile is given), on, off
+  /// sonar-iiql: echo time to horizontal range through the record's profile (range_map.hpp): auto (default; a record
+  /// without a profile, or with one of one speed, maps flat, bit for bit) or flat.
+  RangeMappingOptions range_mapping;
 };
 
 /// The profile the map is imaged through with these options (depth, speed), or empty vectors for the record's one speed
@@ -411,6 +418,8 @@ class LiveChain {
     for (const auto& kv : dynamic_imaging_cache_) total += kv.second->builds();
     return total;
   }
+  /// sonar-iiql: time-to-range tables built so far (0: no ping carried a profile of more than one speed, or mode flat).
+  std::int64_t range_map_builds() const { return range_map_.builds(); }
   /// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
   /// [n_bearings, n_fine_samples] (kDLCUDA on GPU device memory when CUDA resident maps hold it,
   /// kDLCPU on host otherwise; our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level
@@ -488,6 +497,7 @@ class LiveChain {
   bool imaging_static_ = false;               ///< true when `imaging_` was resolved at construction
   std::list<std::pair<DynamicImagingKey, std::shared_ptr<ImagingProfile>>> dynamic_imaging_cache_;
   std::int64_t evicted_imaging_builds_ = 0;
+  RangeMapper range_map_;                     ///< sonar-iiql: the record's profile's time-to-range table (range_map.hpp)
   std::shared_ptr<PlainCudaGraphCache> plain_cuda_cache_;
   std::shared_ptr<SweepBankDeviceMaps> last_device_maps_;
   std::shared_ptr<std::vector<float>> last_fine_host_;

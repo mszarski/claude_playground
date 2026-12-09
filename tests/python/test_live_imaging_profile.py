@@ -176,7 +176,9 @@ def test_no_shipped_deployment_file_images_through_a_profile_by_default():
     assert with_profile == ["flank_vehicle_3x40", "flank_vehicle_3x40_2ring", "flank_vehicle_3x40_4ring", "flank_vehicle_3x40_8k",
                             "flank_vehicle_3x40_ss5", "flank_vehicle_elevation", "flank_vehicle_elevation_ss5"]
 
-    # Shipped mode: "scene" file stays False on isovelocity records without a cast, and activates True once a record cast arrives.
+    # Shipped mode: "scene" file stays False on isovelocity records without a cast, and activates True once a record cast arrives
+    # when imaging_profile.record_profile is true. Since the wave-10 integration (the owner, 2026-12-09) record_profile is
+    # false by default: the shipped file then ignores the record's cast (held below), so the record-cast case sets it.
     fls_chain = dict(load_yaml(DEPLOY / "fls_120k.yaml")["chain"], backend="host", bearings_deg=[-10.0, 20.0, 1.0])
     rec_iso = _record()
     rec_cast = _record()
@@ -186,7 +188,10 @@ def test_no_shipped_deployment_file_images_through_a_profile_by_default():
     env.water_depth = 60.0
     rec_cast.environment = env
     for eng in ("python", "cpp"):
-        with LiveChain(dict(fls_chain, engine=eng)) as ch:
+        with LiveChain(dict(fls_chain, engine=eng)) as ch:                     # the default: the record's cast is not imaged through
+            ch.process(rec_cast.copy())
+            assert ch.imaging_profile is False and ch.imaging_table_builds == 0
+        with LiveChain(dict(fls_chain, engine=eng, imaging_profile=dict(fls_chain["imaging_profile"], record_profile=True))) as ch:
             assert ch.imaging_profile is False
             rep_iso = ch.process(rec_iso.copy())
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
@@ -616,7 +621,7 @@ def test_mode_scene_python_cpp_parity_across_static_elevation_dynamic_and_disabl
 
     dyn_reps = {}
     for eng in ("python", "cpp"):
-        with LiveChain(dict(fls_base, engine=eng, imaging_profile={"mode": "scene"})) as ch:
+        with LiveChain(dict(fls_base, engine=eng, imaging_profile={"mode": "scene", "record_profile": True})) as ch:
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
             r0 = ch.process(p0_iso.copy())
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
@@ -660,7 +665,7 @@ def test_mode_scene_python_cpp_parity_across_static_elevation_dynamic_and_disabl
         {"beamformer": "backprojection", "cell_statistic": "multiscale", "bearings_deg": [-4.0, 4.0, 2.0],
          "doppler": {"mode": "sweep_bank", "hypotheses": 3}},
     ):
-        for ip_cfg in ({"mode": "scene"}, {"mode": "scene", "ssp": FLS_PROFILE, "water_depth_m": 60.0}):
+        for ip_cfg in ({"mode": "scene", "record_profile": True}, {"mode": "scene", "ssp": FLS_PROFILE, "water_depth_m": 60.0}):
             maps = {}
             for eng in ("python", "cpp"):
                 with LiveChain(dict(fls_base, **incompatible, engine=eng, imaging_profile={"mode": "off"})) as ch_off:

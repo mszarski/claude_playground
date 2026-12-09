@@ -24,6 +24,40 @@ import numpy as np
 from ..acoustics import NOMINAL_SOUND_SPEED
 
 
+_OCC_KIND = {"sphere": 0, "box": 1, "capsule": 2}
+
+
+def _occluders_cpp() -> bool:
+    """The C++ shadow tests on the C++ engine (GPUSONAR_SIM_ENGINE=numpy keeps NumPy's, the reference)."""
+    from . import engine as _engine
+    return _engine.resolve(None) == "cpp" and hasattr(_engine.core, "sim_scene_visible")
+
+
+def _visible_cpp(ok, sensor, pts, occluders, t_end):
+    """`ok` &= clear of every sphere, box and capsule occluder (C++, in place); returns the occluders left (meshes)."""
+    kinds, values, rest = [], [], []
+    for kind, a, b in occluders:
+        if kind == "sphere":
+            kinds.append(0)
+            values.append(list(np.asarray(a, dtype=float)) + [float(b), 0.0, 0.0, 0.0])
+        elif kind == "box":
+            kinds.append(1)
+            values.append(list(np.asarray(a, dtype=float)) + list(np.asarray(b, dtype=float)) + [0.0])
+        elif kind == "capsule":
+            p0, p1 = (np.asarray(v, dtype=float) for v in a)
+            kinds.append(2)
+            values.append(list(p0) + list(p1) + [float(b)])
+        else:
+            rest.append((kind, a, b))
+    if kinds:
+        flags = np.ascontiguousarray(ok, dtype=np.uint8)
+        from . import engine as _engine
+        _engine.call("sim_scene_visible", tuple(float(x) for x in sensor), np.ascontiguousarray(pts, dtype=float),
+                     np.asarray(kinds, dtype=np.int32), np.asarray(values, dtype=float), float(t_end), flags)
+        ok &= flags.astype(bool)
+    return rest
+
+
 @dataclass
 class Scene:
     positions: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # NED, m
@@ -56,6 +90,9 @@ class Scene:
     # plume scatterers in `modifiers` and (when `cast_curtain=True`) attenuates scatterers behind it.
     wakes: list = field(default_factory=list)
     wake_slices: list = field(default_factory=list)
+    # `type: seafloor` items with `synthesis: convolution` (sim/fast_seabed.py, sonar-43ov): their scatterers are kept
+    # here, out of the point list, and synthesised by impulse trains and one convolution per element.
+    fast_beds: list = field(default_factory=list)
     _last_eval_points: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __len__(self) -> int:
@@ -110,9 +147,14 @@ class Scene:
         pts = self.positions if positions is None else positions
         ok = np.ones(len(pts), dtype=bool)
         s = np.asarray(sensor, dtype=float)
-        d = pts - s                                           # segment s + t d, t in [0, 1]
         t_end = 1.0 - 1e-4                                    # stop just short of the scatterer itself
-        for kind, a, b in self.occluders:
+        occluders = self.occluders
+        if len(pts) and _occluders_cpp():
+            # sonar-7n1z: the sphere, box and capsule tests in C++ + OpenMP (libs/sim/src/occluders.cpp), NumPy's
+            # arithmetic in its order (tests/python/test_scene_visible_cpp.py); meshes below as before.
+            occluders = _visible_cpp(ok, s, pts, occluders, t_end)
+        d = pts - s                                           # segment s + t d, t in [0, 1]
+        for kind, a, b in occluders:
             if kind == "sphere":
                 c, r = np.asarray(a, dtype=float), 0.999 * float(b)
                 t = np.clip(((c - s) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-30), 0.0, t_end)
@@ -567,18 +609,21 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
             cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
             target = MeshTarget.from_config(item, rng)
             scene.add_target(target, item.get("label", "mesh"), cast_sh)
-            diffuse = item.get("diffuse")
+            from .mesh_targets import mesh_diffuse_settings
+            diffuse = mesh_diffuse_settings(item)
             if diffuse:
-                # Opt-in rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets
-                # beside its specular Kirchhoff facets. They are hidden by the mesh itself when it
-                # casts shadows (cast_shadow), and a facet turned away from a path returns nothing.
+                # Rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets beside its
+                # specular Kirchhoff facets, from the item's `material` (sonar-r6hk) or its own `diffuse:`.
+                # They are hidden by the mesh itself when it casts shadows (cast_shadow), and a facet
+                # turned away from a path returns nothing.
                 from .mesh_targets import mesh_surface_points
                 if not target.is_static():
                     raise ValueError("mesh diffuse: for meshes that do not move")
                 origin, rot, _, _ = target.pose(0.0)
                 world = target.mesh_shape.mesh.transformed(origin=origin, rotation=rot)
                 d_density = float(diffuse.get("density", 5000.0))
-                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)))
+                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)),
+                                               max_down_cos=diffuse.get("max_down_cos"))
                 scene.add_surface(pts, nrm, float(diffuse.get("mu_db", -20.0)), d_density,
                                   item.get("label", "mesh"), rng=rng)
         elif kind == "seafloor":
@@ -623,6 +668,15 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
                 pts[:, 2] = bed.depth(pts[:, 0], pts[:, 1])
                 normals = bed.normal(pts[:, 0], pts[:, 1])
                 a = a * np.sqrt(bed.area_factor(pts[:, 0], pts[:, 1]))
+            from .fast_seabed import FastBed, check_method
+            if check_method(item) == "convolution":
+                # sonar-43ov: the same scatterers (the same draws above), synthesised by sim/fast_seabed.py.
+                if sediment is not None or mu is None or any(np.asarray(vel, dtype=float)):
+                    raise ValueError("seafloor synthesis: convolution takes a still Lambert bed (lambert_mu_db, no model, no velocity)")
+                if not (np.isfinite(pts).all() and np.isfinite(a).all()):
+                    raise ValueError(f"scene {item.get('label', 'seafloor')!r}: positions and amplitudes must be finite")
+                scene.fast_beds.append(FastBed(pts, a, normals, item.get("label", "seafloor")))
+                continue
             if sediment is not None:
                 scene.modifiers.append((len(scene), len(pts), sediment))
             scene.add_points(pts, a, vel, item.get("label", "seafloor"), lambert=mu is not None, normals=normals)

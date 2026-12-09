@@ -144,7 +144,7 @@ def test_every_scenario_has_a_models_list():
     from gpusonar.sonar import SonarModel
     root = os.path.join(os.path.dirname(__file__), "..", "..", "configs", "scenarios")
     names = sorted(f[:-5] for f in os.listdir(root) if f.endswith(".yaml"))
-    assert len(names) == 132  # 128 before sonar-kvjc's four equivalence scenes; 122 before sonar-v3at's three line-array twins and three narrow-mode Mills-cross scenes; 120 before sonar-cto5's fls_330k_3d_thermocline and its twin; 112 before sonar-xp9i's eight thermocline scenes; 102 before Wave 2 & 3 mesh, 3-D FLS, passive ship, front & wake scenes (D-303..D-308)
+    assert len(names) == 177  # 172 before sonar-pygu 3, sonar-0r95 1, sonar-iiql 1; 141 before wave 10's 31 (sonar-h8wx 9, sonar-pavk 16, sonar-z25q 5, sonar-mrjd 1); 132 before sonar-umqd's nine realistic-environment twins; 128 before sonar-kvjc's four equivalence scenes; 122 before sonar-v3at's three line-array twins and three narrow-mode Mills-cross scenes; 120 before sonar-cto5's fls_330k_3d_thermocline and its twin; 112 before sonar-xp9i's eight thermocline scenes; 102 before Wave 2 & 3 mesh, 3-D FLS, passive ship, front & wake scenes (D-303..D-308)
     for name in names:
         cfg = acoustics.resolve_sea_state(load_scenario_config(name, None, expand=False))
         sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))

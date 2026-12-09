@@ -14,7 +14,8 @@ ONE schema (`FIELDS`) serves the two layers that need a site:
 This is the SIMULATED site: the truth the synthetic sound is made in. It is not what a running sonar knows about
 the water. That is the live chain's business (libs/live/environment.hpp: the sound-speed ladder a processor
 climbs from a nominal value to a measured profile) and nothing here feeds it, except the two numbers a record
-has always carried (`sound_speed`, and `water_depth` unless `water_depth_known: false`).
+has always carried (`sound_speed`, and `water_depth` unless `water_depth_known: false`), and since sonar-iiql the local
+sound-speed profile (`profile_depth`, `profile_speed`) unless `profile_known: false`.
 
 Field names carry their unit (`water_depth_m`). The scenario layer's older spellings (`water_depth`, `sound_speed`,
 `temperature`, `salinity`, `wind_speed`, `depth`) are accepted as aliases of the same fields (`ALIASES`); giving a
@@ -77,6 +78,8 @@ FIELDS = {
     "absorption": ("str", "", False, "absorption model: francois_garrison, ainslie_mccolm, thorp or none", "", "francois_garrison"),
     "shipping": ("num", "", False, "shipping activity for the ambient-noise spectrum, 0 (light) to 1 (heavy)", "site knowledge", "0.5"),
     "water_depth_known": ("bool", "", False, "false: the simulated vehicle is not told the water depth (the record's environment.water_depth stays unset; a processor has it from navigation or not at all)", "", "true"),
+    "profile_known": ("bool", "", False, "false: the simulated vehicle did not measure the sound-speed profile (the record carries none, so the live chain maps echo time to range "
+                      "with the record's one speed: the bias case; sonar-iiql). Left out: a scenario with a `profile` writes it (the local one) into every record", "", "true"),
     "frame_origin_lla": ("[lat, lon, alt]", "deg, deg, m", False, "where the local frame's origin is on the globe (written into records)", "survey plan", "leave it out"),
     "own_depth_limits_m": ("[shallowest, deepest]", "m", False, "depths the platform may operate at in this water (a static frame: depths it can be hung at); never deeper than the build's platform.max_depth_m", "the operating rules",
                            "5 m to the build's platform.max_depth_m (300 m when that is not given: a placeholder, flagged)"),
@@ -627,6 +630,8 @@ def resolve(env, depth: float = 0.0, strict: bool = False, where: str = "environ
     prof = profile_arrays(e)
     if prof is not None:
         out["profile"] = {"depth": prof[0], "speed": prof[1]}
+        if e.get("profile_known") is False:
+            out["profile_known"] = False      # sonar-iiql: the record carries no profile (sonar.make_record)
     sections = profile_sections(e)
     if sections is not None:
         out["profile_by_range"] = {"range": sections[0], "speed": sections[2]}
@@ -796,8 +801,10 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
     """A copy of scenario `cfg` in which every block that needs a site value has it from the resolved environment
     `env` (`resolve`), in the explicit form the simulator has always read. Values typed in a block are kept; one that
     contradicts the environment raises `EnvironmentError` unless `environment_overrides` names it. The result's
-    `_environment_filled` lists what came from the environment."""
-    cfg = dict(cfg)
+    `_environment_filled` lists what came from the environment. Every reader of a scenario dict comes through here, so
+    an unknown key at any level is refused here by name (config_keys.py, sonar-6u7a)."""
+    from .config_keys import check_scenario
+    cfg = dict(check_scenario(cfg))
     site = _Site(cfg.get("environment_overrides"), str(cfg.get("name", "")))
     wind = env.get("wind_speed")
     depth = env.get("site_water_depth", env.get("water_depth"))
@@ -916,6 +923,10 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
                 prop["absorption"] = {"model": cfg.get("absorption") or env.get("absorption"), "water": list(water(env)),
                                       "frequency": float(sonar.center_frequency)}
                 site.filled.append("propagation.absorption")
+        # sonar-mrjd: the scenario's one bed (`bathymetry`) under the curved paths too (N x 2-D over each bearing's
+        # section, sim/refraction_bed.py). No refracted scene before wave 10 has `bathymetry`, so none moves.
+        if cfg.get("bathymetry") is not None and prop.get("bottom_z") is not None:
+            site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop
     elif tier == "sediment" and (cfg.get("propagation") or {}).get("penetration") in ("fluid", "rough"):
         # Opt-in fluid penetration (G-3; `rough`, G-13, adds roughness scattering): the sediment is the environment's

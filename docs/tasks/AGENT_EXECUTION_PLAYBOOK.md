@@ -242,6 +242,13 @@ rm .claude/worktrees/<pkg>/build
 
 ### `SIM-7` (`D-342`, `D-343` Follow-ups): Rain Noise, Del Grosso & Chen–Millero Sound Speed, Missing Sediment Rows & Lateral Head Wave
 
+- **Status (2026-12-08):** Del Grosso, `vacuum`/`rigid` and the head wave were built in D-382; rain noise, Chen-Millero and
+  the moraine/chalk/limestone rows in `sonar-z25q` once the owner supplied the sources (rain: `sim/noise.py` and
+  `receiver.ambient_noise.rain_rate_mm_hr`, not `ambient.py`; rows: Jensen et al. 2011 Table 1.3 as `jensen_2011_*`).
+  Two acceptance lines below do not hold as written and are not published values: Chen-Millero lies 0.014-0.21 m/s above
+  the tree's TEOS-10 at 10 deg C, 35 PSU, 0-1000 m (not < 0.06; Chen and Millero 1977 p. 1133 and Wong and Zhu 1995
+  Table V show Chen-Millero above Del Grosso at pressure), and rain at 10 mm/h has its 10-50 kHz maximum at 10-11 kHz;
+  the drizzle peak at 13-25 kHz is the 2-10 mm/h bins' (tested: `tests/python/test_rain_noise.py`).
 - **Existing files & exact lines:**
   - `python/gpusonar/ambient.py` (`components_db` `L42`, `ambient_spectrum_db` `L58`).
   - `python/gpusonar/envbuild.py` (`sound_speed` `L84`, `seabed_parameters` `L178`), `configs/sediments.yaml`.

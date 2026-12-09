@@ -946,6 +946,94 @@ and the 35 `eigenray` pages say "Bellhop ray file" although the scenes run the o
 in the code (the refracted tier's own curved paths, the own tracer's rays labelled as such) and wait for the pages
 to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
 
+## 16. Rain noise, Chen-Millero and the Table 1.3 seabed rows (sonar-z25q)
+
+```bash
+PYTHONPATH=python python3 examples/new_physics_comparisons.py            # three tables, about 10 s on one core
+PYTHONPATH=python python3 examples/new_physics_comparisons.py --engine numpy
+```
+
+It runs the five example scenes `configs/scenarios/flank_rain_25mmh.yaml`, `flank_rain_100mmh.yaml`,
+`flank_deep_chen_millero.yaml`, `flank_bottom_chalk.yaml`, `flank_bottom_moraine.yaml` (all opt-in physics; their
+headers say what each shows and its limits) and prints, measured here on 2026-12-08 with the C++ engine:
+
+| Rain (mm/h), wind 5 m/s | 2 kHz | 5 kHz | 8 kHz | 15 kHz | 30 kHz | noise rise 4-6 kHz | target SNR | SNR drop |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 57.6 | 51.5 | 47.9 | 42.8 | 37.0 | 0 | 35.0 dB | 0 |
+| 25 | 65.6 | 64.0 | 63.3 | 62.1 | 55.9 | 12.41 dB | 22.5 dB | 12.55 dB |
+| 100 | 73.6 | 74.8 | 75.4 | 73.0 | 60.4 | 23.18 dB | 11.8 dB | 23.27 dB |
+
+(levels dB re 1 uPa^2/Hz). Over four beds at about 39 deg grazing the bottom-bottom echo follows twice the loss per
+bounce: moraine 1.1 dB, medium sand 5.4 dB, limestone 8.1 dB, chalk 9.0 dB per bounce (chalk and limestone lose
+through their slow shear wave; as fluids they would lose under 0.05 dB). The example cast's sound speed by
+Chen-Millero is 0.01-0.31 m/s above Del Grosso, Mackenzie and TEOS-10 (0-1000 m), so its vertical travel time to
+1000 m is 68-82 us shorter (Leroy et al. 2008, the fifth row of the table, 97 us longer); in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
+Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_examples.py`,
+`test_rain_noise.py`, `test_jensen_seabed_rows.py`, `test_sound_speed_chen_millero.py`; the sources:
+`docs/references/rain_noise_ma_nystuen_lien_2005.md`, `sound_speed_chen_millero_wong_zhu.md`,
+`seabed_jensen_2011_table_1_3.md`.
+
+## 17. Our own tracer through a Bellhop tutorial's sequence (sonar-pygu)
+
+```bash
+python3 examples/own_tracer_walkthrough.py --out $OUT/own_tracer           # figures; --quick for a coarse run
+python3 tools/own_rays_tl.py --scenario flank_12km --max-range 13000 --range-step 25 --depth-step 1 --engine cpp \
+    --out $OUT/flank_12km_tl.png                                          # the 12 km TL field, coherent and incoherent
+```
+
+The walkthrough takes a 25 kHz, 30 m shallow case (a 5-point profile, a sloping bed, a soft bottom) through eigenrays
+and the arrival table at 1 km, the impulse response at 96 kHz, the TL field coherent and incoherent, the same with a
+directional source and with a swell surface, and an N x 2-D fan of a deep Munk 50 Hz case over a seamount to 100 km.
+Every number is our tracer's; nothing needs Bellhop. Measured here (one core, the C++ trace): 26 s for the shallow part,
+188 s for the N x 2-D fan; the tool 17 s for the 12 km field. The figures as committed and the option-by-option
+comparison with Bellhop: `docs/tasks/OWN_TRACER_CAPABILITIES.md`.
+
+![12 km transmission loss with our tracer](../figures/own_tracer/flank_12km_tl.png)
+## 18. Horizontal refraction with our own 3-D tracer (sonar-0r95)
+
+```bash
+PYTHONPATH=python python3 examples/own_rays_3d_wedge.py   # writes docs/figures/own_rays_3d/seamount_horizontal_refraction.png
+```
+
+Over the seamount of `flank_seamount_3d` (ILLUSTRATIVE relief), from a source 50 m deep at 8 kHz: a plan view of rays
+traced in full 3-D by `python/gpusonar/sim/own_rays3d.py` (those that reflect off the flanks leave their vertical plane),
+and the one-way incoherent level at 50 m, full 3-D minus N × 2-D, on a bearing × range grid, both from one provider
+(`OwnRays3DProvider.transmission_loss(..., mode="3d" / "nx2d")`). No external program. Measured here (2026-12-09, C++
+engine, 2 threads on a loaded 4-core machine): 14 s; the difference spans −11.4 to +6.8 dB over 261 cells (blank
+cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flank_seamount_3d` with
+`propagation.paths: own3d`. Physics, validation and the comparison with Bellhop3D: `docs/tasks/OWN_RAYS_3D.md`.
+
+![Horizontal refraction over a seamount](../figures/own_rays_3d/seamount_horizontal_refraction.png)
+
+## 19. A flank-array scene with a spline profile, traced as the cubic itself (sonar-nye6)
+
+```bash
+python3 examples/flank_spline_profile.py [--pings 2] [--json $OUT/flank_spline.json]   # --quick: no chain (the test)
+```
+
+`flank_env_summer_mud_60m_spline` (the flank_long_range array at 10 m, 5 kHz, 60 m of summer water over mud, an 18 dB
+ship) against its parent `flank_env_summer_mud_60m`: the same four knots (1522, 1520, 1492, 1490 m/s at 0, 15, 30,
+60 m), c-linear in the parent, a not-a-knot spline in the twin. Look at: the profile panel, where the spline leaves its
+knots (the caution about splines: 1526.44 m/s at 6.34 m and 1470.49 m/s at 47.29 m, 20.36 m/s below the line at
+46.95 m); the rays, which the near-surface maximum turns down before they reach the 4 m ship; the TL difference, small
+within the first kilometre and 8 to 20 dB more loss beyond it; the arrivals at the ship; the chain. Measured here
+(ours, 2026-12-09, one core, the C++ engine, 2 pings a case, 165 s in all):
+
+| Ship range | c-linear: detected, median SNR, range error | spline: detected, median SNR, range error |
+| --- | --- | --- |
+| 1.5 km (moved) | 2 of 2, 39.45 dB, -3.4 / +1.4 m | 2 of 2, 36.14 dB, -0.8 / +3.8 m |
+| 2.5 km (moved) | 2 of 2, 19.28 dB, +5.1 / +8.1 m | 0 of 2 |
+| 4.08 km (the scene's) | 0 of 2 (as `docs/RESULTS.md` records for the parent) | 0 of 2 |
+
+One-way incoherent level at the ship (4.08 km, 4 m): -88.85 dB c-linear, -100.48 dB spline (-11.63 dB; 6 and 17
+eigenrays). TL spline minus linear over the field: median +7.99 dB, p90 |.| 12.39 dB. The automatic step on this spline
+is 4.24 m. The ranges are the chain's one-speed ranges (the deployment file's sound speed; this branch has no
+profile-aware range mapping): the profile changes what is detected, not how a delay becomes a range. The ship is moved
+in memory for the 1.5 and 2.5 km cases; no scene file changes. No Bellhop (its comparison stays in
+`tools/own_rays_vs_bellhop.py`; `docs/tasks/OWN_TRACER_CAPABILITIES.md`, "Curved profiles").
+
+![The summer-mud profile, linear against spline: rays and TL](../figures/own_tracer/flank_spline_profile.png)
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -968,6 +1056,10 @@ to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
 | 13 Own depth by reach | yes | no | no (the shelf); yes for the profile sites | no | no | not timed alone (a shared machine) |
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
+| 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
+| 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
+| 18 Own 3-D tracer, horizontal refraction | yes | no | no (own3d; Bellhop3D only for the comparison tool) | no | no | 14 s (C++ engine) |
+| 19 Flank array, spline profile | yes | no | no | no | no | 165 s (2 pings a case); `--quick` 4 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

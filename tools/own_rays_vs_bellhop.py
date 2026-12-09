@@ -4,6 +4,10 @@ at the `eigenray` tier. A permanent acceptance harness (the owner, 2026-12-04: "
 credibility"): Bellhop is run as a separate program (GPL-3, a black box), never read.
 
     tools/own_rays_vs_bellhop.py [--scenarios a,b] [--engine numpy|cpp] [--out docs/own_rays_vs_bellhop.json]
+    tools/own_rays_vs_bellhop.py --constructions hat --own-delay both --engine cpp --out FILE.json
+
+`--own-delay full` (or `both`) runs the own tracer with the opt-in `propagation.own_delay: full` too (its rows keyed
+`<construction>_full`; sonar-pygu), for the owner's decision on that option.
 
 Each scenario's provider is built as sim/simulator.py builds it (`make_provider` on the resolved `propagation`), once
 with the Bellhop program and once with `paths: own`, and both make the arrivals for the platform's depth on the
@@ -17,6 +21,13 @@ tier's own range-depth grid (with `ocean_3d`, on the sections of four bearings).
 - at the target: the one-way level from the platform to the first target point through each provider (incoherent and
   coherent sums of the eigenrays the tier keeps, dB re 1 m), own minus Bellhop; a two-way echo moves by about twice;
 - seconds: Bellhop's program run against the own tracer's arrivals (one source depth).
+
+An own-only option of a scene (`own_construction`, `own_source_pattern`, ...: a new-physics twin's) is not given to
+Bellhop, whose provider has no form for it; Bellhop runs the scene's default and the record lists the options left out
+(`own_only_options_not_given_to_bellhop`), so such a row measures the option against Bellhop's default run.
+
+Rows that are not scenario files (`HARNESS_VARIANTS`, sonar-nye6) run when named with `--scenarios`:
+`flank_env_summer_mud_60m_pchip` is the spline twin with the PCHIP profile ('P') given to both programs.
 
 The JSON is sorted worst first (largest |coherent level difference at the target|). Nothing here changes a scenario.
 """
@@ -45,6 +56,14 @@ def eigenray_scenarios():
     return names()
 
 
+# Comparison rows that are not scenario files (sonar-nye6): name -> (the scenario it is built from, {dotted key: value}).
+# Run only when named (`--scenarios`); not in the committed table, which holds the eigenray scenes.
+HARNESS_VARIANTS = {
+    # the spline twin's profile with Bellhop's PCHIP option ('P') on both sides
+    "flank_env_summer_mud_60m_pchip": ("flank_env_summer_mud_60m_spline", {"propagation.environment.ssp_interpolation": "P"}),
+}
+
+
 def build(name, paths="bellhop", engine=None):
     """(provider, platform position, target point, cfg) as sim/simulator.py builds them, with `paths` set."""
     from gpusonar import acoustics
@@ -52,13 +71,38 @@ def build(name, paths="bellhop", engine=None):
     from gpusonar.config import load_scenario_config
     from gpusonar.sim.propagation import make_provider
     from gpusonar.sonar import SonarModel
-    cfg = acoustics.resolve_sea_state(load_scenario_config(name, None, expand=False))
+    if name in HARNESS_VARIANTS:
+        base, edits = HARNESS_VARIANTS[name]
+        cfg = copy.deepcopy(load_scenario_config(base, None, expand=False))
+        cfg["name"] = name
+        for dotted, value in edits.items():
+            node = cfg
+            *path, last = dotted.split(".")
+            for key in path:
+                node = node.setdefault(key, {})
+            node[last] = value
+        cfg = acoustics.resolve_sea_state(cfg)
+    else:
+        cfg = acoustics.resolve_sea_state(load_scenario_config(name, None, expand=False))
     sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
     env = site.resolve(cfg.get("environment"), strict=True)
     cfg = site.apply_to_scenario(cfg, env, sonar)
     prop = dict(cfg.get("propagation") or {})
     prop["paths"] = paths
+    if paths == "bellhop":
+        # an own-only option (a new-physics twin's `own_construction: gaussian`, `own_source_pattern`, ...) has no form in
+        # the Bellhop provider's arrival run: Bellhop runs the scene without it, and the record says so
+        # (`own_only_options_not_given_to_bellhop`); such a twin's rows compare its option against Bellhop's default run
+        from gpusonar.sim.own_rays import OWN_ONLY_KEYS
+        dropped = [k for k in OWN_ONLY_KEYS if k in prop]
+        for k in dropped:
+            prop.pop(k)
+        cfg["_own_only_dropped"] = dropped
     provider = make_provider(cfg.get("fidelity"), env["sound_speed"], prop, engine=engine)
+    if paths == "bellhop" and (name in BELLHOP_STEP_BY_SCENE or BELLHOP_STEP_ALL):
+        # the Bellhop program's own step convergence (sonar-nye6, sonar-qp1m; BELLHOP_STEP_BY_SCENE, or --bellhop-step
+        # for every scene): the bearing sections copy it
+        provider.env.bellhop_step = BELLHOP_STEP_BY_SCENE.get(name, BELLHOP_STEP_ALL)
     item = next((i for i in cfg.get("scene") or [] if i.get("positions")), None)
     pt = None if item is None else np.asarray(item["positions"], dtype=float)[len(item["positions"]) // 2]
     return provider, np.asarray(cfg["platform"]["position"], dtype=float), pt, cfg
@@ -88,6 +132,43 @@ LADDER = (1, 4, 10)
 LADDER_BY_SCENE = {
     "flank_12km_ocean_front": (1, 10, 40, 100),
     "fjord_testauv_trial_1row": (1, 4, 10, 20, 40, 80),
+    # sonar-nye6: at STEP 0.5 m Bellhop's 4x -> 10x still moves its target 0.53 dB and its grid 0.81 dB (p90)
+    "flank_env_summer_mud_60m_spline": (1, 4, 10, 20, 40),
+    "flank_env_summer_mud_60m_pchip": (1, 4, 10, 20, 40),
+}
+
+# The Bellhop program's STEP (m) where its automatic step is not converged (sonar-nye6), applied by `build` to every
+# Bellhop provider of the scene (its bearing sections copy it), so the gate test uses it too. Measured (this machine,
+# 2026-12-09; ours): on the summer-mud spline the automatic step moved Bellhop's own incoherent TL by 1.14 dB (p90 node by
+# node) against STEP 0.5 m; ours agreed with Bellhop at 0.5 m to 0.51 dB, with the automatic step to 2.30 dB. A row run
+# with a step records it (`bellhop.step_m`).
+# The refracting scenes below (sonar-qp1m): a property of the REFERENCE, not a tuning of the gate (its thresholds do not
+# change): with its automatic step Bellhop's arrival DELAYS in a refracting profile are tens of microseconds off (the
+# gate's delay tolerance is a tenth of a period, 20 us at 5 kHz) while its levels agree. Measured (this machine,
+# 2026-12-09, tools/bellhop_step_ladder.py at each scene's reference beams; clusters own vs Bellhop, automatic -> 2 m;
+# Bellhop vs the exact closed form of the water, sim/refraction.py `solve`, 40 nodes, automatic -> 2 m; ours vs exact):
+#   flank_12km_summer_profile            0.215 -> 0.989   27.1 -> 98.8 %   ours 98.6 %
+#   flank_12km_woa_boston_mass_bay_summer 0.597 -> 0.994   75.9 -> 95.2 %   ours 98.2 %
+#   flank_12km_ocean_front               0.744 -> 0.994 (worst of four sections)   99.1 -> 99.3 % (local water)   ours 99.3 %
+#   flank_env_deep_silt_1000m            0.751 -> 0.998   75.4 -> 100.0 %  ours 100.0 %
+#   flank_deep_chen_millero              0.817 -> 1.000   84.1 -> 100.0 %  ours 100.0 %
+#   flank_env_deep_silt_1000m_woa        0.885 -> 0.989   91.1 -> 98.8 %   ours 99.4 %
+#   flank_12km_woa_giuk_denmark_strait_winter 0.986 -> 0.996; target -0.72 -> -0.27 dB; 100 -> 100 %; ours 100 %
+# Twins whose rays are their bases' (wind, the record's profile knowledge) take their bases' step.
+BELLHOP_STEP_ALL = 0.0      # --bellhop-step: a fixed Bellhop STEP for every scene not in the table (0: its automatic step)
+BELLHOP_STEP_BY_SCENE = {
+    "flank_env_summer_mud_60m_spline": 0.5,
+    "flank_env_summer_mud_60m_pchip": 0.5,
+    "flank_12km_summer_profile": 2.0,
+    "flank_12km_summer_profile_unmeasured": 2.0,
+    "flank_12km_woa_boston_mass_bay_summer": 2.0,
+    "flank_12km_ocean_front": 2.0,
+    "flank_12km_ocean_front_wind": 2.0,
+    "flank_env_deep_silt_1000m": 2.0,
+    "flank_env_deep_silt_1000m_wind": 2.0,
+    "flank_deep_chen_millero": 2.0,
+    "flank_env_deep_silt_1000m_woa": 2.0,
+    "flank_12km_woa_giuk_denmark_strait_winter": 2.0,
 }
 
 
@@ -200,7 +281,7 @@ def _worst(parts, key, fn=max):
     return fn(vals) if vals else None
 
 
-def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat")):
+def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"), own_delays=("normal",)):
     """One scene: Bellhop at its shipped beam count and at `ladder` multiples of it (its own convergence), and the
     own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
     ladder = ladder or LADDER_BY_SCENE.get(name, LADDER)
@@ -222,7 +303,8 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
         g, t = _grid(pk, src)
         rungs.append((k, pk, g, t))
     bh = {"beams": [k * n0 for k, *_ in rungs], "seconds": [t for *_, t in rungs],
-          "target_incoherent_db": [_target_levels(p, src, pt)[0] for _, p, _, _ in rungs], "step": []}
+          "target_incoherent_db": [_target_levels(p, src, pt)[0] for _, p, _, _ in rungs], "step": [],
+          "step_m": float(pb.env.bellhop_step)}
     ti = bh["target_incoherent_db"]
     for n in range(len(rungs) - 1):
         (k1, _, g1, _), (k2, _, g2, _) = rungs[n], rungs[n + 1]
@@ -244,9 +326,10 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
     ref_prov, ref_grid = rungs[-1][1], rungs[-1][2]
     ref_target = bh["target_incoherent_db"][-1]
     rec["own"] = {}
-    for c in constructions:
+    for c, od in ((c, od) for c in constructions for od in own_delays):
         po, _, _, _ = build(name, "own", engine)
         po.own_construction = c
+        po.own_delay = od
         g, t_own = _grid(po, src)
         parts = []
         for (ao, _, bearing), (ab, w, _) in zip(g, ref_grid):
@@ -266,8 +349,9 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
                      "grid": (o["tl_incoherent_db_p90_abs"] or 0.0) <= GATE["grid_p90_db"],
                      "arrivals": (o["gate_share"] if o["gate_share"] is not None else 1.0) >= GATE["arrival_share"]}
         o["passes"] = all(o["gate"].values())
-        rec["own"][c] = o
+        rec["own"][c if od == "normal" else f"{c}_full"] = o
     rec["bellhop_program"] = pb.program
+    rec["own_only_options_not_given_to_bellhop"] = cfg.get("_own_only_dropped", [])
     return rec
 
 
@@ -276,14 +360,23 @@ def main(argv=None):
     ap.add_argument("--scenarios", default=None)
     ap.add_argument("--engine", default="numpy", choices=("numpy", "cpp"))
     ap.add_argument("--out", default=None)
+    ap.add_argument("--constructions", default="pair,hat", help="own constructions compared (default pair,hat)")
+    ap.add_argument("--own-delay", default="normal", choices=("normal", "full", "both"),
+                    help="the own tracer's propagation.own_delay (both: each; the full rows keyed <construction>_full)")
+    ap.add_argument("--bellhop-step", type=float, default=0.0,
+                    help="a fixed Bellhop STEP (m) for every scene not in BELLHOP_STEP_BY_SCENE (default 0: its automatic step)")
     args = ap.parse_args(argv)
+    global BELLHOP_STEP_ALL
+    BELLHOP_STEP_ALL = float(args.bellhop_step)
+    cons = tuple(args.constructions.split(","))
+    delays = ("normal", "full") if args.own_delay == "both" else (args.own_delay,)
     names = args.scenarios.split(",") if args.scenarios else eigenray_scenarios()
     out = []
     for name in names:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                rec = run_scenario(name, args.engine)
+                rec = run_scenario(name, args.engine, constructions=cons, own_delays=delays)
             except Exception as exc:      # a refusal is a result: the scene cannot switch
                 rec = {"scenario": name, "error": f"{type(exc).__name__}: {exc}"}
         out.append(rec)

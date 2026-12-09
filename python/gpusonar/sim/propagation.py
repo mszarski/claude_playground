@@ -62,6 +62,10 @@ class EigenraySet:
     # [S, K] m/s, or None: rate of change of the ray's path length from a moving boundary
     # (sim/timespread.py, `doppler`). The ray is then shifted in frequency by -f rate / c.
     range_rate: np.ndarray | None = None
+    # m/s, or None: the sound speed AT THE SOURCE, the speed of Snell's invariant cos(launch) / c_source. Set where it
+    # differs from `sound_speed` (the speed the kernel turns apparent distances into time with, sonar-iiql), so that a
+    # wrapper that refracts the launch angle to a boundary (sim/timespread.py) uses the source's own speed (sonar-nye6).
+    source_sound_speed: float | None = None
 
     @property
     def n_rays(self) -> int:
@@ -1388,6 +1392,20 @@ def _options_specify_shear(options: dict, sound_speed: float) -> bool:
     return False
 
 
+KERNEL_SPEEDS = ("source", "record")
+
+
+def _kernel_speed_option(opts: dict) -> bool:
+    """`propagation.kernel_speed` (taken out of `opts`): "source" (default, the timing before sonar-iiql) or "record"
+    (opt-in: apparent positions at the record's sound speed, the speed the synthesis kernel times them with). True for
+    "record". Off by default because the chain's ray depth takes record speed x time as arc length (depth 148.5 -> 296.9 m
+    at 6 km with it on; docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md)."""
+    v = opts.pop("kernel_speed", "source")
+    if v not in KERNEL_SPEEDS:
+        raise ValueError(f"propagation.kernel_speed: {v!r}; one of {', '.join(KERNEL_SPEEDS)}")
+    return v == "record"
+
+
 def make_provider(tier: str, sound_speed: float, options: dict | None = None,
                   engine: str | None = None) -> EigenrayProvider:
     """The eigenray provider of a fidelity tier, with `sound_speed` in m/s and the tier's
@@ -1436,23 +1454,28 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         from .bellhop import OceanEnvironment
         from .own_rays import make_eigenray_provider
         opts = dict(options)
+        record_speed = _kernel_speed_option(opts)
         env = OceanEnvironment(**opts.pop("environment"))
-        return make_eigenray_provider(env, opts, engine=engine)
+        provider = make_eigenray_provider(env, opts, engine=engine)
+        # sonar-iiql, opt-in (`propagation.kernel_speed: record`): apparent positions at the speed the synthesis kernel
+        # times them with (sim/bellhop.py _kernel_speed). Default `source`: the timing before it (docs/CONFIGURATION.md).
+        if record_speed:
+            provider.kernel_sound_speed = float(sound_speed)
+        return provider
     if tier == "eigenray3d":
-        # Bellhop3D (opt-in; sim/bellhop3d.py). Keys are checked here: a misspelt one is refused with the nearest.
-        import difflib
-        import inspect
+        # Bellhop3D (`paths: bellhop3d`, the default; sim/bellhop3d.py) or our own 3-D tracer (`paths: own3d`, opt-in,
+        # sonar-0r95; sim/own_rays3d.py). Keys are checked there: a misspelt one is refused with the nearest.
         from .bellhop import OceanEnvironment
-        from .bellhop3d import Bellhop3DProvider
+        from .own_rays3d import make_eigenray3d_provider
         opts = dict(options)
-        known = [k for k in inspect.signature(Bellhop3DProvider.__init__).parameters if k not in ("self", "env")] + ["environment"]
-        for key in opts:
-            if key not in known:
-                near = difflib.get_close_matches(key, known, 1)
-                raise ValueError(f"propagation.{key}: unknown key for fidelity eigenray3d"
-                                 + (f"; did you mean {near[0]!r}?" if near else f" (known: {', '.join(sorted(known))})"))
+        record_speed = _kernel_speed_option(opts)
+        if "environment" not in opts:
+            raise ValueError("propagation.environment: required for fidelity eigenray3d")
         env = OceanEnvironment(**opts.pop("environment"))
-        return Bellhop3DProvider(env, **opts)
+        provider = make_eigenray3d_provider(env, opts, engine=engine)
+        if record_speed:
+            provider.kernel_sound_speed = float(sound_speed)     # sonar-iiql, opt-in: as the eigenray tier
+        return provider
     raise ValueError(f"unknown fidelity tier {tier!r}")
 
 

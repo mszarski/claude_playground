@@ -35,6 +35,7 @@ Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
 
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -45,6 +46,42 @@ import numpy as np
 from .. import _gpusonar as core
 from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
+
+
+MESH_BACKENDS = ("host", "cuda", "auto")
+# sonar-7n1z: where the C++ engine runs the PO and SBR kernels in the ping being simulated (None: the host). Set by
+# simulate_ping from `synthesis.mesh_backend` (opt-in; the host is the default and the reference), read by MeshShape.
+_device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend", default=None)
+
+
+def resolve_mesh_backend(choice, backend) -> "core.Backend | None":
+    """`synthesis.mesh_backend` for a ping simulated on `backend`: "host" (default) -> None (the host kernels, the
+    reference); "cuda" -> CUDA (refused by the binding on a build without it); "auto" -> CUDA when the ping's own
+    synthesis runs on CUDA, else the host."""
+    name = "host" if choice is None else str(choice).lower()
+    if name not in MESH_BACKENDS:
+        raise ValueError(f"synthesis.mesh_backend: {choice!r} (one of {', '.join(MESH_BACKENDS)})")
+    if name == "cuda" or (name == "auto" and backend == core.Backend.Cuda):
+        return core.Backend.Cuda
+    return None
+
+
+def set_device(backend) -> None:
+    """Run the C++ mesh kernels of what follows (this ping) on `backend` (None or Host: the host)."""
+    _device.set(None if backend is None or backend == core.Backend.Host else backend)
+
+
+def set_device_for_ping(backend) -> None:
+    """The simulator's hook (simulate_ping, sonar-7n1z): the C++ mesh kernels of this ping on the ping's own backend when
+    that is CUDA (the owner, 2026-12-09: device paths by default), else on the host. GPUSONAR_MESH_BACKEND=host keeps
+    them on the host whatever the ping's backend (for checking)."""
+    choice = "host" if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "host" else "auto"
+    set_device(resolve_mesh_backend(choice, backend))
+
+
+def _device_kw() -> dict:
+    b = _device.get()
+    return {} if b is None else {"backend": b}
 
 
 def have_cpp_mesh() -> bool:
@@ -144,6 +181,120 @@ def _deduplicate_vertices(vertices: np.ndarray, faces: np.ndarray, tol: float = 
     new_verts = vertices[unique_idx[order]]
     new_faces = remap[inv[faces]]
     return new_verts, new_faces
+
+
+def _edge_use_counts(faces: np.ndarray) -> tuple[int, int]:
+    if len(faces) == 0:
+        return 0, 0
+    e = np.sort(np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    _, c = np.unique(e, axis=0, return_counts=True)
+    return int((c == 1).sum()), int((c > 2).sum())
+
+
+def _repair_t_junctions(verts: np.ndarray, faces: np.ndarray, refl: np.ndarray, *, tol: float,
+                        max_rounds: int = 16) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Split every face whose edge has a hanging vertex of the mesh on it (a T-junction), so that neighbours that
+    were split differently share their edges again (sonar-r6hk, `ours`).
+
+    `subdivide` splits each triangle on its own: when one triangle bisects an edge and its neighbour does not, the
+    midpoint is a vertex of one side only and the edge reads as two open edges and one longer open edge: a crack
+    (the `manta_mine` of `sas_uhf_mesh_shipwreck` had 3 such edges). Only open (once-used) edges are looked at, so
+    a mesh without T-junctions comes back unchanged, face for face. The split keeps winding, area and reflection.
+    """
+    for _ in range(max_rounds):
+        if len(faces) == 0:
+            break
+        e = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+        key = np.sort(e, axis=1)
+        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        open_e = np.nonzero(cnt[inv.ravel()] == 1)[0]
+        if len(open_e) == 0:
+            break
+        cand = np.unique(e[open_e].ravel())                  # vertices on the open boundary
+        cp = verts[cand]
+        splits: dict[int, tuple[int, int]] = {}              # face -> (local edge, vertex)
+        n_f = len(faces)
+        for ei in open_e:
+            f, loc = int(ei % n_f), int(ei // n_f)
+            if f in splits:
+                continue
+            a, b = e[ei]
+            pa, pb = verts[a], verts[b]
+            d = pb - pa
+            l2 = float(d @ d)
+            if l2 <= 0.0:
+                continue
+            t = (cp - pa) @ d / l2
+            off = np.linalg.norm(cp - (pa + t[:, None] * d), axis=1)
+            ok = (t > 1e-6) & (t < 1.0 - 1e-6) & (off < tol) & (cand != a) & (cand != b)
+            if np.any(ok):
+                j = np.nonzero(ok)[0]
+                splits[f] = (loc, int(cand[j[np.argmin(np.abs(t[j] - 0.5))]]))
+        if not splits:
+            break
+        keep = np.ones(n_f, dtype=bool)
+        new_f, new_r = [], []
+        for f, (loc, m) in splits.items():
+            keep[f] = False
+            tri = faces[f]
+            p, q, r = tri[loc], tri[(loc + 1) % 3], tri[(loc + 2) % 3]   # the split edge is (p, q)
+            new_f += [[p, m, r], [m, q, r]]
+            new_r += [refl[f], refl[f]]
+        faces = np.vstack([faces[keep], np.asarray(new_f, dtype=np.int64)])
+        refl = np.concatenate([refl[keep], np.asarray(new_r, dtype=np.complex128)])
+    return verts, faces, refl
+
+
+def _azimuth_count(n_azimuth: int, radius_m: float, max_sagitta_m: float | None, minimum: int) -> int:
+    """Facets around a circle of `radius_m`: at least `n_azimuth`, and enough that a chord departs from the arc by at
+    most `max_sagitta_m` (sagitta R (1 - cos(pi / n)), geometry; sonar-r6hk, `ours`)."""
+    n = max(int(n_azimuth), minimum)
+    if max_sagitta_m is not None and radius_m > 0.0:
+        s = float(max_sagitta_m)
+        if s <= 0.0:
+            raise ValueError("max_sagitta_m must be positive")
+        if s < radius_m:
+            n = max(n, int(np.ceil(np.pi / np.arccos(1.0 - s / radius_m))))
+    return n
+
+
+def _refine_tensor_grid(surface, u: np.ndarray, w: np.ndarray, max_sagitta_m: float, *,
+                        min_step: float = 1.0e-4, max_rounds: int = 20) -> tuple[np.ndarray, np.ndarray]:
+    """Bisect the intervals of a tensor parameter grid (u, w) until the surface point at each interval's middle lies
+    within `max_sagitta_m` of the straight chord between its ends, along both parameters and at every sample of
+    the other (sonar-r6hk, `ours`). `surface(U, W) -> [..., 3]`. Intervals shorter than `min_step` (in the unit
+    parameter) are not split, which bounds the count at a point where the curvature is unbounded (a sharp stem)."""
+    u = np.asarray(u, dtype=float)
+    w = np.asarray(w, dtype=float)
+    tol = float(max_sagitta_m)
+    if tol <= 0.0:
+        raise ValueError("max_sagitta_m must be positive")
+    for _ in range(max_rounds):
+        changed = False
+        for axis in (0, 1):
+            a, other = (u, w) if axis == 0 else (w, u)
+            mid = 0.5 * (a[:-1] + a[1:])
+
+            def ev(vals):
+                return surface(vals[:, None], other[None, :]) if axis == 0 else surface(other[None, :], vals[:, None])
+
+            p0, p1, pm = ev(a[:-1]), ev(a[1:]), ev(mid)
+            c = p1 - p0
+            d = pm - p0
+            c2 = np.maximum(np.einsum("...c,...c->...", c, c), 1e-300)
+            perp = d - (np.einsum("...c,...c->...", d, c) / c2)[..., None] * c
+            dev = np.linalg.norm(perp, axis=-1).max(axis=1)
+            need = (dev > tol) & (np.diff(a) > 2.0 * min_step)
+            if np.any(need):
+                a = np.sort(np.concatenate([a, mid[need]]))
+                changed = True
+                if axis == 0:
+                    u = a
+                else:
+                    w = a
+        if not changed:
+            break
+    return u, w
 
 
 def _rotation_align(from_vec, to_vec) -> np.ndarray:
@@ -352,7 +503,16 @@ class TriangleMesh:
         raw_faces = np.arange(3 * len(v0), dtype=np.int64).reshape(-1, 3)
         tol = min(1e-9, 1e-5 * limit)
         verts, faces = _deduplicate_vertices(raw_verts, raw_faces, tol=tol)
+        verts, faces, refl = _repair_t_junctions(verts, faces, refl, tol=1e-6 * limit)
         return TriangleMesh(verts, faces, reflection=refl, two_sided=self.two_sided)
+
+    def boundary_edges(self) -> int:
+        """Number of edges used by exactly one face (0 for a closed, watertight mesh)."""
+        return _edge_use_counts(self.faces)[0]
+
+    def nonmanifold_edges(self) -> int:
+        """Number of edges used by more than two faces."""
+        return _edge_use_counts(self.faces)[1]
 
     # -- Wavefront .obj I/O --
 
@@ -488,9 +648,10 @@ class TriangleMesh:
     @classmethod
     def cylinder_hull(cls, length_m: float, radius_m: float, n_azimuth: int = 24, *,
                       caps: bool = True, axis=(1.0, 0.0, 0.0), centre=(0.0, 0.0, 0.0),
-                      reflection: complex = 1.0) -> "TriangleMesh":
-        """Faceted cylindrical hull of length `length_m` and radius `radius_m` with outward normals."""
-        n_az = max(int(n_azimuth), 6)
+                      reflection: complex = 1.0, max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """Faceted cylindrical hull of length `length_m` and radius `radius_m` with outward normals.
+        `max_sagitta_m` raises the azimuth count so no facet departs from the circle by more (sonar-r6hk)."""
+        n_az = _azimuth_count(n_azimuth, float(radius_m), max_sagitta_m, 6)
         hl, rad = 0.5 * float(length_m), float(radius_m)
         phi = np.arange(n_az) * (2.0 * np.pi / n_az)
         cy, cz = rad * np.cos(phi), rad * np.sin(phi)
@@ -522,12 +683,14 @@ class TriangleMesh:
     @classmethod
     def manta_mine(cls, radius_bottom_m: float = 0.49, radius_top_m: float = 0.22,
                    height_m: float = 0.47, n_azimuth: int = 24, *,
-                   reflection: complex = 1.0) -> "TriangleMesh":
+                   reflection: complex = 1.0, max_sagitta_m: float | None = None) -> "TriangleMesh":
         """Proud truncated-cone bottom mine in NED body coordinates: flat circular base of
         `radius_bottom_m` at `z = 0` (resting on the seabed), sloped conical casing rising to
-        `z = -height_m` (`radius_top_m`), and a flat topfuze plate (normals strictly outward)."""
-        n_az = max(int(n_azimuth), 8)
+        `z = -height_m` (`radius_top_m`), and a flat topfuze plate (normals strictly outward).
+        `max_sagitta_m` raises the azimuth count so no facet departs from the cone by more (sonar-r6hk); the casing
+        is straight along its generator, so only the azimuth is refined."""
         rb, rt, h = float(radius_bottom_m), float(radius_top_m), float(height_m)
+        n_az = _azimuth_count(n_azimuth, max(rb, rt), max_sagitta_m, 8)
         rm = 0.5 * (rb + rt)
         phi = np.arange(n_az) * (2.0 * np.pi / n_az)
         cp, sp = np.cos(phi), np.sin(phi)
@@ -557,7 +720,8 @@ class TriangleMesh:
     def ship_hull(cls, length_m: float = 18.0, beam_m: float = 4.5, depth_m: float = 3.0,
                   deckhouse: bool = True, cargo_hold: bool = True, mast: bool = True,
                   n_stations: int = 20, n_waterlines: int = 8, *,
-                  reference: str = "keel", reflection: complex = 1.0) -> "TriangleMesh":
+                  reference: str = "keel", reflection: complex = 1.0,
+                  max_sagitta_m: float | None = None, deckhouse_position: str = "aft") -> "TriangleMesh":
         """Multi-part procedural shipwreck / vessel mesh in NED body coordinates (`+x` bow,
         `+y` starboard, `+z` down).
 
@@ -566,9 +730,18 @@ class TriangleMesh:
         bridge/wheelhouse superstructure, and mast rise further into `-z`, forming exact 90-deg
         dihedral corners with the main deck for 2-bounce SBR. With `reference="deck"`, the main
         deck is at `z = 0` and the keel at `z = +depth_m`.
+
+        `max_sagitta_m` (sonar-r6hk, `ours`): the `n_stations` x `n_waterlines` grid of the shell is the starting grid,
+        bisected where a facet departs from the curved shell by more than this (`_refine_tensor_grid`); the mast and
+        yard get the same bound. `deckhouse_position`: "aft" (default, as before) or "midship" (a bridge amidships,
+        which takes the place of the cargo hold: `cargo_hold` must then be false). The hull is illustrative.
         """
         if reference not in ("keel", "deck"):
             raise ValueError("ship_hull: reference must be 'keel' or 'deck'")
+        if deckhouse_position not in ("aft", "midship"):
+            raise ValueError("ship_hull: deckhouse_position must be 'aft' or 'midship'")
+        if deckhouse_position == "midship" and cargo_hold and deckhouse:
+            raise ValueError("ship_hull: a midship deckhouse takes the place of the cargo hold; set cargo_hold: false")
         L, B, D = float(length_m), float(beam_m), float(depth_m)
         ns = max(int(n_stations), 8)
         nw = max(int(n_waterlines), 4)
@@ -578,7 +751,6 @@ class TriangleMesh:
         # 1. Outer hull shell: flared bow, curved bilge strakes, flat transom at x = -L/2.
         u = np.linspace(0.0, 1.0, ns + 1)            # 0 = stern (-L/2), 1 = bow (+L/2)
         w = np.linspace(0.0, 1.0, nw + 1)            # 0 = keel (z=0), 1 = deck sheer (z=-D)
-        x_st = (u - 0.5) * L
 
         def planform_half_beam(u_val, w_val):
             # Full midbody with transom stern (~0.56 half-beam at deck) and fine raked/flared bow.
@@ -593,12 +765,19 @@ class TriangleMesh:
             val = half_b * env * bilge * flare
             return np.where(u_val >= 1.0 - 1e-12, 0.0, val)
 
+        def shell(UU, WW):
+            YY = planform_half_beam(UU, WW)
+            ZZ = z_keel + WW * (z_deck - z_keel) + 0.0 * UU
+            # Rake the bow stem slightly forward from keel to deck for realistic bow profile.
+            XX = (UU - 0.5) * L + np.clip((UU - 0.80) / 0.20, 0.0, 1.0) * (WW - 0.3) * (0.045 * L)
+            return np.stack(np.broadcast_arrays(XX, YY, ZZ), axis=-1)
+
+        if max_sagitta_m is not None:
+            u, w = _refine_tensor_grid(shell, u, w, float(max_sagitta_m))
+            ns, nw = len(u) - 1, len(w) - 1
         UU, WW = np.meshgrid(u, w, indexing="ij")    # [ns+1, nw+1]
-        YY = planform_half_beam(UU, WW)
-        ZZ = z_keel + WW * (z_deck - z_keel)
-        XX = np.broadcast_to(x_st[:, None], YY.shape)
-        # Rake the bow stem slightly forward from keel to deck for realistic bow profile.
-        XX = XX + np.clip((UU - 0.80) / 0.20, 0.0, 1.0) * (WW - 0.3) * (0.045 * L)
+        _p = shell(UU, WW)
+        XX, YY, ZZ = _p[..., 0], _p[..., 1], _p[..., 2]
 
         stbd_verts = np.column_stack([XX.ravel(), YY.ravel(), ZZ.ravel()])
         port_verts = np.column_stack([XX.ravel(), -YY.ravel(), ZZ.ravel()])
@@ -736,32 +915,33 @@ class TriangleMesh:
                                         z_deck + hold_drop, z_deck - coam_h, inward=True,
                                         cap_z=z_deck + hold_drop, nx=5, ny=3, nz=2))
 
+        dx = 0.0 if deckhouse_position == "aft" else 0.21 * L      # midship: lower deckhouse centred at x = 0
         if deckhouse:
             # Lower deckhouse & upper wheelhouse: vertical walls perpendicular to main deck (90-deg SBR corner!)
             dh_h1 = 0.46 * D
             dh_h2 = 0.34 * D
-            parts.append(open_box_walls(-0.34 * L, -0.08 * L, -0.32 * B, 0.32 * B,
+            parts.append(open_box_walls(-0.34 * L + dx, -0.08 * L + dx, -0.32 * B, 0.32 * B,
                                         z_deck, z_deck - dh_h1, inward=False, cap_z=z_deck - dh_h1,
                                         nx=5, ny=4, nz=2))
-            parts.append(open_box_walls(-0.24 * L, -0.10 * L, -0.24 * B, 0.24 * B,
+            parts.append(open_box_walls(-0.24 * L + dx, -0.10 * L + dx, -0.24 * B, 0.24 * B,
                                         z_deck - dh_h1, z_deck - dh_h1 - dh_h2, inward=False,
                                         cap_z=z_deck - dh_h1 - dh_h2, nx=3, ny=3, nz=2))
             mast_base_z = z_deck - dh_h1 - dh_h2
-            mast_x = -0.16 * L
+            mast_x = -0.16 * L + dx
         else:
             mast_base_z = z_deck
-            mast_x = -0.16 * L
+            mast_x = -0.16 * L + dx
 
         if mast:
             mast_h = 0.65 * D
             pole = cls.cylinder_hull(mast_h, max(0.022 * B, 0.08), n_azimuth=10, caps=True,
                                      axis=(0.0, 0.0, -1.0),
                                      centre=(mast_x, 0.0, mast_base_z - 0.5 * mast_h),
-                                     reflection=reflection)
+                                     reflection=reflection, max_sagitta_m=max_sagitta_m)
             yard = cls.cylinder_hull(0.32 * B, max(0.012 * B, 0.05), n_azimuth=8, caps=True,
                                      axis=(0.0, 1.0, 0.0),
                                      centre=(mast_x, 0.0, mast_base_z - 0.78 * mast_h),
-                                     reflection=reflection)
+                                     reflection=reflection, max_sagitta_m=max_sagitta_m)
             parts.extend([pole, yard])
 
         merged = cls.merge(parts)
@@ -1156,19 +1336,93 @@ class MeshShape(Shape):
     sbr_max_edge_m: float | None = None
     sbr_subdivisions: int | None = None
     cast_shadow: bool = True
+    roughness_rms_m: float = 0.0
+    edge_diffraction: bool = False
+    edge_min_dihedral_deg: float = 0.5
+    edge_element_m: float | None = None
 
     def __post_init__(self):
         if int(self.sbr_bounces) < 1:
             raise ValueError("MeshShape: sbr_bounces must be >= 1")
+        self.roughness_rms_m = float(self.roughness_rms_m or 0.0)
+        if self.roughness_rms_m < 0.0:
+            raise ValueError("MeshShape: roughness_rms_m must be >= 0")
         self.sbr_bounces = int(self.sbr_bounces)
         self.sbr_mesh = (_default_sbr_mesh(self.mesh, self.sbr_max_edge_m, self.sbr_subdivisions)
                          if self.sbr_bounces >= 2 else None)
         self.n_po = self.mesh.n_faces
         self.n_sbr = 0 if self.sbr_mesh is None else self.sbr_mesh.n_faces
-        self.n = self.n_po + self.n_sbr
+        self.edges = None
+        self._edge_count_cache: dict = {}
+        if self.edge_diffraction:
+            from .edge_diffraction import mesh_edges
+            self.edges = mesh_edges(self.mesh, float(self.edge_min_dihedral_deg))
+            if self.edge_element_m is None:
+                raise ValueError("MeshShape: edge_diffraction needs edge_element_m (m; about a quarter of the "
+                                 "shortest wavelength, so the edge elements sum coherently)")
+            from .edge_diffraction import edge_element_counts
+            self.n_edge = int(edge_element_counts(self.edges, float(self.edge_element_m)).sum())
+        else:
+            self.n_edge = 0
+        self.n = self.n_po + self.n_edge + self.n_sbr
+
+    def _roughness_factor(self, tx: np.ndarray, rx: np.ndarray, k: float) -> np.ndarray | float:
+        """Coherent (specular) field factor of a facet with Gaussian height roughness of rms `roughness_rms_m`:
+        chi = exp(-(k C sigma)^2 / 2), C = -(cos theta_1 + cos theta_2), so the coherent intensity is
+        I_0 exp(-g), g = k^2 sigma^2 C^2 (Jafari et al. 2005, arXiv:physics/0504149, Eqs. 2 and 11, `confirmed`;
+        after Ogilvy, Theory of Wave Scattering from Random Rough Surfaces, `via secondary`). Here
+        k C = -k n.(s + r) with the facet normal and the unit vectors to projector and receiver (`ours`: per facet,
+        at its centroid). Monostatic at normal incidence: exp(-2 k^2 sigma^2). The energy taken from the facets is
+        not put back: the diffuse part is the separate Lambert layer (`material` / `diffuse`), not energy-balanced."""
+        if self.roughness_rms_m <= 0.0:
+            return 1.0
+        m = self.mesh
+        s_dir, r_dir = _directions(m.centroids, tx, rx)
+        kc = k * np.einsum("fc,fc->f", s_dir + r_dir, m.normals)
+        return np.exp(-0.5 * (kc * self.roughness_rms_m) ** 2)
+
+    def _ga_btm_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                         engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Opt-in `edge_diffraction` (sonar-r6hk): geometric acoustics (each facet's specular image) plus first-order
+        edge diffraction by secondary edge sources (Svensson, Fred and Vanderkooy 1999, J. Acoust. Soc. Am. 106 (5),
+        2331-2344, eqs. (1)-(4), (21), (35), (36), `confirmed`; `sim/edge_diffraction.py`), in place of physical optics
+        for this mesh, so the edges are not counted twice. Returns n_faces image slots (the facet centroid and 0 where
+        a facet has no image) followed by the edge elements. NumPy only (the BVH shadow test may run in C++)."""
+        from .edge_diffraction import edge_sources, facet_images
+        m = self.mesh
+        pts = m.centroids.copy()
+        amp = np.zeros(m.n_faces, dtype=np.complex128)
+        ip, ia, ii = facet_images(m, tx, rx)
+        if len(ii) and self.self_shadow:
+            lift = 1.0e-6 * max(float(m.max_edge.max()), 1.0)
+            q = ip + lift * m.normals[ii] * np.sign(np.einsum("fc,fc->f", tx[None, :] - ip, m.normals[ii]))[:, None]
+            vis = ~(m.bvh.occluded(tx, q, ignore_face=ii, engine=engine) | m.bvh.occluded(rx, q, ignore_face=ii, engine=engine))
+            ip, ia, ii = ip[vis], ia[vis], ii[vis]
+        pts[ii] = ip
+        amp[ii] = ia
+        e_pts, e_amp, e_idx = edge_sources(self.edges, tx, rx, float(self.edge_element_m))
+        if len(e_idx) and self.self_shadow:
+            ed = self.edges
+            tw = ed.theta_w[e_idx]
+            bis = np.cos(0.5 * tw)[:, None] * ed.u1[e_idx] + np.sin(0.5 * tw)[:, None] * ed.n1[e_idx]
+            q = e_pts + 1.0e-5 * bis
+            live = np.nonzero(e_amp != 0.0)[0]
+            if len(live):
+                occ = m.bvh.occluded(tx, q[live], engine=engine) | m.bvh.occluded(rx, q[live], engine=engine)
+                e_amp[live[occ]] = 0.0
+        return np.vstack([pts, e_pts]), np.concatenate([amp, e_amp])
 
     def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
                      engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+        if self.edge_diffraction:
+            return self._ga_btm_evaluate(tx, rx, k, engine=engine)
+        pts, amp = self._po_evaluate_smooth(tx, rx, k, engine=engine)
+        if self.roughness_rms_m > 0.0 and len(amp):
+            amp = amp * self._roughness_factor(tx, rx, k)
+        return pts, amp
+
+    def _po_evaluate_smooth(self, tx: np.ndarray, rx: np.ndarray, k: float, *,
+                            engine: str | None = None) -> tuple[np.ndarray, np.ndarray]:
         m = self.mesh
         if m.n_faces == 0:
             return np.zeros((0, 3)), np.zeros(0, dtype=np.complex128)
@@ -1177,7 +1431,7 @@ class MeshShape(Shape):
                 m.bvh._get_cpp_bvh(),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), bool(self.self_shadow),
+                float(k), bool(self.self_shadow), **_device_kw(),
             )
         pts = m.centroids
         s, r = _directions(pts, tx, rx)
@@ -1220,7 +1474,7 @@ class MeshShape(Shape):
                 bool(sm.two_sided),
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
-                float(k), int(self.sbr_bounces), bool(self.self_shadow),
+                float(k), int(self.sbr_bounces), bool(self.self_shadow), **_device_kw(),
             )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)
@@ -1370,9 +1624,14 @@ class MeshShape(Shape):
         return np.vstack([po_pts, sbr_pts]), np.concatenate([po_amp, sbr_amp])
 
     def nominal(self):
-        if self.sbr_mesh is None:
-            return self.mesh.centroids.copy()
-        return np.vstack([self.mesh.centroids, self.sbr_mesh.centroids])
+        out = [self.mesh.centroids]
+        if self.edges is not None:
+            from .edge_diffraction import edge_element_counts
+            mid = 0.5 * (self.edges.p0 + self.edges.p1)
+            out.append(np.repeat(mid, edge_element_counts(self.edges, float(self.edge_element_m)), axis=0))
+        if self.sbr_mesh is not None:
+            out.append(self.sbr_mesh.centroids)
+        return np.vstack(out)
 
     def checks(self, tx, rx, k):
         if self.mesh.n_faces == 0:
@@ -1390,7 +1649,8 @@ class MeshShape(Shape):
 
 
 def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Generator, *,
-                        lift_m: float = 2.0e-3) -> tuple[np.ndarray, np.ndarray]:
+                        lift_m: float = 2.0e-3,
+                        max_down_cos: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Random points on the facets of `mesh`, `density` per square metre (area-weighted facet
     choice, uniform barycentric position), each lifted `lift_m` along its facet's normal so the
     shadow test does not stop on its own facet. Returns (positions [n, 3], normals [n, 3]).
@@ -1399,22 +1659,145 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
     item, sonar-6w61, `ours`): a Lambert point layer on the mesh, the same point-scatterer model as
     the seabed and the point-sampled shapes, added to the specular Kirchhoff facets. Without it a
     mesh whose facets are many wavelengths across returns only near the specular direction.
+
+    `max_down_cos` (sonar-r6hk): facets whose normal points down (NED +z) with a cosine above it get no points,
+    e.g. the base of a mine or the keel strip of a wreck resting on the bed, which no water touches (`ours`).
     """
     if density <= 0.0:
         raise ValueError("mesh diffuse: density must be positive")
     if mesh.n_faces == 0:
         return np.zeros((0, 3)), np.zeros((0, 3))
-    n = int(round(mesh.total_area * float(density)))
+    weight = mesh.areas.copy()
+    if max_down_cos is not None:
+        weight[mesh.normals[:, 2] > float(max_down_cos)] = 0.0
+    n = int(round(float(weight.sum()) * float(density)))
     if n == 0:
         return np.zeros((0, 3)), np.zeros((0, 3))
-    face = rng.choice(mesh.n_faces, size=n, p=mesh.areas / mesh.areas.sum())
+    face = rng.choice(mesh.n_faces, size=n, p=weight / weight.sum())
     u, v = rng.uniform(0.0, 1.0, n), rng.uniform(0.0, 1.0, n)
     flip = u + v > 1.0
     u, v = np.where(flip, 1.0 - u, u), np.where(flip, 1.0 - v, v)
     v0 = mesh.v0[face]
     pts = v0 + u[:, None] * (mesh.v1[face] - v0) + v[:, None] * (mesh.v2[face] - v0)
     nrm = mesh.normals[face]
-    return pts + float(lift_m) * nrm, nrm.copy()
+    pts = pts + float(lift_m) * nrm
+    # Not lifted below the mesh's lowest vertex (NED: largest z), so an object resting on the bed keeps its
+    # points above it (sonar-r6hk).
+    pts[:, 2] = np.minimum(pts[:, 2], float(mesh.vertices[:, 2].max()))
+    return pts, nrm.copy()
+
+
+MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "edge_diffraction", "status",
+                  "note")
+
+
+def mesh_materials() -> dict:
+    """The mesh material table, `configs/materials/mesh_materials.yaml` (first config root that has it; sonar-r6hk).
+    Returns {"materials": {name: {...}}, "diffuse_density": float, "diffuse_lift_m": float}."""
+    from ..config import config_dirs, load_yaml
+    for root in config_dirs():
+        path = Path(root) / MESH_MATERIALS_FILE
+        if path.exists():
+            return load_yaml(path)
+    raise FileNotFoundError(f"mesh material table {MESH_MATERIALS_FILE} not found under the config roots")
+
+
+def mesh_material(item: dict) -> dict | None:
+    """The material of a `type: mesh` scene item: `material: <name>` (a row of the table) or an inline mapping with
+    the same keys; None without one. Unknown names and keys raise."""
+    mat = item.get("material")
+    if mat is None or mat is False:
+        return None
+    if isinstance(mat, str):
+        table = mesh_materials().get("materials", {})
+        if mat not in table:
+            raise ValueError(f"mesh material {mat!r} is not in {MESH_MATERIALS_FILE} (known: {sorted(table)})")
+        mat = table[mat]
+    if not isinstance(mat, dict):
+        raise ValueError("mesh material: a name from the table or a mapping")
+    bad = sorted(set(mat) - set(_MATERIAL_KEYS))
+    if bad:
+        raise ValueError(f"mesh material: unknown keys {bad}; known {list(_MATERIAL_KEYS)}")
+    return dict(mat)
+
+
+def mesh_diffuse_settings(item: dict) -> dict | None:
+    """The diffuse (Lambert) layer of a mesh item: {mu_db, density, lift_m}, or None when it has none.
+
+    The material gives `diffuse_mu_db` (and may give `diffuse_density`); the table gives the default density and
+    lift; an item's own `diffuse:` mapping overrides any of them, and `diffuse: false` switches the layer off even
+    when the material has one (sonar-r6hk). Without `material` and `diffuse` there is no layer (as before)."""
+    own = item.get("diffuse")
+    if own is False:
+        return None
+    mat = mesh_material(item)
+    if not own and (mat is None or mat.get("diffuse_mu_db") is None):
+        return None
+    out: dict = {}
+    if mat is not None and mat.get("diffuse_mu_db") is not None:
+        table = mesh_materials()
+        out = {"mu_db": float(mat["diffuse_mu_db"]),
+               "density": float(mat.get("diffuse_density", table.get("diffuse_density", 1000.0))),
+               "lift_m": float(table.get("diffuse_lift_m", 2.0e-3)),
+               "max_down_cos": table.get("diffuse_max_down_cos")}
+    if isinstance(own, dict):
+        out.update(own)
+    out.setdefault("mu_db", -20.0)
+    out.setdefault("density", 5000.0)
+    out.setdefault("lift_m", 2.0e-3)
+    return out
+
+
+def hull_roughness_rms(condition: str) -> float:
+    """Facet rms roughness (m) of a named hull condition (sonar-h5es): the table `roughness_conditions` of
+    `configs/materials/mesh_materials.yaml` gives Schultz (2007) Table I (Biofouling 23 (5), p. 336, `confirmed`):
+    the average hull roughness Rt50 (maximum peak-to-trough height over a 50 mm sampling length, um), with the
+    equivalent sand roughness ks and the NSTM fouling rating beside it. The rms height the facet model needs is
+    Rt50 x `roughness_rt50_to_rms` (the table's factor; `ours`: Schultz gives no rms and no relation between the
+    measures; see the table's comments and `docs/references/hull_roughness_schultz_2007.md`). ks is not used."""
+    table = mesh_materials()
+    conds = table.get("roughness_conditions") or {}
+    if condition not in conds:
+        raise ValueError(f"hull roughness condition {condition!r} is not in {MESH_MATERIALS_FILE} "
+                         f"(known: {sorted(conds)})")
+    factor = float(table["roughness_rt50_to_rms"])
+    return float(conds[condition]["rt50_um"]) * 1.0e-6 * factor
+
+
+def _own_roughness(d: dict, where: str) -> float | None:
+    """`roughness_rms_m` (m) or `roughness` (a named condition) of one mapping; both at once is an error."""
+    rms, cond = d.get("roughness_rms_m"), d.get("roughness")
+    if rms is not None and cond is not None:
+        raise ValueError(f"{where}: give `roughness_rms_m` or `roughness`, not both")
+    if rms is not None:
+        return float(rms)
+    if cond is not None:
+        return hull_roughness_rms(str(cond))
+    return None
+
+
+def mesh_roughness(item: dict) -> float:
+    """Facet rms roughness (m) of a mesh item: its own `roughness_rms_m` or named `roughness` condition, else its
+    material's, else 0 (smooth). Opt-in: no shipped scene or material sets either (sonar-r6hk, sonar-h5es)."""
+    own = _own_roughness(item, "mesh item")
+    if own is not None:
+        return own
+    mat = mesh_material(item)
+    if mat is not None:
+        m = _own_roughness(mat, "mesh material")
+        if m is not None:
+            return m
+    return 0.0
+
+
+def mesh_edge_diffraction(item: dict) -> bool:
+    """Opt-in first-order edge diffraction of a mesh item (sonar-r6hk): its own `edge_diffraction`, else its
+    material's, else off."""
+    if item.get("edge_diffraction") is not None:
+        return bool(item["edge_diffraction"])
+    mat = mesh_material(item)
+    return bool(mat.get("edge_diffraction", False)) if mat is not None else False
 
 
 def _resolve_obj_path(src):
@@ -1456,6 +1839,7 @@ def mesh_from_config(item: dict) -> TriangleMesh:
         kind = str(item.get("primitive") or item.get("shape") or item.get("geometry") or "").lower()
         if kind == "mesh":
             kind = str(item.get("mesh_kind") or item.get("primitive") or "").lower()
+        sag = None if item.get("max_sagitta_m") is None else float(item["max_sagitta_m"])
         if kind == "plate":
             lx = float(item.get("lx", item.get("length", 1.0)))
             ly = float(item.get("ly", item.get("width", lx)))
@@ -1489,14 +1873,14 @@ def mesh_from_config(item: dict) -> TriangleMesh:
                                               caps=bool(item.get("caps", True)),
                                               axis=item.get("axis", (1.0, 0.0, 0.0)),
                                               centre=item.get("centre", (0.0, 0.0, 0.0)),
-                                              reflection=refl)
+                                              reflection=refl, max_sagitta_m=sag)
         elif kind == "manta_mine":
             mesh = TriangleMesh.manta_mine(
                 radius_bottom_m=float(item.get("radius_bottom_m", 0.49)),
                 radius_top_m=float(item.get("radius_top_m", 0.22)),
                 height_m=float(item.get("height_m", 0.47)),
                 n_azimuth=int(item.get("n_azimuth", 24)),
-                reflection=refl,
+                reflection=refl, max_sagitta_m=sag,
             )
         elif kind == "ship_hull":
             mesh = TriangleMesh.ship_hull(
@@ -1509,7 +1893,8 @@ def mesh_from_config(item: dict) -> TriangleMesh:
                 n_stations=int(item.get("n_stations", 20)),
                 n_waterlines=int(item.get("n_waterlines", 8)),
                 reference=str(item.get("reference", "keel")),
-                reflection=refl,
+                reflection=refl, max_sagitta_m=sag,
+                deckhouse_position=str(item.get("deckhouse_position", "aft")),
             )
         else:
             raise ValueError(f"mesh_from_config: unknown or missing mesh specification in {sorted(item)}")

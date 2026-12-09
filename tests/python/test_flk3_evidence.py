@@ -98,6 +98,8 @@ def test_design_md_prints_the_evidence_beside_met():
     assert row.rstrip().endswith("|")
     # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): FLK-3 is `met` (`4 in 10000` SS3 `9.15e-04 <= 1e-3`, `3 in 10000` SS5 `7.75e-04 <= 1e-3`).
     assert "yes (within accepted non-shadow scope): **Evidence behind \"met\"" in row
+    # The owner, 2026-12-09: FLK-3 reads "partly met" (range errors with real-site summer profiles; tools/design_report.py FLK3_PROFILE_PARTIAL).
+    assert "**partly (the owner, 2026-12-09): met on the constant-speed case" in row
     assert "**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site**" not in row
     pooled = json.loads(text("docs/tasks/audit_measurements.json"))["false_alarm"]["flank_face_3x32"]["pings"]
     for s in ("1 seed", "4 target-free pings", "not run", f"{pooled} target-free pings", "4 in 10000", "3 in 10000",

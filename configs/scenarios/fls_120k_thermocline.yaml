@@ -38,7 +38,9 @@ scene:
 reverberation:
   - {mu_db: -27.0}
 receiver:
+  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (general figure, unconfirmed; Mellen 1952)
   adc: false
+  ambient_noise: {model: wenz}        # sonar-lhd7: wind and shipping the environment's; it names none, so the stated defaults 5 m/s and 0.5 (environment.py, ours)
 truth:
   shadow_boundary_m: 183.0       # last range with a direct path at the sonar's depth (Bellhop and ours, 1 m spacing)
 seed: 4417

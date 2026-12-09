@@ -266,6 +266,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
             bathy = f"tilted plane {prop['bottom_slope']}"
         if prop.get("walls"):
             bathy += f" + {len(prop['walls'])} wall(s)"
+        if cfg.get("bathymetry") is not None:
+            bathy += " in paths; relief under reverberation/scene"          # a top-level `bathymetry` the tier's paths do not see
     else:
         b = {"sediment": ocean["sediment"]} if ocean.get("sediment") else (
             {"speed": ocean.get("bottom_speed"), "density": ocean.get("bottom_density")} if ocean.get("bottom_speed") is not None
@@ -277,6 +279,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
             bottom += ", layered (.brc)"
         if tier == "eigenray3d" and prop.get("bathymetry") is not None:
             bathy = "3-D grid"
+        elif tier == "eigenray" and prop.get("bathymetry") is not None:
+            bathy = "3-D relief, N x 2-D (one profile per bearing)"        # a top-level `bathymetry` (sonar-umqd twins)
         elif ocean.get("bathymetry") is not None:
             bathy = "range profile (same on every bearing)"
         elif ocean.get("depth") is not None:
@@ -308,6 +312,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     amb = rx.get("ambient_noise")
     if isinstance(amb, dict) and amb:
         noise.append(str(amb.get("model", "wenz")) + (" by component" if amb.get("components") else ""))
+    if rx.get("self_noise"):
+        noise.append("receiver self-noise")
     noise_txt = ", ".join(noise) or "none"
 
     # targets
@@ -346,7 +352,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     # engines and backends
     wf_type = ((s.get("transmit") or {}).get("waveform") or {}).get("type")
-    own_paths = tier == "eigenray" and prop.get("paths", "own") == "own"
+    own_paths = ((tier == "eigenray" and prop.get("paths", "own") == "own")
+                 or (tier == "eigenray3d" and prop.get("paths") == "own3d"))       # sonar-0r95: our own 3-D tracer, opt-in
     if tier in ("eigenray", "eigenray3d") and not own_paths:
         engines = "paths: external program; pairing + reverb: NumPy or C++"
     else:
@@ -370,7 +377,7 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
 
     views = {k: (ROOT / p.format(n=name)).exists() for k, p in VIEWS}
     warned = sorted({str(w.message)[:160] for w in caught})
-    paths_by = "ours (paths: own)" if own_paths else PROGRAM[tier]
+    paths_by = (("ours (paths: own3d)" if tier == "eigenray3d" else "ours (paths: own)") if own_paths else PROGRAM[tier])
     return {
         "name": name, "sonar": cfg["sonar"], "family": FAMILY.get(mode, mode), "sonar_type": sonar_type(s),
         "tier": tier, "tier_default": "fidelity" not in raw, "paths_by": paths_by, "ssp": ssp, "ssp_acts": ssp_acts,
@@ -418,7 +425,7 @@ EVIDENCE = {
     "E9": ("python/gpusonar/sim/refraction.py", r"walls and bottom_slope are not carried over to curved paths", "present"),
     "E10": ("python/gpusonar/environment.py", r'site.take\(prop, "wind_speed", wind, "propagation.wind_speed"', "present"),
     "E11": ("python/gpusonar/sim/bellhop.py", r"loss = acoustics.surface_coherent_reflection", "present"),
-    "E12": ("python/gpusonar/sim/bellhop3d.py", r"surface_coherent_reflection\(np.arccos\(cos_s\), self.wind_speed", "present"),
+    "E12": ("python/gpusonar/sim/bellhop3d.py", r"surface_coherent_reflection\(grazing, self.wind_speed", "present"),
     "E13": ("python/gpusonar/sim/propagation.py", r"self.wind_speed = 0.0 if wind_speed is None else float\(wind_speed\)", "present"),
     "E14": ("python/gpusonar/sim/refraction.py", r"wind", "absent"),
     "E15": ("python/gpusonar/sim/simulator.py", r"bubble_model", "absent"),
@@ -451,7 +458,7 @@ EVIDENCE = {
     "E43": ("python/gpusonar/environment.py", r'if model in SURFACE_REVERB_MODELS:', "present"),
     "E44": ("python/gpusonar/sim/timespread.py", r"time_spread.bottom with fidelity eigenray3d over relief", "present"),
     "E45": ("python/gpusonar/sim/bellhop.py", r"self.ocean_3d = RangeAzimuthOcean.from_config\(", "present"),
-    "E46": ("python/gpusonar/sim/propagation.py", r'raise ValueError\(f"propagation.\{key\}: unknown key for fidelity eigenray3d"', "present"),
+    "E46": ("python/gpusonar/sim/own_rays3d.py", r'raise ValueError\(f"propagation.\{key\}: unknown key for fidelity eigenray3d"', "present"),   # moved there by sonar-0r95
     "E47": ("python/gpusonar/recon/fls.py", r"image_depth", "present"),
     "E48": ("python/gpusonar/sim/refraction.py", r"apparent_sensor", "present"),
     "E49": ("python/gpusonar/sim/propagation.py", r"elastic_shear", "present"),
@@ -466,6 +473,7 @@ EVIDENCE = {
     "E68": ("python/gpusonar/sim/perpath.py", r"def pair_amplitudes\(", "present"),
     "E70": ("python/gpusonar/environment.py", r"def _spread_surface\(cfg: dict, wind, site\) -> None:", "present"),
     "E69": ("python/gpusonar/sim/perpath.py", r"def leg_visible\(", "present"),
+    "E71": ("python/gpusonar/sim/simulator.py", r'get\("per_path_refracted", True\)', "present"),
     "E67": ("python/gpusonar/environment.py", r'prop\["wind_speed"\] = float\(wind\)', "present"),
     "E59": ("python/gpusonar/environment.py", r'surf\["bubble_loss_db"\] = \{"model": str\(env\["bubble_model"\]\)\}', "present"),
     "E60": ("python/gpusonar/environment.py", r"bubble law \(\{env\['bubble_model'\]!r\}\) is NOT simulated", "present"),
@@ -544,13 +552,13 @@ CAPABILITIES = [
      "Python only; NDBC & Open-Meteo run live in D-348"),
     ("targets", "mesh targets (Kirchhoff PO, SBR, material)",
      {"free_field": "yes", "image_source": "yes per first-order leg pair E68; higher orders: straight-line aspect",
-      "sediment": "yes, the refracted leg's aspect E68", "refracted": "approx: curved-path aspect at centroid E48",
+      "sediment": "yes, the refracted leg's aspect E68", "refracted": "yes per first-order leg pair along each Snell-refracted arrival E68, default since sonar-rwcl E71; per_path_refracted: false: curved-path aspect at centroid E48",
       "eigenray": "yes per first-order leg pair E68 (classes by bounce counts)", "eigenray3d": "as eigenray E68"},
      "since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, E20) a rigid "
      "target is evaluated per pair of first-order legs; C++20 OpenMP 196.6x default since D-367 (NumPy reference kept, E23)"),
     ("targets", "mesh / occluder shadows",
      {"free_field": "yes, straight line E21", "image_source": "yes, each leg's unfolded path E69; tilted planes: straight line",
-      "sediment": "approx: straight line", "refracted": "yes, earliest curved path E22",
+      "sediment": "approx: straight line", "refracted": "yes, each ray's own curved polyline E69, default since sonar-rwcl E71; per_path_refracted: false: earliest curved path E22",
       "eigenray": "approx: each leg unfolded straight between z = 0 and the depth E69",
       "eigenray3d": "as eigenray over a level bed E69; relief: straight line"},
      "since sonar-kvjc (synthesis.per_path_shadows, default on; false: the straight line for every path, E21)"),
@@ -614,13 +622,15 @@ FINDINGS = [
      "Kirchhoff/SBR amplitudes are computed from the straight (refracted: earliest curved) geometry and reused on surface/bottom/Bellhop paths that arrive from other directions",
      "evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order",
      "done (sonar-kvjc): per pair of first-order legs (E68), default on, opt-out synthesis.per_path_targets: false; refracted: "
-     "the refracted-tier package's"),
+     "per pair along each leg's Snell-refracted arrival, default since sonar-rwcl (E71; synthesis.per_path_refracted: false "
+     "for the earliest curved path); with exact_ray_doppler, target pose ticks and the cross-ping ghosts too since "
+     "sonar-rwcl"),
     ("Shadows are tested on the straight line only (all tiers but refracted)",
      ["E21", "E22"],
      "a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none",
      "test occlusion along each path's legs (image points / Bellhop launch angles)",
      "done (sonar-kvjc): each leg's unfolded path (E69), default on, opt-out synthesis.per_path_shadows: false; sediment and "
-     "tilted planes keep the straight line"),
+     "tilted planes keep the straight line; refracted: each ray's own curved polyline, default since sonar-rwcl (E71)"),
     ("Bellhop3D silently ignores altimetry",
      ["E18", "E17"],
      "propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field",

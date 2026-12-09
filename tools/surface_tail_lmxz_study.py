@@ -536,7 +536,7 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
     }
 
     # 4. Bellhop scenes: flank_patrol, flank_far_mover, and flank_12km_3row
-    if find_bellhop() is not None:
+    if not any(gallery.asks_bellhop(load_scenario_config(n)) for n in ("flank_patrol", "flank_far_mover", "flank_12km_3row")) or find_bellhop() is not None:   # own paths (sonar-h8wx)
         for name in ("flank_patrol", "flank_far_mover"):
             cfg_b = load_scenario_config(name)
             gallery.QUICK[name](cfg_b)
