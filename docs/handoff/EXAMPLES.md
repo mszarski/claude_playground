@@ -946,6 +946,22 @@ and the 35 `eigenray` pages say "Bellhop ray file" although the scenes run the o
 in the code (the refracted tier's own curved paths, the own tracer's rays labelled as such) and wait for the pages
 to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
 
+## 16. Horizontal refraction with our own 3-D tracer (sonar-0r95)
+
+```bash
+PYTHONPATH=python python3 examples/own_rays_3d_wedge.py   # writes docs/figures/own_rays_3d/seamount_horizontal_refraction.png
+```
+
+Over the seamount of `flank_seamount_3d` (ILLUSTRATIVE relief), from a source 50 m deep at 8 kHz: a plan view of rays
+traced in full 3-D by `python/gpusonar/sim/own_rays3d.py` (those that reflect off the flanks leave their vertical plane),
+and the one-way incoherent level at 50 m, full 3-D minus N × 2-D, on a bearing × range grid, both from one provider
+(`OwnRays3DProvider.transmission_loss(..., mode="3d" / "nx2d")`). No external program. Measured here (2026-12-09, C++
+engine, 2 threads on a loaded 4-core machine): 14 s; the difference spans −11.4 to +6.8 dB over 261 cells (blank
+cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flank_seamount_3d` with
+`propagation.paths: own3d`. Physics, validation and the comparison with Bellhop3D: `docs/tasks/OWN_RAYS_3D.md`.
+
+![Horizontal refraction over a seamount](../figures/own_rays_3d/seamount_horizontal_refraction.png)
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -968,6 +984,7 @@ to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
 | 13 Own depth by reach | yes | no | no (the shelf); yes for the profile sites | no | no | not timed alone (a shared machine) |
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
+| 16 Own 3-D tracer, horizontal refraction | yes | no | no (own3d; Bellhop3D only for the comparison tool) | no | no | 14 s (C++ engine) |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are
