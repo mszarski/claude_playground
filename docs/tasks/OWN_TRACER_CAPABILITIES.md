@@ -9,10 +9,10 @@ is run only as a separate program on the same input, as a black box (`bellhop.ru
 3-D (horizontal refraction) is out of scope (the owner, 2026-12-05); the 3-D tracer is agent `rays3d`'s
 (`own_rays3d.py`), which imports the shared helpers listed at the end.
 
-Count (this wave, the rows of the matrix below, after the second batch): 52 rows; **built 43** (24 before this
-package, 19 new), **different mechanism 6**, **refused loudly 1** (the analytic profile 'A': it cannot be expressed as
+Count (this wave, the rows of the matrix below, after the second batch): 51 rows; **built 39** (24 before this
+package, 15 new), **different mechanism 8**, **refused loudly 1** (the analytic profile 'A': it cannot be expressed as
 data), **not built 2** (beam shift; the precalculated internal coefficient 'P', which the documentation gives to
-KRAKENC and SCOOTER, not Bellhop), **out of scope** 3-D. Every new option is opt-in; the default arrivals and the
+KRAKENC and SCOOTER, not Bellhop), **out of scope 1** (3-D). Every new option is opt-in; the default arrivals and the
 default `.env` bytes are unchanged (checked by hash against the base commit's writer). Status words for sources:
 confirmed (read in the source), via secondary, ours, unconfirmed (docs/REFERENCES.md).
 
@@ -66,6 +66,7 @@ same input.
 | 'B' geometric Gaussian beams, Cartesian | **yes (new)**: `own_construction: gaussian` | `_gauss_arrivals` | image sum; hat beams; Bellhop 'CB' / 'IB'; PyRAM in a shadow zone | +0.19 dB median off the exact waveguide (Bellhop 'CB' +0.22 dB); against Bellhop 'CB' -0.02 dB median, p90 0.22 dB (19 x 193 nodes); shadow zone below |
 | 'b' geometric Gaussian, ray-centred | different mechanism (vertical widths) | | | |
 | Paraxial (Cerveny) Gaussian beams ('R' / 'C' beam letters, the 'MS' beam-type line of the manual's Dickins example) | **yes (new)**: `own_construction: cerveny` | `_cerveny_arrivals`; `trace(plane_wave=True)` (both engines) | image sum; Lloyd mirror; Bellhop 'CR' | Porter and Bucker (1987) Eqs. 2, 5, 7, 9, 10, 14, 18-19 (confirmed); space-filling eps, initially flat; waveguide range-averaged within 0.30 dB (601 rays); Lloyd node p90 0.013 dB; Bellhop 'CR' -0.52 dB median |
+| Beam shift (named only by the print file, "No beam shift in effect") | not built | | | no formula in the documentation or the two papers read |
 | Pair construction (no Bellhop option) | ours, kept for comparison: `own_construction: pair` | `arrivals(construction="pair")` | | |
 
 ### Source (OPTION(3:4))
