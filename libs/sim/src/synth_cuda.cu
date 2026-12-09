@@ -2,6 +2,8 @@
 // Stage A prepares active (channel, path) descriptors and deterministically compacts culled pairs;
 // Stage B tiles (sample_tile, channel) in shared memory and flushes coalesced stores with zero atomics.
 #include <algorithm>
+#include <cstdlib>
+#include <string>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -145,6 +147,160 @@ __global__ void synth_accumulate_tiles_kernel(SynthParams params,
   }
 }
 
+// --- sonar-7n1z (the owner, 2026-12-09: "make GPU as fast as possible ... by default. no need for bit for bit") ---
+// The default Stage B. The ordered kernel above walks a channel's pairs one at a time inside a (tile, channel) block,
+// with ~10 of its 64 threads busy on a 150-sample SAS pair and a barrier after every pair. Here:
+//  * up to P pairs of a block run at once: each thread takes a (pair, recurrence block) item, writing that pair's
+//    samples into the pair's own scratch row; the rows are then added into the tile sample by sample in path order.
+//    Each sample receives the same float terms in the same order as in the ordered kernel, so with one segment the
+//    result is the ordered kernel's to the bit (except where a running sum is -0.0 and a term is exactly +0.0: the
+//    ordered kernel then gives +0.0, this one -0.0);
+//  * only pairs that overlap the tile are loaded (a block scan over the active list picks the next P in path order);
+//  * a channel's active list is cut into `n_seg` path-order segments, one block each, when (tiles x channels) blocks
+//    would not fill the device; each segment's block sums into its own zeroed partial tile and a second kernel adds
+//    the partials to the record in segment order. That changes the grouping of the float sums (not their terms), so
+//    the record moves in its last bits against the ordered kernel; it is still deterministic run to run (no atomics,
+//    no dependence on thread timing).
+constexpr int kParThreads = 128;
+
+template <int P>
+__global__ void synth_accumulate_tiles_parallel_kernel(SynthParams params, const PreparedSynthPair* prepared,
+                                                       const std::int32_t* active_idx,
+                                                       const std::int32_t* active_count, std::int64_t batch_paths,
+                                                       std::int64_t chan_offset, std::int64_t batch_chans,
+                                                       std::int64_t block, double u_flat_lo, double u_flat_hi,
+                                                       std::int64_t seg_len, float* out, float* partial) {
+  const auto tile_idx = static_cast<std::int64_t>(blockIdx.x);
+  const auto ic_local = static_cast<std::int64_t>(blockIdx.y);
+  const auto seg = static_cast<std::int64_t>(blockIdx.z);
+  const int tid = static_cast<int>(threadIdx.x);
+  const std::int64_t stride = params.complex_baseband ? 2 : 1;
+  const std::int64_t tile_n0 = tile_idx * kSynthTileSamples;
+  if (tile_n0 >= params.n_samples) return;
+  const std::int64_t tile_n1 =
+      tile_n0 + kSynthTileSamples - 1 < params.n_samples - 1 ? tile_n0 + kSynthTileSamples - 1 : params.n_samples - 1;
+  const std::int64_t tile_floats = (tile_n1 - tile_n0 + 1) * stride;
+  const std::int64_t row = kSynthTileSamples * stride;          // one scratch row a pair
+  float* dst = partial != nullptr
+                   ? partial + ((seg * batch_chans + ic_local) * params.n_samples + tile_n0) * stride
+                   : out + ((chan_offset + ic_local) * params.n_samples + tile_n0) * stride;
+
+  extern __shared__ float s_dyn[];
+  float* s_tile = s_dyn;                                         // [2 * kSynthTileSamples]
+  float* s_rows = s_dyn + 2 * kSynthTileSamples;                 // [P * row]
+  __shared__ PreparedSynthPair s_pairs[P];
+  __shared__ int s_scan[kParThreads];
+  __shared__ std::int32_t s_sel[P];
+  __shared__ std::int64_t s_nb[P + 1];
+  __shared__ std::int64_t s_kf[P];
+  __shared__ int s_nsel;
+  __shared__ std::int64_t s_next;
+
+  for (std::int64_t i = tid; i < tile_floats; i += kParThreads) s_tile[i] = partial != nullptr ? 0.0F : dst[i];
+  const std::int64_t cnt = active_count[ic_local];
+  std::int64_t a0 = 0, a1 = cnt;
+  if (partial != nullptr) {
+    a0 = seg * seg_len;
+    a1 = a0 + seg_len < cnt ? a0 + seg_len : cnt;
+  }
+  constexpr int kWords = static_cast<int>(sizeof(PreparedSynthPair) / sizeof(double));
+  const PreparedSynthPair* chan_pairs = prepared + ic_local * batch_paths;
+  const std::int32_t* chan_idx = active_idx + ic_local * batch_paths;
+  __syncthreads();
+
+  for (std::int64_t cursor = a0; cursor < a1;) {
+    // The next P active pairs (path order) that overlap this tile.
+    const std::int64_t idx = cursor + tid;
+    int flag = 0;
+    std::int32_t ip = 0;
+    if (idx < a1) {
+      ip = chan_idx[idx];
+      const PreparedSynthPair& q = chan_pairs[ip];
+      flag = (q.n_last < tile_n0 || q.n_first > tile_n1) ? 0 : 1;
+    }
+    s_scan[tid] = flag;
+    __syncthreads();
+    for (int offset = 1; offset < kParThreads; offset <<= 1) {
+      const int add = tid >= offset ? s_scan[tid - offset] : 0;
+      __syncthreads();
+      s_scan[tid] += add;
+      __syncthreads();
+    }
+    const int total = s_scan[kParThreads - 1];
+    if (flag != 0 && s_scan[tid] <= P) s_sel[s_scan[tid] - 1] = ip;
+    if (total >= P) {
+      if (flag != 0 && s_scan[tid] == P) s_next = idx + 1;
+    } else if (tid == 0) {
+      s_next = cursor + kParThreads;
+    }
+    if (tid == 0) s_nsel = total < P ? total : P;
+    __syncthreads();
+    const int nsel = s_nsel;
+    if (nsel > 0) {
+      auto* words = reinterpret_cast<double*>(s_pairs);
+      for (int w = tid; w < nsel * kWords; w += kParThreads) {
+        words[w] = reinterpret_cast<const double*>(&chan_pairs[s_sel[w / kWords]])[w % kWords];
+      }
+      for (std::int64_t i = tid; i < static_cast<std::int64_t>(nsel) * row; i += kParThreads) s_rows[i] = 0.0F;
+      __syncthreads();
+      if (tid == 0) {
+        s_nb[0] = 0;
+        for (int j = 0; j < nsel; ++j) {
+          const PreparedSynthPair& q = s_pairs[j];
+          const std::int64_t ov_first = q.n_first > tile_n0 ? q.n_first : tile_n0;
+          const std::int64_t ov_last = q.n_last < tile_n1 ? q.n_last : tile_n1;
+          s_kf[j] = (ov_first - q.n_first) / block;
+          s_nb[j + 1] = s_nb[j] + ((ov_last - q.n_first) / block - s_kf[j] + 1);
+        }
+      }
+      __syncthreads();
+      const std::int64_t items = s_nb[nsel];
+      for (std::int64_t item = tid; item < items; item += kParThreads) {
+        int j = 0;
+        while (item >= s_nb[j + 1]) ++j;
+        accumulate_synth_tile_pair_block(params, s_pairs[j], tile_n0, tile_n1, item - s_nb[j], s_kf[j], block,
+                                         u_flat_lo, u_flat_hi, s_rows + j * row);
+      }
+      __syncthreads();
+      for (std::int64_t i = tid; i < tile_floats; i += kParThreads) {
+        float v = s_tile[i];
+        for (int j = 0; j < nsel; ++j) {
+          const float c = s_rows[j * row + i];
+          if (__float_as_uint(c) != 0U) v += c;
+        }
+        s_tile[i] = v;
+      }
+    }
+    __syncthreads();
+    cursor = s_next < a1 ? s_next : a1;
+    __syncthreads();
+  }
+  for (std::int64_t i = tid; i < tile_floats; i += kParThreads) dst[i] = s_tile[i];
+}
+
+/// out[channel, :] += partial[0][channel, :] + partial[1][channel, :] + ... (segment order, deterministic).
+__global__ void synth_add_partials_kernel(const float* partial, std::int64_t n_seg, std::int64_t per_seg,
+                                          std::int64_t out_offset, float* out) {
+  const std::int64_t i = static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (i >= per_seg) return;
+  float v = out[out_offset + i];
+  for (std::int64_t s = 0; s < n_seg; ++s) v += partial[s * per_seg + i];
+  out[out_offset + i] = v;
+}
+
+constexpr int kParPairs = 16;
+
+std::size_t parallel_smem_bytes(int pairs, bool baseband) {
+  return (2U * kSynthTileSamples + static_cast<std::size_t>(pairs) * kSynthTileSamples * (baseband ? 2U : 1U)) *
+         sizeof(float);
+}
+
+/// "ordered" (the earlier one-pair-at-a-time kernel, kept for checking) or "parallel" (the default).
+bool ordered_kernel_asked() {
+  const char* v = std::getenv("GPUSONAR_SYNTH_CUDA_KERNEL");
+  return v != nullptr && std::string(v) == "ordered";
+}
+
 }  // namespace
 
 void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>& rx,
@@ -192,7 +348,31 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
 
   const std::int64_t n_tiles = (device_params.n_samples + kSynthTileSamples - 1) / kSynthTileSamples;
   const std::int64_t max_chan_slab = std::min(n_channels, kMaxChannelSlab);
-  std::int64_t chunk_paths = kSynthMaxPairsPerBatch / max_chan_slab;
+  const bool ordered = ordered_kernel_asked();
+  // Pairs a batch: from the device's free memory (a third of it for the prepared pairs and their flags), not fewer
+  // than the fixed 262,144 of before (sonar-7n1z; batch size does not change the result: pairs stay in path order).
+  std::int64_t pairs_budget = kSynthMaxPairsPerBatch;
+  if (!ordered) {
+    std::size_t free_b = 0, total_b = 0;
+    if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess) {
+      const std::size_t per_pair = sizeof(PreparedSynthPair) + sizeof(std::uint8_t) + sizeof(std::int32_t);
+      const auto fit = static_cast<std::int64_t>(free_b / 3 / per_pair);
+      pairs_budget = std::max(pairs_budget, std::min<std::int64_t>(fit, std::int64_t{1} << 26));
+    }
+    cudaGetLastError();
+  }
+  int n_sm = 1;
+  cuda_check(cudaDeviceGetAttribute(&n_sm, cudaDevAttrMultiProcessorCount, 0), "device attribute");
+  const bool baseband = device_params.complex_baseband;
+  int par_pairs = kParPairs;
+  const std::size_t smem = parallel_smem_bytes(kParPairs, baseband);
+  if (!ordered && smem > 48U * 1024U &&
+      cudaFuncSetAttribute(synth_accumulate_tiles_parallel_kernel<kParPairs>,
+                           cudaFuncAttributeMaxDynamicSharedMemorySize, static_cast<int>(smem)) != cudaSuccess) {
+    cudaGetLastError();
+    par_pairs = kParPairs / 2;                     // a device without the larger shared memory: 8 pairs at once
+  }
+  std::int64_t chunk_paths = pairs_budget / max_chan_slab;
   if (chunk_paths < 1) chunk_paths = 1;
   if (chunk_paths > n_paths) chunk_paths = n_paths;
 
@@ -201,6 +381,7 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
   DeviceBuffer<std::uint8_t> d_active_flag(max_slab_pairs);
   DeviceBuffer<std::int32_t> d_active_idx(max_slab_pairs);
   DeviceBuffer<std::int32_t> d_active_count(static_cast<std::size_t>(max_chan_slab));
+  DeviceBuffer<float> d_partial;
 
   for (std::int64_t chan_off = 0; chan_off < n_channels; chan_off += max_chan_slab) {
     const std::int64_t batch_chans = std::min(max_chan_slab, n_channels - chan_off);
@@ -218,11 +399,58 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
           d_active_flag.data(), batch_paths, d_active_idx.data(), d_active_count.data());
       cuda_check(cudaGetLastError(), "synth_compact_pairs_kernel launch");
 
-      const dim3 tile_grid(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), 1U);
-      synth_accumulate_tiles_kernel<<<tile_grid, kSynthTileThreads>>>(
-          device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(),
-          batch_paths, chan_off, block, u_flat_lo, u_flat_hi, d_out.data());
-      cuda_check(cudaGetLastError(), "synth_accumulate_tiles_kernel launch");
+      if (ordered) {
+        const dim3 tile_grid(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), 1U);
+        synth_accumulate_tiles_kernel<<<tile_grid, kSynthTileThreads>>>(
+            device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(),
+            batch_paths, chan_off, block, u_flat_lo, u_flat_hi, d_out.data());
+        cuda_check(cudaGetLastError(), "synth_accumulate_tiles_kernel launch");
+        continue;
+      }
+      // Segments: enough blocks to fill the device (8 a multiprocessor), a segment no shorter than 128 active pairs,
+      // the partial tiles within 512 MB.
+      std::vector<std::int32_t> counts(static_cast<std::size_t>(batch_chans));
+      cuda_check(cudaMemcpy(counts.data(), d_active_count.data(), counts.size() * sizeof(std::int32_t),
+                            cudaMemcpyDeviceToHost), "active counts");
+      const std::int64_t max_cnt = *std::max_element(counts.begin(), counts.end());
+      if (max_cnt == 0) continue;
+      const std::int64_t base_blocks = n_tiles * batch_chans;
+      const std::int64_t per_seg = batch_chans * device_params.n_samples * static_cast<std::int64_t>(stride);
+      std::int64_t n_seg = 1;
+      if (base_blocks < 8 * static_cast<std::int64_t>(n_sm)) {
+        n_seg = (8 * static_cast<std::int64_t>(n_sm) + base_blocks - 1) / base_blocks;
+        n_seg = std::min(n_seg, (max_cnt + 127) / 128);
+        n_seg = std::min<std::int64_t>(n_seg, 64);
+        n_seg = std::min<std::int64_t>(n_seg, std::max<std::int64_t>(1, (std::int64_t{512} << 20) / (4 * per_seg)));
+        n_seg = std::max<std::int64_t>(n_seg, 1);
+      }
+      const std::int64_t seg_len = (max_cnt + n_seg - 1) / n_seg;
+      float* partial = nullptr;
+      if (n_seg > 1) {
+        if (d_partial.size() < static_cast<std::size_t>(n_seg * per_seg)) {
+          d_partial = DeviceBuffer<float>(static_cast<std::size_t>(n_seg * per_seg));
+        }
+        partial = d_partial.data();
+      }
+      const dim3 grid(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), static_cast<unsigned>(n_seg));
+      if (par_pairs == kParPairs) {
+        synth_accumulate_tiles_parallel_kernel<kParPairs><<<grid, kParThreads, parallel_smem_bytes(kParPairs, baseband)>>>(
+            device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, chan_off,
+            batch_chans, block, u_flat_lo, u_flat_hi, seg_len, d_out.data(), partial);
+      } else {
+        synth_accumulate_tiles_parallel_kernel<kParPairs / 2>
+            <<<grid, kParThreads, parallel_smem_bytes(kParPairs / 2, baseband)>>>(
+                device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, chan_off,
+                batch_chans, block, u_flat_lo, u_flat_hi, seg_len, d_out.data(), partial);
+      }
+      cuda_check(cudaGetLastError(), "synth_accumulate_tiles_parallel_kernel launch");
+      if (n_seg > 1) {
+        const auto grid_add = static_cast<unsigned>((per_seg + 255) / 256);
+        synth_add_partials_kernel<<<grid_add, 256>>>(partial, n_seg, per_seg,
+                                                     chan_off * device_params.n_samples * static_cast<std::int64_t>(stride),
+                                                     d_out.data());
+        cuda_check(cudaGetLastError(), "synth_add_partials_kernel launch");
+      }
     }
   }
 

@@ -19,6 +19,8 @@ waits, so no two stages overlap and a stage's seconds include that work.
 tools/doppler_tone_eval.py --set). `--json FILE` writes the timings, the per-ping record digests and the run's
 settings. `--digest` prints a SHA-256 of each record's samples (to compare two trees' records bit for bit).
 `--check-off` simulates again with the timers off and says whether the records are bit for bit the same.
+`--leg-pings N` keeps a track scene's first leg, cut to N pings (SAS scenes: `--pings` does not cut a track).
+`--synth-kernel parallel|ordered` picks the CUDA echo kernel's Stage B (sonar-7n1z; GPUSONAR_SYNTH_CUDA_KERNEL).
 """
 from __future__ import annotations
 
@@ -89,11 +91,23 @@ def main(argv=None) -> int:
     ap.add_argument("--json", help="write timings, digests and settings to this file")
     ap.add_argument("--digest", action="store_true", help="print a SHA-256 of each record's samples")
     ap.add_argument("--check-off", action="store_true", help="simulate again with the timers off and compare the records")
+    ap.add_argument("--leg-pings", type=int, help="a scene with platform legs (SAS tracks): keep the first leg only, cut "
+                    "to this many pings (--pings does not cut a track)")
+    ap.add_argument("--synth-kernel", choices=["parallel", "ordered"],
+                    help="the CUDA echo kernel's Stage B (sonar-7n1z): parallel (the default) or ordered (the one-pair-"
+                    "at-a-time kernel of before, kept for checking); sets GPUSONAR_SYNTH_CUDA_KERNEL")
     args = ap.parse_args(argv)
+    if args.synth_kernel:
+        os.environ["GPUSONAR_SYNTH_CUDA_KERNEL"] = args.synth_kernel
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import stage_timer
     cfg = apply_sets(load_scenario_config(args.scene, expand=False), args.set)
     cfg["pings"] = dict(cfg.get("pings", {}), count=int(args.pings))
+    if args.leg_pings is not None:
+        legs = (cfg.get("platform") or {}).get("legs")
+        if not legs:
+            raise SystemExit(f"--leg-pings: {args.scene} has no platform legs")
+        cfg["platform"]["legs"] = [dict(legs[0], pings=int(args.leg_pings))]
     res, wall = simulate(cfg, args.sim_backend, args.engine, timed=True)
     timings = res.timings
     digests = [digest(r) for r in res.records]

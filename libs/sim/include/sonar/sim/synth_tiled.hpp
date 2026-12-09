@@ -3,6 +3,7 @@
 // Shared between the CUDA backend (synth_cuda.cu) and host parity tests (test_sim_synth.cpp).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -371,6 +372,125 @@ inline void synthesize_tiled_host_reference(const SynthParams& params,
         }
 
         for (std::int64_t i = 0; i < tile_floats; ++i) dst[i] = s_tile[i];
+      }
+    }
+  }
+}
+
+/// Host emulation of the CUDA default Stage B (synth_cuda.cu `synth_accumulate_tiles_parallel_kernel`, sonar-7n1z),
+/// step for step, for CPU tests of its logic: in each (tile, channel, segment), the next `pairs_at_once` active pairs
+/// that overlap the tile within a window of `window` candidates (path order) are evaluated into their own zeroed
+/// rows, then added into the tile sample by sample in path order; with `n_seg` > 1 each segment of `seg_len` active
+/// pairs sums into a zeroed partial tile and the partials are added to the record in segment order.
+inline void synthesize_tiled_parallel_host_reference(const SynthParams& params, const std::vector<SynthElement>& rx,
+                                                     const std::vector<SynthPath>& paths, float* out,
+                                                     std::int64_t max_pairs_per_batch, int pairs_at_once,
+                                                     std::int64_t n_seg, int window = 128) {
+  if (params.n_samples <= 0 || rx.empty() || paths.empty()) return;
+  SynthParams resolved = params;
+  if (resolved.hfm_reseed_interval == 0) resolved.hfm_reseed_interval = hfm_reseed_default(Backend::Cuda);
+  const auto n_channels = static_cast<std::int64_t>(rx.size());
+  const auto n_paths = static_cast<std::int64_t>(paths.size());
+  const std::int64_t stride = resolved.complex_baseband ? 2 : 1;
+  const std::int64_t block =
+      resolved.waveform.type == 4 ? static_cast<std::int64_t>(resolved.hfm_reseed_interval) : 16;
+  double u_flat_lo = 1.0, u_flat_hi = -1.0;
+  if (resolved.waveform.type != 2 && resolved.waveform.type != 3) {
+    if (resolved.waveform.window_alpha <= 0.0) {
+      u_flat_lo = 0.0;
+      u_flat_hi = resolved.waveform.duration;
+    } else if (resolved.waveform.window_alpha < 1.0) {
+      const double T = resolved.waveform.duration;
+      u_flat_lo = (0.5 * resolved.waveform.window_alpha * T) * (1.0 + 1e-11);
+      u_flat_hi = ((1.0 - 0.5 * resolved.waveform.window_alpha) * T) * (1.0 - 1e-11);
+    }
+  }
+  std::int64_t chunk_paths = max_pairs_per_batch / n_channels;
+  if (chunk_paths < 1) chunk_paths = 1;
+  if (chunk_paths > n_paths) chunk_paths = n_paths;
+  const std::int64_t n_tiles = (resolved.n_samples + kSynthTileSamples - 1) / kSynthTileSamples;
+  const std::int64_t row = kSynthTileSamples * stride;
+  const std::int64_t per_seg = n_channels * resolved.n_samples * stride;
+  std::vector<PreparedSynthPair> prepared(static_cast<std::size_t>(n_channels * chunk_paths));
+  std::vector<std::vector<std::int32_t>> active(static_cast<std::size_t>(n_channels));
+  std::vector<float> partial(n_seg > 1 ? static_cast<std::size_t>(n_seg * per_seg) : 0U);
+  std::vector<float> rows(static_cast<std::size_t>(pairs_at_once * row));
+  std::vector<float> s_tile(static_cast<std::size_t>(2 * kSynthTileSamples));
+  for (std::int64_t path_off = 0; path_off < n_paths; path_off += chunk_paths) {
+    const std::int64_t batch_paths = path_off + chunk_paths <= n_paths ? chunk_paths : (n_paths - path_off);
+    std::int64_t max_cnt = 0;
+    for (std::int64_t ic = 0; ic < n_channels; ++ic) {
+      auto& act = active[static_cast<std::size_t>(ic)];
+      act.clear();
+      for (std::int64_t ip = 0; ip < batch_paths; ++ip) {
+        auto& slot = prepared[static_cast<std::size_t>(ic * batch_paths + ip)];
+        if (prepare_synth_pair(resolved, rx[static_cast<std::size_t>(ic)],
+                               paths[static_cast<std::size_t>(path_off + ip)], slot)) {
+          act.push_back(static_cast<std::int32_t>(ip));
+        }
+      }
+      max_cnt = std::max<std::int64_t>(max_cnt, static_cast<std::int64_t>(act.size()));
+    }
+    if (max_cnt == 0) continue;
+    const std::int64_t seg_len = (max_cnt + n_seg - 1) / n_seg;
+    for (std::int64_t seg = 0; seg < n_seg; ++seg) {
+      for (std::int64_t ic = 0; ic < n_channels; ++ic) {
+        const auto& act = active[static_cast<std::size_t>(ic)];
+        const auto cnt = static_cast<std::int64_t>(act.size());
+        const std::int64_t a0 = n_seg > 1 ? seg * seg_len : 0;
+        const std::int64_t a1 = n_seg > 1 ? std::min(cnt, a0 + seg_len) : cnt;
+        for (std::int64_t tile_idx = 0; tile_idx < n_tiles; ++tile_idx) {
+          const std::int64_t tile_n0 = tile_idx * kSynthTileSamples;
+          const std::int64_t tile_n1 = std::min(tile_n0 + kSynthTileSamples - 1, resolved.n_samples - 1);
+          const std::int64_t tile_floats = (tile_n1 - tile_n0 + 1) * stride;
+          float* dst = n_seg > 1 ? partial.data() + (seg * n_channels + ic) * resolved.n_samples * stride + tile_n0 * stride
+                                 : out + (ic * resolved.n_samples + tile_n0) * stride;
+          for (std::int64_t i = 0; i < tile_floats; ++i) s_tile[static_cast<std::size_t>(i)] = n_seg > 1 ? 0.0F : dst[i];
+          for (std::int64_t cursor = a0; cursor < a1;) {
+            std::vector<std::int32_t> sel;
+            std::int64_t next = cursor + window;
+            for (std::int64_t idx = cursor; idx < std::min(cursor + window, a1); ++idx) {
+              const std::int32_t ip = act[static_cast<std::size_t>(idx)];
+              const auto& q = prepared[static_cast<std::size_t>(ic * batch_paths + ip)];
+              if (q.n_last < tile_n0 || q.n_first > tile_n1) continue;
+              sel.push_back(ip);
+              if (static_cast<int>(sel.size()) == pairs_at_once) {
+                next = idx + 1;
+                break;
+              }
+            }
+            const auto nsel = static_cast<int>(sel.size());
+            std::fill(rows.begin(), rows.begin() + nsel * row, 0.0F);
+            for (int j = 0; j < nsel; ++j) {
+              const auto& q = prepared[static_cast<std::size_t>(ic * batch_paths + sel[static_cast<std::size_t>(j)])];
+              const std::int64_t ov_first = q.n_first > tile_n0 ? q.n_first : tile_n0;
+              const std::int64_t ov_last = q.n_last < tile_n1 ? q.n_last : tile_n1;
+              const std::int64_t kf = (ov_first - q.n_first) / block;
+              const std::int64_t nb = (ov_last - q.n_first) / block - kf + 1;
+              for (std::int64_t b = 0; b < nb; ++b) {
+                accumulate_synth_tile_pair_block(resolved, q, tile_n0, tile_n1, b, kf, block, u_flat_lo, u_flat_hi,
+                                                 rows.data() + j * row);
+              }
+            }
+            for (std::int64_t i = 0; i < tile_floats; ++i) {
+              float v = s_tile[static_cast<std::size_t>(i)];
+              for (int j = 0; j < nsel; ++j) {
+                const float c = rows[static_cast<std::size_t>(j * row + i)];
+                if (c != 0.0F || std::signbit(c)) v += c;     // __float_as_uint(c) != 0 on the device
+              }
+              s_tile[static_cast<std::size_t>(i)] = v;
+            }
+            cursor = std::min(next, a1);
+          }
+          for (std::int64_t i = 0; i < tile_floats; ++i) dst[i] = s_tile[static_cast<std::size_t>(i)];
+        }
+      }
+    }
+    if (n_seg > 1) {
+      for (std::int64_t i = 0; i < per_seg; ++i) {
+        float v = out[i];
+        for (std::int64_t sg = 0; sg < n_seg; ++sg) v += partial[static_cast<std::size_t>(sg * per_seg + i)];
+        out[i] = v;
       }
     }
   }

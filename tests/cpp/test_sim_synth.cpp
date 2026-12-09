@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <complex>
 #include <iostream>
 #include <stdexcept>
@@ -466,8 +467,56 @@ TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
       EXPECT_GT(peak, 1e-5) << "type " << type << " baseband " << baseband;
       EXPECT_LT(worst, 1e-7 * peak) << "type " << type << " baseband " << baseband
                                     << " worst=" << worst << " peak=" << peak;
+
+      // sonar-7n1z: the CUDA default Stage B (pairs at once, path-order segments), emulated on the host with small
+      // windows so that its pair selection runs over many rounds. One segment: the ordered pipeline to the bit.
+      // Three segments (the float sums regrouped): within the same bound of the host kernel as the ordered pipeline.
+      for (const int at_once : {1, 3, 16}) {
+        std::vector<float> par1(n_out), par3(n_out);
+        for (std::size_t i = 0; i < n_out; ++i) par1[i] = par3[i] = 1.0e-5F * static_cast<float>(static_cast<int>(i % 13) - 6);
+        sim::synthesize_tiled_parallel_host_reference(p, rx, paths, par1.data(), 17, at_once, 1, 5);
+        EXPECT_EQ(par1, tiled) << "type " << type << " baseband " << baseband << " at_once " << at_once;
+        sim::synthesize_tiled_parallel_host_reference(p, rx, paths, par3.data(), 17, at_once, 3, 5);
+        double worst3 = 0.0;
+        for (std::size_t i = 0; i < n_out; ++i) {
+          worst3 = std::max(worst3, static_cast<double>(std::abs(ref[i] - par3[i])));
+        }
+        EXPECT_LT(worst3, 1e-7 * peak) << "type " << type << " baseband " << baseband << " at_once " << at_once;
+      }
     }
   }
+}
+
+TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
+  // sonar-7n1z: the default CUDA Stage B (pairs at once, path-order segments when the tiles x channels blocks do not
+  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_CUDA_KERNEL=ordered) and the host, on a dense
+  // short-record scene (12,000 scatterers x 8 channels, 4 tiles: segments are used). Deterministic run to run; within
+  // the host bound of CudaTiledPipelineIsDeterministicAndMatchesHost (1e-6 of the peak).
+  if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
+  sim::SynthParams p = hfm_params();
+  p.n_samples = 2000;
+  std::vector<sim::SynthElement> rx(8);
+  for (int i = 0; i < 8; ++i) rx[static_cast<std::size_t>(i)] = element(Vec3d{0.0, 0.15 * i, 10.0}, Vec3d{1.5, 0.0, 0.0});
+  std::vector<sim::SynthPath> paths(12000);
+  for (int ip = 0; ip < 12000; ++ip) {
+    auto& sp = paths[static_cast<std::size_t>(ip)];
+    sp.q = Vec3d{700.0 + 0.01 * ip, 11980.0 + 0.02 * (ip % 977), 4.0 + 0.001 * ip};
+    sp.p = sp.q;
+    sp.amp_re = static_cast<float>(0.5 * std::cos(0.37 * ip));
+    sp.amp_im = static_cast<float>(0.5 * std::sin(0.37 * ip));
+  }
+  const std::size_t n_out = rx.size() * static_cast<std::size_t>(p.n_samples) * 2U;
+  std::vector<float> host(n_out, 0.0F), ordered(n_out, 0.0F), fast_a(n_out, 0.0F), fast_b(n_out, 0.0F);
+  sim::synthesize(Backend::Host, p, rx, paths, host.data());
+  setenv("GPUSONAR_SYNTH_CUDA_KERNEL", "ordered", 1);
+  sim::synthesize(Backend::Cuda, p, rx, paths, ordered.data());
+  unsetenv("GPUSONAR_SYNTH_CUDA_KERNEL");
+  sim::synthesize(Backend::Cuda, p, rx, paths, fast_a.data());
+  sim::synthesize(Backend::Cuda, p, rx, paths, fast_b.data());
+  EXPECT_EQ(fast_a, fast_b);
+  EXPECT_GT(peak_of(host), 0.0);
+  EXPECT_LT(worst_diff(host, fast_a), 1e-6 * peak_of(host));
+  EXPECT_LT(worst_diff(ordered, fast_a), 1e-6 * peak_of(host));
 }
 
 TEST(Synth, CudaTiledPipelineIsDeterministicAndMatchesHost) {
