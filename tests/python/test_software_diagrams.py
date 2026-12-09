@@ -46,7 +46,7 @@ def test_backends_head_diagram_is_drawn_and_current(tmp_path):
     assert img.is_file() and img.stat().st_size > 20000
     software_md = (ROOT / "docs" / "handoff" / "SOFTWARE.md").read_text(encoding="utf-8")
     sec = software_md.split("### What has a CUDA build", 1)[1].split("### ", 1)[0]
-    assert "ten CUDA translation units" in sec
+    assert "twelve CUDA translation units" in sec
     assert "has no row in `tools/software_diagrams.py`" not in sec
     mpl_img = pytest.importorskip("matplotlib.image")
 
