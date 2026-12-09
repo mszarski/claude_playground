@@ -531,6 +531,12 @@ class SonarModel:
         for key in ("temperature", "salinity", "water_depth"):
             if env.get(key) is not None:
                 setattr(e, key, float(env[key]))
+        prof = env.get("profile")
+        if prof is not None and env.get("profile_known", True) is not False:
+            # sonar-iiql (the owner, 2026-12-08): the local profile a vehicle measures, depth below the surface (m), speed (m/s);
+            # the live chain maps echo time to range through it (chain.range_mapping). `profile_known: false`: none written.
+            e.profile_depth = [float(v) for v in prof["depth"]]
+            e.profile_speed = [float(v) for v in prof["speed"]]
         r.environment = e
 
         r.set_default_channel_tables()

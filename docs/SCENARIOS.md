@@ -1032,6 +1032,11 @@ the constant-speed control. Waters (ILLUSTRATIVE, ours; no measured cast): `conf
 1481.7 m/s, the gradient of `winter_200m_sand_profile`: a surface duct). `tools/flank_12km_study.py` runs them first,
 with the `flank_env_*` sites, and reports them worst first before the control. Pages are not drawn yet.
 
+`flank_12km_summer_profile_unmeasured` (sonar-iiql) is the summer scene with `profile_known: false`: the same samples, a
+record without the profile, so the chain maps echo time to range with the record's one speed and the ship lies about 200 m
+too far; `flank_12km_summer_profile` carries the profile and the chain maps through it by default
+(`docs/tasks/PROFILE_RANGE.md`).
+
 ### Wind twins (sonar-h8wx)
 
 The long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override
@@ -1285,6 +1290,7 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `flank_12km_gaussbeam` | New-physics twin (sonar-pygu) of `flank_12km`: geometric Gaussian beams in the own tracer (`own_construction: gaussian`); the target's level -0.16 dB, SNR -0.11 dB on a reduced run. Pages not drawn yet. | |
 | `flank_12km_txpattern` | New-physics twin (sonar-pygu) of `flank_12km`: an illustrative source pattern on the eigenrays (`own_source_pattern`); the target's level -1.22 dB, SNR -0.62 dB on a reduced run. Pages not drawn yet. | |
 | `flank_12km_2row` | The same with two stacked rows on the face (outer rows 1.5 m apart); the ship 4 m deep. Needs Bellhop. | [Geometry](scenarios/flank_12km_2row.png) · [3-D](figures/scenes/flank_12km_2row_3d.png) · [Page](figures/scenes/flank_12km_2row.png) · [WebGL](figures/scenes/flank_12km_2row.html) |
+| `flank_12km_summer_profile_unmeasured` | `flank_12km_summer_profile` with `profile_known: false`: the same samples, a record without the profile, so the chain maps echo time to range with the one speed (the bias case; sonar-iiql). Pages are not drawn yet. | |
 | `flank_12km_3row` | The same with three rows. Needs Bellhop. | [Geometry](scenarios/flank_12km_3row.png) · [3-D](figures/scenes/flank_12km_3row_3d.png) · [Page](figures/scenes/flank_12km_3row.png) · [WebGL](figures/scenes/flank_12km_3row.html) |
 | `flank_12km_doppler` | `flank_12km` with a 1 s Hann tone at 5 kHz, then the 4-6 kHz sweep (half the energy each; peak 1.0 dB higher; the ping 2 s: twice the duty the 1 s sweep was sized for, an owner question; since D-262 the baseline's own pulse is 2 s too). The ship's radial speed is small (−0.50 m/s): the Doppler path is not expected to help, and the scene is there to show it. Measured: tone with the bank 33.2 / 28.8 dB, sweep 21.2 / 21.3 dB (`flank_12km`'s 24.0 / 24.6). Not in the gallery. Needs Bellhop. | [Geometry](scenarios/flank_12km_doppler.png) · [3-D](figures/scenes/flank_12km_doppler_3d.png) · [Page](figures/scenes/flank_12km_doppler.png) · [WebGL](figures/scenes/flank_12km_doppler.html) |
 | `flank_12km_deep` | The trade study's noise-limited planning site `deep_no_bottom_return` (configs/builds/environments/illustrative.yaml) by name: no bottom, isovelocity, 5 m/s, no bubble law, with the planner's water (Ainslie-McColm at 12 C and 50 m). Image-source paths: direct and rough surface image only (no Bellhop). The three-row face (`flank_long_range_3row`) at 225 m, the own depth the depth plan recommends; `flank_12km_large_submerged`'s three hulls, a ship at +29 degrees (range rate -3.65 m/s) and a +25 dB point moving with the platform (range rate 0). Issue `sonar-rctz`; not in the gallery. Run through the chain only as `flank_12km_deep_sea_state_5` (next row), which states the bubble law. | [Geometry](scenarios/flank_12km_deep.png) · [3-D](figures/scenes/flank_12km_deep_3d.png) · [Page](figures/scenes/flank_12km_deep.png) · [WebGL](figures/scenes/flank_12km_deep.html) |

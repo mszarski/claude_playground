@@ -11,6 +11,9 @@ sonar_overrides:
     waveform: {type: lfm, source: null, duration: 1.0e+0}
 environment:
   base: coastal_12c_sand
+  # sonar-iiql: the vehicle measured no cast (the record carries no profile), as these D-353 tests were written for;
+  # tests that need the cast in the record put it there themselves (tests/python/test_range_map.py too).
+  profile_known: false
   water_depth_m: 200.0
   reference_depth_m: 60.0
   profile: {depth_m: [0.0, 100.0, 200.0], speed_m_s: [1490.0, 1490.0, 1490.0]}

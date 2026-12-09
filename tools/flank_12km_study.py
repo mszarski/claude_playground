@@ -141,7 +141,9 @@ def worst_first(cases: dict) -> list:
     rows = [{"case": label, "rows": int(r), "role": role(label), "pings_detected": res.get("pings_detected"), "pings": res.get("pings"),
              "median_snr_db": res.get("median_snr_db"), "track_confirmed_at_ping": res.get("track_confirmed_at_ping"), "error": res.get("error"),
              "pings_on_bearing": res.get("pings_on_bearing"), "median_on_bearing_snr_db": res.get("median_on_bearing_snr_db"),
-             "median_on_bearing_range_error_m": res.get("median_on_bearing_range_error_m")}
+             "median_on_bearing_range_error_m": res.get("median_on_bearing_range_error_m"),
+             "median_in_gate_range_error_m": res.get("median_in_gate_range_error_m"), "median_in_gate_snr_db": res.get("median_in_gate_snr_db"),
+             "range_mapping": res.get("range_mapping")}
             for label, by in cases.items() for r, res in by.items()]
     return sorted(rows, key=lambda x: (order.get(x["role"], 4), x["pings_detected"] if x["pings_detected"] is not None else -1,
                                        x["median_snr_db"] if x["median_snr_db"] is not None else -1e9, x["case"], x["rows"]))
@@ -211,11 +213,22 @@ def class_scenario(rows: int, what: str, range_m: float, own_depth: float, bellh
     return cfg
 
 
+def _recorded(cfg: dict) -> dict:
+    """sonar-iiql: with --range-mapping flat the records carry no profile either (`profile_known: false`), as every record
+    before sonar-iiql: so `imaging_profile: scene` takes no cast from them and the run is the one before, end to end."""
+    if RANGE_MAPPING == "flat" and cfg.get("environment") is not None:
+        env = cfg["environment"]
+        cfg["environment"] = dict(env, profile_known=False) if isinstance(env, dict) else {"base": env, "profile_known": False}
+    return cfg
+
+
 def chain_for(rows: int, depth: float) -> dict:
     chain = load_yaml(ROOT / "configs" / "deploy" / f"{DEPLOY[rows]}.yaml")["chain"]
     chain.pop("sync", None)                                                  # these pings are at baseband with ideal clocks
     if chain.get("elevation"):
         chain["elevation"] = dict(chain["elevation"], water_depth=depth)             # None: no bottom, no depth bound for two rows
+    chain["range_mapping"] = dict(chain.get("range_mapping") or {}, mode=RANGE_MAPPING,                # sonar-iiql: the file's section kept,
+                                  **({"water_depth_m": depth} if depth else {}))                     # the site's bed, not a guess
     return chain
 
 
@@ -228,6 +241,7 @@ def _span(d: dict) -> tuple:
     return lo, max(lo + ext, float(d["range_m"]))
 
 
+RANGE_MAPPING = "auto"     # --range-mapping (sonar-iiql): the chain's echo-time-to-range mapping; flat reproduces the runs before it
 BACKEND, SIM_BACKEND = "host", "host"      # --backend, --sim-backend (opt-in): the chain's and the simulator's; host as every committed run
 
 
@@ -241,7 +255,7 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     own to within 20 m: with many bounced arrivals merged into one detection its mean range lies behind the ship by a share of
     its extent. A track is the ship's within 30 m of the ship or of the ranges its detection covers on that ping."""
     t0 = time.time()
-    records = run_scenario(copy.deepcopy(cfg), backend=_sim_backend()).records
+    records = run_scenario(_recorded(copy.deepcopy(cfg)), backend=_sim_backend()).records
     t_sim = time.time() - t0
     ship = cfg["scene"][0]
     pos0 = np.asarray(ship["positions"] if "positions" in ship else [ship["origin"]], dtype=float)
@@ -273,7 +287,12 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
         # measured instead of counted as a miss. Not used for `detected`, which keeps its 20 m rule.
         beam = [d for d in rep["detections"] if d["snr_db"] is not None and brg.min() - 1.5 <= d["bearing_deg"] <= brg.max() + 1.5]
         ob = max(beam, key=lambda d: d["snr_db"]) if beam else None
-        row.update(on_bearing_snr_db=ob["snr_db"] if ob else None, on_bearing_range_error_m=(ob["range_m"] - float(rng.mean())) if ob else None)
+        row.update(on_bearing_snr_db=ob["snr_db"] if ob else None, on_bearing_range_error_m=(ob["range_m"] - float(rng.mean())) if ob else None,
+                   # sonar-iiql: how the chain turned that detection's time into range (absent: the record's one speed, no profile)
+                   on_bearing_range_mapping=(ob.get("range_mapping", "flat") if ob else None), on_bearing_range_flat_m=(ob.get("range_flat_m") if ob else None),
+                   on_bearing_first_range_error_m=((ob["first_range_m"] - float(rng.min())) if ob and ob.get("first_range_m") is not None else None),
+                   on_bearing_extent_m=(ob.get("extent_m") if ob else None), on_bearing_arrivals=(ob.get("arrivals") if ob else None),
+                   on_bearing_range_mapping_sigma_m=(ob.get("range_mapping_sigma_m") if ob else None))
         if best and rows > 1:
             row.update(elevation_deg=best.get("elevation_deg"), elevation_sigma_deg=best.get("elevation_sigma_deg"), ambiguous=best.get("elevation_ambiguous"),
                        candidates=len(best.get("elevation_alternatives_deg") or []) + (best.get("elevation_deg") is not None), depth_m=best.get("depth_m"),
@@ -290,6 +309,12 @@ def measure(cfg: dict, rows: int, engine: str = "cpp") -> dict:
     out["pings_on_bearing"] = len(ob)
     out["median_on_bearing_snr_db"] = float(np.median([r["on_bearing_snr_db"] for r in ob])) if ob else None
     out["median_on_bearing_range_error_m"] = float(np.median([r["on_bearing_range_error_m"] for r in ob])) if ob else None
+    # sonar-iiql: the in-gate detection (the strongest whose covered ranges reach the ship within 20 m) and the on-bearing
+    # strongest (any range) are different detections; both columns, so that they are not confused
+    gate = [r for r in out["per_ping"] if r["detected"]]
+    out["median_in_gate_range_error_m"] = float(np.median([r["range_error_m"] for r in gate])) if gate else None
+    out["median_in_gate_snr_db"] = float(np.median([r["snr_db"] for r in gate])) if gate else None
+    out["range_mapping"] = sorted({str(r.get("on_bearing_range_mapping")) for r in ob})        # sonar-iiql: per case, which mapping the chain used
     out["median_snr_db"] = float(np.median([r["snr_db"] for r in out["per_ping"] if r["detected"]])) if out["pings_detected"] else None
     out["track_confirmed_at_ping"] = confirmed_at
     out["track_on_ship"] = [{"kind": t["kind"], "speed_m_s": t["speed_m_s"], "vx": t["vx"], "depth_m": t.get("depth_m")} for t in on]
@@ -354,6 +379,9 @@ def main(argv=None):
     ap.add_argument("--classes", action="store_true", help="only the target-class cases (ship at depth, submerged mover, cylinder): written under class_cases, the rest of the file kept")
     ap.add_argument("--backend", choices=("host", "cuda", "auto"), default="host", help="the chain's backend (opt-in; default host, as every committed run)")
     ap.add_argument("--sim-backend", choices=("host", "cuda"), default="host", help="the simulator's backend (opt-in; default host)")
+    ap.add_argument("--range-mapping", choices=("auto", "flat"), default="auto", help="sonar-iiql: the chain's echo time to range: auto (default: "
+                    "through the record's sound-speed profile when it carries one) or flat (the records carry no profile and the chain maps with the "
+                    "record's one speed: the runs before sonar-iiql)")
     ap.add_argument("--range", type=float, help="opt-in (sonar-h8wx): every case with the ship moved to this range (m), window and grid with it; for where an undetected case is detected (use with --out)")
     ap.add_argument("--group", choices=GROUPS, default="all", help="which cases (sonar-h8wx): all (default; real sites first, then the illustrative profiles, the "
                     "flank_env_* sites, the control and the image-source references), or one group alone")
@@ -376,8 +404,9 @@ def main(argv=None):
                 if not over:
                     cfg.pop("environment_overrides")
             return cfg
-    global BACKEND, SIM_BACKEND
+    global BACKEND, SIM_BACKEND, RANGE_MAPPING
     BACKEND, SIM_BACKEND = args.backend, args.sim_backend
+    RANGE_MAPPING = args.range_mapping
     out_path = Path(args.out) if args.out else ROOT / "docs" / "design" / "flank_12km.json"
     if args.classes:
         return class_cases(args, out_path)
@@ -422,14 +451,16 @@ def main(argv=None):
             R["cases"].setdefault(label, {})[str(rows)] = res
             print(f"rows {rows}  {label:62s} " + (res.get("error") or f"detected on {res['pings_detected']}/{res['pings']} pings, SNR {res['median_snr_db']}, "
                   f"track at ping {res['track_confirmed_at_ping']}, on ship {[t['kind'] for t in res['track_on_ship']]}, kinds {res['track_kinds']}, "
-                  f"on its bearing {res.get('pings_on_bearing')}/{res['pings']} at SNR {res.get('median_on_bearing_snr_db')}, range error {res.get('median_on_bearing_range_error_m')} m") + f"  ({time.time() - t0:.0f} s)", flush=True)
+                  f"on its bearing {res.get('pings_on_bearing')}/{res['pings']} at SNR {res.get('median_on_bearing_snr_db')}, range error {res.get('median_on_bearing_range_error_m')} m (the on-bearing strongest); in gate: range error "
+                  f"{res.get('median_in_gate_range_error_m')} m at SNR {res.get('median_in_gate_snr_db')} (the in-gate strongest); range mapping {res.get('range_mapping')}") + f"  ({time.time() - t0:.0f} s)", flush=True)
             R["worst_first"] = worst_first(R["cases"])
             if not args.no_write:
                 out_path.write_text(json.dumps(R, indent=2, default=float) + "\n")
     print("\nworst first (real sites, then illustrative profiles, then shipped site scenes, then the constant-speed control, then image-source references):")
     for x in worst_first(R["cases"]):
         print(f"  {x['role']:28s} rows {x['rows']}  {x['case']:62s} " + (x["error"] or f"detected {x['pings_detected']}/{x['pings']}, median SNR {x['median_snr_db']}; on its bearing {x['pings_on_bearing']}, "
-                                                         f"SNR {x['median_on_bearing_snr_db']}, range error {x['median_on_bearing_range_error_m']} m"), flush=True)
+                                                         f"SNR {x['median_on_bearing_snr_db']}, range error {x['median_on_bearing_range_error_m']} m (on-bearing strongest); in gate "
+                                                         f"{x.get('median_in_gate_range_error_m')} m at SNR {x.get('median_in_gate_snr_db')}; mapping {x.get('range_mapping')}"), flush=True)
     # say which row counts an environment was not run with (a --merge run of some rows leaves the others out)
     missing = {}
     for label, by in R["cases"].items():
