@@ -8357,3 +8357,22 @@ put to the owner before); it was reported to the owner the same day.
 - **A latent fault found and fixed.** The time-spread wrapper assumed bounces alternate between surface and bed, so a path with two bed bounces and no surface bounce was given a surface bounce; wind then moved a path that never meets the surface by 0.22 dB once the range work changed the speed its Snell step used. Bounce labels now follow the path's own counts (`tests/python/test_timespread.py`, new test).
 - **Found by the full suite on the merged tree and fixed:** the C++ laws lacked the opt-in Mourad-Jackson 1989 term (such items keep the Python law); the alternate build lacked the baseline's `range_mapping` block.
 - **Scene pages.** All 177 redrawn on the GPU and committed.
+
+### D-407 Wave 10 batch merge: `refs2` (four reading notes), `tsrefs`, `convgpu`, `metal`, and `range` (2026-12-09)
+
+- **Worse / owed first.**
+  1. The 6-shard GPU suite (`tools/gpu_job.sh`) and the GPU redraw of the gallery and nine SAS scene pages affected by the convolution-seabed SAS default (`pkg/w10-convgpu`) have not yet been run on the merged tree.
+  2. `pkg/w10-metal` (passive, mesh PO/SBR and seabed-FFT Metal kernels) is host-emulated and syntax-checked (`test_metal_backend.py`, `test_metal_emulation.py`) but still never compiled on Apple Silicon; `sim_mesh_sbr_evaluate` with `roughness_rms_m > 0` (`pkg/w10-tsrefs`) explicitly refuses `Backend::Metal` and `metal_arithmetic` until ported; Metal also still lags `convgpu`'s later opt-in `static_scatterers: convolution` path (`docs/tasks/CPP_PARITY.md` 3.9).
+  3. `pkg/w10-range` moves 25 records (approved by the owner 2026-12-09; mapped ranges move 4 m or less, `docs/tasks/PROFILE_RANGE.md`).
+  4. `synthesis.static_scatterers: convolution` (`pkg/w10-convgpu`) remains opt-in (`default: points`) until its reframe difference is explained.
+- **Integration faults found and fixed in the merge.**
+  1. `simulate_ping` (`python/gpusonar/sim/simulator.py`) set `KERNEL_SPEED` and `_reseed._ping` `ContextVar`s without `try ... finally`, so any ping that raised an exception (such as a device refusal test) leaked `KERNEL_SPEED` into later calls in the same process (caught by `test_record_speed_at_array.py`). Wrapped in `try ... finally`.
+  2. `pkg/w10-range`'s `KERNEL_SPEED` `ContextVar` overrode `D-406`'s `propagation.kernel_speed: source` default on `eigenray` and `eigenray3d`. `make_provider` now marks `provider.kernel_sound_speed = False` for `source`, and `sim/bellhop.py::_kernel_speed` returns `c_src` when `False`, preserving `D-406` while keeping `RefractedProvider` and `kernel_speed: record` on the ping's array-depth speed.
+  3. `docs/tasks/SAS_IMAGE_QUALITY.md` sections renumbered cleanly without collision: `13.1` (`tsrefs` per-bounce roughness), `14` (`refs2` four reading notes), `15..15.5` (`convgpu` convolution seabed).
+- **Merged.**
+  - `pkg/w10-refs2` (`b59afbcb` only; cover-only Blondel note `90a3beab` dropped per `WAVE10_CONTINUE.md`): reading notes for Butler (2018), Chen et al. (2019), Olson et al. (2016) and Haghighat et al. (2016) (`confirmed` owner copies in `docs/references/`).
+  - `pkg/w10-tsrefs` (`95be4c1`): opt-in per-bounce SBR hull roughness (`roughness_bounces: first | all`) across NumPy, C++ and CUDA (`sonar-h5es`).
+  - `pkg/w10-convgpu` (`3f96c9f`): C++ and CUDA convolution seabed as the SAS default where supported, plus opt-in `synthesis.static_scatterers: convolution` (`sonar-lnnh`, `sonar-43ov`).
+  - `pkg/w10-metal` (`57e8412`): Metal kernels and host-emulation tests for passive tones/series, mesh PO/SBR and seabed FFTs, plus `docs/METAL.md` inventory and Mac builder checklist (`sonar-jc0k`).
+  - `pkg/w10-range` (`4b3a358`): with a profile, `record.environment.sound_speed` is the profile's speed at the array depth per ping (`sonar-iiql`, owner 2026-12-09).
+- **Local verification (CPU host, `w10-1b`).** Build `[117/117]` clean; C++ GoogleTest `273/273` passed (`268 passed, 5 CUDA-skipped, 0 failed`); targeted Python/Metal/tool/doc suites `611` + `334` passed, `0` failed after the `KERNEL_SPEED` fix.

@@ -257,9 +257,13 @@ def _kernel_speed(provider, c_src: float) -> float:
     found 2026-12-09 by matched-filtering a simulated ping against the provider's own first eigenray). `make_provider`
     sets `kernel_sound_speed` to the record's speed; a provider built without it (tools, tests) keeps the source's speed,
     as before."""
+    stored = getattr(provider, "__dict__", {}).get("kernel_sound_speed")
+    if stored is False:
+        # D-406 (propagation.kernel_speed: source): keep c_src even inside simulate_ping until sonar-gb8x lands.
+        return c_src
     k = KERNEL_SPEED.get()                                # this ping's record speed (sim/simulator.py simulate_ping)
     if k is None:
-        k = getattr(provider, "__dict__", {}).get("kernel_sound_speed")
+        k = stored
     # Where the two agree (the source at the record's reference depth, or isovelocity water) the source's own value is
     # kept, so those scenes' records are unchanged bit for bit.
     return float(k) if k is not None and abs(float(k) - c_src) > 1e-9 * c_src else c_src
