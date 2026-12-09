@@ -1,7 +1,8 @@
 # Why the simulated MinSAS images do not look like SAS images (sonar-6w61)
 
 Written 2026-12-08 for issue `sonar-6w61`. Investigation only: no shipped scene, record or committed figure was
-changed. One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
+changed. **Since `sonar-2djs` (section 7) the shipped SAS scenes carry dense seabeds and receiver noise and the SAS
+figures are scaled to the seabed mean; sections 1 to 6 describe the state before.** One opt-in option was added (`diffuse:` on a `type: mesh` scene item, section 4). Every number below is
 `ours` (measured here, on small CPU runs of the scenes named) unless it is marked `confirmed` (read in the
 ApertureLab data set card or in the metadata files of its swath `si_0940`).
 
@@ -160,7 +161,8 @@ backprojection kernel.
    proportional to the count: the 32 m x 34 m shipwreck bed at 5000 per square metre is 5.4 million points). A
    cheaper middle way is to image smaller areas.
 2. **Turn on `diffuse` on the mesh targets** (wreck hull, mines), with an owner-chosen `mu_db`. Second benefit
-   (E3: mine top -24 -> -1 dB). Cost proportional to the mesh area times the density; GPU re-render.
+   (E3: mine top -24 -> -1 dB). Cost proportional to the mesh area times the density; GPU re-render. Done in
+   sonar-r6hk through `material` (section 7).
 3. **Receiver noise in the SAS scenes** at a stated signal-to-noise ratio. Shadows become realistic. Free in
    compute; moves records.
 4. **Display: dB re the bare-seabed mean (or a median-normalised compressive map like the reference's), pixels of
@@ -170,6 +172,708 @@ backprojection kernel.
    Medium benefit, small cost once 1 is done.
 6. **A rough-surface coherent loss on Kirchhoff facets** (the specular reflection of a plate whose rms roughness
    is comparable to a wavelength is weaker). Reduces the +34 to +84 dB glints and their streaks. Needs the
-   C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own.
+   C++ and NumPy mesh engines changed together (held to 1e-12): a package of its own. Built opt-in in sonar-r6hk
+   (`roughness_rms_m`, applied after either engine's PO sum; section 7).
 7. **Facets no larger than the far-field limit** (`max_edge_m` such that L^2/lambda is below the range: about
-   0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit.
+   0.4 m at 330 kHz and 45 m) to silence the scenes' own warning and carry the range extent. Small benefit. (sonar-r6hk refines curved
+   surfaces by sagitta instead, `max_sagitta_m`, section 7; `max_edge_m` is unchanged.)
+
+## 7. Mesh quality: materials, tessellation, a closed mine, distinct hulls (sonar-r6hk)
+
+Owner's decision of 2026-12-08: the diffuse term on by default for the wreck and mine meshes, finer facets where the
+surface is curved, the cracked mine closed, and some variety of hulls. What got worse or is not done, first:
+
+- **Mine echoes moved up and scintillate more in two FLS scenes.** The finer azimuth tessellation lets a facet face
+  the sonar where 24 to 32 coarse facets left a gap between lobes, so the mines' mean echo over the track rose by
+  0.4 to 6.4 dB (worst: `sas_auv_mesh_multipath` -26.5 -> -20.1 dB) and their spread over the track rose in
+  `fls_330k_mesh_shipwreck` (6.8 -> 8.1 dB) and `fls_400k_mesh_shipwreck` (6.9 -> 9.2 dB). The table below.
+- **The diffuse strengths are not sourced.** A search of the open literature (arXiv and open-access papers, generic
+  terms) found no measured diffuse or Lambert backscatter strength of corroded steel, concrete or mine casings at 100
+  to 750 kHz. The table `configs/materials/mesh_materials.yaml` holds the owner's placeholders, `ours, unconfirmed`:
+  `corroded_steel` and `concrete` -20 dB, `smooth_casing` -25 dB.
+- **No edge-diffraction term by default.** (Since added opt-in, section 9, from a source the owner supplied.) No
+  readable source was found at first for a first-order wedge diffraction coefficient in time to ground one. The physical-optics integral already carries the physical-optics part of an edge's return at
+  the mesh's real edges (where facets end, not between neighbours); the fringe (PTD/GTD) correction is not modelled.
+- **Facet roughness is opt-in only.** The coherent loss is sourced (below) but no roughness of these surfaces is:
+  at 330 kHz 1 mm rms takes 33 dB from a normal-incidence glint, 0.3 mm takes 3 dB (`ours`, from the formula).
+- **The three FLS shipwreck scenes keep the same 18 m hull** on purpose: `docs/figures/mesh_showcase/fls_multiband_mesh_comparison.png` compares
+  bands on one wreck. Every hull remains illustrative: procedural, not a surveyed or published wreck.
+- **Cost:** the diffuse layer on the 18 m hull at 1000 points per square metre is about 0.3 million points (the
+  seabed of `fls_400k_mesh_shipwreck` is 0.27 million); on the SAS pair's 22 m hull at 2500 per square metre about
+  1.0 million (the SAS seabed 0.33 million as shipped). Synthesis time is proportional to the point count. Facets at
+  lambda/8: 18 m hull 3979 -> 9279 (120 kHz) to 41,770 (750 kHz); mines 728 to 952 -> 1040 to 2314; the mesh build
+  takes under 0.5 s; one ping's evaluation and shadow test of a hull with its diffuse points took 1 to 21 s on one CPU core (21 s: the UHF hull, 1.1 million points).
+
+What was built:
+
+1. **Materials** (`material:` on a `type: mesh` item, `mesh_diffuse_settings` in
+   `python/gpusonar/sim/mesh_targets.py`): a name in `configs/materials/mesh_materials.yaml` or an inline mapping
+   gives the diffuse Lambert layer of section 4 (`diffuse_mu_db`, density `diffuse_density`, default 1000 per square
+   metre); an item's own `diffuse:` overrides it and `diffuse: false` switches it off. No points on facets facing
+   down (cosine above 0.9: a mine's base, a wreck's keel strip on the bed), and none lifted below the mesh's lowest
+   vertex. The wreck and mine meshes of the eight scenes in the table carry `corroded_steel` / `smooth_casing`; the
+   harbour quay corner carries `concrete`. The two thermocline mesh scenes and the long-range vessel hull are unchanged.
+2. **Tessellation by sagitta** (`max_sagitta_m`): `manta_mine` and `cylinder_hull` raise their azimuth count so a
+   chord departs from the circle by at most that; `ship_hull` bisects its station/waterline grid where the surface
+   leaves the chord by more (`_refine_tensor_grid`, intervals no shorter than 1e-4 of the parameter at the sharp
+   stem); the mast and yard follow. The shipped scenes use lambda/8 at the sonar's centre frequency (1.5 mm at
+   120 kHz to 0.25 mm at 750 kHz). Subdividing a flat facet changes nothing (its integral is exact); only a finer
+   approximation of the curved surface spreads the specular return over aspect.
+3. **The crack.** `subdivide` splits each triangle on its own, so a neighbour that does not split the shared edge
+   leaves a T-junction; the mines of `sas_uhf_mesh_shipwreck` had 3 open edges. A repair after `subdivide` splits
+   every face with a hanging vertex on its edge; meshes without T-junctions are returned face for face (all other
+   shipped mines, boxes and the OBJ). The hulls had 22 such junctions, now split (their open edges are the thin walls
+   and plates, open by design). `tests/python/test_mesh_quality.py` checks every shipped mesh: no edge used by more
+   than two faces, and the solids (mines, boxes, OBJ) closed with outward normals.
+4. **Opt-in facet roughness** (`roughness_rms_m`, per item or material): the coherent facet return is multiplied by
+   exp(-(k sigma n.(s + r))^2 / 2), i.e. the coherent intensity by exp(-g), g = k^2 sigma^2 C^2,
+   C = -(cos theta_1 + cos theta_2) (Jafari et al. 2005, arXiv:physics/0504149, eqs. 2 and 11, `confirmed`; after
+   Ogilvy, `via secondary`), per facet at its centroid, both mesh engines (applied after the C++ or NumPy PO sum).
+   Not applied to SBR bounces. The energy taken is not handed to the diffuse layer.
+5. **Hull variety:** `ship_hull` takes `deckhouse_position: midship` (a bridge amidships in place of the hold). The
+   SAS pair (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`) now carries a 22 m x 5.6 m x 3.2 m midship-bridge
+   wreck with no hold instead of the 18 m FLS hull; the harbour hull (14 m) and the long-range vessel (10 m) were
+   already distinct.
+
+Before -> after (`ours`; one CPU core, each wreck or mine item alone, monostatic, 9 sonar positions along the scene's
+own track; level: mean over positions of the echo energy, path loss removed, dB re 1 m^2; spread: its standard
+deviation; body: share of the target's 10 cm ground cells whose echo exceeds the bare seabed's mean in a cell at the
+scene's `lambert_mu_db`, middle position). The SAS hull rows compare two different hulls.
+
+| scene / item | level (dB) | spread (dB) | body |
+| --- | --- | --- | --- |
+| `sas_auv_mesh_multipath` mine | -26.5 -> -20.1 | 0.6 -> 0.8 | 0.41 -> 0.68 |
+| `sas_minsas_mesh_shipwreck` mine aft | -7.8 -> -4.0 | 7.1 -> 4.1 | 0.24 -> 0.53 |
+| `sas_minsas_mesh_shipwreck` mine fore | -9.2 -> -6.7 | 5.9 -> 4.3 | 0.16 -> 0.52 |
+| `sas_uhf_mesh_shipwreck` mine aft | -11.6 -> -5.9 | 4.6 -> 5.4 | 0.13 -> 0.58 |
+| `sas_uhf_mesh_shipwreck` mine fore | -10.1 -> -9.4 | 3.9 -> 5.9 | 0.18 -> 0.57 |
+| `fls_330k_mesh_shipwreck` mines | -16.2 / -15.8 -> -12.5 / -11.9 | 6.8 / 6.0 -> 8.1 / 6.7 | 0.18 / 0.17 -> 0.69 / 0.67 |
+| `fls_400k_mesh_shipwreck` mines | -18.1 / -16.7 -> -14.1 / -13.3 | 6.9 / 6.0 -> 9.2 / 7.7 | 0.16 / 0.17 -> 0.65 / 0.64 |
+| `fls_120k_mesh_shipwreck` mines | -9.1 / -10.1 -> -8.7 / -9.0 | 7.0 / 3.5 -> 4.8 / 4.2 | 0.21 / 0.24 -> 0.65 / 0.69 |
+| `fls_120k_sea_state_mine` mine | -21.4 -> -20.0 | 0.0 -> 0.0 | 0.35 -> 0.67 |
+| `fls_750k_mesh_harbour_hull` hull | 1.2 -> 3.4 | 7.7 -> 5.2 | 0.04 -> 0.49 |
+| `fls_400k_mesh_shipwreck` hull | 16.3 -> 16.5 | 4.1 -> 4.0 | 0.03 -> 0.58 |
+| `fls_330k_mesh_shipwreck` hull | 17.8 -> 18.1 | 3.0 -> 2.8 | 0.04 -> 0.63 |
+| `fls_120k_mesh_shipwreck` hull | 15.5 -> 15.5 | 1.0 -> 1.0 | 0.08 -> 0.68 |
+| `sas_uhf_mesh_shipwreck` hull (18 m -> 22 m) | -1.0 -> 3.0 | 13.3 -> 9.8 | 0.03 -> 0.89 |
+| `sas_minsas_mesh_shipwreck` hull (18 m -> 22 m) | -0.1 -> 2.8 | 11.8 -> 8.9 | 0.04 -> 0.90 |
+
+The hulls' total echo is set by their few large specular walls and barely moves (FLS: -0.0 to +0.3 dB; harbour
++2.2 dB); what changes is the body: from 3 to 8 % of the hull's ground cells above the seabed to 49 to 90 %. The
+images themselves are owed to a GPU re-render (`GPUSONAR_JOB=gallery` with `--only` on these eight scenes, and
+`tools/mesh_scenarios_showcase.py --backend cuda`); the committed figures still show the specular-only meshes.
+
+## 8. Done in `sonar-2djs`: dense seabeds, receiver noise, mean-scaled figures, and what the ghosts are
+
+The owner approved these default moves on 2026-12-08. Every number is `ours` (measured here) unless marked.
+
+**What is not fixed, first.**
+
+1. **The along-track ghosts remain, fainter.** They are the receive array's along-track grating lobe, and their level
+   for an extended object was understated (below). On a reduced survey strip (a 2 m x 0.7 m x 1.5 m box, 17 dB over
+   a developed bed) the copy 10.3 m up the track fell from +26.1 dB over the image median (8 per square metre, no
+   noise) to +4.6 dB over the median, which is **+2.8 dB over the bed mean**: still a faint smear beside a bright object.
+2. **Noise does not fill the shadows at these ranges.** At 50 m the MINSAS image's Wenz noise floor is 28.5 dB under
+   the bed mean (`wreck_sas`'s `sas_auv` 46.9 dB under); the box's shadow is -24.0 dB re the bed mean on the dense bed with noise
+   (-22.8 dB on the sparse bed without): sidelobe-limited either way. Real shadows at this range are filled mostly by multipath and volume
+   returns, which the free-field scenes leave out (section 1, item 3; `image_source` is the follow-up).
+3. **Not changed:** the multipath and thermocline SAS scenes keep their sparse seabeds (`sas_auv_multipath` and its
+   free twin 4, `sas_auv_thermocline` and its twin 1 per square metre): their point targets and multipath or refraction
+   copies are what they show, on tiers whose cost is the scatterer count times the paths. `sas_uhf_mesh_shipwreck` has
+   one scatterer per cell, not two (two would be 27 million points). The buried-object volume figures keep their
+   reference (the sediment clutter: there is no seabed in a slice under the interface). The `diffuse` mesh term is not
+   switched on here (another package).
+4. **The committed figures, `docs/figures/gallery.json` and the tables of `docs/handoff/OUTPUTS.md` 1.4 and 1.5 are the
+   old state until the GPU re-render** (`GPUSONAR_JOB=gallery`, and `tools/mesh_scenarios_showcase.py --backend cuda`
+   for the mesh shipwrecks): the dense scenes cannot be synthesised on one CPU core in a test's time.
+
+**Seabed density chosen per scene** (resolution cell `ours`: along-track D/2 by c/2B/cos(grazing) on the ground):
+
+| scene | sonar | cell | before (per m^2) | after (per m^2) | per cell | bed points |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_minsas_survey` | `sas_minsas120` | 4.0 cm^2 | 8 | 5000 | 2.0 | 6.2 M |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | `sas_minsas120` | 4.0 cm^2 | 18 | 5000 | 2.0 | 5.2 M each |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | 4.1 cm^2 | 300 | 5000 | 2.0 | 5.4 M |
+| `sas_minsas_speckle` | `sas_minsas120` | 4.0 cm^2 | 5000 | 5000 | 2.0 | 0.39 M |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | 0.8 cm^2 | 420 | 12,500 | 1.0 | 13.6 M |
+| `wreck_sas`, `minefield_sas` | `sas_auv` | 4.0 cm^2 | 25, 30 | 5000 | 2.0 | 2.4 M each |
+| `rail_objects` | `sas_rail` | about 0.65 mm^2 (0.38 mm by 1.7 mm along the 0.3 m rail) | 40,000 | 3.0e+6 | about 2 | 0.28 M |
+| `buried_objects` (interface) | `subbottom` | about 13 cm^2 (3.6 cm square) | 400 | 1500 | about 2 | 10,000 |
+
+The owner's number is 5000 per square metre on the MINSAS scenes; two per cell is the "several" we chose elsewhere
+where a GPU run stays near the cost of the 5.4 M-point mesh shipwreck. Tests and the quick gallery and scene pages keep
+the thin seabeds they had (`tools/gallery.py` `_cap_seabed`, `gpusonar.viz.catalogue.QUICK_SEABED`,
+`tools/mesh_scenarios_showcase.py` at most 30 per square metre in `--quick`).
+
+**Receiver noise in all 22 SAS scenes**, the FLS scenes' two models:
+
+| sonars | model | level | source |
+| --- | --- | --- | --- |
+| `sas_minsas120` (5 scenes), `sas_uhf_600k` (1) | `receiver.ambient_noise: {model: wenz}` | 35.4 dB re 1 uPa^2/Hz at 330 kHz, 40.6 at 600 kHz (thermal dominates); 5 m/s wind and shipping 0.5, the stated defaults (the environments name none) | Wenz four-term fit `via secondary` (`python/gpusonar/sim/noise.py`); through the design source level and sensitivity of the sonar config (`ours`, `unconfirmed`) |
+| `sas_auv` (8 scenes) | `receiver.noise_rms` | 1.5e-7 (100 kHz baseband), 3.3e-7 (500 kHz real band) | the same fit at 200 kHz (31.4 dB) through the SAS design source level 215 dB re 1 uPa at 1 m (`sas_minsas120`, `ours`), in this uncalibrated chain's units |
+| `sas_rail` (5 scenes) | `receiver.noise_rms` | 3.0e-5 | the same rule at 2.72 MHz (53.7 dB). Two ADC steps (1.0e-3, as `pool_fls_p4_2v`) were tried first and buried the rail floor: the pipe fell from over 30 to 15 dB over the image median |
+| `subbottom` (2 scenes) | `receiver.noise_rms` | 4.2e-7 | the same rule at 20 kHz (40.4 dB) |
+
+The per-scene levels are in each scene's header: no new key. `noise_rms` per real component, sigma = sqrt(N(fc) B) /
+10^(SL/20) / sqrt(2), B the record's band (the sample rate at baseband, half of it real), as the FLS package uses.
+
+**Figures** (display only): the SAS figures of `tools/gallery.py` (wreck, minefield, MINSAS survey, boulder, ripple,
+speckle, rail) and the SAS panels of `tools/mesh_scenarios_showcase.py` are in dB re the seabed mean (pixels over 20
+times the median left out: `seabed_mean`; on developed speckle the mean is 1.6 dB over the median), -20 to +25 dB on
+the gallery. The metrics keep their median reference (`object_over_median_db`), and a new `seabed_mean_over_median_db`
+is reported beside them; the showcase's shadow and peak numbers are now read against the sunlit seabed mean.
+
+**The ghosts: cause found.** The copy lies R tan(asin(lambda / pitch)) up and down the track: the 48 receive elements
+are 2.27 cm apart, 5 wavelengths at 330 kHz, so the array's grating lobe is at 11.6 degrees, 10.4 to 10.9 m at the
+survey's 50 to 53 m (measured 10.44 m for a point at 50.6 m ground range, 10.72 m for a cloud; predicted 10.58 m).
+It is not the ping spacing (0.544 m, half the array: its ambiguity would be 0.2 m away), and not the synthesis beam
+floor (a point's copy is -54.5 dB with the -40 dB floor and without it). What was missing is the level for extended
+objects: a point's copy is defocused, **-54.3 dB at its peak but -29.6 dB in energy** against the point's main lobe;
+an object larger than the resolution sums the copies of its parts, so its copy shows at about that energy: -33 to
+-38 dB under the peak of a 2 m x 0.7 m cloud of points, -31 dB in energy, and on the box -14.2 dB in mean intensity
+over the copy region against the box's own region (`tests/python/test_sas_scene_realism.py`). The point-target figure
+"-47 to -54 dB" quoted in sections 1 and 3 and in `docs/handoff/OUTPUTS.md` holds for points only.
+
+Before -> after on the reduced survey strip (leg 1 geometry, 56 pings, seabed strip 13.3 m x 1.5 m, gallery imaging):
+
+| quantity | 8 per m^2, no noise | 5000 per m^2, Wenz noise |
+| --- | --- | --- |
+| copy region over image median | +26.1 dB | +4.6 dB |
+| copy region over bed mean | +6.5 dB (a sparse bed's mean is its few points) | +2.8 dB |
+| bed mean over median | +19.6 dB | +1.8 dB (Rayleigh 1.6) |
+| bare-bed intensity std / mean | 20.5 | 1.19 (1.0 developed) |
+| box shadow over bed mean | -22.8 dB | -24.0 dB |
+| box over bed mean | +18.1 dB | +17.0 dB |
+| synthesis on one core | 20 s | 548 s |
+
+What would remove the copies (not done; each moves the design or the processing): receive elements at most a
+wavelength or so apart (the grating lobe moves out of the transmit beam: at 32 elements and 3.4 cm it was at 7.6
+degrees and -42 dB on a point, `tests/python/test_minsas_resolution.py`), a narrower transmit beam, or an
+along-track ambiguity suppression in the processing. The element pitch is a design value (`ours`,
+`configs/sonars/sas_minsas120.yaml`), so this is the owner's choice.
+
+**Tests.** `tests/python/test_sas_scene_realism.py` (16): 22 SAS scenes and every one has noise; the density per scene
+(table above) and the MINSAS 5000; the sparse ones are the named ones; quick runs keep thin seabeds; `seabed_mean` on
+exponential speckle; the extended-object copy at the grating-lobe offset with energy between -36 and -24 dB.
+Changed: `tests/python/test_sas_image_quality.py` (its no-noise deck test now drops the scene's ambient noise, as it
+says), `tests/python/test_surface_frame.py` (`wreck_sas` thinned to 0.005 of its density, 25 per square metre: cost
+only; the bound is unchanged).
+
+## 9. Against Urick's target strengths, and the diffuse placeholders revisited (sonar-r6hk)
+
+Sources (owner's copies, reading notes): Urick, *Principles of Underwater Sound*, chapter 9, Tables 9.1 and 9.3
+(`docs/references/target_strength_urick.md`; edition not shown on the pages); Bell and Linnett (1997)
+(`docs/references/sidescan_simulation_bell_linnett_1997.md`). Every comparison number below is `ours`.
+
+What disagrees, worst first:
+
+1. **Our hulls at exact horizontal beam aspect are 35 to 51 dB above Urick's nominal ship value.** Physical optics
+   on a smooth hull side gives 59 to 75 dB re 1 m coherently at horizontal beam aspect (120 to 750 kHz), 49 to 65 dB
+   averaged over +-5 degrees of aspect, against +25 dB re 1 yd (+24.2 re 1 m, "highly uncertain") for surface ships
+   at beam (Table 9.3). The side of a smooth mesh acts as a large plate; a real hull is plated, dented, fouled and
+   framed. The shipped scenes never look at a hull horizontally (the sonars are 4 to 16 m above the bed), so their
+   in-scene levels are lower (FLS 15.5 to 18.1 dB, harbour 3.4 dB, SAS 2.8 to 3.0 dB, section 7) and within or below
+   the nominal range; but any scene with horizontal incidence on a hull would be implausible. The opt-in facet
+   roughness reduces exactly this (1 mm rms takes 33 dB from a normal-incidence glint at 330 kHz); no roughness value
+   has a source (since sonar-h5es: named hull conditions from Schultz 2007, opt-in; they do not
+   close this gap, section 13).
+2. **The diffuse layer is 3 to 5 dB below Urick's lowest mine value, and 16 to 19 dB below the ships' off-beam
+   value.** Its expected target strength (mu x sum of lit area x cos^2, shadowing ignored): mines -28.8 to -30.4 dB
+   re 1 m (horizontal and 20 degrees grazing) against Urick's mines off-beam +10 to -25 dB re 1 yd (+9.2 to -25.8 re
+   1 m); hulls -1.3 to -4.7 dB against ships off-beam +15 re 1 yd (+14.2 re 1 m).
+3. **Our Manta mines at horizontal incidence are below Urick's whole mine range** (-36 to -51 dB re 1 m from physical
+   optics): a truncated cone's sloping casing has no specular normal in the horizontal plane, while Table 9.3's mines
+   are "quasi-cylindrical" (p. 315) with a beam-aspect glint of +10 dB re 1 yd. Different shapes; not a fault of the
+   model, but the Manta is not Urick's mine. In-scene (seen from above) the mines' levels are -20 to -4 dB re 1 m
+   (section 7), inside Urick's off-beam range.
+
+The physical-optics model itself agrees with Table 9.1 (`tests/python/test_mesh_urick_forms.py`, both engines, 100
+kHz, far field; measured error, then the test's bound): rectangular plate normal and at 0.5 to 9.8 degrees 0.00 dB
+(0.05); circular plate normal and at 0.5 to 4 degrees 0.0001 dB (0.05); large sphere a^2/4 at three directions,
+81,920 facets, -0.09 to +0.05 dB (0.25; 20,480 facets were 0.5 dB low on axis); ellipsoid (bc/2a)^2 along two axes
++0.09 and -0.12 dB (0.3); finite cylinder aL^2/2lambda at broadside and three roll angles, sagitta lambda/512, -0.17
+to +0.15 dB (0.3; coarser tessellation errs by up to 0.5 dB) and off broadside with (sin beta / beta)^2 cos^2 theta
+within 0.5 dB; triangular corner reflector L^4 / 3 lambda^2 on axis (three-bounce SBR) -0.18 dB (0.3). Forms outside
+physical optics (ka << 1), infinite forms, aspect averages and the conical tip are not tested (the test's docstring).
+
+**The diffuse placeholders: kept, not moved.** Neither source gives a diffuse strength for a man-made surface:
+Urick's Table 9.3 gives whole-target values (specular and structure included; mines off-beam a 35 dB range; ships
+"highly uncertain"), and Bell and Linnett give objects the seabed's Jackson law through their facet normals, with no
+object values. A target-strength budget does not fix one either: matching the diffuse layer alone to the bottom of
+Urick's mine off-beam range would need mu about -21 dB for a casing (+4 dB on the placeholder), and matching the ships'
+off-beam +14 dB re 1 m would need mu about -4 dB for corroded steel, above a perfectly diffuse (Lambert) surface's
+1/pi (-5 dB), so the ship value cannot be a diffuse-only value. The table keeps -20 / -20 / -25 dB as
+`ours, unconfirmed`, now with this check stated in `configs/materials/mesh_materials.yaml`. No default moved.
+
+## 10. Opt-in edge diffraction (Svensson, Fred and Vanderkooy 1999; sonar-r6hk)
+
+Source: `docs/references/edge_diffraction_svensson_1999.md`. Code: `python/gpusonar/sim/edge_diffraction.py`, the
+`edge_diffraction` mode of `MeshShape`; tests `tests/python/test_edge_diffraction.py`. Off by default: no shipped record
+moves. What is missing or worse, first:
+
+- **First order only.** Edge-to-edge diffraction ([SFV99] eq. (37)) is not built; the paper needs it for plates at
+  large receiver angles and for thick plates. No elastic faces: the wedges are rigid; the faces' `reflection` scales
+  the edge term (`ours`).
+- **It replaces physical optics, it does not add to it.** The paper's field is geometric acoustics plus edge
+  diffraction; physical optics already carries a (Kirchhoff) edge contribution, so adding the edge term to it would
+  count the edges twice. With the option on, a mesh returns each facet's specular image (1 / (m + l)) plus its
+  edges' secondary sources; SBR bounces (second order) stay as they were.
+- **NumPy only** for the edge kernel (the shadow test of images and edge elements uses the mesh BVH, C++ when built):
+  a note for the C++ parity agent.
+- **Cost:** about a quarter-wavelength element (`edge_element_m`) plus 2 x 31 graded elements per edge. The 18 m
+  hull at 120 kHz (9279 facets, edges above 0.5 degrees of dihedral) is 1.14 million edge points against 19,876 PO
+  points (57 times), 3.7 s a ping on one core; the Manta mine at 330 kHz 76,581 against 15,544 (0.1 s a ping).
+
+Validation (`ours`, both mesh engines for the mesh mode):
+
+- **Rigid disc on axis against [SFV99] eq. (47) and Table I** (radius 1 m, 720-gon, its open boundary as edges):
+  -1.2377 / -1.2936 / -1.2487 / -1.1729 / -1.0940 at heights 1.1 / 1.5 / 3 / 5 / 10 m, normalized to the specular
+  reflection: equal to eq. (47) to four digits and -1.37 to -0.10 % from the paper's T-matrix reference, the same
+  errors the paper prints for eq. (47) (Table I is reproduced; the paper bounds them by 2.3 %).
+- **Against the Biot-Tolstoy impulse response eq. (1)** (the paper's Fig. 5(a) geometry, thin plate and a 90-degree
+  solid corner, 0.2 to 10 kHz): within 0.0084 dB and 0.012 degrees (an implementation check).
+- **Reciprocity** (source and receiver swapped, a box): equal to 1e-9; the two branches either side of the apex
+  equal within 2 % ([SFV99] eq. (20)).
+- **Continuity across the reflection boundary** of a half-plane (geometric reflection plus edge, 0.3 degrees either
+  side): the jump is below 5 % of the reflection's amplitude, where geometric acoustics alone jumps by 100 %.
+- **Plates in the far field:** a box's top face at normal incidence gives (A / lambda)^2 of Urick Table 9.1 within
+  0.1 dB (the image of the infinite plane, R / 2, and the four edges cancel); a 0.5 m x 0.3 m plate at 0.5 and 1.2
+  degrees off normal equals the physical-optics form within 0.3 dB. Further off specular the two models part:
+  +0.02 dB at 3.9 degrees, +0.17 dB at 9.8 degrees (plate); +3 to +10 dB and -5 dB on a cylinder and a box at larger
+  angles. No citable reference value there (the paper's plate example, Fig. 12, is a figure); physical optics is the
+  approximation the paper calls wrong off specular, first-order diffraction the one that misses higher orders.
+
+Effect on two scenes with the option on (`ours`; one CPU core; the item alone, monostatic; level = coherent echo,
+referred to the target's centre, dB re 1 m, mean over the track positions; spread = its standard deviation; body =
+share of the target's 10 cm ground cells whose coherent sum exceeds the bare seabed's mean in a cell; these coherent
+metrics differ from section 7's incoherent ones, so the numbers are not comparable with that table):
+
+| scene / item | model | level (dB) | spread (dB) | body |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_mesh_shipwreck` fore mine (9 positions) | PO, no diffuse | -16.0 | 9.5 | 0.22 |
+| | GA + edges, no diffuse | -15.5 | 9.0 | 0.07 |
+| | PO + diffuse (shipped) | -14.7 | 8.7 | 0.47 |
+| | GA + edges + diffuse | -14.5 | 8.6 | 0.43 |
+| `fls_120k_mesh_shipwreck` hull (3 positions) | PO, no diffuse | 21.5 | 1.1 | 0.15 |
+| | GA + edges, no diffuse | 21.5 | 1.0 | 0.12 |
+| | PO + diffuse (shipped) | 21.3 | 1.1 | 0.59 |
+| | GA + edges + diffuse | 21.3 | 1.0 | 0.61 |
+
+Worst first: the specular part's body falls (mine 0.22 -> 0.07, hull 0.15 -> 0.12): the edge sources concentrate the
+off-specular return on the edges, where physical optics spread it over the facets. The echo level moves by at most
+0.5 dB; with the diffuse layer the body barely changes (0.47 -> 0.43, 0.59 -> 0.61). The option does not fix the
+look of the images; the diffuse layer does that.
+## 11. Receiver self-noise in the SAS scenes (`sonar-2djs`, owner 2026-12-08: shadows are not to stay dark)
+
+The option is `sonar-lhd7`'s (`receive.self_noise` on the sonar, `receiver.self_noise` on the scene; `self_noise_level_db` in
+`python/gpusonar/sim/noise.py`, the reading note `docs/references/thermal_noise_mellen_1952.md`). Approved default move.
+
+**Unsourced, first.** The figure is a GENERAL one, `ours` and `unconfirmed` for every SAS sonar here: amplifier noise
+figure F = 3 dB and broadband receive efficiency eta = 10 %, so F/eta = 13.0 dB and the self-noise is
+10 log10(F/eta - 1) = 12.8 dB over Mellen's (1952) thermal floor (`confirmed`: his p. 480 factor and Eq. (3), read by
+`sonar-lhd7`). No open source gave a figure for 20 kHz to 2.7 MHz; the plausible range is F/eta 3 to 23 dB. The
+uncalibrated chains (`sas_auv`, `sas_rail`) take `reference_source_level_db: 215.0`, the SAS design source level
+their Wenz-rule noise already uses (`ours`). The subbottom pair (`buried_cylinder`, `buried_objects`) is left
+without it: at 20 kHz wind noise dominates and self-noise would add 0.1 dB.
+
+**What it did (CPU, reduced, ours):**
+
+| measure | Wenz only | Wenz + self-noise |
+| --- | --- | --- |
+| MinSAS image noise floor re bed mean, 50 m (`sas_minsas_survey` strip) | -28.5 dB | -15.8 dB |
+| `wreck_sas` image noise floor re bed mean | -46.9 dB | -34.5 dB |
+| box shadow re bed mean, survey strip (5000 per m^2) | -24.0 dB (sidelobes) | -15.1 dB (noise: the floor is -15.0 dB) |
+| box over bed mean | +17.0 dB | +16.9 dB |
+| along-track copy over bed mean | +2.8 dB | +2.8 dB |
+| bed intensity std / mean | 1.19 | 1.18 |
+
+So on MinSAS the shadows now sit at the noise, about 15 dB under the bed at 50 m and less at the far edge; on
+`sas_auv` they stay sidelobe-limited (noise 34.5 dB under the bed). On the rail (2.72 MHz, uncalibrated) the
+thinned gallery image's median is noise and rises 7.7 dB, so every object's level over the median falls 7.7 dB
+(pipe 37.8 -> 30.0, brick 34.3 -> 26.6, ball 30.8 -> 23.1, pebbles 32.2 -> 24.5) while objects over the floor do not
+move (pipe 2.7 dB over the floor before and after): no object is lost, so the rail keeps the self-noise; in ADC terms
+the total noise (1.3e-4) is still a quarter of a 12-bit step. Re-pinned: `test_rail_sas_over_a_floor_with_objects`
+(30/28/25/25 -> 22/20/17/17, the measured shift with the margins kept).
+
+**Still owed.** The dense full-scene figures: the 8-scene gallery job hit the L4's 3 h limit before finishing the survey
+(over about 2.5 h alone); they wait for the dense-seabed speed work (`sasfast`). The along-track copies of section 7
+wait for the ambiguity suppression in the reconstruction (`sasambig`, owner's decision). Neither is in this package.
+
+
+## 12. Along-track ambiguity suppression (`sonar-v6rn`): the grating-lobe copies, weighted out in the processing
+
+The owner chose suppression in the processing on 2026-12-08 ("use ambiguity suppression"), not a change of the array
+pitch or transmit beam. Every number here is `ours`, measured on the reduced survey strip of section 8 (leg 1
+geometry, 56 pings, 50.5 to 54.5 m of range, host backend, one core) unless marked.
+
+**What is not suppressed, or got worse, first.**
+
+0. **The `sas_auv` scenes are not suppressed at all** (`wreck_sas`, `minefield_sas`, `stripmap_points`,
+   `point_grid_sas_auv`, `sas_auv_multipath`, `sas_auv_mesh_multipath`, `sas_auv_thermocline`,
+   `sas_auv_thermocline_iso`). That array's element, pitch and projector are all 4 cm, so its grating lobe
+   (lambda / pitch = 0.19 in direction cosine) sits where the transmit beam is still up: at the processed band's edge
+   the ambiguity equals the signal, and its copies are far stronger than MINSAS's (about -16 dB in energy one side,
+   predicted by the pattern model, `ours`; not measured on a scene here). Weighting them out costs resolution beyond
+   the tolerance: the main lobe would go from 2.0 to 3.4 cm (1.7 x D/2, predicted) at -20 dB, and in a quick gallery
+   run with the weight forced on, `minefield_sas`'s sphere fell from 4.1 to -24.0 dB over the median (lost) and
+   `wreck_sas`'s sharpness with estimated motion from 310 to 246. So the default leaves an array alone when the
+   predicted main lobe with the weight exceeds `max_widening` (1.2) x D/2 (`recon.sas.predicted_width`), and these
+   eight scenes image as before, bit for bit. Suppressing their copies needs the owner: a finer receive pitch or a
+   narrower transmit beam (a design change), or accepting the resolution (`{max_widening: null}` forces the weight).
+1. **The copy is weaker, not gone.** With the default (`ambiguity_suppression: weight`, `level_db: -20`) a copy keeps
+   about -36 dB of its object's energy (it had about -31). Beside the 2 m box 18 dB over a 5000-per-m^2 bed, the
+   copy region now reads +1.6 dB over the bed mean (+3.5 dB before): the copy itself is about 3.5 dB under the bed
+   mean, a faint lift of the speckle where it was a visible smear. A stronger level removes more and costs more
+   resolution (table below); no linear processing removes it without that cost (theory below).
+2. **Along-track resolution is coarser.** The main lobe widens from 1.84 cm to 2.35 cm with the gallery's imaging
+   (`fov_factor: 1.6`, directivity weighting), from 1.92 cm to 2.26 cm with `recon.sas_image`'s own defaults: 1.12
+   and 1.08 times the design D/2 = 2.1 cm. The stated tolerance for the default was 1.2 x D/2 (2.52 cm).
+3. **The along-track peak sidelobe rises** with gallery imaging, -34.1 to -30.4 dB (integrated -28.2 to -25.3 dB),
+   because the weight narrows the band the directivity taper shaped; with the plain defaults it falls, -25.8 to
+   -29.7 dB (integrated -17.5 to -23.7).
+4. **Image levels drop by about 1 dB** (the bed mean -1.07 dB with gallery imaging): the weight removes energy from the
+   band's edges. Levels against the bed or the median (`object_over_median_db`, the box 18.1 dB over the bed) do not
+   move. Figures are scaled to the seabed mean (section 8), so they do not change from that.
+5. **The full scenes are not re-measured here** (they are GPU scenes): the gallery metrics
+   (`ghost.*.at_copy_over_bare_seabed_db` and the rest of `docs/figures/gallery.json`, `docs/handoff/OUTPUTS.md`
+   1.4 and 1.5) are the state before until the GPU re-render (`GPUSONAR_JOB=gallery`).
+
+**The mechanism, confirmed on one point and on a 2 m object.** The copy is formed in the backprojection itself: for
+each ping the kernel sums the 48 elements with the delays of the pixel, which steers the receive array to the pixel's
+look angle; an element pitch d of 5 wavelengths gives that receive beam grating lobes at sin(theta) = sin(theta_p) +-
+lambda / d, so a scatterer at that angle on the same range ring adds in phase. Over the pings the copies do not focus
+(the scatterer's range history is not the pixel's), so a point's copy is -52.8 dB at its peak but -30.8 dB in energy
+(measured here; section 8 had -54.3 and -29.6 on its grid). In the displaced-phase-centre view the same thing is the
+along-track sampling: each transmit-element pair acts as one phase centre midway between them (the phase centre
+approximation, `confirmed` in Zhang & Yang 2021, *Remote Sensing* 13, 5008, open access: "a virtual element located
+midway between the transmitter and receiver transmits and receives the signal"), so the phase centres lie d/2 = 1.13
+cm apart and the two-way along-track wavenumber 2 k sin(theta) is sampled at 2 pi / (d/2): energy from sin(theta) +-
+lambda / d aliases onto sin(theta) (that an along-track sampling below Nyquist gives ambiguous targets: `confirmed`
+in the same paper; the grating-lobe relation for a uniform line, `confirmed` in this repository's earlier rows of
+`docs/REFERENCES.md`; the aliasing of the transmit-times-element pattern onto the processed band: `ours`). Only the
+two-way pattern P(u) = tx(u) element(u) at the aliased directions decides the copy's level: with the transmit
+aperture 4.2 cm and the element 2.2 cm, P is -52 dB at u = 0.199 (the element's null nearly on the lobe) but -23 dB
+at the edge of the processed band, so the copy's energy comes from the looks near the band's edges. A pattern model of
+that (`ours`, P from `sonar::directivity`) predicts -29 dB one side for gallery imaging, measured -30.8 dB.
+
+What follows for the remedies (`ours`): once the data are sampled, the copy's energy sits inside the processed band,
+so no filter before or after imaging can separate it (remedy b); a taper over the receive array does not lower a
+grating lobe and, with each ping advancing half the array, modulates the phase-centre sequence every ping (0.544 m),
+which makes ambiguities 0.2 m from every target (remedy c); a coherent estimate of the copy from the main image would
+need the scene's reflectivity at the look angle 11.5 degrees away, which the image does not hold for anything with
+more than one scatterer per resolution cell (a bed, an extended object), so it can cancel isolated points only (remedy
+d, not built). What is left is to weight each look by how much ambiguity it lets in (remedy a).
+
+**The weight** (`libs/recon/include/sonar/recon/backproject_kernel.hpp` `ambiguity_weight`, `ours`): each ping's look
+at a pixel, at direction cosine u along the transmit's azimuth axis, is weighted by
+w = s^2 rho^2 / (s^2 rho^2 + a^2), s = P(u), a^2 = P(u + du)^2 + P(u - du)^2, du = lambda / d (the records' centre
+frequency and sound speed, the elements' pitch along track; `recon.grating_spacing`), rho = 10^(level_db / 20). It is
+1 where the pattern holds the grating lobe far under rho, 1/2 where the ambiguity-to-signal ratio a/s equals rho, and
+goes to 0 beyond: a smooth limit of each pixel's processed azimuth band to the looks that are unambiguous to that
+level. It multiplies whatever weighting the call has (`directivity_weight`, `fov_factor`). It is computed per ping and
+pixel in the kernel, so the host (OpenMP), CUDA (the same header) and Metal (`backproject_metal.metal`, mirrored) apply
+it alike; the NumPy mirror is `recon.ambiguity_weight`. Arrays with no grating lobe in view (one element along track,
+or du of 1 or more: the rail SAS at 0.3 mm pitch and 2.72 MHz, the sub-bottom array) are imaged as before, bit for bit.
+
+**The remedies, measured** (gallery imaging unless marked; copy = against the object's own, peak and energy; width =
+along-track -3 dB; PSLR, ISLR along track; speckle on a bare 5000-per-m^2 bed, Rayleigh 1.0 and 1.6 dB):
+
+| method | point copy peak / energy, dB | 2 m cloud copy peak / energy, dB | box: copy region over bed mean, dB | width, cm (x D/2) | PSLR / ISLR, dB | bed std/mean, mean/median dB | cost (grid of 750 x 70 pixels) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| none (before) | -52.8 / -30.8 | -37.9 / -31.1 | +3.52 | 1.84 (0.88) | -34.1 / -28.2 | 1.165, 2.13 | 2.0 s |
+| (a) weight, -15 dB | -53.9 / -33.4 | -38.9 / -33.7 | +2.39 | 2.08 (0.99) | -32.2 / -27.2 | 1.148, 2.08 | 2.0 s |
+| **(a) weight, -20 dB (the default)** | -54.7 / -36.3 | -40.3 / -36.1 | +1.61 | 2.35 (1.12) | -30.4 / -25.3 | 1.135, 2.02 | 2.4 s |
+| (a) weight, -25 dB | -56.8 / -40.7 | -42.6 / -39.6 | +0.93 | 2.76 (1.31) | -27.7 / -23.0 | 1.121, 2.00 | 1.8 s |
+| (a) weight, -30 dB | -60.5 / -46.1 | -45.6 / -43.7 | +0.51 | 3.37 (1.60) | -24.8 / -20.2 | 1.101, 1.93 | 1.9 s |
+| (b) hard band limit, `fov_factor` 1.0 | -51.6 / -34.1 | -38.8 / -34.4 | +2.04 | 2.41 (1.15) | -22.6 / -19.0 | 1.125, 1.98 | 1.3 s |
+| (b) hard band limit, `fov_factor` 0.8 | -51.6 / -38.6 | -38.6 / -37.2 | +1.24 | 2.94 (1.40) | -20.2 / -16.7 | 1.103, 1.91 | 0.8 s |
+| (c) Hann taper over the 48 elements | -49.0 / -30.7 | -36.4 / -31.3 | +3.49 | 1.84 (0.88) | -6.8 / -3.8 | 1.095, 1.87 | 2.2 s |
+| (e) the multipath sub-aperture coherence gate (`multipath_suppression: subaperture`, D-368) | -72.8 / -55.7 | -54.4 / -55.1 | +1.91 | 1.84 (0.88) | -36.5 / -31.2 | **1.606, 3.81** | 4.2 s |
+| `recon.sas_image` defaults (`fov_factor` 1.13, no directivity): none | -49.2 / -30.5 | -36.8 / -31.1 | +3.40 | 1.92 (0.91) | -25.8 / -17.5 | 1.147, 2.04 | 1.0 s |
+| the same, weight -20 dB | -53.6 / -34.7 | -39.3 / -34.8 | +1.96 | 2.26 (1.08) | -29.7 / -23.7 | 1.135, 2.02 | 0.9 s |
+
+Reading it: (a) gives about 1 dB less copy energy per 0.1 cm of main lobe, and at equal width 2 to 3 dB less copy
+and 8 dB lower sidelobes than a hard band limit (b); (c) leaves the copy and raises 0.2 m ambiguities to -6.8 dB;
+(e) hides isolated copies but is a coherence gate: it darkens the speckle unevenly (std/mean 1.61 against 1.0 for
+developed speckle) and leaves the box's copy region at +1.9 dB. The default is (a) at -20 dB: the most suppression
+within the 1.2 x D/2 tolerance. `level_db: -25` (1.31 x D/2; the class's published sheet gives 3.3 cm before post-processing, `configs/sonars/sas_minsas120.yaml` header)
+puts the box's copy at +0.9 dB over the bed and is the next step if the owner prefers it; `none` is the image before.
+The point copy's "at" offset (10.4 to 10.5 m) is the predicted 10.58 m within the grid; the cloud's 10.72 m.
+
+**Before -> after on the shipped scenes, reduced** (`tools/gallery.py --quick --backend host`: thinned seabeds of 4 to
+9 per m^2, 40 to 80 pings; the full scenes are GPU work). Worst first. The thin quick seabeds are points, not speckle,
+so the image median is a sidelobe floor and every `object_over_median_db` rises with the lower sidelobe floor; read
+the differences, not the levels.
+
+| scene | quantity | before | after |
+| --- | --- | --- | --- |
+| `sas_minsas_speckle` | seabed over median (the only quick scene whose bed is speckle) | 30.8 dB | 29.8 dB (-1.0) |
+| `sas_minsas_speckle` | calibration cube over median | 46.1 dB | 45.4 dB (-0.7) |
+| `sas_minsas_speckle` | speckle contrast (1.0 developed) | 4.11 | 3.83 |
+| `sas_minsas_speckle` | the cube's copy over bare seabed | -0.5 dB | -4.2 dB |
+| `sas_minsas_speckle` | the cable's copy over bare seabed | +0.1 dB | +0.0 dB |
+| `sas_minsas_survey` leg 2 | wreck mast over median | 3.2 dB | 2.9 dB (-0.3) |
+| `sas_minsas_survey` legs 1, 2 | wreck hull, deckhouse, cable, rocks, cube over median | 28.8 to 49.5 dB | +1.3 to +2.4 dB each |
+| `sas_minsas_survey` legs 1, 2 | shadow beyond the wreck (far strip over near strip) | -32.2, -42.4 dB | -38.5, -46.1 dB |
+| `sas_minsas_survey` leg 2 | deckhouse copy over the deckhouse (`ghost`: copy and object over bare seabed) | -8.2 dB | -7.7 dB (the quick bed is too thin for this measure: its "bare seabed" is a few points) |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | every object over median | 34.6 to 44.9 dB | +1.3 to +2.1 dB each |
+| `wreck_sas`, `minefield_sas` (and the other six `sas_auv` scenes) | everything | | unchanged, bit for bit (the guard; with the weight forced, `minefield_sas`'s sphere was lost: item 0) |
+| `rail_objects` (and the other rail and the sub-bottom scenes) | everything | | unchanged, bit for bit (no grating lobe in view) |
+| `sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck` | | | not run (mesh scenes on a CPU); `sas_uhf_600k` is weighted (predicted width 0.88 -> 1.08 cm, 1.08 x D/2) |
+
+No object was lost on the MINSAS scenes; the mast, the faintest object, lost 0.3 dB on one leg and gained 1.5 on the
+other. CPU time per quick scene is unchanged within run-to-run noise (79 to 86 s for the survey).
+
+**Keys** (new): `ambiguity_suppression` of `recon.sas_image` and `recon.sas_multipath_gate` and of the chain's
+`{stage: sas_image}`: `weight` (default), `none` (or `null` / `false`), or
+`{method: weight | none, level_db: -20.0, max_widening: 1.2}` (`max_widening: null`: no resolution guard). A call's
+`stats["ambiguity_suppression"]` says whether the weight was applied and, if not, why.
+`core.backproject(..., ambiguity=(du, rho))` and `BackprojectSession.backproject(..., ambiguity=)` underneath.
+
+**Tests.** `tests/python/test_sas_ambiguity.py`: the grating spacing is lambda / pitch and none for one element; the
+NumPy weight is 1/2 where the ratio equals the level; the kernel applies the NumPy weight ping by ping (one ping,
+ratio of images); `none` is the image before bit for bit; the cloud's copy energy falls at least 3.5 dB and under
+-34.5 dB; the along-track width stays within 1.2 x D/2; the width model matches the measured widths; a `sas_auv`
+strip is left as it was, bit for bit, and says why; CUDA and Metal match the host (device-gated). The physics tests
+of section 8 (`test_sas_scene_realism.py` copy test, `test_minsas_resolution.py` pitch test) now name `none`.
+Pins moved by the default (`tests/python/test_minsas_resolution.py`): the point's along-track width 2.1 +- 0.2 cm ->
+2.35 +- 0.15 cm (2.34 measured; 2.1 cm still pinned with `none`), the same in the uneven-phase-centre test, and the
+display-weighting test's 2.0 +- 0.2 cm -> 2.35 +- 0.15 cm (2.38 measured); the largest along-track sidelobe beyond
+0.2 m < -30 dB -> < -28.5 dB (-29.1 measured; < -30 still pinned with `none`), and the display test's near
+sidelobe < -32.5 dB -> < -29.0 dB (-29.9 measured). `tests/python/test_multigpu.py` spells out the weight in the
+tiled call that is held equal to `sas_image`.
+## 13. Sourced hull roughness, and five target-strength documents (sonar-h5es)
+
+Sources (owner's copies of 2026-12-09, reading notes in `docs/references/`): Schultz (2007), hull coating and fouling
+roughness (`hull_roughness_schultz_2007.md`); Kargl (2015), SERDP MR-2231 final report, Distribution A
+(`munitions_scattering_serdp_mr2231_kargl_2015.md`); Urick and Pryce (1956), AD105842, declassified and approved for
+public release in 1998 (`sonar_parameters_urick_pryce_1956.md`); Kim, Na, Choi and Lim (2010), ICA 2010
+(`cylinder_array_scattering_kim_2010.md`); Blondel (2009), the cover only (`sidescan_handbook_blondel_2009_cover.md`).
+None of the five is the distribution-limited report named in `docs/REFERENCES.md`. Every comparison number below is
+`ours`.
+
+What does not work or is not sourced, worst first:
+
+1. **A sourced roughness does not bring the hulls to Urick's ship value, at any band, by itself.** Urick's ships were
+   measured at 20 to 30 kHz. There our smooth hulls at exact horizontal beam aspect are +12.6 to +21.7 dB above
+   +24.2 dB re 1 m (18 m, 22 m and 14 m hulls; incoherent mean over +-5 degrees +2.6 to +11.3 dB), and no Schultz
+   condition changes that by more than 2.4 dB (heavy calcareous fouling) at 25 kHz: the residual is the flat-sided
+   procedural hull, not roughness. At the scenes' own bands the coherent loss grows as f^2 sigma^2, so the condition
+   that comes nearest Urick changes with the band: medium calcareous fouling gives +5.6 dB (330 kHz FLS hull), +6.2
+   (330 kHz SAS hull) and -4.8 dB (400 kHz), but +30.1 dB at 120 kHz and -52 to -57 dB at 600 and 750 kHz. No single
+   condition fits all bands (the table below).
+2. **The roughness does not reach the in-scene hull level as built.** It acts on the single-bounce physical-optics
+   facets only; the shipped hulls' in-scene echo is carried by their two-bounce SBR returns (deck and deckhouse
+   corners), which the factor does not touch (section 7, item 4). As built, the strongest condition moves the in-scene
+   level by -0.1 to -0.2 dB on the wrecks and -1.1 dB on the harbour hull, and the image-peak proxy not at all. The
+   column "SBR rough" estimates what a per-bounce roughness would do; it is not implemented.
+3. **No rms height has a source.** Schultz gives the average hull roughness Rt50 (maximum peak-to-trough height over
+   50 mm; for fouling the likely maximum) and the hydrodynamic equivalent sand roughness ks, and no relation to an rms.
+   The factor `roughness_rt50_to_rms` = 0.354 (a sinusoid) is `ours, unconfirmed`; its bracket 0.20 to 0.5 scales
+   every loss in dB by 0.32 to 2.0. The ships of the paper are in service: a wreck after years on the bed is beyond
+   its table.
+4. **No diffuse strength anywhere.** None of the five documents gives a diffuse, Lambert or per-area strength of a
+   man-made surface, or data from which one follows with stated assumptions (SERDP levels exist only as colour scales
+   and an uncalibrated image; Kim et al. are 5 mm rods at ka 0.6-2.7; Urick and Pryce are qualitative). The diffuse
+   placeholders (-20 / -20 / -25 dB) stay `ours, unconfirmed`. Once fouling removes the glints (medium or heavy
+   calcareous, with roughness on every bounce), the hull's in-scene level is the diffuse layer's alone (-2.8 to
+   -5.6 dB here), so that placeholder would set it.
+5. **The image peak is a proxy.** "Peak" below is the strongest 10 cm ground cell of the hull's footprint, incoherent
+   energy at the track's middle position, in dB above the bare seabed's mean cell; a focused SAS or FLS image peak is
+   owed to a GPU render of scene copies carrying `roughness:` on the hull (not run; no shipped scene changes).
+
+What was built (opt-in; no shipped scene, material or default changes):
+
+- `roughness_conditions` in `configs/materials/mesh_materials.yaml`: Schultz (2007) Table I (p. 336, `confirmed`) as
+  printed, seven conditions with NSTM rating, ks (um) and Rt50 (um); `roughness_rt50_to_rms: 0.354` (`ours`).
+- `roughness: <condition>` on a `type: mesh` item or a material (`python/gpusonar/sim/mesh_targets.py`
+  `hull_roughness_rms`, `mesh_roughness`): rms = Rt50 x 1e-6 x factor; the item's own value wins over its
+  material's; `roughness` and `roughness_rms_m` together are an error. Key registered in
+  `python/gpusonar/config_keys.py`; `docs/CONFIGURATION.md`.
+- Tests (`tests/python/test_mesh_quality.py`): the table equals Table I; every name sets the model's rms (item,
+  material, precedence, errors) and reaches the `MeshShape` a scene item builds, whose normal-incidence return falls
+  by exp(-2 (k sigma)^2); no shipped scene or material sets a roughness.
+
+Coated and slimed hulls keep their glints: at normal incidence the loss is under 0.5 dB for an as-applied antifouling
+coating and under 2.2 dB for heavy slime below 750 kHz (7.7 dB at 750 kHz); small calcareous fouling 0.55 to 21 dB from
+120 to 750 kHz; medium and heavy calcareous fouling remove the coherent return at 330 kHz and above
+(`hull_roughness_schultz_2007.md` section 1.1).
+
+**For the owner: before -> after of a sourced roughness as the DEFAULT on the shipped hulls** (`ours`; one CPU core;
+each hull item alone, monostatic, 9 positions on the scene's own track as in section 7; rms in um at factor 0.354).
+Level: mean over positions of the incoherent echo energy, path loss removed, dB re 1 m^2, as built (roughness on the
+PO facets) and, in brackets, the change from today. SBR rough: the same if each bounce of a 90-degree corner took the
+roughness factor (estimate, `ours`: for a 90-degree corner the two bounces' C^2 sum to that of a normal-incidence glint,
+so the SBR energy takes the normal-incidence loss; not implemented). Spread: the level's standard deviation over the
+track, as built / SBR rough. Peak: proxy as above, as built / SBR rough. Beam: horizontal beam aspect, far field, PO
+only (as section 9), exact / mean over +-5 degrees, dB re 1 m; and exact beam minus Urick's +24.2 dB re 1 m. Scenes
+ordered by the largest SBR-rough change, worst first. Body (section 7) moves by at most 0.002 in every row: the diffuse
+layer alone keeps 49 to 90 % of the hull cells above the seabed.
+
+| scene | condition (rms um) | level, as built | level, SBR rough | spread | peak | beam exact / +-5 | beam - Urick |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fls_330k_mesh_shipwreck` 330 kHz | smooth (today) (0) | 18.1 (+0.0) | 18.1 (+0.0) | 2.8 / 2.8 | 77.8 / 77.8 | 67.2 / 56.8 | +43.0 |
+|  | AF coating (53) | 18.1 (+0.0) | 18.0 (-0.1) | 2.8 / 2.8 | 77.8 / 77.7 | 67.1 / 56.7 | +42.9 |
+|  | heavy slime (212) | 18.1 (-0.0) | 16.6 (-1.5) | 2.8 / 2.8 | 77.8 / 76.3 | 65.7 / 55.3 | +41.5 |
+|  | small calcareous (354) | 18.0 (-0.0) | 14.0 (-4.1) | 2.8 / 2.8 | 77.8 / 73.7 | 63.1 / 52.6 | +38.9 |
+|  | medium calcareous (1062) | 18.0 (-0.1) | -2.8 (-20.9) | 2.8 / 0.1 | 77.8 / 40.7 | 29.8 / 19.4 | +5.6 |
+|  | heavy calcareous (3540) | 18.0 (-0.1) | -2.9 (-21.0) | 2.8 / 0.1 | 77.8 / 33.9 | -49.8 / -39.9 | -74.0 |
+| `fls_400k_mesh_shipwreck` 400 kHz | smooth (today) (0) | 16.5 (+0.0) | 16.5 (+0.0) | 4.0 / 4.0 | 70.4 / 70.4 | 74.4 / 64.0 | +50.2 |
+|  | AF coating (53) | 16.5 (+0.0) | 16.3 (-0.1) | 4.0 / 4.0 | 70.4 / 70.3 | 74.3 / 63.9 | +50.1 |
+|  | heavy slime (212) | 16.5 (-0.0) | 14.3 (-2.2) | 4.0 / 3.9 | 70.4 / 68.2 | 72.2 / 61.8 | +48.0 |
+|  | small calcareous (354) | 16.4 (-0.0) | 10.6 (-5.9) | 4.0 / 3.8 | 70.4 / 64.3 | 68.3 / 57.9 | +44.1 |
+|  | medium calcareous (1062) | 16.4 (-0.0) | -3.0 (-19.5) | 4.0 / 0.2 | 70.4 / 33.9 | 19.4 / 9.0 | -4.8 |
+|  | heavy calcareous (3540) | 16.4 (-0.0) | -3.0 (-19.5) | 4.0 / 0.2 | 70.4 / 33.9 | -47.6 / -40.9 | -71.8 |
+| `fls_120k_mesh_shipwreck` 120 kHz | smooth (today) (0) | 15.4 (+0.0) | 15.4 (+0.0) | 1.0 / 1.0 | 72.5 / 72.5 | 59.2 / 48.8 | +35.0 |
+|  | AF coating (53) | 15.4 (+0.0) | 15.4 (-0.0) | 1.0 / 1.0 | 72.5 / 72.5 | 59.2 / 48.8 | +35.0 |
+|  | heavy slime (212) | 15.4 (+0.0) | 15.3 (-0.2) | 1.0 / 1.0 | 72.5 / 72.3 | 59.0 / 48.6 | +34.8 |
+|  | small calcareous (354) | 15.4 (-0.0) | 14.9 (-0.5) | 1.0 / 1.0 | 72.5 / 72.0 | 58.7 / 48.3 | +34.5 |
+|  | medium calcareous (1062) | 15.4 (-0.1) | 10.7 (-4.8) | 1.0 / 0.9 | 72.5 / 67.6 | 54.3 / 43.9 | +30.1 |
+|  | heavy calcareous (3540) | 15.3 (-0.1) | -2.8 (-18.3) | 1.0 / 0.1 | 72.5 / 34.5 | 4.1 / -6.3 | -20.1 |
+| `fls_750k_mesh_harbour_hull` 750 kHz | smooth (today) (0) | 3.4 (+0.0) | 3.4 (+0.0) | 5.2 / 5.2 | 70.1 / 70.1 | 75.0 / 64.6 | +50.8 |
+|  | AF coating (53) | 3.4 (-0.1) | 3.1 (-0.4) | 5.3 / 5.1 | 70.1 / 69.7 | 74.5 / 64.1 | +50.3 |
+|  | heavy slime (212) | 2.6 (-0.9) | -1.5 (-5.0) | 5.9 / 3.2 | 70.1 / 62.4 | 67.3 / 56.9 | +43.1 |
+|  | small calcareous (354) | 2.3 (-1.1) | -5.2 (-8.6) | 6.1 / 0.5 | 70.1 / 48.7 | 53.5 / 43.1 | +29.3 |
+|  | medium calcareous (1062) | 2.3 (-1.1) | -5.6 (-9.1) | 6.1 / 0.2 | 70.1 / 35.1 | -32.6 / -33.5 | -56.8 |
+|  | heavy calcareous (3540) | 2.3 (-1.1) | -5.6 (-9.1) | 6.1 / 0.2 | 70.1 / 35.1 | -44.0 / -44.8 | -68.2 |
+| `sas_uhf_mesh_shipwreck` 600 kHz | smooth (today) (0) | 3.0 (+0.0) | 3.0 (+0.0) | 9.8 / 9.8 | 69.9 / 69.9 | 62.5 / 52.1 | +38.3 |
+|  | AF coating (53) | 3.0 (+0.0) | 2.9 (-0.1) | 9.8 / 9.7 | 69.9 / 69.6 | 62.2 / 51.8 | +38.0 |
+|  | heavy slime (212) | 3.0 (-0.1) | 1.5 (-1.5) | 9.8 / 7.9 | 69.9 / 64.9 | 57.5 / 47.1 | +33.3 |
+|  | small calcareous (354) | 2.9 (-0.1) | -0.6 (-3.7) | 9.8 / 4.5 | 69.9 / 56.1 | 48.7 / 38.3 | +24.5 |
+|  | medium calcareous (1062) | 2.9 (-0.1) | -3.1 (-6.1) | 9.8 / 0.2 | 69.9 / 27.5 | -27.6 / -34.3 | -51.8 |
+|  | heavy calcareous (3540) | 2.9 (-0.1) | -3.1 (-6.1) | 9.8 / 0.2 | 69.9 / 27.5 | -50.9 / -40.0 | -75.1 |
+| `sas_minsas_mesh_shipwreck` 330 kHz | smooth (today) (0) | 2.8 (+0.0) | 2.8 (+0.0) | 8.8 / 8.8 | 65.8 / 65.8 | 67.8 / 57.4 | +43.6 |
+|  | AF coating (53) | 2.8 (+0.0) | 2.7 (-0.0) | 8.8 / 8.8 | 65.8 / 65.7 | 67.7 / 57.3 | +43.5 |
+|  | heavy slime (212) | 2.7 (-0.0) | 2.2 (-0.5) | 8.9 / 8.3 | 65.8 / 64.3 | 66.3 / 55.9 | +42.1 |
+|  | small calcareous (354) | 2.6 (-0.1) | 1.4 (-1.4) | 8.9 / 7.4 | 65.8 / 61.7 | 63.6 / 53.2 | +39.4 |
+|  | medium calcareous (1062) | 2.5 (-0.2) | -3.0 (-5.8) | 9.0 / 0.3 | 65.8 / 30.7 | 30.4 / 19.9 | +6.2 |
+|  | heavy calcareous (3540) | 2.5 (-0.2) | -3.1 (-5.8) | 9.0 / 0.2 | 65.8 / 27.7 | -38.5 / -41.4 | -62.7 |
+
+At 25 kHz (Urick's band; PO, far field, exact beam / mean over +-5 degrees, dB re 1 m): 18 m FLS hull 36.8 / 26.8
+smooth, 34.4 / 24.4 heavy calcareous; 22 m SAS hull 45.9 / 35.5 and 43.5 / 33.2; 14 m harbour hull 40.8 / 30.5 and
+38.4 / 28.2; every other condition within 0.2 dB of smooth.
+
+Read plainly (ours): a default `roughness` on the hulls, as built, would move no shipped in-scene result by more than
+1.1 dB (the harbour hull) and leave the image-peak proxy unchanged; it would change only horizontal-aspect cases,
+which no shipped scene has. To matter in-scene it needs roughness on the SBR bounces as well, and then for medium or
+heavy calcareous fouling the hull becomes its unsourced diffuse layer (-3 to -6 dB; spread over the track 1 to 10 dB
+-> 0.1 to 0.3 dB; peak proxy down 35 to 44 dB with heavy calcareous fouling). No default is proposed by this package; the owner chooses.
+
+Other comparisons (`ours`): SERDP MR-2231 Fig. 6, the proud solid 2:1 aluminium cylinder (61 cm x 30.5 cm) at 1-30
+kHz, lies at about -10 to +5 dB (read from figure) between our rigid mesh's free-field broadside value (-10.6 dB at
+5 kHz to -2.6 dB at 30 kHz, equal to Urick's a L^2 / 2 lambda within 0.3 dB) and that plus 12 dB (four bottom paths in
+phase); Kim et al.'s nine 5 mm rods (-23 to -10 dB at ka 0.6-2.7) are outside physical optics. Urick and Pryce (1956)
+report submarine beam-aspect values of 12 to 37 dB re 1 yd and no surface-ship data since the war, consistent with
+Urick's "highly uncertain". No document disagrees with Urick's tables in the repository.
+
+## 14. Receiver self-noise and diffuse strength against four more documents (sonar-v6ax)
+
+Sources (owner's copies of 2026-12-09, reading notes in `docs/references/`): Butler (2018), NUWC-NPT TD 12,289,
+transducers, hydrophones, preamplifiers and self-noise, approved for public release (`transducers_butler_2018.md`);
+Chen et al. (2019), MATEC Web of Conferences 283, 05004, hydrophone-plus-preamplifier self-noise, CC BY
+(`hydrophone_self_noise_chen_2019.md`); Olson, Lyons and Saebo (2016), arXiv:1601.06078, rock outcrop scattering at
+100 kHz (`rock_outcrop_scattering_olson_2016.md`); Haghighat et al. (2016), forward-scan image segmentation
+(`fls_image_segmentation_haghighat_2016.md`). Urick and Pryce (1956) came again, byte-identical; its noise passage was
+added to `sonar_parameters_urick_pryce_1956.md` (qualitative, nothing for these questions). None is the
+distribution-limited report named in `docs/REFERENCES.md` (Olson et al. cite it; it was not opened). Every comparison
+number below is `ours`. No value, default, scene or code moved.
+
+What the sources do not support, worst first:
+
+1. **The self-noise figure's frequency shape is not the sources'.** The tree adds thermal x (F/eta - 1), +12.8 dB over
+   Mellen's floor at every band, so it rises 20 dB a decade. Butler (p. 25) and Chen et al. (Eq. (2)) refer a
+   hydrophone's and preamplifier's noise to the water through the sensitivity: below resonance, with a flat
+   sensitivity and a preamplifier voltage noise flat above a few kHz (Butler Fig. 33, Chen Figs. 5-6), the equivalent
+   noise pressure is FLAT. Neither source has data above about 200 kHz (Butler's smallest sphere) or 100 kHz (Chen,
+   and Butler's self-noise curve), and neither prints a receive efficiency, so neither can set F/eta for our bands.
+2. **With our own design sensitivity the sources put self-noise far under the tree's above 120 kHz.** Butler's formula
+   with `receive.sensitivity_db: -190.0` (ours, design) and his "typical" 20 nV/sqrt(Hz) preamplifier gives 36 dB re
+   1 uPa^2/Hz; 7 nV/sqrt(Hz) (his H56 above 10 kHz, read from figure) 27 dB; 2 nV/sqrt(Hz) ("as low as") 16 dB; an
+   insensitive element (F42C on 30 m of cable, -206 dB, p. 23) with 20 nV 52 dB. Self-noise over thermal, against the
+   tree's +12.8 dB:
+
+   | band | thermal (dB re 1 uPa^2/Hz) | 2 nV, -190 dB | 20 nV, -190 dB | 20 nV, -206 dB | tree (F 3 dB, eta 0.1) | tree minus the 20 nV, -190 dB case |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 120 kHz (`fls_120k`) | 26.6 | -10.6 | +9.4 | +25.4 | +12.8 | +3.4 |
+   | 170 kHz (`fls_170k`) | 29.6 | -13.6 | +6.4 | +22.4 | +12.8 | +6.4 |
+   | 300 kHz (`fls_300k`) | 34.5 | -18.5 | +1.5 | +17.5 | +12.8 | +11.3 |
+   | 330 kHz (`fls_330k`, `sas_minsas120`) | 35.4 | -19.4 | +0.6 | +16.6 | +12.8 | +12.2 |
+   | 400 kHz (`fls_400k`) | 37.0 | -21.0 | -1.0 | +15.0 | +12.8 | +13.8 |
+   | 600 kHz (`sas_uhf_600k`) | 40.6 | -24.6 | -4.6 | +11.4 | +12.8 | +17.4 |
+   | 750 kHz (`fls_750k`) | 42.5 | -26.5 | -6.5 | +9.5 | +12.8 | +19.3 |
+   | 2.72 MHz (`sas_rail`) | 53.7 | -37.7 | -17.7 | -1.7 | +12.8 | +30.5 |
+
+   Verdict per band (ours): 13 dB is **not supported and too high** for a -190 dB element with any preamplifier the
+   sources name: by 3 dB at 120 kHz, 6 at 170, 11-14 at 300-400, 17-19 at 600-750 kHz and 30 dB on the rail (20 nV
+   case; 23 to 50 dB with 2 nV). It would be **too low** at 120 to 600 kHz only for an element 16 dB less sensitive
+   than our design (-206 dB). The sources cannot fix which: our element sensitivity, capacitance and preamplifier are
+   design values or unknown (`docs/handoff/HARDWARE.md` item 8). The hydrophone's own dielectric-loss noise (Butler
+   p. 24, tan delta 0.006-0.01, 100 pF to 1 nF) is 14 dB or more under the thermal floor at every band: negligible.
+   Near resonance Butler's H56 reaches the thermal floor (F/eta about 0.3 dB near 65 kHz, 3.8 dB at 30 kHz, 13 dB at
+   10 kHz, from Fig. 34): the 13 dB of the sonar files is what that hydrophone shows a decade below its resonance.
+3. **No diffuse strength of a man-made surface, again.** Olson et al. measured rock: glacially abraded (smooth, rms
+   2.0-2.1 mm at the 1 m scale, 13.1 mm at 2 m, slope 0.32-0.37; spectrum phi_2 4.847e-8, gamma_2 2.73) at -33 to -26
+   dB at 20 degrees, not Lambertian, agreeing with the small-slope model; glacially plucked (rms 45.6 mm, slope 5.2;
+   phi_2 6.083e-3, gamma_2 4.36) at -30 to -20 dB at 20 degrees, Lambert fits mu -19.0 / -17.4 / -13.7 / -12.3 dB, where
+   perturbation theory (+8 dB) and the small-slope model (+19 dB) overpredict. All at 100 kHz, 7 to 50 degrees, with a
+   model-based calibration (+2/-4 dB). The mesh layer's monostatic strength mu + 20 log10 sin(theta) is their Lambert
+   law, so mu compares directly; a strength S at grazing theta is mu_eq = S - 20 log10 sin(theta) (+9.3 dB at 20 deg).
+   Abraded: mu_eq -23.7 to -16.7 dB at 20 deg (read from figure: -20 to -13 at 10 deg, -25 to -19 at 30 deg); plucked
+   fits -19.0 to -12.3 dB.
+   Verdict: `corroded_steel` and `concrete` at -20 dB lie **inside** the rock bracket, at the rough end of the smooth
+   rock and 1 to 7 dB under the rough rock's fits; `smooth_casing` at -25 dB lies **below all rock** (1.3 dB under the
+   smoothest at 20 degrees, 5 to 12 dB under the plucked fits), consistent with a smoother surface but not supported by
+   any measurement. The bracket holds for 7 to 50 degrees grazing at 100 kHz only. It cannot say anything about steel
+   (denser and stiffer: the paper finds the level below the critical angle "more sensitive to the density contrast",
+   p. 12, but no steel case), thin elastic plates, rust scale, concretion or fouling roughness, or frequency (one band;
+   first-order k^(4 - gamma_2) scaling would add 6.6 dB at 330 kHz for the abraded rock but kh is then about 2.8, outside
+   the regime the paper trusts).
+4. **FLS image statistics and shadows: qualitative only.** Haghighat et al. print no sonar, frequency or level; they
+   find lognormal speckle in DISPLAYED forward-scan images (after normalisation and two-frame log averaging), where our
+   synthesis is Rayleigh/K by construction, and show surface multipath streaks inside shadows in shallow water. No
+   shadow contrast or depth; nothing adopted. Their multipath statement agrees with section 8, item 2.
+
+**For the owner: before -> after, if the self-noise were taken from these sources** (not done; the sources do not fix
+the number). Proposal A: the flat form the code already has, `receive.self_noise: {level_db: 36.0}` (Butler p. 25's
+20 nV/sqrt(Hz) "typical" preamplifier over our -190 dB design sensitivity) on the calibrated sonars (`fls_120k`,
+`fls_170k`, `fls_330k`, `fls_330k_3d`, `fls_400k`, `sas_minsas120`, `sas_uhf_600k`), and the same 36 dB with their
+`reference_source_level_db` on the uncalibrated ones. Self-noise level and total noise (Wenz at 5 m/s plus self-noise),
+dB re 1 uPa^2/Hz, ours:
+
+| band | self-noise now -> A | total now -> A | total change |
+| --- | --- | --- | --- |
+| 120 kHz | 39.4 -> 36.0 | 39.7 -> 36.8 | -3.0 |
+| 170 kHz | 42.4 -> 36.0 | 42.7 -> 37.0 | -5.6 |
+| 200 kHz (`sas_auv`) | 43.8 -> 36.0 | 44.1 -> 37.3 | -6.8 |
+| 300 kHz | 47.3 -> 36.0 | 47.6 -> 38.4 | -9.2 |
+| 330 kHz | 48.2 -> 36.0 | 48.4 -> 38.7 | -9.7 |
+| 400 kHz | 49.8 -> 36.0 | 50.1 -> 39.6 | -10.5 |
+| 600 kHz | 53.4 -> 36.0 | 53.6 -> 41.9 | -11.7 |
+| 750 kHz | 55.3 -> 36.0 | 55.5 -> 43.4 | -12.1 |
+| 2.72 MHz | 66.5 -> 36.0 | 66.7 -> 53.8 | -12.9 |
+
+Expected effect on shadows (ours, an estimate from the measured with/without numbers, assuming noise-limited shadows
+before and after; not run): the shadows go back most of the way to their Wenz-only depth. MinSAS (section 11): image
+noise floor -15.8 -> about -25.5 dB re the bed mean, the box shadow -15.1 -> about -21.7 dB (now sidelobe-limited again,
+-24.0 dB without self-noise); `sas_auv` floor -34.5 -> about -41 dB (its shadows were sidelobe-limited and stay so);
+the rail's objects over the image median back up by most of the 7.7 dB they lost. FLS darkest 2 % re the image median
+(`docs/tasks/VISUAL_REVIEW.md` item 6; without self-noise -> now -> A): `fls_330k_mesh_shipwreck` -32.7 -> -20.7 ->
+about -29.4; `fls_400k_mesh_shipwreck` -34.7 -> -23.1 -> about -32.2; `fls_120k_mesh_shipwreck` -38.8 -> -28.9 -> about
+-30.9; `fls_750k_mesh_harbour_hull` -22.4 -> -11.4 -> about -21.5; `harbour_fls_750k` -16.3 -> -6.4 -> about -15.4. So A
+would undo most of the owner's "dont keep shadows dark" at 300 kHz and above, which is the direct consequence of the
+sources' lower noise for a -190 dB element: the shadows of real sonars at these bands would then be filled by
+multipath, volume and reverberation rather than by the receiver (section 8, item 2). The six FLS scenes left without
+self-noise (a detection got worse) would see 3 to 10 dB less noise than they were tested with; whether they could then
+take it is untested. Proposal B (keep 13 dB as a deliberately pessimistic general figure, now stated as not supported
+by these sources) leaves everything as it is. This package recommends B until the owner names hardware, and if a
+source-shaped figure is wanted, A with the element's real sensitivity in place of -190 dB (each 1 dB less sensitive is
+1 dB more noise).
+
+**Diffuse placeholders:** no change proposed. If the owner wanted `corroded_steel` and `concrete` set to the rough rock's
+middle (-16 dB, the plucked fits' centre and the `rock` seabed row's mu), the diffuse-only target strengths of section 9
+would rise by 4.0 dB (hulls -1.3 to -4.7 -> +2.7 to -0.7 dB re 1 m), the fouled-hull in-scene level of section 13 (the
+diffuse layer alone) -2.8 to -5.6 -> +1.2 to -1.6 dB, and the hulls' total in-scene level (section 7) by under 0.1 dB
+on the three FLS wrecks (16 to 18 dB, carried by specular facets and SBR), about +1.4 dB on the SAS pair's hull (3.0
+dB, about half of it diffuse by section 13) and about +2.0 dB on the harbour hull (3.4 dB, of which 1.2 dB specular)
+(ours, estimate from those tables, power sums). Not proposed: rock is not steel, and -20 dB already sits
+in the rock bracket. `smooth_casing` (-25 dB) has no source either way.

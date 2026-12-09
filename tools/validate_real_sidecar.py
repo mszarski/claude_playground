@@ -286,6 +286,15 @@ def validate(args) -> dict:
         except (OSError, ValueError) as e:
             rep.add("sidecar_unreadable", f"sidecar: {type(e).__name__}")
             return rep.as_dict()
+        except Exception as e:                        # noqa: BLE001 - yaml.YAMLError: name it, no traceback (sonar-s9mc)
+            import yaml
+            if not isinstance(e, yaml.YAMLError):
+                raise
+            mark = getattr(e, "problem_mark", None)
+            where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+            what = " ".join(str(getattr(e, "problem", None) or type(e).__name__).split())[:120]
+            rep.add("sidecar_unreadable", f"sidecar: YAML syntax error{where}: {what}")
+            return rep.as_dict()
     if args.oculus or args.aris:
         frames = simcal.read_oculus_frames(args.oculus) if args.oculus else simcal.read_aris_frames(args.aris)
         rep.measurements["frames"] = {"count": int(frames.frames.shape[0]), "ranges": int(frames.frames.shape[1]),

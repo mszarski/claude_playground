@@ -37,6 +37,19 @@ regenerated; two small runs were made in scratch (section 6).
    of water bounces tens of times, so the multipath spread of about 250 m behind the ship
    (`docs/figures/flank_12km.png`, `docs/handoff/OUTPUTS.md` 1.8) and the "+14 dB over spherical spreading" margin are
    likely overstated [inferred].
+   **Addressed additively (sonar-h8wx; the owner 2026-12-08: the 24 stay as they are, as controls).** Seven `_wind`
+   twins drop the override (`docs/SCENARIOS.md`, "Wind twins"). Measured one way at each scene's first target over all
+   24 (`tools/eigenray_wind_paths.py`, `docs/benchmarks/eigenray_wind_h8wx.json`; ours): the coherent intensity of the
+   surface-touching arrivals falls by 0.15 to 9.98 dB (`flank_12km` 2.92 dB), while all intensity with the incoherent
+   tail moves by -0.63 to +0.30 dB: "several dB a bounce" holds for the coherent part, and the energy goes into a tail,
+   so the multipath spread grows [inferred]. Through the chain at 12 km (`tools/flank_12km_study.py --wind`, row 1, GPU;
+   `docs/RESULTS.md`, "The 12 km ship over depth-varying water") the wind costs the constant-speed control 6.2 dB of SNR
+   (26.9 -> 20.7 dB) and still detects it on 6 of 6 pings.
+   **Worse, found on the way (sonar-h8wx):** over depth-varying water the 12 km result is not the constant-speed one. At
+   six real places (WOA23) every winter holds the ship on 6 of 6 pings, but in summer the Gulf of Lion (and the shipped
+   `flank_env_summer_mud_60m`) shows nothing on the ship's bearing at any range from 4 to 12 km, and five other summers see
+   it on its bearing but place it 33 to 251 m long (the record's one sound speed against the path's mean), outside the
+   study's 20 m gate [measured].
 5. **The sparse SAS scenes show bright along-track ghosts that a real SAS picture would not** [seen]. In
    `docs/figures/sas_minsas_survey.png` and `docs/figures/sas_minsas_survey_leg1_full.png` the 18 m hull and the cable
    appear as two or three copies about 10 m apart along track, smeared, as bright as 15 to 25 dB over the image median;
@@ -193,6 +206,11 @@ Looked at: `docs/figures/wreck_sas.png`, `docs/figures/minefield_sas.png`, `docs
 | element errors, self-noise | as FLS (no YAML key, no option) [read] |
 | absorption | on [read] |
 
+Since `sonar-2djs` (after this review): receiver noise in all 22 SAS scenes, seabeds of 5000 per square metre in the
+MINSAS and `sas_auv` scenes (12,500 on `sas_uhf_mesh_shipwreck`, 3.0e+6 on the rail floor, 1500 on the buried-objects
+interface), and SAS figures scaled to the seabed mean; the ghosts are measured in `docs/tasks/SAS_IMAGE_QUALITY.md`
+section 7. The rows above are the state this review saw.
+
 ## 3. Long-range active (Flank)
 
 Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs/figures/flank_far_mover.png`,
@@ -231,7 +249,7 @@ Looked at: `docs/figures/flank_12km.png`, `docs/figures/flank_patrol.png`, `docs
 
 | physics | state |
 | --- | --- |
-| wind on the eigenray paths | off by stated override in 24 [read] |
+| wind on the eigenray paths | off by stated override in 24 [read] (kept as controls); on in seven `_wind` twins since sonar-h8wx |
 | boundary reverberation | none in 37 of 70 [read] |
 | 3-D relief reverberation, bistatic, multi-bounce reverberation | options exist (D-374); one scene uses `multi_bounce` [read] |
 | volume reverberation | one scene (`flank_sst_shallow`) [read] |
@@ -274,10 +292,10 @@ validation) [read]. Looked at: `docs/figures/scenes/flank_passive_moving_ships.p
 
 | mesh | scenes | faces | edge median / max (m) | closed | notes |
 | --- | --- | --- | --- | --- | --- |
-| `ship_hull` 18 m (deckhouse, hold, mast) | fls 120k/330k/400k mesh shipwreck, sas_minsas and sas_uhf mesh shipwreck | 3979 | 0.49 / 0.75 | no: 213 boundary edges (open hold and deck edges) | the same hull in five scenes |
+| `ship_hull` 18 m (deckhouse, hold, mast) | fls 120k/330k/400k mesh shipwreck, sas_minsas and sas_uhf mesh shipwreck | 3979 | 0.49 / 0.75 | no: 213 boundary edges (open hold and deck edges) | the same hull in five scenes (since sonar-r6hk three: the SAS pair has a 22 m midship-bridge hull) |
 | `ship_hull` 14 m | `fls_750k_mesh_harbour_hull` | 4041 | 0.36 / 0.58 | no: 213 boundary edges | |
 | `ship_hull` 10 m | `flank_trial_sea_state_bubble` | 784 | 0.67 / 1.50 | no: 104 boundary edges | |
-| `manta_mine` | 9 scenes | 728 to 952 | 0.10 to 0.13 / 0.14 to 0.17 | yes, except `sas_uhf_mesh_shipwreck`: 3 boundary edges (a crack) | 24 to 28 azimuth facets |
+| `manta_mine` | 9 scenes | 728 to 952 | 0.10 to 0.13 / 0.14 to 0.17 | yes, except `sas_uhf_mesh_shipwreck`: 3 boundary edges (a crack; closed since sonar-r6hk, `tests/python/test_mesh_quality.py`) | 24 to 28 azimuth facets |
 | `box` 1.2 m | thermocline mesh pair | 384 | 0.21 / 0.30 | yes | |
 | `configs/meshes/finned_cylinder.obj` | thermocline obj pair | 1464 | 0.25 / 0.30 | yes | 16 azimuth facets, hand-authored |
 | `dihedral`, `trihedral` | 5 scenes | 48 to 768 | 0.04 to 0.40 | open plates by design | calibration reflectors, quay corner |
@@ -303,6 +321,11 @@ range trend [seen]: it samples 150 ranges over 3 km at 1 kHz (`tools/environment
 sample, so the interference pattern aliases [inferred]. It also shades a summer profile while its own title says the
 image-source tier (one speed) [seen]. `docs/figures/environment/environment_overview_deep.png` and
 `docs/figures/environment/ambient_noise.png` look right [seen].
+
+*Follow-up (sonar-umqd, 2026-12-08; the owner: "add new twins, change nothing"):* nine realistic-environment twins
+(`<base>_realenv`) now sit beside two FLS, two SAS, three long-range active and two passive scenes, each with a
+depth-varying profile and, where the scene can show it, bed relief, on the `refracted` or `eigenray` tier; every shipped
+scene above is unchanged. Still illustrative (ours), not measured sites: `docs/tasks/REALENV_TWINS.md`.
 
 ## 6. What was run here
 

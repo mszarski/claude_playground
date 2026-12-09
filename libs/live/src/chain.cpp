@@ -96,7 +96,7 @@ void backprojection_grid(double range_cell_m, const PingRecord& record, double g
 void line_map(const ChainOptions& opt_, const std::vector<double>& bearings, const PingRecord& record,
               std::vector<float>& last_power, std::vector<double>& last_ranges, std::int64_t& n_cells, std::int64_t& cell_samples,
               std::vector<float>* fine_out = nullptr, std::vector<double>* fine_ranges_out = nullptr, double grid_start = kDerive,
-              ImagingProfile* imaging = nullptr) {
+              ImagingProfile* imaging = nullptr, std::vector<std::shared_ptr<const MvdrWeights>>* mvdr_weights = nullptr) {
   const auto n_b = static_cast<std::int64_t>(bearings.size());
   if (opt_.beamformer == "backprojection") {
     std::vector<double> fine;
@@ -122,9 +122,12 @@ void line_map(const ChainOptions& opt_, const std::vector<double>& bearings, con
   } else {
     // The far-field beamformers give every sample of the record: the part with a fully
     // overlapped replica is averaged into range cells of whole samples.
+    MvdrOptions mo = opt_.mvdr;
+    mo.keep_weights = mvdr_weights != nullptr;     // for the detector's sidelobe rule (sonar-gw0o; live.py the same)
     const BeamMap map = opt_.beamformer == "mvdr"
-                            ? mvdr_beamform(record, bearings, opt_.mvdr, opt_.backend, opt_.device)
+                            ? mvdr_beamform(record, bearings, mo, opt_.backend, opt_.device)
                             : farfield_beamform(record, bearings, opt_.hann ? "hann" : "rect", opt_.backend, opt_.device);
+    if (mvdr_weights != nullptr && map.weights) mvdr_weights->push_back(map.weights);
     const double sample_m = map.ranges[1] - map.ranges[0];
     const auto k = std::max<std::int64_t>(std::llround(opt_.range_cell_m / sample_m), 1);
     cell_samples = k;
@@ -338,7 +341,8 @@ RangeDoppler chain_range_doppler(const ChainOptions& c) {
 }
 
 LiveChain::LiveChain(const ChainOptions& options)
-    : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage) {
+    : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage),
+      range_map_(options.range_mapping) {
   bearings = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.bearing_step_deg);
   if (opt_.elevation.ssp_depth.size() != opt_.elevation.ssp_speed.size()) {
     throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
@@ -728,6 +732,7 @@ DeviceTensorView LiveChain::fine_power_dlpack() const {
 
 Report LiveChain::process(PingRecord& record) {
   const auto t_start = std::chrono::steady_clock::now();
+  check_record(record);      // a non-finite sample rate, start time or pulse is refused by name (derive.hpp; live.py the same)
   // Explicit range_doppler on a sampled pulse (type Arbitrary: a train, a code, a custom sampled pulse) has no coupling
   // stated in the record: correcting it as 0 would be silently wrong, so an explicit ownship/full request is refused
   // (D-256). When range_doppler is unset, non-sweep records resolve to Off automatically. live.py the same, word for word.
@@ -809,7 +814,10 @@ Report LiveChain::process(PingRecord& record) {
           const double max_d = *std::max_element(pd.begin(), pd.end());
           if (std::isfinite(r_wd) && r_wd > 0.0 && r_wd >= max_d) wd = r_wd;
         }
-        imaging_ = resolve_dynamic_imaging(pd, ps, wd);
+        // sonar-iiql: a cast with no bed (none given, none in the record) is not imaged through: its boundary-free paths
+        // run on in water that is not there and place a bottom-bounced echo short (54-76 m at 8 km, Boston and
+        // Iceland-Faroe summer); the map keeps the one speed, as before the records carried casts. live.py the same.
+        if (std::isfinite(wd) && wd > 0.0) imaging_ = resolve_dynamic_imaging(pd, ps, wd);
       }
     }
   }
@@ -907,10 +915,15 @@ Report LiveChain::process(PingRecord& record) {
   stacked = !rows.empty();
   if (multiscale && opt_.cell_peak) throw std::invalid_argument("LiveChain: cell_statistic is one of mean, peak, multiscale");
   const double grid_start = record.samples.start_time;
+  // beamformer mvdr with one map a ping (no bank of several hypotheses): the maps keep their adaptive weights, whose
+  // response the detector's sidelobe rule uses (sonar-gw0o; live.py the same).
+  std::vector<std::shared_ptr<const MvdrWeights>> mvdr_weights;
+  const bool keep_mvdr = opt_.beamformer == "mvdr" && !(bank_on && !(doppler_.rates.size() == 1 && doppler_.zero == 0));
+  auto* const mvdr_out = keep_mvdr ? &mvdr_weights : nullptr;
   const auto map_of = [&](const PingRecord& prepared) {
     if (!stacked) {
       line_map(opt_, bearings, prepared, last_power, last_ranges, n_cells, cell_samples_, &fine_, &fine_ranges_,
-               grid_start, imaging_.get());
+               grid_start, imaging_.get(), mvdr_out);
     } else {
       // Each row beamformed on its own, the rows' power added: a row's bearing response does not
       // depend on the elevation the arrival comes from.
@@ -918,7 +931,7 @@ Report LiveChain::process(PingRecord& record) {
       for (std::size_t k = 0; k < rows.size(); ++k) {
         const PingRecord sub = row_record(prepared, rows[k]);
         line_map(opt_, bearings, sub, k == 0 ? last_power : row_power, last_ranges, n_cells, cell_samples_,
-                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start, imaging_.get());
+                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start, imaging_.get(), mvdr_out);
         if (k > 0) {
           for (std::size_t i = 0; i < last_power.size(); ++i) last_power[i] += row_power[i];
           for (std::size_t i = 0; i < fine_.size(); ++i) fine_[i] += row_fine[i];
@@ -1257,8 +1270,28 @@ Report LiveChain::process(PingRecord& record) {
         group_fine_ptr = fine_.empty() ? nullptr : fine_.data();
       }
     }
+    BearingResponse response;
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<double>> response_cache;
+    if (!mvdr_weights.empty()) {
+      // MVDR's own beams: what each passes of a stronger echo's bearing at a cell's range, the largest over the rows'
+      // weights (MvdrWeights::response; live.py the same).
+      const double half = 0.5 * (last_ranges[1] - last_ranges[0]);
+      response = [&](std::int64_t b0, std::int64_t j) -> const std::vector<double>& {
+        const auto key = std::make_pair(b0, j);
+        auto it = response_cache.find(key);
+        if (it != response_cache.end()) return it->second;
+        const double r = last_ranges[static_cast<std::size_t>(j)];
+        std::vector<double> top;
+        for (const auto& wt : mvdr_weights) {
+          const std::vector<double> v = wt->response(b0, r - half, r + half);
+          if (top.empty()) top = v;
+          else for (std::size_t q = 0; q < v.size(); ++q) top[q] = std::max(top[q], v[q]);
+        }
+        return response_cache.emplace(key, std::move(top)).first->second;
+      };
+    }
     found = multiscale_group(group_fine_ptr, fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
-                             last_ranges, bearings, plan_, statistic, background_);
+                             last_ranges, bearings, plan_, statistic, background_, response);
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
       // Each detection's coarse range rate: the hypothesis of the strongest sample of the maximum map along its nearest
@@ -1717,11 +1750,28 @@ Report LiveChain::process(PingRecord& record) {
     if (bank_on) return std::isfinite(h.range_rate) ? -h.range_rate : 0.0;
     return v_own.x * ux + v_own.y * uy + v_own.z * uz;
   };
+  // sonar-iiql: echo time to horizontal range through the record's sound-speed profile (range_map.hpp), the default
+  // (`range_mapping: auto`) for a record that carries a profile of more than one speed; a record without one, or mode
+  // flat, keeps the record's one speed, bit for bit. live.py the same.
+  // The bed: range_mapping.water_depth_m (an explicit override) inside the mapper, else the record's; none: no table.
+  const double rm_water = record.environment.water_depth;
+  const bool rm_on = !hits.empty() && range_map_.prepare(record, f.origin.z - eo.surface_z, rm_water);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     const Detection& h = hits[i];
     const double sb = std::sin(h.bearing), cb = std::cos(h.bearing);
     const double lx = sb * axis.x + cb * broadside.x, ly = sb * axis.y + cb * broadside.y;
-    const double h_range = rd_factor != 0.0 ? h.range + rd_factor * closing(h, lx, ly, 0.0) : h.range;
+    // The detection's two-way time as a one-speed range: the map's range, or where the map was imaged through a profile
+    // (D-353) the travel time its curved path stands for (sample_range). The table maps that time, whatever path the map
+    // assumed, so the range comes from the first arrival through the record's profile with its bed in both cases.
+    RangeMapResult rm;
+    const double r_time = (rm_on && imaging_) ? imaging_->sample_range(sample_ref_rec, h.range, h.bearing) : h.range;
+    rm.range = h.range;
+    // The leading edge sees what lies within the detection's SNR over the reporting floor of its strongest (ours, stated).
+    if (rm_on) rm = range_map_.map(r_time, std::isfinite(h.snr_db) ? h.snr_db - opt_.min_snr_db : std::numeric_limits<double>::infinity());
+    const bool rm_mapped = rm.status == RangeMapStatus::Profile;
+    const double rm_shift = rm_mapped ? rm.range - h.range : 0.0;   // what the detection's other ranges move by
+    const double h_base = rm_mapped ? rm.range : h.range;
+    const double h_range = rd_factor != 0.0 ? h_base + rd_factor * closing(h, lx, ly, 0.0) : h_base;
     double px = f.origin.x - origin_.x + h_range * lx;
     double py = f.origin.y - origin_.y + h_range * ly;
     ReportDetection d{h_range, h.bearing / kDeg, h.snr_db};
@@ -1733,8 +1783,11 @@ Report LiveChain::process(PingRecord& record) {
     }
     if (std::isfinite(h.extent)) {
       d.extent_m = h.extent;
-      d.first_range_m = h.first_range;
+      d.first_range_m = rm_mapped ? h.first_range + rm_shift : h.first_range;   // sonar-iiql: the same detection's ranges move together
       d.arrivals = h.arrivals;
+      if (rm_mapped) {
+        for (auto& a : d.arrivals) a.range += rm_shift;
+      }
     }
     Detection m{0.0, 0.0, h.snr_db, h.cells};
     m.time = t + h_range / c_range;
@@ -1786,7 +1839,8 @@ Report LiveChain::process(PingRecord& record) {
       // the curved path's: the elevation replaces neither (it gives elevation and depth). live.py the same.
       if (eo.correct_bearing && !e.ambiguous && !imaging_) {
         // The line array gave the cone angle; with the elevation the horizontal bearing follows.
-        const double e_range = rd_factor != 0.0 ? e.range + rd_factor * closing(h, u.x, u.y, u.z) : e.range;   // sonar-fyj
+        const double e_base = rm_mapped ? e.range + rm_shift : e.range;   // sonar-iiql: the profile's part, as the row's
+        const double e_range = rd_factor != 0.0 ? e_base + rd_factor * closing(h, u.x, u.y, u.z) : e_base;   // sonar-fyj
         px = f.origin.x - origin_.x + e_range * u.x;
         py = f.origin.y - origin_.y + e_range * u.y;
         if (placed_by_elevation) {
@@ -1835,6 +1889,13 @@ Report LiveChain::process(PingRecord& record) {
           for (const Vec3d& alt : e.alternatives) m.depth_alternatives.push_back(f.origin.z + e.range * alt.z);
         }
       }
+    }
+    if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
+      std::ostringstream ms;
+      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
+      if (!range_map_.bed_source().empty()) ms << ", \"range_mapping_bed\": \"" << range_map_.bed_source() << "\"";
+      if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
+      d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }
     // The tracker measures (range, bearing) about the frame origin; its state is (east, north).
     m.range = std::hypot(px, py);

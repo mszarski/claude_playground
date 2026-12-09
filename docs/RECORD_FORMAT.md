@@ -16,6 +16,16 @@ The sound-speed profile of the imaging correction (`sonar-xp9i` phase 2, 2026-12
 in the reconstruction options (`BpOptions::profile`, as the sediment interface of D-23 is) and given by the caller or the
 chain step. The schema did not change (still 1.1.0).
 
+**The sound-speed profile in the record (`sonar-iiql`, the owner 2026-12-08: "use the record and have a default that is
+flat", then "flat only when no profile is present, otherwise use it").** The optional datasets
+`environment/profile_depth` and `environment/profile_speed` have been in the schema since 1.0.0; until `sonar-iiql` the
+simulator never wrote them. Now a simulated record carries the scenario's local profile unless the scenario says
+`environment: {profile_known: false}` (the vehicle did not measure one), and the live chain maps echo time to horizontal
+range through it by default (`chain.range_mapping`, `docs/tasks/PROFILE_RANGE.md`); a record without one is processed
+with its one speed as before, bit for bit. **No field was added, so by the rules below the schema stays 1.1.0**: a 1.1.0
+reader of any build reads these records, and every older record reads as "no profile". The validator gained the checks
+listed under "Validator" (a validator change; no version step, as for `sonar-6u7a`).
+
 ## Conventions
 
 - SI units: metres, seconds, radians, hertz. Angles in the sidecar and in configs are
@@ -25,6 +35,9 @@ chain step. The schema did not change (still 1.1.0).
 - Times inside a ping are seconds relative to that ping's transmit instant. Fields ending
   `_ns` are integer nanoseconds since the Unix epoch, UTC.
 - "Unknown" for an optional float is NaN. An absent dataset means an empty table.
+- A NaN is never "unknown" for `samples/sample_rate`, `start_time`, `center_frequency` or the waveform's `f_start`,
+  `f_stop` and `duration`: the live chain (both engines) refuses such a record by name at its input (libs/live
+  `check_record`, sonar-6u7a). The schema is unchanged (1.1.0); the record validator flags the same fields.
 
 ## Conventions whose wording changed in 1.0.0, and the 1.1.0 addition
 
@@ -45,6 +58,13 @@ Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`Wave
   the local profile's value at the sonar's depth, which is what a vehicle would measure.
   It is not a mean over the path. `profile_depth` and `profile_speed`, when present, are
   the local profile too; the record has no field for water that changes with range.
+- **`environment/profile_depth` and `profile_speed` (`sonar-iiql`).** Depth in metres below the sea surface, positive
+  down; speed in m/s; depths strictly increasing; both the same length; at least two samples to mean anything (one
+  sample, or speeds all equal, is one sound speed and the chain treats the record as flat). The profile is what the
+  vehicle measured or was given (a CTD or SVP cast, a climatology): the local one; water that changes with range has no
+  field. Its value at the array's depth should agree with `sound_speed` (the validator warns beyond 2 m/s, ours).
+  `water_depth` beside it gives the bed the chain's time-to-range table reflects from; when it is NaN the chain takes
+  `range_mapping.water_depth_m`, `elevation.water_depth` or `coverage.water_depth_m` from its configuration.
 - **`environment/temperature` and `salinity` may be NaN.** The gain step's default since
   D-91 derives absorption from them; a record without them gets no absorption and a
   warning, and `absorption: record` raises.
@@ -190,7 +210,7 @@ paper's kinematic model and is what the backprojection kernel evaluates.
 | --- | --- |
 | `sound_speed` | m/s at the sonar (the local value; see "Conventions whose wording changed") |
 | `temperature`, `salinity`, `water_depth` | °C, PSU, m; NaN if unknown |
-| `profile_depth`, `profile_speed` | optional sound-speed profile, depth strictly increasing |
+| `profile_depth`, `profile_speed` | optional sound-speed profile: depth (m below the surface, positive down) strictly increasing, speed (m/s); the local one the vehicle measured. Written by the simulator since `sonar-iiql` (unless `profile_known: false`); read by the live chain's range mapping and its `imaging_profile: scene` |
 
 **`metadata/`**
 
@@ -222,6 +242,7 @@ Errors (the record is unusable):
 - band: the transmit band does not fit in a complex baseband sample rate;
 - order: navigation times, profile depths or gain-ramp times not increasing; transmit
   times going backwards in a file;
+- profile (`sonar-iiql`): a profile speed that is not positive and finite, a profile depth that is not finite;
 - file: wrong schema name, unsupported major version.
 
 Warnings (usable, but look):
@@ -229,6 +250,8 @@ Warnings (usable, but look):
 - real sampling below Nyquist for the band (legitimate for deliberate bandpass sampling);
 - samples at ADC full scale, with the count;
 - sound speed outside 1300–1700 m/s;
+- profile (`sonar-iiql`): a first depth above the surface (negative), a single sample, a first depth below `water_depth`,
+  and the profile at the receive pose's depth (clamped to its ends) more than 2 m/s from `sound_speed`;
 - empty array ID, unknown mode, pitch within 1° of gimbal lock, sequence going backwards.
 
 ## WAV sidecar

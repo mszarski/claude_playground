@@ -1,0 +1,48 @@
+# WIND TWIN of `flank_patrol` (the 3 km patrol in 100 m of water (the most surface-bounce loss of the 100 m scenes)); sonar-h8wx, the owner 2026-12-08: wind is additive.
+# The one difference: `flank_patrol` reflects its eigenrays from a flat, lossless surface by a stated override
+# (`propagation.wind_speed: 0.0` under `environment_overrides`) and is kept so, as the control; this twin drops that
+# override, so its surface bounces take the site's wind (D-351's default `time_spread.surface`: the coherent part
+# exp(-Gamma^2) stays on the ray, the rest arrives as taps spread after it). Everything else is the base's, comments
+# included. About 30 times slower to simulate on a CPU than the base (the taps); measured before -> after in
+# docs/RESULTS.md, "The site's wind on the long-range eigenray scenes" (tools/eigenray_wind_paths.py).
+# Flank array on patrol in 100 m of water: six pings 12 s apart. In the water: a
+# submarine-like target (eight highlights along 56 m, about +16 dB in all) crossing at
+# 3 m/s near 3 km, a small vehicle (-3 dB) opening at 2 m/s near 2.2 km, and a wreck on
+# the seabed (+12 dB, not moving) at 3.6 km. Multipath from Bellhop (needs
+# GPUSONAR_BELLHOP), bottom and sea-surface reverberation, ambient noise.
+# Hundreds of eigenray pairs per highlight and a 1 s pulse: run with the CUDA backend.
+# Limits: highlights are fixed-strength points (no aspect dependence), reverberation has
+# no Doppler spread, and the platform does not move.
+name: flank_patrol_wind
+sonar: flank_32
+fidelity: eigenray
+sonar_overrides:
+  receive: {window: {range: [1800, 4200]}}
+environment: {base: coastal_12c_bellhop_sand, water_depth_m: 100.0, wind_speed_m_s: 5.0, absorption: ainslie_mccolm, water_depth_known: false}
+propagation:
+  paths: own
+  max_range: 4500
+  range_step: 20.0
+  depth_step: 2.0
+  max_arrivals: 32
+platform: {position: [0, 0, 30.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
+pings: {count: 6, interval: 12.0}
+scene:
+  - type: points
+    label: submarine
+    positions: [[-628.0, 2900.0, 60.0], [-620.0, 2900.0, 60.0], [-612.0, 2900.0, 60.0], [-604.0, 2900.0, 60.0],
+                [-596.0, 2900.0, 60.0], [-588.0, 2900.0, 60.0], [-580.0, 2900.0, 60.0], [-572.0, 2900.0, 60.0]]
+    target_strength_db: 7.0
+    velocity: [3.0, 0.0, 0.0]
+  # The small vehicle is a hard target on purpose (D-198, the owner's choice): its 4 m cell is 3.8 to 5.1 dB over
+  # the bottom reverberation (Lambert -27 dB, 21.9 dB over the noise at 2.2 km) against the gallery's 12 dB cut, so it
+  # is never detected; the link budget's ~30 dB has no reverberation term (sonar-w2w3). docs/SCENARIOS.md, flank_patrol.
+  - {type: points, label: small_vehicle, positions: [[900.0, 2000.0, 40.0]], target_strength_db: -3.0, velocity: [0.82, 1.82, 0.0]}
+  - {type: points, label: wreck, positions: [[1500.0, 3270.0, 98.0]], target_strength_db: 12.0}
+reverberation:
+  - {mu_db: -27.0}
+  - {model: chapman_harris}
+receiver:
+  adc: false
+  ambient_noise: {level_db: 45.0}
+seed: 17

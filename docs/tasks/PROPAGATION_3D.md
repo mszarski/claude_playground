@@ -9,6 +9,13 @@ measurement, stated as such; **unconfirmed**). "Measured here" means run on this
 
 > **Current State (2026-12-01, through `D-289` / `D-290`):** Packages `P0–P6` (`sonar-rcq`, `D-202`, `D-204`), general-plane 3-D `image_source` walls/tilted beds in both Python and C++ (`D-201`, `D-205`, `D-219`), elastic `rock` shear column output in `bellhop.py` and `bellhop3d.py` (`D-214`), Bellhop3D `'R'` 3-D ray shooting for all 6 `eigenray3d` visualization scenes (`D-248`), and `exp(+i omega t)` `.arr` bounce-phase conjugation (`+1j`, `D-272`: `0.59 dB` median Pekeris error) are **merged and verified** (`3771 passed, 47 skipped, 4 xfailed, 0 failed`). Read **Section 9** at the bottom of this file and **`docs/ASSUMPTIONS_AND_REFERENCES.md` Section 7** (synchronized with `docs/tasks/SST_GAPS_JACKSON.md` Section 8) for all open 3-D propagation, relief-reverberation, azimuthal-front, and SAS-multipath Bucket 3 specifications (`sonar-rcq`, `sonar-3rnh`, `sonar-7iy`, `sonar-pup`, `sonar-ya2c`).
 
+> **2026-12-08 (`sonar-0r95`, opt-in, not merged at the time of writing):** our own clean-room 3-D ray tracer now makes
+> the `eigenray3d` tier's eigenrays without Bellhop3D when `propagation.paths: own3d` is set (Bellhop3D stays the
+> default and the oracle). It carries horizontal refraction by 3-D bathymetry and by sound speed that varies across the
+> bearing (a horizontal gradient or a trilinear 3-D grid), N × 2-D through the same machinery, TL grids (coherent,
+> incoherent, semi-coherent) and hat or Gaussian beams. Validation, the per-scene comparison with Bellhop3D and what is
+> not built: `docs/tasks/OWN_RAYS_3D.md`.
+
 ## 0. Answer first
 
 **State on 2026-11-26, after this scoping was written** (read section 5's table for each

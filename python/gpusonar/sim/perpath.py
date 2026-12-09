@@ -21,15 +21,19 @@ one visible kept every path. Here:
 
 The `free_field` tier (one straight leg: nothing changes) does not use this module. The `refracted` tier has its own
 curved aspect and shadows on its EARLIEST path (sim/refraction.py `apparent_sensor`, `earliest_paths`; the simulator's
-default for it, unchanged). Since sonar-zbnm (SIM-3) this module also takes the refracted tier, opt-in for a caller
-that asks (`applies(..., refracted=True)`; the simulator asks when `synthesis.per_path_refracted: true`,
-`simulate_ping(per_path_refracted=True)`, default false): each
+treatment with `synthesis.per_path_refracted: false`, the default before sonar-rwcl). Since sonar-zbnm (SIM-3) this
+module also takes the refracted tier for a caller that asks (`applies(..., refracted=True)`; the simulator asks unless
+`synthesis.per_path_refracted: false`, `simulate_ping(per_path_refracted=True)` being the default since sonar-rwcl,
+the owner's decision of 2026-12-08): each
 leg's virtual sensor is placed back along that ray's own Snell-refracted arrival unit vector at its travel-time
 distance (`pair_amplitudes`, the same construction as the straight tiers' unfolded image), and each leg is tested for
 shadows along its own curved polyline (`refracted_ray_paths`, every ray of the set, not only the earliest). Both simulator engines: the pairing is the
 engine's own (`two_way_paths` on eigenray sets reduced to one outbound and one return ray each), so the C++ and NumPy
 engines stay equal; the target evaluation and the shadows are the one NumPy implementation both engines share
-(scene.py, mesh_targets.py). Sources: the geometry is ours; the target models are those of sim/targets.py.
+(scene.py, mesh_targets.py). Since sonar-rwcl the treatment also runs with `synthesis.exact_ray_doppler` (every
+pairing call takes the exact ray-triad velocity of its two legs) and with target pose ticks (`per_path_two_way(...,
+with_rows=True)` gives each kept pair's point and rays so the simulator carries the hit time and acceleration onto it);
+before, both switched it off. Sources: the geometry is ours; the target models are those of sim/targets.py.
 """
 from __future__ import annotations
 
@@ -37,6 +41,7 @@ import dataclasses
 
 import numpy as np
 
+from . import engine as _engine
 from .propagation import EigenraySet, pair_eigenrays
 
 PER_PATH_TIERS = ("image_source", "eigenray", "eigenray3d", "sediment")
@@ -172,7 +177,10 @@ def refracted_ray_paths(provider, source, points, n: int = 16):
     horiz = points[pt, :2] - source[:2]
     rng = np.linalg.norm(horiz, axis=1)
     unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(pt), 1)), where=rng[:, None] > 0)
-    rz = ray_points_on(base._engine_name(), prof, zs, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt, rng, n)
+    if "_bed" in sol:                 # a bed that is not level (sonar-mrjd): each ray over its own section of the bed
+        rz = base.bed_ray_points(sol, None, n)
+    else:
+        rz = ray_points_on(base._engine_name(), prof, zs, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt, rng, n)
     poly = np.empty((len(pt), n + 1, 3))
     poly[:, :, :2] = source[:2] + rz[..., 0:1] * unit[:, None, :]
     poly[:, :, 2] = rz[..., 1]
@@ -254,11 +262,43 @@ def pair_amplitudes(scene, t, tx, rx, points, amplitudes, out: EigenraySet, back
     return amp
 
 
+def kept_pairs(out: EigenraySet, back: EigenraySet, amplitudes, lambert=None, normals=None):
+    """(point, outbound ray, return ray) index arrays of the pairs `pair_eigenrays` keeps, in its row order (row-major over
+    [S, Ko, Kb]): both rays valid and the pair's amplitude, Lambert weight included, not zero. The same mask as
+    propagation.pair_eigenrays (NumPy branch; the C++ pairing keeps the same pairs, which the caller checks by count).
+    Used to carry per-point quantities (a pose buffer's hit time and acceleration, D-377) onto the kept pairs."""
+    a_out, a_back = out.excess_amplitude(), back.excess_amplitude()
+    amp = np.asarray(amplitudes, dtype=complex)[:, None, None] * a_out[:, :, None] * a_back[:, None, :]
+    if lambert is not None and np.any(lambert):
+        sin_in = np.abs(out.arrival[:, :, 2])
+        sin_out = np.abs(back.arrival[:, :, 2])
+        if normals is not None:
+            nrm = np.asarray(normals, dtype=float)
+            has = np.isfinite(nrm).all(axis=1)
+            n_safe = np.where(has[:, None], nrm, 0.0)
+            cos_in = np.maximum(-(out.arrival * n_safe[:, None, :]).sum(axis=2), 0.0)
+            cos_out = np.maximum(-(back.arrival * n_safe[:, None, :]).sum(axis=2), 0.0)
+            sin_in = np.where(has[:, None], cos_in, sin_in)
+            sin_out = np.where(has[:, None], cos_out, sin_out)
+        factor = np.sqrt(sin_in[:, :, None] * sin_out[:, None, :])
+        amp = np.where(np.asarray(lambert, dtype=bool)[:, None, None], amp * factor, amp)
+    valid = out.valid[:, :, None] & back.valid[:, None, :] & (amp != 0)
+    return np.nonzero(valid)
+
+
 def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities, lambert, normals, *, frequency,
-                     sound_speed, aspect: bool, shadows: bool, engine=None, straight=None):
+                     sound_speed, aspect: bool, shadows: bool, engine=None, straight=None,
+                     exact_ray_doppler: bool = False, target_sound_speed=None, with_rows: bool = False):
     """`two_way_paths` with rigid targets and shadows per eigenray pair (module docstring). `points`, `amplitudes`,
     `velocities` as Scene.evaluate gave them (the straight-line amplitudes, shadows not yet applied). A rigid target's
-    per-pair evaluation changes its amplitudes only; its scatterers stay where the straight-line evaluation put them."""
+    per-pair evaluation changes its amplitudes only; its scatterers stay where the straight-line evaluation put them.
+
+    `exact_ray_doppler`, `target_sound_speed`: passed to every pairing call (propagation.pair_eigenrays), so each kept
+    pair carries the exact ray-triad velocity of its own two legs (sonar-rwcl; before, the simulator switched the
+    per-path treatment off when they were asked for). `with_rows`: also return the kept pairs' (point, outbound ray,
+    return ray) indices into the full sets and the two full sets, `(q, p, a, vq, vp, (pt, jo, jb), out, back)`, so that
+    the caller can carry per-point pose-buffer hit times and accelerations onto each pair (simulator, D-377)."""
+    pair_kw = dict(engine=engine, exact_ray_doppler=bool(exact_ray_doppler), target_sound_speed=target_sound_speed)
     out = provider.eigenrays(tx, points)
     back = provider.eigenrays(rx, points)
     s, ko, kb = len(points), out.delay.shape[1], back.delay.shape[1]
@@ -277,10 +317,21 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
     # done in one call.
     uniform = np.all(amp3 == amp3[:, :1, :1], axis=(1, 2))
     pieces = []
+    rows = []
     if np.all(uniform):
-        return pair_eigenrays(out, back, tx, rx, amp3[:, 0, 0], velocities, lambert, normals, engine=engine)
+        res = pair_eigenrays(out, back, tx, rx, amp3[:, 0, 0], velocities, lambert, normals, **pair_kw)
+        if not with_rows:
+            return res
+        return (*res, kept_pairs(out, back, amp3[:, 0, 0], lambert, normals), out, back)
     valid_o = out.valid & (out.amplitude != 0.0)
     valid_b = back.valid & (back.amplitude != 0.0)
+    if _engine.resolve(engine) == "cpp":
+        # sonar-7n1z: the loop below in one C++ call (paths.cpp `two_way_paths_by_pair`): the same pairs, the same
+        # arithmetic, rows in the loop's order, so the result is the loop's to the bit (tests/python/test_perpath_cpp.py).
+        run = (valid_o[:, :, None] & valid_b[:, None, :] & (amp3 != 0.0)).any(axis=0)
+        if run.any():
+            return _pairs_by_pair_cpp(out, back, tx, rx, amp3, run, velocities, lambert, normals, with_rows,
+                                      exact_ray_doppler=bool(exact_ray_doppler), target_sound_speed=target_sound_speed)
     b_cols = [_only(back, jb) if valid_b[:, jb].any() else None for jb in range(kb)]
     for jo in range(ko):
         if not valid_o[:, jo].any():
@@ -293,15 +344,63 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
             a_pair = amp3[:, jo, jb]
             if not (valid_o[:, jo] & valid_b[:, jb] & (a_pair != 0.0)).any():
                 continue
-            pieces.append(pair_eigenrays(o, b, tx, rx, a_pair, velocities, lambert, normals, engine=engine))
+            pieces.append(pair_eigenrays(o, b, tx, rx, a_pair, velocities, lambert, normals, **pair_kw))
+            if with_rows:
+                pt = kept_pairs(o, b, a_pair, lambert, normals)[0]
+                rows.append((pt, np.full(len(pt), jo), np.full(len(pt), jb)))
+    empty_rows = (np.zeros(0, dtype=np.intp),) * 3
     if not pieces:
-        return pair_eigenrays(_only(out, 0), _only(back, 0), tx, rx, np.zeros(s, dtype=complex), velocities, lambert, normals, engine=engine)
+        res = pair_eigenrays(_only(out, 0), _only(back, 0), tx, rx, np.zeros(s, dtype=complex), velocities, lambert,
+                             normals, **pair_kw)
+        return (*res, empty_rows, out, back) if with_rows else res
     q = np.concatenate([p[0] for p in pieces])
     p_ = np.concatenate([p[1] for p in pieces])
     a = np.concatenate([p[2] for p in pieces])
-    vq = None if pieces[0][3] is None else np.concatenate([p[3] for p in pieces])
-    vp = None if pieces[0][4] is None else np.concatenate([p[4] for p in pieces])
-    return q, p_, a, vq, vp
+
+    def _cat(i):
+        # A piece without a velocity (no motion, no rate on its two rays) next to one with: zeros for it.
+        if all(p[i] is None for p in pieces):
+            return None
+        return np.concatenate([np.zeros((len(p[2]), 3)) if p[i] is None else p[i] for p in pieces])
+
+    vq, vp = _cat(3), _cat(4)
+    if not with_rows:
+        return q, p_, a, vq, vp
+    pt, jo_, jb_ = (np.concatenate([r[i] for r in rows]) for i in range(3))
+    return q, p_, a, vq, vp, (pt, jo_, jb_), out, back
+
+
+def _pairs_by_pair_cpp(out: EigenraySet, back: EigenraySet, tx, rx, amp3, run, velocities, lambert, normals, with_rows,
+                       *, exact_ray_doppler: bool, target_sound_speed):
+    """`per_path_two_way`'s loop over (outbound ray, return ray) pairs in one call of the C++ engine (sonar-7n1z). Each
+    pair is what `pair_eigenrays(_only(out, jo), _only(back, jb), ...)` on the C++ engine gives, with the same choices
+    per pair (a velocity at each end when either ray column has a range rate or exact ray Doppler with moving
+    scatterers; else the scatterer's velocity when they move; else none) and the rows of all pairs in the loop's order
+    (jo, then jb, then the point). Before, the loop made one pairing call per pair: up to Ko x Kb calls a ping."""
+    from .propagation import _source3
+    _engine.ran("pairing", "cpp")
+    moving = velocities is not None and bool(np.any(velocities))
+    weighted = lambert is not None and bool(np.any(lambert))
+    cols = [None if e.range_rate is None else np.any(e.range_rate, axis=0) for e in (out, back)]
+    extra = {}
+    if exact_ray_doppler:
+        extra = dict(out_n_surface=np.asarray(out.n_surface, dtype=np.int64), out_n_bottom=np.asarray(out.n_bottom, dtype=np.int64),
+                     back_n_surface=np.asarray(back.n_surface, dtype=np.int64), back_n_bottom=np.asarray(back.n_bottom, dtype=np.int64))
+        if target_sound_speed is not None:
+            extra["target_sound_speed"] = np.broadcast_to(np.asarray(target_sound_speed, dtype=float), (out.delay.shape[0],)).copy()
+    q, p, a, vq, vp, pt, jo, jb = _engine.call(
+        "sim_two_way_paths_by_pair",
+        out.delay, out.amplitude, out.launch, out.arrival, out.valid, float(out.sound_speed),
+        back.delay, back.amplitude, back.launch, back.arrival, back.valid, float(back.sound_speed),
+        _source3(tx), _source3(rx), np.ascontiguousarray(amp3, dtype=complex), np.ascontiguousarray(run, dtype=bool),
+        velocities=np.asarray(velocities, dtype=float) if moving else None,
+        lambert=np.asarray(lambert, dtype=bool) if weighted else None,
+        normals=np.asarray(normals, dtype=float) if weighted and normals is not None else None,
+        out_range_rate=None if cols[0] is None else out.range_rate, back_range_rate=None if cols[1] is None else back.range_rate,
+        out_rate_cols=cols[0], back_rate_cols=cols[1], exact_ray_doppler=bool(exact_ray_doppler), **extra)
+    if not with_rows:
+        return q, p, a, vq, vp
+    return q, p, a, vq, vp, (pt.astype(np.intp), jo.astype(np.intp), jb.astype(np.intp)), out, back
 
 
 def _only(es: EigenraySet, j: int) -> EigenraySet:

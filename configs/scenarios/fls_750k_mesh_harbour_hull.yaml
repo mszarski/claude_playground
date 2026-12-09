@@ -4,6 +4,8 @@
 # quay wall corner (`sbr_bounces: 2`, `cast_shadow: true`) and two harbour pilings on high-density harbour mud (`ours`).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 12.0 m (`ours`: a plain harbour berth depth; the sonar runs 4 m above the mud;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 12.0 m).
+# Mesh quality (sonar-r6hk): the hull tessellated to a chord sagitta of lambda/8 (`max_sagitta_m`) and given a
+# diffuse Lambert layer (hull and quay corner) by their `material` (configs/materials/mesh_materials.yaml; ours, unconfirmed).
 name: fls_750k_mesh_harbour_hull
 sonar: fls_750k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_750k's, record for record
 fidelity: free_field
@@ -24,10 +26,10 @@ scene:
   - {type: mesh, label: sunken_hull, shape: ship_hull, origin: [28.0, -2.2, 12.0], heading_deg: -95.5,
      length_m: 14.0, beam_m: 3.6, depth_m: 2.2, deckhouse: true, cargo_hold: true, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
-     max_edge_m: 0.58, sbr_bounces: 2, cast_shadow: true}
+     max_edge_m: 0.58, sbr_bounces: 2, cast_shadow: true, material: corroded_steel, max_sagitta_m: 0.25e-3}
   - {type: mesh, label: quay_corner, shape: dihedral, origin: [31.5, 5.8, 10.4], heading_deg: -162.0,
      leg_m: 6.0, height_m: 3.2, angle_deg: 90.0, reflection: 0.90, max_edge_m: 0.55,
-     sbr_bounces: 2, cast_shadow: true}
+     sbr_bounces: 2, cast_shadow: true, material: concrete}
   - {type: cylinder, label: piling_1, start: [22.0, 6.2, 8.8], end: [22.0, 6.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
   - {type: cylinder, label: piling_2, start: [25.0, 7.2, 8.8], end: [25.0, 7.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
 # Receiver noise (sonar-lhd7): in-band ambient noise of the calibrated FLS link budget: the Wenz four-term fit

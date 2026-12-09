@@ -44,7 +44,7 @@ def k_frames(nu, corr_m, *, pings=6, rows=600, cols=400, step_m=0.5, trend_db=20
     return np.asarray(out), np.arange(rows) * step_m + 50.0, np.arange(cols) * step_m / 100.0
 
 
-@pytest.mark.parametrize("nu", [1.0, 2.5, 6.0])
+@pytest.mark.parametrize("nu", [0.8, 1.0, 2.5, 6.0])     # 0.8: the spikiest printed by Lyons and Abraham 1999 Table VI (0.769)
 def test_k_shape_from_known_compound_k_frames(nu):
     frames, r, b = k_frames(nu, 10.0)
     fit = k_clutter_fit.fit_k_clutter_texture(frames, r, b, speckle_range_m=0.5, speckle_bearing_rad=0.005, bootstrap=50)
@@ -54,6 +54,34 @@ def test_k_shape_from_known_compound_k_frames(nu):
     assert fit.ks_k < fit.ks_rayleigh and fit.ks_k < 0.02
     assert fit.k_shape_ci95[0] <= nu * 1.1 and fit.k_shape_ci95[1] >= nu * 0.9
     assert fit.texture_corr_m == pytest.approx(10.0, rel=0.35)
+
+
+@pytest.mark.parametrize("profile", ["0.8", "ramp"])
+def test_a_rayleigh_share_in_the_band_is_undone_by_the_row_shares(profile):
+    """sonar-s9mc: K texture of shape 2.5 mixed in amplitude with a Rayleigh component at a known share s per row
+    (I = (s tau + 1 - s) E). Uncorrected, the fit reads the mixture as a less spiky bed: about nu / s^2 by the moment
+    and more by the log statistic (measured: 4.78 and 4.10 at s 0.8; 3.59 and 3.28 on a 0.99-0.79 ramp, against
+    nu / mean(s^2) 3.91 and 3.14). With row_share the fit returns the bed's shape (2.62-2.65 measured, the estimator's
+    own +0.1 at s = 1 included), keeps the uncorrected value, and its block-bootstrap interval covers the truth."""
+    nu, rows = 2.5, 600
+    share = np.full(rows, 0.8) if profile == "0.8" else np.linspace(0.99, 0.79, rows)
+    _, r, b = k_frames(nu, 10.0, pings=1)
+    rng = np.random.default_rng(11)
+    z = gaussian_filter(rng.standard_normal((rows, 400)), 10.0 / 0.5 / 2.0, mode="wrap")
+    z /= z.std()
+    tex = gamma_dist.ppf(np.clip(ndtr(z), 1e-12, 1 - 1e-12), nu, scale=1.0 / nu)
+    mixed = np.asarray([(share[:, None] * tex + 1.0 - share[:, None]) * rng.exponential(1.0, (rows, 400)) for _ in range(6)])
+    raw = k_clutter_fit.fit_k_clutter_texture(mixed, r, b, bootstrap=0)
+    fit = k_clutter_fit.fit_k_clutter_texture(mixed, r, b, bootstrap=60, row_share=share)
+    assert raw.k_shape > 1.25 * nu                                     # the bias the correction removes
+    assert fit.k_shape_uncorrected == pytest.approx(raw.k_shape, rel=1e-12)
+    assert fit.k_shape == pytest.approx(nu, rel=0.12)
+    assert fit.k_shape_moment == pytest.approx(nu, rel=0.15)
+    assert fit.mean_share_squared == pytest.approx(np.mean(share ** 2), rel=1e-12)
+    assert fit.k_shape_ci95[0] <= nu <= fit.k_shape_ci95[1]
+    assert fit.texture_corr_m == pytest.approx(10.0, rel=0.35)
+    one = k_clutter_fit.fit_k_clutter_texture(mixed, r, b, bootstrap=0, row_share=np.ones(rows))
+    assert one.k_shape == pytest.approx(raw.k_shape, rel=1e-6)          # s = 1 everywhere: no correction
 
 
 def test_rayleigh_frames_give_no_k_shape():
@@ -69,6 +97,77 @@ def test_k_exceedance_is_a_distribution():
         p = k_clutter_fit.k_exceedance(x, nu)
         assert p[0] == pytest.approx(1.0, abs=1e-6) and np.all(np.diff(p) <= 1e-12)
         assert np.trapezoid(p, x) == pytest.approx(1.0, abs=2e-3)            # unit mean: integral of P(I > x)
+
+
+def test_k_median_ratio_against_draws_and_its_limits():
+    """sonar-s9mc: the median of unit-mean K intensity over ln 2 (the Rayleigh median), from the exact exceedance
+    (ours); checked against 400 000 compound draws. 1 for Rayleigh (None, huge nu); falls as the tail gets heavier."""
+    rng = np.random.default_rng(7)
+    for nu in (1.0, 2.5, 6.0):
+        draws = rng.gamma(nu, 1.0 / nu, 400_000) * rng.exponential(1.0, 400_000)
+        assert k_clutter_fit.k_median_ratio(nu) == pytest.approx(np.median(draws) / np.log(2.0), rel=6e-3)
+    assert 10 * np.log10(k_clutter_fit.k_median_ratio(2.5)) == pytest.approx(-1.060, abs=1e-3)
+    assert k_clutter_fit.k_median_ratio(None) == 1.0 and k_clutter_fit.k_median_ratio(1e5) == 1.0
+    r = [k_clutter_fit.k_median_ratio(nu) for nu in (0.5, 1.0, 2.5, 30.0, 99.0, 101.0, 1000.0)]
+    assert np.all(np.diff(r) > 0) and r[-1] < 1.0
+    # the Bessel form (nu <= 100) and the integral form (nu > 100) meet
+    assert k_clutter_fit.k_median_ratio(100.0) == pytest.approx(k_clutter_fit.k_median_ratio(100.0 + 1e-9), abs=1e-8)
+
+
+def _synthetic_fls(levels="absolute"):
+    """A calibrate_fls problem with given bases (no simulation): two boundary items and noise, observed with known
+    coefficients; the scenario is the end-to-end test's starting one."""
+    r = np.linspace(26.0, 290.0, 120)
+    bases = {"boundary:0": 1e-3 * np.exp(-r / 40.0) * (1 + 0.3 * np.sin(r / 7.0)) ** 2,
+             "boundary:1": 4e-4 * np.exp(-((r - 60.0) / 25.0) ** 2) + 1e-7,
+             "noise": np.full(r.size, 2e-6)}
+    profile = 2.8 * bases["boundary:0"] + 0.7 * bases["boundary:1"] + 1.3 * bases["noise"]
+    obs = simcal.FlsObservation(r, profile, np.radians(np.arange(-40.0, 40.1, 1.0)), levels, 3)
+    return obs, start_cfg(), bases
+
+
+def test_calibrate_fls_without_k_shapes_is_unchanged_bit_for_bit():
+    """sonar-s9mc: the K median correction is opt-in. k_shapes None, all None, or naming a boundary as None gives
+    the same calibration as before, bit for bit (every field, overrides included), on Rayleigh bases."""
+    obs, cfg, bases = _synthetic_fls()
+    ref = simcal.calibrate_fls(obs, cfg, bases=bases)
+    for ks in ({0: None}, [None, None], {}):
+        cal = simcal.calibrate_fls(obs, cfg, bases=bases, k_shapes=ks)
+        assert cal.boundaries == ref.boundaries and cal.overrides() == ref.overrides()
+        assert cal.noise_offset_db == ref.noise_offset_db and cal.fit_rms_db == ref.fit_rms_db
+        assert np.array_equal(cal.fitted_db, ref.fitted_db)
+        assert all(np.array_equal(cal.parts_db[k], ref.parts_db[k]) for k in ref.parts_db)
+    assert "k_shape" not in ref.overrides()["reverberation"][0]
+    assert all(np.array_equal(ref.bases[k], bases[k]) for k in bases)
+
+
+@pytest.mark.parametrize("levels", ["absolute", "relative"])
+def test_calibrate_fls_k_shape_moves_only_that_boundary_by_the_median_correction(levels):
+    """sonar-s9mc: with k_shapes={0: 2.5} the first boundary's offset rises by -10 log10 k_median_ratio(2.5)
+    = +1.060 dB; the fitted profile, the other boundary and the noise stay (relative levels: noise held); the
+    overrides carry k_shape with the corrected offset."""
+    obs, cfg, bases = _synthetic_fls(levels)
+    ref = simcal.calibrate_fls(obs, cfg, bases=bases)
+    cal = simcal.calibrate_fls(obs, cfg, bases=bases, k_shapes={0: 2.5})
+    corr = -10 * np.log10(k_clutter_fit.k_median_ratio(2.5))
+    assert cal.boundaries[0]["offset_db"] - ref.boundaries[0]["offset_db"] == pytest.approx(corr, abs=1e-9)
+    assert cal.boundaries[0]["k_median_correction_db"] == pytest.approx(corr, abs=1e-12)
+    assert cal.boundaries[1]["offset_db"] == pytest.approx(ref.boundaries[1]["offset_db"], abs=1e-9)
+    assert cal.noise_offset_db == pytest.approx(ref.noise_offset_db, abs=1e-9)
+    assert np.allclose(cal.fitted_db, ref.fitted_db, atol=1e-9) and cal.fit_rms_db == pytest.approx(ref.fit_rms_db, abs=1e-12)
+    assert cal.boundaries[0]["share"] == pytest.approx(ref.boundaries[0]["share"], rel=1e-9)
+    over = cal.overrides()["reverberation"]
+    assert over[0]["k_shape"] == 2.5 and "k_shape" not in over[1]
+    if levels == "absolute":
+        assert ref.boundaries[0]["offset_db"] == pytest.approx(10 * np.log10(2.8), abs=1e-6)
+    item_k = dict(cfg["reverberation"][0], k_shape=3.0)         # a basis simulated with texture is not scaled again
+    cfg_k = dict(cfg, reverberation=[item_k] + cfg["reverberation"][1:])
+    assert simcal.calibrate_fls(obs, cfg_k, bases=bases, k_shapes={0: 2.5}).boundaries[0]["offset_db"] == \
+        ref.boundaries[0]["offset_db"]
+    with pytest.raises(ValueError):
+        simcal.calibrate_fls(obs, cfg, bases=bases, k_shapes={5: 2.5})
+    with pytest.raises(ValueError):
+        simcal.calibrate_fls(obs, cfg, bases={"noise": bases["noise"]})
 
 
 # --- the exporter --------------------------------------------------------------------------------------------------
@@ -152,26 +251,30 @@ def test_texture_rows_take_the_longest_run_where_the_first_boundary_dominates():
 
 # --- end to end ----------------------------------------------------------------------------------------------------
 
-def start_cfg():
+def start_cfg(surface=True):
     cfg = load_scenario_config("fls_120k_transit", {"environment": {"water_depth_m": 45.0}})
     cfg["fidelity"] = "free_field"
     cfg.pop("propagation")
+    if not surface:                                   # the seabed alone: no Rayleigh surface item over the K bed
+        cfg["reverberation"] = cfg["reverberation"][:1]
     cfg["receiver"].pop("self_noise", None)      # the scene's receiver self-noise (sonar-lhd7) is not a term the box fits
     return cfg
 
 
-def _box_run(tmp, *, k_texture, chain=True):
-    cfg = start_cfg()
+def _box_run(tmp, *, k_texture, chain=True, surface=True, pings=6, interval_s=None, seed=99):
+    cfg = start_cfg(surface)
     cfg["reverberation"][0].update(offset_db=TRUE_BOTTOM_DB)
     if k_texture:
         cfg["reverberation"][0].update(k_shape=TRUE_K, correlation_length_m=TRUE_CORR_M)
     cfg["receiver"]["ambient_noise"] = {"level_db": TRUE_NOISE_DB}
-    cfg["pings"]["count"] = 6
+    cfg["pings"]["count"] = pings
+    if interval_s is not None:
+        cfg["pings"]["interval"] = interval_s
     cfg["scene"] = []
-    cfg["seed"] = 99
+    cfg["seed"] = seed
     from gpusonar import trial_ingest
     trial_ingest.write_records(tmp / "log.h5", run_scenario(cfg, backend=HOST).records)
-    (tmp / "start.yaml").write_text(simcal.format_overrides_yaml(start_cfg()))
+    (tmp / "start.yaml").write_text(simcal.format_overrides_yaml(start_cfg(surface)))
     args = [sys.executable, str(ROOT / "tools" / "run_box_calibration.py"), "--records", tmp / "log.h5",
             "--scenario-config", tmp / "start.yaml", "--mode", "fls", "--levels", "absolute", "--backend", "host",
             "--work-dir", tmp / "work", "--export-safe", tmp / "work" / "git_safe_export", "--trial-slug", "synthetic01"]
@@ -202,24 +305,45 @@ def test_hidden_strengths_and_noise_come_back(box_run):
     assert s["fit_rms_db"] < 0.5
     assert s["levels_mode"] == "absolute"
     assert s["k_shape"] is None                       # a Rayleigh seabed is reported as Rayleigh (k_shape: null)
+    assert "k_median_correction_db" not in bottom     # no K shape: no median correction (sonar-s9mc)
 
 
-@pytest.mark.xfail(strict=True, reason="sonar-4g8b, measured 2026-12-08: with the hidden seabed K-distributed (k_shape 2.5, "
-                   "correlation_length_m 10) the median-over-bearings fit of calibrate_fls moves the bottom to +6.1 dB "
-                   "(truth +4.5) and the imaged frames show an effective K shape of about 8-16, not 2.5: the spec's "
-                   "acceptance (offset within 0.6 dB, k_shape in [1.8, 3.5]) is not met; follow-up filed in the report. "
-                   "Project audit 2026-12 (docs/tasks/PROJECT_AUDIT_2026_12.md, item K): the texture band was the span "
-                   "26-55 m, mostly surface-dominated; with texture_rows it is 43-56 m and k_shape 11.5 -> 7.1; the "
-                   "+1.6 dB is this seed's texture (bottom-only K over Rayleigh, same seed: +2.2 to +3.5 dB at 35-55 m). "
-                   "The scene's Rayleigh surface item carries 55-99 % of the power everywhere but that band; without it "
-                   "(measured) k_shape 2.71, correlation 8.9 m, noise 42.3 dB, and the bottom +3.3 dB: -1.2 dB, the "
-                   "median-over-bearings bias of K intensity against the Rayleigh basis (-1.07 dB at nu 2.5, ours)")
-def test_hidden_k_texture_comes_back(tmp_path_factory):
-    _tmp, s = _box_run(tmp_path_factory.mktemp("boxk"), k_texture=True, chain=False)
+@pytest.mark.parametrize("seed", [99, 1, 2, 3, 4])
+def test_hidden_k_texture_comes_back(tmp_path_factory, seed):
+    """A K-distributed seabed (k_shape 2.5, correlation 10 m, +4.5 dB) and noise at 42 dB, hidden from the calibration;
+    acceptance (CAL-3): offset within 0.6 dB, noise within 0.6 dB, k_shape in [1.8, 3.5], fit RMS below 0.5 dB.
+
+    Was a strict xfail (sonar-4g8b, project audit 2026-12 item K) for three causes; sonar-s9mc removed the last two:
+    1. the texture band (fixed in the audit: the longest run where the bottom dominates);
+    2. the scene: in fls_120k_transit the Rayleigh surface item carries 55-99.6 % of the power at 28-41 m and is 4-8 dB
+       above the bottom almost everywhere, so the K shape came from surface-dominated rows (7.1 to 11.5). Here the
+       seabed is the only boundary item (texture band 72-200 m, 13 correlation lengths);
+    3. the estimator: calibrate_fls fits a median over bearings with Rayleigh bases, and the median of K intensity at
+       nu 2.5 is 1.06 dB below Rayleigh's at the same mean (k_clutter_fit.k_median_ratio, ours); the runner now refits
+       with the fitted shape (calibrate_fls k_shapes). Measured: k_shape 2.96 (CI 2.62-3.47), correction +0.91 dB,
+       bottom +3.68 -> +4.59 dB, noise 42.08 dB, correlation 9.7 m, texture band 72-200 m.
+    4. the shape (sonar-s9mc follow-on): the band reaches rows where the bottom carries only 80 % of the power, and
+       the Rayleigh noise added there reads as a less spiky bed (shape about nu / s^2). Uncorrected, seeds 99, 1, 2,
+       3, 4 gave 2.96, 3.20, 3.03, 2.87, 2.73 (mean 2.96); with each row's share (k_clutter_fit row_share) 2.53,
+       2.73, 2.58, 2.43, 2.30 (mean 2.51); restricting the band to share >= 0.95 instead only gets to a mean of 2.73.
+       The interval is a block bootstrap over tiles 4 correlation lengths wide, all pings together (the pings share
+       the texture); with 1-length tiles it missed 2.5 at seeds 1 and 4 (2.61-2.85, 2.20-2.43; measured).
+    Also: a world-fixed K texture with 10 m correlation seen from 6 pings 1 m apart leaves +-2 to 4 dB ripple in the
+    median profile at 30-110 m (fit RMS 1.15 dB with the surface removed, measured): the pings here are 6 s apart
+    (12 m of track each, 10 pings) so each range sees about ten texture patches (fit RMS 0.32 dB, measured)."""
+    _tmp, s = _box_run(tmp_path_factory.mktemp("boxk"), k_texture=True, chain=False, surface=False, pings=10,
+                       interval_s=6.0, seed=seed)
+    assert s["k_shape_uncorrected"] is not None and s["k_shape_uncorrected"] > s["k_shape"]    # the band's noise share
+    assert s["k_shape_ci95"][0] <= TRUE_K <= s["k_shape_ci95"][1]
+    assert s["boundaries"][0]["k_median_correction_db"] == pytest.approx(
+        -10.0 * np.log10(k_clutter_fit.k_median_ratio(s["k_shape"])), abs=1e-9)
     assert s["boundaries"][0]["offset_db"] == pytest.approx(TRUE_BOTTOM_DB, abs=0.6)
     assert s["noise_level_db"] == pytest.approx(TRUE_NOISE_DB, abs=0.6)
     assert s["k_shape"] is not None and 1.8 <= s["k_shape"] <= 3.5
+    assert abs(s["k_shape"] - TRUE_K) <= 0.5                    # tightened (sonar-s9mc): measured 2.30-2.73
     assert s["fit_rms_db"] < 0.5
+
+
 def test_both_live_chain_engines_agree_and_the_export_is_clean(box_run):
     tmp, s = box_run
     assert s["engines_agree"] is True and s["false_alarms_per_ping"] is not None

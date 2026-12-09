@@ -547,7 +547,7 @@ def test_refracted_gradient_duct_cusp_regularization_and_cpp_numpy_parity():
     assert abs(20.0 * np.log10(amp_new_300 / amp_old_300)) < 0.3
 
 
-# --- sonar-zbnm (SIM-3): the refracted tier's per-path mesh aspect and curved shadows (sim/perpath.py, opt-in) ----------
+# --- sonar-zbnm (SIM-3): the refracted tier's per-path mesh aspect and curved shadows (sim/perpath.py; the simulator's default since sonar-rwcl) ---
 
 FLS_PROF = {"depth": [0.0, 18.0, 25.0, 60.0], "speed": [1512.0, 1512.3, 1497.3, 1497.0]}   # fls_120k_thermocline's
 SONAR = np.array([0.0, 0.0, 24.0])

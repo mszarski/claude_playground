@@ -334,7 +334,7 @@ no C++ test binary for `libs/motion` or `libs/holoscan_ops`: they are tested fro
 | `test_decimate.py` | 10 | the decimate-first stage: filter, tones, streaming against whole-ping, the program | `sonar_live` for one test | minutes | **parity** |
 | `test_blanking.py` | 7 | blanking and synchronisation when the direct sound clips a reference burst | | minutes | |
 | `test_calibration_sync.py` | 15 | array calibration; the sync stage recovers injected offsets and drifts | | minutes | |
-| `test_beamform_cpp.py` | 13 | C++ far-field and MVDR beamformers against NumPy; the chain with them | `sonar_live` for one test | minutes | **parity** |
+| `test_beamform_cpp.py` | 17 | C++ far-field and MVDR beamformers against NumPy; the chain with them, MVDR's detections equal to backprojection's at two noise levels, and MVDR's kept weights and their response (`sonar-gw0o`) | `sonar_live` for one test | minutes | **parity** |
 | `test_flank.py` | 11 | far-field and backprojection agree; beam width; detection range against the sonar equation | | minutes | |
 | `test_hardcoded.py` | 22 | another sonar or board is a configuration change: derived sizes, capacities, the program | `sonar_live` for some | minutes | |
 | `test_dict_keys.py` | 9 | every options dictionary of the live library refuses a key it does not read (D-177) | | fast | **parity** |

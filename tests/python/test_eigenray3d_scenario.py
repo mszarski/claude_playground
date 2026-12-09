@@ -31,7 +31,8 @@ def test_one_bed_reaches_the_provider_the_reverberation_and_the_seafloor():
     cfg = load_scenario_config("flank_seamount_3d", expand=False)
     cfg = dict(cfg, reverberation=[{"mu_db": -27.0, "geometry": "bistatic"}, {"model": "volume", "sv_db": -80.0},
                                    {"model": "lambert", "boundary": "surface", "mu_db": -40.0}],
-               scene=cfg["scene"] + [{"type": "seafloor", "lambert_mu_db": -27.0, "extent": [10.0, 10.0]}])
+               scene=cfg["scene"] + [{"type": "seafloor", "lambert_mu_db": -27.0,
+                                                  "x_range": [0.0, 10.0], "y_range": [-5.0, 5.0]}])
     out = expand(cfg)
     assert out["propagation"]["bathymetry"] == BED
     assert out["reverberation"][0]["bathymetry"] == BED and "boundary_z" not in out["reverberation"][0]
@@ -53,8 +54,13 @@ def test_no_shipped_scenario_but_the_new_one_uses_the_new_keys():
              if load_scenario_config(n, expand=False).get("fidelity") == "eigenray3d"
              or "bathymetry" in load_scenario_config(n, expand=False)]
     # sonar-d7sw added four scenes at the tier and a level-bed control (tests/python/test_3d_scenarios.py)
-    assert users == ["flank_bank_3d", "flank_canyon_3d", "flank_level_3d", "flank_ridge_3d", "flank_seamount_3d",
-                     "flank_seamount_3d_opening"]
+    # sonar-umqd (2026-12-08) added seven realistic-environment twins whose bed is a top-level `bathymetry` (on the
+    # eigenray tier N x 2-D, on the refracted tier for the reverberation and the scatterer seabed only); none uses
+    # eigenray3d.
+    twins = ["fls_120k_transit_realenv", "fls_170k_traffic_realenv", "sas_auv_multipath_realenv", "flank_target_1km_realenv",
+             "flank_target_5km_realenv", "flank_trial_1000m_realenv", "flank_passive_moving_ships_realenv"]
+    assert users == sorted(["flank_bank_3d", "flank_canyon_3d", "flank_level_3d", "flank_ridge_3d", "flank_seamount_3d",
+                            "flank_seamount_3d_opening"] + twins)
 
 
 def _stand_in(self, key, it, iz, ir):

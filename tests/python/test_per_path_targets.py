@@ -145,7 +145,8 @@ def test_a_scene_without_rigid_targets_or_occluders_is_the_same_with_the_keys_on
     assert np.array_equal(base, off)                  # no rigid target, no occluder: the module is not used at all
 
 
-# --- synthesis.per_path_refracted (opt-in): the per-path treatment on the refracted tier, wired into simulate_ping ------
+# --- synthesis.per_path_refracted (default true since sonar-rwcl; opt-in in D-382): the per-path treatment on the
+# refracted tier, wired into simulate_ping ---------------------------------------------------------------------------
 
 ISO_PROFILE = [1499.443, 1499.443, 1499.443, 1499.443]            # fls_120k_thermocline_mesh_iso's (uniform)
 THERMOCLINE = [1512.0, 1512.3, 1497.3, 1497.0]                     # fls_120k_thermocline's
@@ -184,18 +185,32 @@ def _db(a):
     return 10.0 * np.log10(np.sum(np.abs(a.astype(np.complex128)) ** 2))
 
 
+OLD_DEFAULT_THERMOCLINE_DB = 2.9586   # the plate + point scene below, the code before sonar-rwcl (both engines, 2026-12-08)
+OLD_GHOST_DB = -1.5978                # the ghost scene below, the code before sonar-rwcl (both engines, 2026-12-08)
+
+
 @pytest.mark.parametrize("engine", ENGINES)
-def test_per_path_refracted_absent_is_false_to_the_bit(engine):
-    """Default false: a refracted scene with a rigid target and an occluder gives the record of before, bit for bit
-    (key absent against `false`), and the key changes nothing on a straight tier (image_source)."""
+def test_per_path_refracted_is_the_default_and_false_gives_the_old_treatment(engine):
+    """Default true since sonar-rwcl (the owner, 2026-12-08; before: default false, D-382): a refracted scene with a
+    rigid target and an occluder gives the record of `per_path_refracted: true` when the key is absent, and
+    `per_path_refracted: false` gives the tier's own earliest-path treatment of before, bit for bit (the record of
+    `per_path_targets: false, per_path_shadows: false`, which is the branch the old default took), at the level the
+    old default gave (pinned from the code before sonar-rwcl, both engines; bound 0.01 dB, ours). The key changes
+    nothing on a straight tier (image_source)."""
     scene = _plate(FACING_SURFACE_IMAGE) + [{"type": "points", "positions": [[100.0, 5.0, 40.0]], "target_strength_db": 0.0}]
     scene[0]["cast_shadow"] = True
     absent = _record(_refracted_cfg("refracted", THERMOCLINE, scene), engine)
+    true = _record(_refracted_cfg("refracted", THERMOCLINE, scene, per_path_refracted=True), engine)
     false = _record(_refracted_cfg("refracted", THERMOCLINE, scene, per_path_refracted=False), engine)
-    assert np.array_equal(absent, false)
+    old_branch = _record(_refracted_cfg("refracted", THERMOCLINE, scene, per_path_targets=False, per_path_shadows=False),
+                         engine)
+    assert np.array_equal(absent, true)
+    assert np.array_equal(false, old_branch)
+    assert not np.array_equal(absent, false)
+    assert abs(_db(false) - OLD_DEFAULT_THERMOCLINE_DB) < 0.01, _db(false)
     img = _record(_refracted_cfg("image_source", None, scene), engine)
-    img_on = _record(_refracted_cfg("image_source", None, scene, per_path_refracted=True), engine)
-    assert np.array_equal(img, img_on)
+    img_off = _record(_refracted_cfg("image_source", None, scene, per_path_refracted=False), engine)
+    assert np.array_equal(img, img_off)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -210,14 +225,14 @@ def test_per_path_refracted_mesh_aspect_matches_the_isovelocity_tier(engine):
     plate = _plate(FACING_SURFACE_IMAGE)
     img_off = _db(_record(_refracted_cfg("image_source", None, plate, per_path_targets=False), engine))
     img_on = _db(_record(_refracted_cfg("image_source", None, plate), engine))
-    iso_off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate), engine))
-    iso_on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate, per_path_refracted=True), engine))
+    iso_off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate, per_path_refracted=False), engine))
+    iso_on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, plate), engine))          # the default since sonar-rwcl
     assert img_on - img_off > 6.0, (img_on, img_off)
     assert iso_on - iso_off > 6.0, (iso_on, iso_off)              # the same direction as the straight tier
     assert abs(iso_on - img_on) < 0.1, (iso_on, img_on)
     assert abs(iso_off - img_off) < 0.1, (iso_off, img_off)       # the tiers agree before the key too
-    th_off = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate), engine))
-    th_on = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate, per_path_refracted=True), engine))
+    th_off = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate, per_path_refracted=False), engine))
+    th_on = _db(_record(_refracted_cfg("refracted", THERMOCLINE, plate), engine))
     assert th_on - th_off > 1.0, (th_on, th_off)
 
 
@@ -231,8 +246,171 @@ def test_per_path_refracted_shadow_keeps_the_bounce_legs(engine):
     scene = [{"type": "points", "positions": [[80.0, 0.0, 30.0]], "target_strength_db": 0.0},
              {"type": "sphere", "label": "blocker", "centre": [40.0, 0.0, 27.0], "radius": 3.0, "density": 0.2,
               "mu_db": -100.0}]                         # its own scatterers: 100 dB down, nothing to see
-    off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene), engine))
-    on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene, per_path_refracted=True), engine))
+    off = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene, per_path_refracted=False), engine))
+    on = _db(_record(_refracted_cfg("refracted", ISO_PROFILE, scene), engine))              # the default since sonar-rwcl
     img = _db(_record(_refracted_cfg("image_source", None, scene), engine))
     assert on - off > 20.0, (on, off)                  # off: the target is gone (only the sphere's -100 dB is left)
     assert abs(on - img) < 0.1, (on, img)
+
+
+# --- sonar-rwcl: the per-path treatment with synthesis.exact_ray_doppler and with target pose ticks ------------------
+# Before, either switched the per-path aspect and shadows off (project audit 2026-12, item A2: a 2 m plate -60.55 dB
+# against -41.22 dB), with a warning since the audit.
+
+def _no_warnings_record(cfg, engine):
+    """The record, and that no warning about the per-path treatment was given."""
+    import warnings
+    from gpusonar.sim.simulator import run_scenario
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        rec = run_scenario(cfg, engine=engine).records[0].samples.array
+    assert not [w for w in caught if "per-path" in str(w.message)], [str(w.message) for w in caught]
+    return rec
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("tier,profile", [("image_source", None), ("refracted", THERMOCLINE)])
+def test_exact_ray_doppler_keeps_the_per_path_aspect(engine, tier, profile):
+    """The plate that faces the sonar's surface image, nothing moving: `exact_ray_doppler: true` gives the per-path
+    record (bound 0.001 dB, ours; nothing moves, so the exact projection has nothing to project), and the per-path
+    level is well above the straight-line one (more than +2 dB on the thermocline, +6 dB on image_source, as in
+    test_per_path_refracted_mesh_aspect_matches_the_isovelocity_tier). Before sonar-rwcl `exact_ray_doppler` gave the
+    straight-line record."""
+    plate = _plate(FACING_SURFACE_IMAGE)
+    per_path = _db(_record(_refracted_cfg(tier, profile, plate), engine))
+    straight = _db(_record(_refracted_cfg(tier, profile, plate, per_path_targets=False), engine))
+    exact = _db(_no_warnings_record(_refracted_cfg(tier, profile, plate, exact_ray_doppler=True), engine))
+    assert abs(exact - per_path) < 1.0e-3, (exact, per_path)
+    assert per_path - straight > (6.0 if tier == "image_source" else 1.0), (per_path, straight)
+
+
+def _image(source, cls, bottom_z):
+    """The source's image for a first-order leg class (perpath.leg_class: 0, 1 direct, 2 surface, 3 bottom)."""
+    src = np.array(source, dtype=float)
+    if cls == 2:
+        src[2] = -src[2]
+    elif cls == 3:
+        src[2] = 2.0 * bottom_z - src[2]
+    return src
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_exact_ray_doppler_gives_each_per_path_pair_its_own_leg_doppler(engine):
+    """A moving mine (rigid: its pairs go through per-path pieces, one pairing call per ray pair) on the image_source
+    tier with `exact_ray_doppler`: each kept pair's two-way path-length rate, read from the kernel's inputs as
+    vq . (q - tx) / |q - tx| + vp . (p - rx) / |p - rx|, equals the analytic rate of its two straight unfolded legs,
+    v . (x - image_out) / |x - image_out| + v . (x - image_back) / |x - image_back| (each image of the projector or array
+    for the leg's class: itself, mirrored in z = 0, or in z = 30 m), to 1e-9 m/s (ours). The Doppler shift is
+    -f0 / c times that rate. Without the exact projection a surface leg carries the raw velocity, whose rate differs."""
+    scene = _mine_scene()
+    prov = _provider(engine)
+    pts, amps, _vel = scene.evaluate(0.0, TX, RX, frequency=120.0e+3, sound_speed=1500.0)
+    v = np.array([1.5, -0.4, 0.8])
+    vel = np.tile(v, (len(pts), 1))
+    q, p, a, vq, vp, (pt, jo, jb), out, back = perpath.per_path_two_way(
+        prov, scene, 0.0, TX, RX, pts, amps, vel, scene.lambert, None, frequency=120.0e+3, sound_speed=1500.0,
+        aspect=True, shadows=True, engine=engine, straight=amps, exact_ray_doppler=True, with_rows=True)
+    assert len(a) == len(pt) > 0
+    co, cb = perpath.leg_class(out), perpath.leg_class(back)
+    assert set(np.unique(co[pt, jo])) >= {0, 2, 3}          # direct, surface and bottom legs all present
+    rate = np.zeros(len(a))
+    analytic = np.zeros(len(a))
+    for i in range(len(a)):
+        x = pts[pt[i]]
+        for src, end, vel_end, cls in ((TX, q[i], vq[i], co[pt[i], jo[i]]), (RX, p[i], vp[i], cb[pt[i], jb[i]])):
+            img = _image(src, cls, 30.0)
+            d = x - img
+            assert abs(np.linalg.norm(end - src) - np.linalg.norm(d)) < 1e-6          # the pair's leg is that image's
+            rate[i] += vel_end @ (end - src) / np.linalg.norm(end - src)
+            analytic[i] += v @ d / np.linalg.norm(d)
+    np.testing.assert_allclose(rate, analytic, rtol=0.0, atol=1e-9)
+    doppler_hz = -120.0e+3 / 1500.0 * rate
+    assert np.ptp(doppler_hz) > 10.0                     # the pairs do differ (a direct and a bottom-bottom pair)
+    _q, _p, _a, vq0, _vp0 = perpath.per_path_two_way(
+        prov, scene, 0.0, TX, RX, pts, amps, vel, scene.lambert, None, frequency=120.0e+3, sound_speed=1500.0,
+        aspect=True, shadows=True, engine=engine, straight=amps)
+    raw_rate = np.einsum("ij,ij->i", vq0, (_q - TX) / np.linalg.norm(_q - TX, axis=1, keepdims=True))
+    surf = co[pt, jo] == 2
+    assert np.abs(raw_rate[surf] - np.einsum("ij,ij->i", vq[surf], (q[surf] - TX) / np.linalg.norm(q[surf] - TX, axis=1, keepdims=True))).max() > 0.1
+
+
+def _ticks_cfg(scene, idx, position, velocity, **synthesis):
+    cfg = _refracted_cfg("image_source", None, scene, **synthesis)
+    t = [-1.0, 0.0, 1.0, 2.0]
+    cfg["target_pose_ticks"] = {idx: [{"t": tk, "position": list(np.asarray(position) + np.asarray(velocity) * tk),
+                                      "velocity": list(velocity)} for tk in t]}
+    return cfg
+
+
+def _n_scatterers(items):
+    return len(build_scene(items, np.random.default_rng(1)))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_target_pose_ticks_keep_the_per_path_aspect(engine):
+    """The plate and a point target with pose ticks that hold it still where the scene puts it: the per-path record
+    (bound 0.001 dB, ours), well above the straight-line one. Before sonar-rwcl the ticks gave the straight-line
+    record."""
+    point = [80.0, 4.0, 35.0]
+    scene = _plate(FACING_SURFACE_IMAGE) + [{"type": "points", "positions": [point], "target_strength_db": -20.0}]
+    idx = _n_scatterers(_plate(FACING_SURFACE_IMAGE))
+    plain = _db(_record(_refracted_cfg("image_source", None, scene), engine))
+    straight = _db(_record(_refracted_cfg("image_source", None, scene, per_path_targets=False), engine))
+    ticked = _db(_no_warnings_record(_ticks_cfg(scene, idx, point, [0.0, 0.0, 0.0]), engine))
+    assert abs(ticked - plain) < 1.0e-3, (ticked, plain)
+    assert plain - straight > 6.0, (plain, straight)
+
+
+@pytest.mark.parametrize("exact", [False, True])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_moving_ticked_point_beside_a_rigid_target_is_the_ticked_point_alone_plus_the_target(engine, exact):
+    """A point target with pose ticks at 3 m/s beside the plate: its pairs go through the per-path pieces (the plate
+    makes the pair amplitudes non-uniform), so its hit time and acceleration are carried onto each pair by the pair's
+    indices. The record is the sum of the plate's record and the moving point's record alone (which takes the
+    non-per-path pose-tick branch of D-377, no rigid target), to 1e-5 of the record's peak (ours; float32 samples);
+    with and without `exact_ray_doppler`."""
+    point = [80.0, 4.0, 35.0]
+    v = [-3.0, 1.0, 0.5]
+    plate = _plate(FACING_SURFACE_IMAGE)
+    pnt = [{"type": "points", "positions": [point], "target_strength_db": 0.0}]
+    idx = _n_scatterers(plate)
+    both = _no_warnings_record(_ticks_cfg(plate + pnt, idx, point, v, exact_ray_doppler=exact), engine)
+    alone = _record(_ticks_cfg(pnt, 0, point, v, exact_ray_doppler=exact), engine)
+    plate_only = _record(_refracted_cfg("image_source", None, plate, exact_ray_doppler=exact), engine)
+    still = _record(_ticks_cfg(pnt, 0, point, [0.0, 0.0, 0.0], exact_ray_doppler=exact), engine)
+    assert not np.allclose(alone, still)                 # the motion does change the point's echo
+    total = plate_only.astype(np.complex128) + alone.astype(np.complex128)
+    peak = np.abs(total).max()
+    assert np.abs(both.astype(np.complex128) - total).max() < 1.0e-5 * peak
+
+
+def _ghost_cfg(**synthesis):
+    """Two pings 0.06 s apart, the plate at 80 m beyond the 20 to 65 m window: its own echo falls after the window, the
+    first ping's echo lands in the second ping's window as a cross-ping ghost (direct pair at about 35 m)."""
+    cfg = _refracted_cfg("image_source", None, _plate(FACING_SURFACE_IMAGE), **synthesis)
+    cfg["sonar_overrides"] = {"receive": {"kind": "baseband", "sample_rate": 40.0e+3, "window": {"range": [20.0, 65.0]}}}
+    cfg["pings"] = {"count": 2, "interval": 0.06,
+                    "cross_ping": {"enabled": True, "lookback_pings": 1, "echoes": True, "reverberation": False}}
+    return cfg
+
+
+def _ghost_records(cfg, engine):
+    import warnings
+    from gpusonar.sim.simulator import run_scenario
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [r.samples.array for r in run_scenario(cfg, engine=engine).records]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_cross_ping_ghosts_take_the_per_path_aspect(engine):
+    """sonar-rwcl: a cross-ping ghost's rigid target takes the per-path aspect under the ping's own keys, as the
+    ping's own echo does: the plate facing the sonar's surface image, seen only as the first ping's ghost in the
+    second ping's window, moves up by more than 6 dB against `per_path_targets: false` (the plate's own echo moves
+    +9.156 dB in the same geometry). Before, a ghost kept the straight-line aspect whatever the keys; with the keys
+    false the ghost record is that of before (pinned from the code before sonar-rwcl, 0.01 dB, ours)."""
+    on = _ghost_records(_ghost_cfg(), engine)
+    off = _ghost_records(_ghost_cfg(per_path_targets=False, per_path_shadows=False), engine)
+    assert np.abs(on[0]).max() == 0.0 and np.abs(on[1]).max() > 0.0   # only the second ping holds an echo: the ghost
+    assert _db(on[1]) - _db(off[1]) > 6.0, (_db(on[1]), _db(off[1]))
+    assert abs(_db(off[1]) - OLD_GHOST_DB) < 0.01, _db(off[1])

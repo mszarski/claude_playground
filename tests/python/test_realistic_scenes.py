@@ -88,7 +88,12 @@ def test_seafloor_objects_and_harbour():
 def test_rail_sas_over_a_floor_with_objects():
     m = quick("rail_objects")
     lv = m["object_over_median_db"]
-    assert lv["pipe"] > 30 and lv["brick"] > 28 and lv["ball"] > 25 and lv["pebbles"] > 25
+    # Re-pinned (sonar-2djs, owner-approved): the receiver's self-noise (Mellen 1952 F/eta, general figure) raises the
+    # thinned image's median, which is noise on this sparse quick floor, by 7.7 dB; every object moved by the same
+    # 7.7 dB (pipe 37.8 -> 30.0, brick 34.3 -> 26.6, ball 30.8 -> 23.1, pebbles 32.2 -> 24.5; the floor 35.1 -> 27.4), so
+    # the pins (were 30, 28, 25, 25) moved by 8 dB with their margins kept. Objects over the floor did not move.
+    assert lv["pipe"] > 22 and lv["brick"] > 20 and lv["ball"] > 17 and lv["pebbles"] > 17
+    assert lv["pipe"] - lv["floor"] > -1.0                  # 2.7 dB over the floor before and after
 
 
 @pytest.mark.skipif(not gs.core.HAVE_MOTION, reason="built without Ceres")

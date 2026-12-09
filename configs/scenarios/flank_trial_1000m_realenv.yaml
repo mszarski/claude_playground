@@ -1,0 +1,23 @@
+# Realistic-environment twin of flank_trial_1000m (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same sonar, platform, target, noise, reverberation law and seed (`base: flank_trial_1000m`); only the water and
+# the bed differ. Both use the `eigenray` tier (own_rays, no outside program).
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): shallow temperate coastal water in
+# winter, mixed to the bed at 8 deg C and 34.5 PSU; speeds by Mackenzie (1981, `acoustics.sound_speed`), 1481.8 m/s
+# at the surface to 1482.3 m/s at 30 m (the pressure term alone: weakly upward refracting). The base has 1496.8 m/s
+# (12 deg C) everywhere. Absorption keeps the base's 12 deg C.
+# Bed (ILLUSTRATIVE, ours): a plane shoaling towards the target, 30 m at the array to 26 m at 1000 m
+# (`bathymetry: {plane: ...}`, 0.23 degrees). The paths see it bearing by bearing (N x 2-D: `propagation.bathymetry`),
+# and the bottom reverberation lies on it (`geometry: bistatic`, the form that takes relief, sim/reverb_relief.py).
+# Limits: N x 2-D (no ray leaves its bearing's plane); a depth-only profile.
+base: flank_trial_1000m
+name: flank_trial_1000m_realenv
+environment:
+  reference_depth_m: 5.0
+  profile:
+    depth_m: [0.0, 30.0]
+    speed_m_s: [1481.79, 1482.28]
+  illustrative: true
+  note: "winter mixed-layer profile from an illustrative isothermal cast by Mackenzie (ours), sonar-umqd"
+bathymetry: {plane: {depth: 30.0, slope: [0.0, -0.004], point: [0.0, 0.0]}}
+reverberation:
+  - {mu_db: -27.0, geometry: bistatic}

@@ -1,15 +1,15 @@
-# Scenario Visual Atlas (All 132 Scenarios)
+# Scenario Visual Atlas (All 172 Scenarios)
 
-Complete visual catalogue of all **132** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
+Complete visual catalogue of all **172** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
 
 ## Four visual artefacts per scenario
 
 | Artefact | Path | Generator | What it shows |
 | --- | --- | --- | --- |
-| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`132 / 132`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
-| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`132 / 132`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
-| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`132 / 132`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with the run's own provider (closed form, the `refracted` solver, the own 2-D tracer of `paths: own` since D-361, Bellhop3D for `eigenray3d`): traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). The committed pages predate D-361 and `sonar-0wl2`: see "The 3-D pages" below. |
-| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`132 / 132`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). The same page can be saved from any run (`gpusonar.viz.run_scenario_with_view`, `docs/handoff/EXAMPLES.md` section 15). |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`172 / 172`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
+| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`172 / 172`; the 40 of sonar-umqd and wave 10 drawn on the host 2026-12-09) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (132 of the 172 committed: the nine twins of sonar-umqd and the 31 scenes of wave 10 owed to the GPU job below) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with the run's own provider (closed form, the `refracted` solver, the own 2-D tracer of `paths: own` since D-361, Bellhop3D for `eigenray3d`): traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). The committed pages predate D-361 and `sonar-0wl2`: see "The 3-D pages" below. |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (132 of the 172 committed: the same 40 owed) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). The same page can be saved from any run (`gpusonar.viz.run_scenario_with_view`, `docs/handoff/EXAMPLES.md` section 15). |
 
 ## The 3-D pages: what they show, what is missing, what is owed (`sonar-0wl2`, 2026-12-08)
 
@@ -55,8 +55,17 @@ PYTHONPATH=python python3 tools/scenario_view.py --3d --three cdn --audio none -
 PYTHONPATH=python python3 tools/scenario_view.py --all --3d --three cdn --audio none --quick --backend cuda --out docs/figures/scenes --index
 ```
 
-(the second line: all 132 pages and the index, the GPU job's form; `--audio none` keeps the committed
-`flank_trial_100m.audio/` as it is). Saving the same page from a run of your own: `docs/handoff/EXAMPLES.md` section 15.
+(the second line: all 172 pages and the index, the GPU job's form; `--audio none` keeps the committed
+`flank_trial_100m.audio/` as it is). The nine realistic-environment twins of sonar-umqd (2026-12-08) and the 31 scenes of wave 10 have their geometry diagram
+and 3-D figure (drawn on the host, 2026-12-09) but no scene page or WebGL page yet; the second line above draws them with
+the index (the lines below were the umqd twins' alone):
+
+```bash
+PYTHONPATH=python python3 tools/scenario_beams_3d.py --only fls_120k_transit_realenv,fls_170k_traffic_realenv,sas_auv_multipath_realenv,sas_auv_mesh_multipath_realenv,flank_target_1km_realenv,flank_target_5km_realenv,flank_trial_1000m_realenv,flank_passive_moving_ships_realenv,asiaex_dahl_2004_realenv
+PYTHONPATH=python python3 tools/scenario_view.py --3d --three cdn --audio none --quick --backend cuda --out docs/figures/scenes \
+  fls_120k_transit_realenv fls_170k_traffic_realenv sas_auv_multipath_realenv sas_auv_mesh_multipath_realenv \
+  flank_target_1km_realenv flank_target_5km_realenv flank_trial_1000m_realenv flank_passive_moving_ships_realenv asiaex_dahl_2004_realenv
+``` Saving the same page from a run of your own: `docs/handoff/EXAMPLES.md` section 15.
 
 ## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (D-303)
 
@@ -72,14 +81,14 @@ Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63
 ## Families
 
 1. [Point targets (`point_targets`, 14 scenarios)](#1-point-targets)
-2. [Forward-looking sonar (`fls`, 34 scenarios)](#2-forward-looking-sonar)
-3. [Synthetic aperture sonar and buried objects (`sas`, 14 scenarios)](#3-synthetic-aperture-sonar-and-buried-objects)
-4. [Flank array, 32 hydrophones (`flank`, 19 scenarios)](#4-flank-array-32-hydrophones)
-5. [TR 0702 validation and ASIAEX (`validation`, 5 scenarios)](#5-tr-0702-validation-and-asiaex)
-6. [Flank 27.5 kHz trials and the first long-range design (`flank_trials`, 5 scenarios)](#6-flank-275-khz-trials-and-the-first-long-range-design)
-7. [The 12 km design (`design_12km`, 16 scenarios)](#7-the-12-km-design)
+2. [Forward-looking sonar (`fls`, 38 scenarios)](#2-forward-looking-sonar)
+3. [Synthetic aperture sonar and buried objects (`sas`, 19 scenarios)](#3-synthetic-aperture-sonar-and-buried-objects)
+4. [Flank array, 32 hydrophones (`flank`, 23 scenarios)](#4-flank-array-32-hydrophones)
+5. [TR 0702 validation and ASIAEX (`validation`, 6 scenarios)](#5-tr-0702-validation-and-asiaex)
+6. [Flank 27.5 kHz trials and the first long-range design (`flank_trials`, 6 scenarios)](#6-flank-275-khz-trials-and-the-first-long-range-design)
+7. [The 12 km design (`design_12km`, 46 scenarios)](#7-the-12-km-design)
 8. [Stacked rows (`rows`, 5 scenarios)](#8-stacked-rows)
-9. [Staged builds (`staged`, 5 scenarios)](#9-staged-builds)
+9. [Staged builds (`staged`, 6 scenarios)](#9-staged-builds)
 10. [Direct sound and overload (`direct`, 3 scenarios)](#10-direct-sound-and-overload)
 11. [Fjord-type water (`fjord`, 3 scenarios)](#11-fjord-type-water)
 12. [Water that changes with range (`ssp_range`, 3 scenarios)](#12-water-that-changes-with-range)
@@ -266,11 +275,13 @@ Rail SAS past point targets with the P4-2v stepped along a motorised rail.
 | [`harbour_fls_750k`](#harbour_fls_750k) | `fls_750k_cross` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 10 scene items | [Geometry](scenarios/harbour_fls_750k.png) · [3-D](figures/scenes/harbour_fls_750k_3d.png) · [Page](figures/scenes/harbour_fls_750k.png) · [WebGL](figures/scenes/harbour_fls_750k.html) · [Gallery](figures/harbour_fls_750k.png) |
 | [`seafloor_objects_fls`](#seafloor_objects_fls) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 4 scene items | [Geometry](scenarios/seafloor_objects_fls.png) · [3-D](figures/scenes/seafloor_objects_fls_3d.png) · [Page](figures/scenes/seafloor_objects_fls.png) · [WebGL](figures/scenes/seafloor_objects_fls.html) · [Gallery](figures/seafloor_objects_fls.png) |
 | [`fls_120k_transit`](#fls_120k_transit) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_transit.png) · [3-D](figures/scenes/fls_120k_transit_3d.png) · [Page](figures/scenes/fls_120k_transit.png) · [WebGL](figures/scenes/fls_120k_transit.html) · [Gallery](figures/fls_120k_transit.png) |
+| [`fls_120k_transit_realenv`](#fls_120k_transit_realenv) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 10 | depth 60 m, 4 scene items, depth profile, bed relief | [Geometry](scenarios/fls_120k_transit_realenv.png) · [3-D](figures/scenes/fls_120k_transit_realenv_3d.png) · [Page](figures/scenes/fls_120k_transit_realenv.png) · [WebGL](figures/scenes/fls_120k_transit_realenv.html) |
 | [`fls_170k_transit`](#fls_170k_transit) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_170k_transit.png) · [3-D](figures/scenes/fls_170k_transit_3d.png) · [Page](figures/scenes/fls_170k_transit.png) · [WebGL](figures/scenes/fls_170k_transit.html) · [Gallery](figures/fls_170k_transit.png) |
 | [`fls_330k_transit`](#fls_330k_transit) | `fls_330k_cross` (fls, 128 ch, 315–345 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_330k_transit.png) · [3-D](figures/scenes/fls_330k_transit_3d.png) · [Page](figures/scenes/fls_330k_transit.png) · [WebGL](figures/scenes/fls_330k_transit.html) · [Gallery](figures/fls_330k_transit.png) |
 | [`fls_120k_cluttered_seabed`](#fls_120k_cluttered_seabed) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 40 m, 6 scene items | [Geometry](scenarios/fls_120k_cluttered_seabed.png) · [3-D](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [Page](figures/scenes/fls_120k_cluttered_seabed.png) · [WebGL](figures/scenes/fls_120k_cluttered_seabed.html) · [Gallery](figures/fls_120k_cluttered_seabed.png) |
 | [`fls_120k_rough_surface`](#fls_120k_rough_surface) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_rough_surface.png) · [3-D](figures/scenes/fls_120k_rough_surface_3d.png) · [Page](figures/scenes/fls_120k_rough_surface.png) · [WebGL](figures/scenes/fls_120k_rough_surface.html) · [Gallery](figures/fls_120k_rough_surface.png) |
 | [`fls_170k_traffic`](#fls_170k_traffic) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `image_source` | 8 | depth 60 m, 3 scene items | [Geometry](scenarios/fls_170k_traffic.png) · [3-D](figures/scenes/fls_170k_traffic_3d.png) · [Page](figures/scenes/fls_170k_traffic.png) · [WebGL](figures/scenes/fls_170k_traffic.html) · [Gallery](figures/fls_170k_traffic.png) |
+| [`fls_170k_traffic_realenv`](#fls_170k_traffic_realenv) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `refracted` | 8 | depth 60 m, 3 scene items, depth profile, bed relief | [Geometry](scenarios/fls_170k_traffic_realenv.png) · [3-D](figures/scenes/fls_170k_traffic_realenv_3d.png) · [Page](figures/scenes/fls_170k_traffic_realenv.png) · [WebGL](figures/scenes/fls_170k_traffic_realenv.html) |
 | [`fls_glints_on_sediment`](#fls_glints_on_sediment) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 3 scene items | [Geometry](scenarios/fls_glints_on_sediment.png) · [3-D](figures/scenes/fls_glints_on_sediment_3d.png) · [Page](figures/scenes/fls_glints_on_sediment.png) · [WebGL](figures/scenes/fls_glints_on_sediment.html) |
 | [`fls_highlight_target_aspect`](#fls_highlight_target_aspect) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | free field, 1 scene item | [Geometry](scenarios/fls_highlight_target_aspect.png) · [3-D](figures/scenes/fls_highlight_target_aspect_3d.png) · [Page](figures/scenes/fls_highlight_target_aspect.png) · [WebGL](figures/scenes/fls_highlight_target_aspect.html) |
 | [`fls_120k_quay_multipath`](#fls_120k_quay_multipath) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 6 | depth 12 m, 1 wall, 4 scene items | [Geometry](scenarios/fls_120k_quay_multipath.png) · [3-D](figures/scenes/fls_120k_quay_multipath_3d.png) · [Page](figures/scenes/fls_120k_quay_multipath.png) · [WebGL](figures/scenes/fls_120k_quay_multipath.html) |
@@ -295,6 +306,7 @@ Rail SAS past point targets with the P4-2v stepped along a motorised rail.
 | [`fls_120k_cross_narrow_avoidance`](#fls_120k_cross_narrow_avoidance) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 4 | depth 40 m, 3 points 0.2 m apart in slant range | [Geometry](scenarios/fls_120k_cross_narrow_avoidance.png) · [3-D](figures/scenes/fls_120k_cross_narrow_avoidance_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_avoidance.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_avoidance.html) |
 | [`fls_120k_cross_narrow_thermocline`](#fls_120k_cross_narrow_thermocline) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 4 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_120k_cross_narrow_thermocline.png) · [3-D](figures/scenes/fls_120k_cross_narrow_thermocline_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_thermocline.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_thermocline.html) |
 | [`fls_120k_cross_narrow_thermocline_iso`](#fls_120k_cross_narrow_thermocline_iso) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 4 | depth 60 m, isovelocity 1499.443 m/s, 3 spheres | [Geometry](scenarios/fls_120k_cross_narrow_thermocline_iso.png) · [3-D](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_thermocline_iso.html) |
+| [`fls_120k_thermocline_terrace`](#fls_120k_thermocline_terrace) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, 3 scene items, depth profile, bed relief | [Geometry](scenarios/fls_120k_thermocline_terrace.png) · [3-D](figures/scenes/fls_120k_thermocline_terrace_3d.png) · [Page](figures/scenes/fls_120k_thermocline_terrace.png) · [WebGL](figures/scenes/fls_120k_thermocline_terrace.html) |
 
 ### `pool_fls_l12_5d`
 
@@ -351,6 +363,17 @@ The 120 kHz design under way at 2 m/s: boat under way, boat at anchor, buoy, pin
 | :---: | :---: | :---: |
 | [![fls_120k_transit geometry](scenarios/fls_120k_transit.png)](scenarios/fls_120k_transit.png) | [![fls_120k_transit 3-D scene and beam](figures/scenes/fls_120k_transit_3d.png)](figures/scenes/fls_120k_transit_3d.png) | [![fls_120k_transit 2-D rays and signal](figures/scenes/fls_120k_transit.png)](figures/scenes/fls_120k_transit.png) |
 
+### `fls_120k_transit_realenv`
+
+Realistic-environment twin of `fls_120k_transit` (sonar-umqd, 2026-12-08; a new file, the base unchanged): late-summer thermocline (ours, Mackenzie from an illustrative cast), a 4 m sand-wave crest 150 m ahead under bistatic bottom reverberation; `refracted`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_transit_realenv.html) · [2-D Geometry PNG](scenarios/fls_120k_transit_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_transit_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_transit_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_transit_realenv geometry](scenarios/fls_120k_transit_realenv.png)](scenarios/fls_120k_transit_realenv.png) | [![fls_120k_transit_realenv 3-D scene and beam](figures/scenes/fls_120k_transit_realenv_3d.png)](figures/scenes/fls_120k_transit_realenv_3d.png) | [![fls_120k_transit_realenv 2-D rays and signal](figures/scenes/fls_120k_transit_realenv.png)](figures/scenes/fls_120k_transit_realenv.png) |
+
 ### `fls_170k_transit`
 
 The same objects with the 170 kHz design out to 450 m.
@@ -405,6 +428,17 @@ Three boats: closing, crossing, at anchor. Its thinned test form carries the loo
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![fls_170k_traffic geometry](scenarios/fls_170k_traffic.png)](scenarios/fls_170k_traffic.png) | [![fls_170k_traffic 3-D scene and beam](figures/scenes/fls_170k_traffic_3d.png)](figures/scenes/fls_170k_traffic_3d.png) | [![fls_170k_traffic 2-D rays and signal](figures/scenes/fls_170k_traffic.png)](figures/scenes/fls_170k_traffic.png) |
+
+### `fls_170k_traffic_realenv`
+
+Realistic-environment twin of `fls_170k_traffic` (sonar-umqd, 2026-12-08; a new file, the base unchanged): winter mixed water (ours, 1488.0 to 1489.0 m/s), a bed shoaling 1 % ahead under bistatic bottom reverberation; `refracted`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `fls_170k_cross` (fls, 128 ch, 160–180 kHz) · **Tier:** `refracted` · **Pings:** 8 · **Scene:** depth 60 m, 3 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_traffic_realenv.html) · [2-D Geometry PNG](scenarios/fls_170k_traffic_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_traffic_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_traffic_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_170k_traffic_realenv geometry](scenarios/fls_170k_traffic_realenv.png)](scenarios/fls_170k_traffic_realenv.png) | [![fls_170k_traffic_realenv 3-D scene and beam](figures/scenes/fls_170k_traffic_realenv_3d.png)](figures/scenes/fls_170k_traffic_realenv_3d.png) | [![fls_170k_traffic_realenv 2-D rays and signal](figures/scenes/fls_170k_traffic_realenv.png)](figures/scenes/fls_170k_traffic_realenv.png) |
 
 ### `fls_glints_on_sediment`
 
@@ -670,6 +704,17 @@ Isovelocity twin of `fls_120k_cross_narrow_thermocline`.
 | :---: | :---: | :---: |
 | [![fls_120k_cross_narrow_thermocline_iso geometry](scenarios/fls_120k_cross_narrow_thermocline_iso.png)](scenarios/fls_120k_cross_narrow_thermocline_iso.png) | [![fls_120k_cross_narrow_thermocline_iso 3-D scene and beam](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png)](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png) | [![fls_120k_cross_narrow_thermocline_iso 2-D rays and signal](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png)](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png) |
 
+### `fls_120k_thermocline_terrace`
+
+`fls_120k_thermocline` over a terraced bed (sonar-mrjd; `base:` the scene): a scarp rising to a terrace at 46 m by 130 m, then a step down to 52 m (ILLUSTRATIVE, ours); the `refracted` tier's curved paths reflect from a bed that is not level (N x 2-D sections, `sim/refraction_bed.py`).
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, 3 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_terrace.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_terrace.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_terrace_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_terrace.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_thermocline_terrace geometry](scenarios/fls_120k_thermocline_terrace.png)](scenarios/fls_120k_thermocline_terrace.png) | [![fls_120k_thermocline_terrace 3-D scene and beam](figures/scenes/fls_120k_thermocline_terrace_3d.png)](figures/scenes/fls_120k_thermocline_terrace_3d.png) | [![fls_120k_thermocline_terrace 2-D rays and signal](figures/scenes/fls_120k_thermocline_terrace.png)](figures/scenes/fls_120k_thermocline_terrace.png) |
+
 ## 3. Synthetic aperture sonar and buried objects
 
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
@@ -685,6 +730,7 @@ Isovelocity twin of `fls_120k_cross_narrow_thermocline`.
 | [`buried_cylinder`](#buried_cylinder) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 1 scene item | [Geometry](scenarios/buried_cylinder.png) · [3-D](figures/scenes/buried_cylinder_3d.png) · [Page](figures/scenes/buried_cylinder.png) · [WebGL](figures/scenes/buried_cylinder.html) |
 | [`buried_objects`](#buried_objects) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 4 scene items | [Geometry](scenarios/buried_objects.png) · [3-D](figures/scenes/buried_objects_3d.png) · [Page](figures/scenes/buried_objects.png) · [WebGL](figures/scenes/buried_objects.html) · [Gallery](figures/buried_objects.png) |
 | [`sas_auv_multipath`](#sas_auv_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
+| [`sas_auv_multipath_realenv`](#sas_auv_multipath_realenv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 90 | depth 25 m, 5 scene items, depth profile, bed relief | [Geometry](scenarios/sas_auv_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_multipath_realenv.html) |
 | [`sas_auv_multipath_free`](#sas_auv_multipath_free) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
 | [`sas_minsas_mesh_shipwreck`](#sas_minsas_mesh_shipwreck) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 5 scene items | [Geometry](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_minsas_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_minsas_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) |
 | [`sas_uhf_mesh_shipwreck`](#sas_uhf_mesh_shipwreck) | `sas_uhf_600k` (sas, 96 ch, 550–650 kHz) | `free_field` | 64 | free field, 5 scene items | [Geometry](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_uhf_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_uhf_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) |
@@ -812,6 +858,17 @@ Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image so
 | :---: | :---: | :---: |
 | [![sas_auv_multipath geometry](scenarios/sas_auv_multipath.png)](scenarios/sas_auv_multipath.png) | [![sas_auv_multipath 3-D scene and beam](figures/scenes/sas_auv_multipath_3d.png)](figures/scenes/sas_auv_multipath_3d.png) | [![sas_auv_multipath 2-D rays and signal](figures/scenes/sas_auv_multipath.png)](figures/scenes/sas_auv_multipath.png) |
 
+### `sas_auv_multipath_realenv`
+
+Realistic-environment twin of `sas_auv_multipath` (sonar-umqd, 2026-12-08; a new file, the base unchanged): late-summer thermocline between the sonar and the bed (ours), the scatterer seabed on a 1 degree across-track slope; `refracted`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath_realenv.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_auv_multipath_realenv geometry](scenarios/sas_auv_multipath_realenv.png)](scenarios/sas_auv_multipath_realenv.png) | [![sas_auv_multipath_realenv 3-D scene and beam](figures/scenes/sas_auv_multipath_realenv_3d.png)](figures/scenes/sas_auv_multipath_realenv_3d.png) | [![sas_auv_multipath_realenv 2-D rays and signal](figures/scenes/sas_auv_multipath_realenv.png)](figures/scenes/sas_auv_multipath_realenv.png) |
+
 ### `sas_auv_multipath_free`
 
 The same in free field (`base: sas_auv_multipath`), for the difference.
@@ -872,7 +929,9 @@ Isovelocity twin of `sas_auv_thermocline`.
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
 | --- | --- | --- | --- | --- | --- |
 | [`flank_target_1km`](#flank_target_1km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_1km.png) · [3-D](figures/scenes/flank_target_1km_3d.png) · [Page](figures/scenes/flank_target_1km.png) · [WebGL](figures/scenes/flank_target_1km.html) |
+| [`flank_target_1km_realenv`](#flank_target_1km_realenv) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item, depth profile, bed relief | [Geometry](scenarios/flank_target_1km_realenv.png) · [3-D](figures/scenes/flank_target_1km_realenv_3d.png) · [Page](figures/scenes/flank_target_1km_realenv.png) · [WebGL](figures/scenes/flank_target_1km_realenv.html) |
 | [`flank_target_5km`](#flank_target_5km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_5km.png) · [3-D](figures/scenes/flank_target_5km_3d.png) · [Page](figures/scenes/flank_target_5km.png) · [WebGL](figures/scenes/flank_target_5km.html) |
+| [`flank_target_5km_realenv`](#flank_target_5km_realenv) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item, depth profile, bed relief | [Geometry](scenarios/flank_target_5km_realenv.png) · [3-D](figures/scenes/flank_target_5km_realenv_3d.png) · [Page](figures/scenes/flank_target_5km_realenv.png) · [WebGL](figures/scenes/flank_target_5km_realenv.html) |
 | [`flank_target_10km`](#flank_target_10km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_10km.png) · [3-D](figures/scenes/flank_target_10km_3d.png) · [Page](figures/scenes/flank_target_10km.png) · [WebGL](figures/scenes/flank_target_10km.html) |
 | [`flank_seamount_3d`](#flank_seamount_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_seamount_3d.png) · [3-D](figures/scenes/flank_seamount_3d_3d.png) · [Page](figures/scenes/flank_seamount_3d.png) · [WebGL](figures/scenes/flank_seamount_3d.html) |
 | [`flank_patrol`](#flank_patrol) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol.png) · [3-D](figures/scenes/flank_patrol_3d.png) · [Page](figures/scenes/flank_patrol.png) · [WebGL](figures/scenes/flank_patrol.html) · [Gallery](figures/flank_patrol.png) |
@@ -890,6 +949,7 @@ Isovelocity twin of `sas_auv_thermocline`.
 | [`flank_ridge_nx2d`](#flank_ridge_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 120 m, 1 scene item | [Geometry](scenarios/flank_ridge_nx2d.png) · [3-D](figures/scenes/flank_ridge_nx2d_3d.png) · [Page](figures/scenes/flank_ridge_nx2d.png) · [WebGL](figures/scenes/flank_ridge_nx2d.html) |
 | [`flank_canyon_3d`](#flank_canyon_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_canyon_3d.png) · [3-D](figures/scenes/flank_canyon_3d_3d.png) · [Page](figures/scenes/flank_canyon_3d.png) · [WebGL](figures/scenes/flank_canyon_3d.html) |
 | [`flank_canyon_nx2d`](#flank_canyon_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 250 m, 1 scene item | [Geometry](scenarios/flank_canyon_nx2d.png) · [3-D](figures/scenes/flank_canyon_nx2d_3d.png) · [Page](figures/scenes/flank_canyon_nx2d.png) · [WebGL](figures/scenes/flank_canyon_nx2d.html) |
+| [`flank_patrol_wind`](#flank_patrol_wind) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol_wind.png) · [3-D](figures/scenes/flank_patrol_wind_3d.png) · [Page](figures/scenes/flank_patrol_wind.png) · [WebGL](figures/scenes/flank_patrol_wind.html) |
 
 ### `flank_target_1km`
 
@@ -902,6 +962,17 @@ One target in noise in shallow water at each range; the link-budget cases.
 | :---: | :---: | :---: |
 | [![flank_target_1km geometry](scenarios/flank_target_1km.png)](scenarios/flank_target_1km.png) | [![flank_target_1km 3-D scene and beam](figures/scenes/flank_target_1km_3d.png)](figures/scenes/flank_target_1km_3d.png) | [![flank_target_1km 2-D rays and signal](figures/scenes/flank_target_1km.png)](figures/scenes/flank_target_1km.png) |
 
+### `flank_target_1km_realenv`
+
+Realistic-environment twin of `flank_target_1km` (sonar-umqd, 2026-12-08; a new file, the base unchanged): late-summer shelf thermocline (ours, downward refracting), a 12 m sand bank across the line of sight at 600 m, N x 2-D paths and bistatic reverberation over it; `eigenray`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_target_1km_realenv.html) · [2-D Geometry PNG](scenarios/flank_target_1km_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/flank_target_1km_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_target_1km_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_target_1km_realenv geometry](scenarios/flank_target_1km_realenv.png)](scenarios/flank_target_1km_realenv.png) | [![flank_target_1km_realenv 3-D scene and beam](figures/scenes/flank_target_1km_realenv_3d.png)](figures/scenes/flank_target_1km_realenv_3d.png) | [![flank_target_1km_realenv 2-D rays and signal](figures/scenes/flank_target_1km_realenv.png)](figures/scenes/flank_target_1km_realenv.png) |
+
 ### `flank_target_5km`
 
 One target in noise in shallow water at each range; the link-budget cases.
@@ -912,6 +983,17 @@ One target in noise in shallow water at each range; the link-budget cases.
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![flank_target_5km geometry](scenarios/flank_target_5km.png)](scenarios/flank_target_5km.png) | [![flank_target_5km 3-D scene and beam](figures/scenes/flank_target_5km_3d.png)](figures/scenes/flank_target_5km_3d.png) | [![flank_target_5km 2-D rays and signal](figures/scenes/flank_target_5km.png)](figures/scenes/flank_target_5km.png) |
+
+### `flank_target_5km_realenv`
+
+Realistic-environment twin of `flank_target_5km` (sonar-umqd, 2026-12-08; a new file, the base unchanged): the same summer water, a 15 m sand bank at 2.5 km, N x 2-D paths and bistatic reverberation over it; `eigenray`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_target_5km_realenv.html) · [2-D Geometry PNG](scenarios/flank_target_5km_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/flank_target_5km_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_target_5km_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_target_5km_realenv geometry](scenarios/flank_target_5km_realenv.png)](scenarios/flank_target_5km_realenv.png) | [![flank_target_5km_realenv 3-D scene and beam](figures/scenes/flank_target_5km_realenv_3d.png)](figures/scenes/flank_target_5km_realenv_3d.png) | [![flank_target_5km_realenv 2-D rays and signal](figures/scenes/flank_target_5km_realenv.png)](figures/scenes/flank_target_5km_realenv.png) |
 
 ### `flank_target_10km`
 
@@ -1100,6 +1182,17 @@ ILLUSTRATIVE (`sonar-d7sw`). A canyon along the look direction (a trough, `bathy
 | :---: | :---: | :---: |
 | [![flank_canyon_nx2d geometry](scenarios/flank_canyon_nx2d.png)](scenarios/flank_canyon_nx2d.png) | [![flank_canyon_nx2d 3-D scene and beam](figures/scenes/flank_canyon_nx2d_3d.png)](figures/scenes/flank_canyon_nx2d_3d.png) | [![flank_canyon_nx2d 2-D rays and signal](figures/scenes/flank_canyon_nx2d.png)](figures/scenes/flank_canyon_nx2d.png) |
 
+### `flank_patrol_wind`
+
+Wind twin of `flank_patrol` (sonar-h8wx): the 3 km patrol in 100 m with the site's wind on its surface bounces (the most surface-bounce loss of the 100 m scenes); the base stays the flat-surface control.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 58.1 dB at 2857 m, 61.8 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_patrol_wind.html) · [2-D Geometry PNG](scenarios/flank_patrol_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_patrol_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_patrol_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_patrol_wind geometry](scenarios/flank_patrol_wind.png)](scenarios/flank_patrol_wind.png) | [![flank_patrol_wind 3-D scene and beam](figures/scenes/flank_patrol_wind_3d.png)](figures/scenes/flank_patrol_wind_3d.png) | [![flank_patrol_wind 2-D rays and signal](figures/scenes/flank_patrol_wind.png)](figures/scenes/flank_patrol_wind.png) |
+
 ## 5. TR 0702 validation and ASIAEX
 
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
@@ -1109,6 +1202,7 @@ ILLUSTRATIVE (`sonar-d7sw`). A canyon along the look direction (a trough, `bathy
 | [`sst_echo_level`](#sst_echo_level) | `flank_32` (flank, 4 ch, 7–9 kHz) | `image_source` | 1 | depth 600 m, 1 scene item | [Geometry](scenarios/sst_echo_level.png) · [3-D](figures/scenes/sst_echo_level_3d.png) · [Page](figures/scenes/sst_echo_level.png) · [WebGL](figures/scenes/sst_echo_level.html) |
 | [`sst_sediment_reverb`](#sst_sediment_reverb) | `flank_8` (flank, 8 ch, 20 kHz) | `free_field` | 6 | depth 20 m, reverb/noise only | [Geometry](scenarios/sst_sediment_reverb.png) · [3-D](figures/scenes/sst_sediment_reverb_3d.png) · [Page](figures/scenes/sst_sediment_reverb.png) · [WebGL](figures/scenes/sst_sediment_reverb.html) |
 | [`asiaex_dahl_2004`](#asiaex_dahl_2004) | `flank_32` (flank, 1 ch, 8 kHz) | `image_source` | 20 | depth 105 m, 1 one-way src | [Geometry](scenarios/asiaex_dahl_2004.png) · [3-D](figures/scenes/asiaex_dahl_2004_3d.png) · [Page](figures/scenes/asiaex_dahl_2004.png) · [WebGL](figures/scenes/asiaex_dahl_2004.html) |
+| [`asiaex_dahl_2004_realenv`](#asiaex_dahl_2004_realenv) | `flank_32` (flank, 1 ch, 8 kHz) | `eigenray` | 20 | depth 105 m, 1 one-way src, depth profile | [Geometry](scenarios/asiaex_dahl_2004_realenv.png) · [3-D](figures/scenes/asiaex_dahl_2004_realenv_3d.png) · [Page](figures/scenes/asiaex_dahl_2004_realenv.png) · [WebGL](figures/scenes/asiaex_dahl_2004_realenv.html) |
 
 ### `sst_pursuit`
 
@@ -1165,12 +1259,24 @@ Dahl (2004)'s 2001 ASIAEX layout as printed: source 25 m, a hydrophone at 52 m, 
 | :---: | :---: | :---: |
 | [![asiaex_dahl_2004 geometry](scenarios/asiaex_dahl_2004.png)](scenarios/asiaex_dahl_2004.png) | [![asiaex_dahl_2004 3-D scene and beam](figures/scenes/asiaex_dahl_2004_3d.png)](figures/scenes/asiaex_dahl_2004_3d.png) | [![asiaex_dahl_2004 2-D rays and signal](figures/scenes/asiaex_dahl_2004.png)](figures/scenes/asiaex_dahl_2004.png) |
 
+### `asiaex_dahl_2004_realenv`
+
+Realistic-environment twin of `asiaex_dahl_2004` (sonar-umqd, 2026-12-08; a new file, the base unchanged): a profile of our shape inside Dahl's Fig. 3a range, 1528 to 1521 m/s (read from figure), flat printed 105 m bed; `eigenray`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `flank_32` (flank, 1 ch, 8 kHz) · **Tier:** `eigenray` · **Pings:** 20 · **Scene:** depth 105 m, 1 one-way src, depth profile · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/asiaex_dahl_2004_realenv.html) · [2-D Geometry PNG](scenarios/asiaex_dahl_2004_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/asiaex_dahl_2004_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/asiaex_dahl_2004_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![asiaex_dahl_2004_realenv geometry](scenarios/asiaex_dahl_2004_realenv.png)](scenarios/asiaex_dahl_2004_realenv.png) | [![asiaex_dahl_2004_realenv 3-D scene and beam](figures/scenes/asiaex_dahl_2004_realenv_3d.png)](figures/scenes/asiaex_dahl_2004_realenv_3d.png) | [![asiaex_dahl_2004_realenv 2-D rays and signal](figures/scenes/asiaex_dahl_2004_realenv.png)](figures/scenes/asiaex_dahl_2004_realenv.png) |
+
 ## 6. Flank 27.5 kHz trials and the first long-range design
 
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
 | --- | --- | --- | --- | --- | --- |
 | [`flank_trial_100m`](#flank_trial_100m) | `flank_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/flank_trial_100m.png) · [3-D](figures/scenes/flank_trial_100m_3d.png) · [Page](figures/scenes/flank_trial_100m.png) · [WebGL](figures/scenes/flank_trial_100m.html) |
 | [`flank_trial_1000m`](#flank_trial_1000m) | `flank_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/flank_trial_1000m.png) · [3-D](figures/scenes/flank_trial_1000m_3d.png) · [Page](figures/scenes/flank_trial_1000m.png) · [WebGL](figures/scenes/flank_trial_1000m.html) · [Gallery](figures/flank_trial_1000m.png) |
+| [`flank_trial_1000m_realenv`](#flank_trial_1000m_realenv) | `flank_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item, depth profile, bed relief | [Geometry](scenarios/flank_trial_1000m_realenv.png) · [3-D](figures/scenes/flank_trial_1000m_realenv_3d.png) · [Page](figures/scenes/flank_trial_1000m_realenv.png) · [WebGL](figures/scenes/flank_trial_1000m_realenv.html) |
 | [`flank_trial_2000m`](#flank_trial_2000m) | `flank_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/flank_trial_2000m.png) · [3-D](figures/scenes/flank_trial_2000m_3d.png) · [Page](figures/scenes/flank_trial_2000m.png) · [WebGL](figures/scenes/flank_trial_2000m.html) |
 | [`flank_far_mover`](#flank_far_mover) | `flank_array` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_far_mover.png) · [3-D](figures/scenes/flank_far_mover_3d.png) · [Page](figures/scenes/flank_far_mover.png) · [WebGL](figures/scenes/flank_far_mover.html) · [Gallery](figures/flank_far_mover.png) |
 | [`flank_far_mover_doppler`](#flank_far_mover_doppler) | `flank_array` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_far_mover_doppler.png) · [3-D](figures/scenes/flank_far_mover_doppler_3d.png) · [Page](figures/scenes/flank_far_mover_doppler.png) · [WebGL](figures/scenes/flank_far_mover_doppler.html) |
@@ -1196,6 +1302,17 @@ Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![flank_trial_1000m geometry](scenarios/flank_trial_1000m.png)](scenarios/flank_trial_1000m.png) | [![flank_trial_1000m 3-D scene and beam](figures/scenes/flank_trial_1000m_3d.png)](figures/scenes/flank_trial_1000m_3d.png) | [![flank_trial_1000m 2-D rays and signal](figures/scenes/flank_trial_1000m.png)](figures/scenes/flank_trial_1000m.png) |
+
+### `flank_trial_1000m_realenv`
+
+Realistic-environment twin of `flank_trial_1000m` (sonar-umqd, 2026-12-08; a new file, the base unchanged): winter mixed water (ours, 1481.8 to 1482.3 m/s), a bed shoaling from 30 to 26 m towards the target, N x 2-D paths and bistatic reverberation over it; `eigenray`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `flank_8` (flank, 8 ch, 20–35 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 30 m, 1 scene item, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_trial_1000m_realenv.html) · [2-D Geometry PNG](scenarios/flank_trial_1000m_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/flank_trial_1000m_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_trial_1000m_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_trial_1000m_realenv geometry](scenarios/flank_trial_1000m_realenv.png)](scenarios/flank_trial_1000m_realenv.png) | [![flank_trial_1000m_realenv 3-D scene and beam](figures/scenes/flank_trial_1000m_realenv_3d.png)](figures/scenes/flank_trial_1000m_realenv_3d.png) | [![flank_trial_1000m_realenv 2-D rays and signal](figures/scenes/flank_trial_1000m_realenv.png)](figures/scenes/flank_trial_1000m_realenv.png) |
 
 ### `flank_trial_2000m`
 
@@ -1252,6 +1369,36 @@ Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
 | [`flank_short_range_mode`](#flank_short_range_mode) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `free_field` | 10 (alt. short) | free field, 3 scene items | [Geometry](scenarios/flank_short_range_mode.png) · [3-D](figures/scenes/flank_short_range_mode_3d.png) · [Page](figures/scenes/flank_short_range_mode.png) · [WebGL](figures/scenes/flank_short_range_mode.html) |
 | [`flank_12km_ocean_front`](#flank_12km_ocean_front) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 4 | depth 160 m, 2.5-D NE ocean front + GM internal waves | [Geometry](scenarios/flank_12km_ocean_front.png) · [3-D](figures/scenes/flank_12km_ocean_front_3d.png) · [Page](figures/scenes/flank_12km_ocean_front.png) · [WebGL](figures/scenes/flank_12km_ocean_front.html) |
 | [`flank_passive_moving_ships`](#flank_passive_moving_ships) | `flank_long_range_3row` (flank, 96 ch, 4–6 kHz) | `free_field` (passive) | 4 | passive (`transmit: false`), 2 moving ship radiators | [Geometry](scenarios/flank_passive_moving_ships.png) · [3-D](figures/scenes/flank_passive_moving_ships_3d.png) · [Page](figures/scenes/flank_passive_moving_ships.png) · [WebGL](figures/scenes/flank_passive_moving_ships.html) |
+| [`flank_passive_moving_ships_realenv`](#flank_passive_moving_ships_realenv) | `flank_long_range_3row` (flank, 96 ch, 4–6 kHz) | `eigenray` | 4 | passive (`transmit: false`), 2 moving ship radiators, depth profile, bed relief | [Geometry](scenarios/flank_passive_moving_ships_realenv.png) · [3-D](figures/scenes/flank_passive_moving_ships_realenv_3d.png) · [Page](figures/scenes/flank_passive_moving_ships_realenv.png) · [WebGL](figures/scenes/flank_passive_moving_ships_realenv.html) |
+| [`flank_12km_wind`](#flank_12km_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_12km_wind.png) · [3-D](figures/scenes/flank_12km_wind_3d.png) · [Page](figures/scenes/flank_12km_wind.png) · [WebGL](figures/scenes/flank_12km_wind.html) |
+| [`flank_12km_ocean_front_wind`](#flank_12km_ocean_front_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 4 | depth 400 m, 2 scene items, depth profile | [Geometry](scenarios/flank_12km_ocean_front_wind.png) · [3-D](figures/scenes/flank_12km_ocean_front_wind_3d.png) · [Page](figures/scenes/flank_12km_ocean_front_wind.png) · [WebGL](figures/scenes/flank_12km_ocean_front_wind.html) |
+| [`flank_env_winter_sand_200m_wind`](#flank_env_winter_sand_200m_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 200 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_winter_sand_200m_wind.png) · [3-D](figures/scenes/flank_env_winter_sand_200m_wind_3d.png) · [Page](figures/scenes/flank_env_winter_sand_200m_wind.png) · [WebGL](figures/scenes/flank_env_winter_sand_200m_wind.html) |
+| [`flank_env_summer_mud_60m_wind`](#flank_env_summer_mud_60m_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 60 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_summer_mud_60m_wind.png) · [3-D](figures/scenes/flank_env_summer_mud_60m_wind_3d.png) · [Page](figures/scenes/flank_env_summer_mud_60m_wind.png) · [WebGL](figures/scenes/flank_env_summer_mud_60m_wind.html) |
+| [`flank_env_gravel_30m_wind`](#flank_env_gravel_30m_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 30 m, 1 scene item | [Geometry](scenarios/flank_env_gravel_30m_wind.png) · [3-D](figures/scenes/flank_env_gravel_30m_wind_3d.png) · [Page](figures/scenes/flank_env_gravel_30m_wind.png) · [WebGL](figures/scenes/flank_env_gravel_30m_wind.html) |
+| [`flank_env_deep_silt_1000m_wind`](#flank_env_deep_silt_1000m_wind) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 1000 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_deep_silt_1000m_wind.png) · [3-D](figures/scenes/flank_env_deep_silt_1000m_wind_3d.png) · [Page](figures/scenes/flank_env_deep_silt_1000m_wind.png) · [WebGL](figures/scenes/flank_env_deep_silt_1000m_wind.html) |
+| [`flank_12km_summer_profile`](#flank_12km_summer_profile) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_summer_profile.png) · [3-D](figures/scenes/flank_12km_summer_profile_3d.png) · [Page](figures/scenes/flank_12km_summer_profile.png) · [WebGL](figures/scenes/flank_12km_summer_profile.html) |
+| [`flank_12km_winter_profile`](#flank_12km_winter_profile) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_winter_profile.png) · [3-D](figures/scenes/flank_12km_winter_profile_3d.png) · [Page](figures/scenes/flank_12km_winter_profile.png) · [WebGL](figures/scenes/flank_12km_winter_profile.html) |
+| [`flank_bottom_chalk`](#flank_bottom_chalk) | `flank_face_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 1 | depth 60 m, 1 scene item | [Geometry](scenarios/flank_bottom_chalk.png) · [3-D](figures/scenes/flank_bottom_chalk_3d.png) · [Page](figures/scenes/flank_bottom_chalk.png) · [WebGL](figures/scenes/flank_bottom_chalk.html) |
+| [`flank_bottom_moraine`](#flank_bottom_moraine) | `flank_face_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 1 | depth 60 m, 1 scene item | [Geometry](scenarios/flank_bottom_moraine.png) · [3-D](figures/scenes/flank_bottom_moraine_3d.png) · [Page](figures/scenes/flank_bottom_moraine.png) · [WebGL](figures/scenes/flank_bottom_moraine.html) |
+| [`flank_rain_25mmh`](#flank_rain_25mmh) | `flank_face_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 1 | depth 100 m, 1 scene item, rain 25 mm/h | [Geometry](scenarios/flank_rain_25mmh.png) · [3-D](figures/scenes/flank_rain_25mmh_3d.png) · [Page](figures/scenes/flank_rain_25mmh.png) · [WebGL](figures/scenes/flank_rain_25mmh.html) |
+| [`flank_rain_100mmh`](#flank_rain_100mmh) | `flank_face_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 1 | depth 100 m, 1 scene item, rain 100 mm/h | [Geometry](scenarios/flank_rain_100mmh.png) · [3-D](figures/scenes/flank_rain_100mmh_3d.png) · [Page](figures/scenes/flank_rain_100mmh.png) · [WebGL](figures/scenes/flank_rain_100mmh.html) |
+| [`flank_deep_chen_millero`](#flank_deep_chen_millero) | `flank_face_1row` (flank, 32 ch, 4–6 kHz) | `eigenray` | 1 | depth 1000 m, 1 scene item, depth profile | [Geometry](scenarios/flank_deep_chen_millero.png) · [3-D](figures/scenes/flank_deep_chen_millero_3d.png) · [Page](figures/scenes/flank_deep_chen_millero.png) · [WebGL](figures/scenes/flank_deep_chen_millero.html) |
+| [`flank_12km_woa_boston_mass_bay_summer`](#flank_12km_woa_boston_mass_bay_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 80 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_boston_mass_bay_summer.png) · [3-D](figures/scenes/flank_12km_woa_boston_mass_bay_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_boston_mass_bay_summer.png) · [WebGL](figures/scenes/flank_12km_woa_boston_mass_bay_summer.html) |
+| [`flank_12km_woa_boston_mass_bay_winter`](#flank_12km_woa_boston_mass_bay_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 80 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_boston_mass_bay_winter.png) · [3-D](figures/scenes/flank_12km_woa_boston_mass_bay_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_boston_mass_bay_winter.png) · [WebGL](figures/scenes/flank_12km_woa_boston_mass_bay_winter.html) |
+| [`flank_12km_woa_giuk_denmark_strait_summer`](#flank_12km_woa_giuk_denmark_strait_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 600 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_giuk_denmark_strait_summer.png) · [3-D](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.png) · [WebGL](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.html) |
+| [`flank_12km_woa_giuk_denmark_strait_winter`](#flank_12km_woa_giuk_denmark_strait_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 600 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_giuk_denmark_strait_winter.png) · [3-D](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.png) · [WebGL](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.html) |
+| [`flank_12km_woa_giuk_iceland_faroe_summer`](#flank_12km_woa_giuk_iceland_faroe_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 450 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_giuk_iceland_faroe_summer.png) · [3-D](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.png) · [WebGL](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.html) |
+| [`flank_12km_woa_giuk_iceland_faroe_winter`](#flank_12km_woa_giuk_iceland_faroe_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 450 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_giuk_iceland_faroe_winter.png) · [3-D](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.png) · [WebGL](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.html) |
+| [`flank_12km_woa_med_east_levantine_summer`](#flank_12km_woa_med_east_levantine_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 120 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_med_east_levantine_summer.png) · [3-D](figures/scenes/flank_12km_woa_med_east_levantine_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_med_east_levantine_summer.png) · [WebGL](figures/scenes/flank_12km_woa_med_east_levantine_summer.html) |
+| [`flank_12km_woa_med_east_levantine_winter`](#flank_12km_woa_med_east_levantine_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 120 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_med_east_levantine_winter.png) · [3-D](figures/scenes/flank_12km_woa_med_east_levantine_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_med_east_levantine_winter.png) · [WebGL](figures/scenes/flank_12km_woa_med_east_levantine_winter.html) |
+| [`flank_12km_woa_med_west_gulf_of_lion_summer`](#flank_12km_woa_med_west_gulf_of_lion_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 90 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_med_west_gulf_of_lion_summer.png) · [3-D](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.png) · [WebGL](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.html) |
+| [`flank_12km_woa_med_west_gulf_of_lion_winter`](#flank_12km_woa_med_west_gulf_of_lion_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 90 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_med_west_gulf_of_lion_winter.png) · [3-D](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.png) · [WebGL](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.html) |
+| [`flank_12km_woa_sydney_shelf_summer`](#flank_12km_woa_sydney_shelf_summer) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 120 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_sydney_shelf_summer.png) · [3-D](figures/scenes/flank_12km_woa_sydney_shelf_summer_3d.png) · [Page](figures/scenes/flank_12km_woa_sydney_shelf_summer.png) · [WebGL](figures/scenes/flank_12km_woa_sydney_shelf_summer.html) |
+| [`flank_12km_woa_sydney_shelf_winter`](#flank_12km_woa_sydney_shelf_winter) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 120 m, 1 scene item, depth profile | [Geometry](scenarios/flank_12km_woa_sydney_shelf_winter.png) · [3-D](figures/scenes/flank_12km_woa_sydney_shelf_winter_3d.png) · [Page](figures/scenes/flank_12km_woa_sydney_shelf_winter.png) · [WebGL](figures/scenes/flank_12km_woa_sydney_shelf_winter.html) |
+| [`flank_env_winter_sand_200m_woa`](#flank_env_winter_sand_200m_woa) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 200 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_winter_sand_200m_woa.png) · [3-D](figures/scenes/flank_env_winter_sand_200m_woa_3d.png) · [Page](figures/scenes/flank_env_winter_sand_200m_woa.png) · [WebGL](figures/scenes/flank_env_winter_sand_200m_woa.html) |
+| [`flank_env_summer_mud_60m_woa`](#flank_env_summer_mud_60m_woa) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 75 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_summer_mud_60m_woa.png) · [3-D](figures/scenes/flank_env_summer_mud_60m_woa_3d.png) · [Page](figures/scenes/flank_env_summer_mud_60m_woa.png) · [WebGL](figures/scenes/flank_env_summer_mud_60m_woa.html) |
+| [`flank_env_gravel_30m_woa`](#flank_env_gravel_30m_woa) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 30 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_gravel_30m_woa.png) · [3-D](figures/scenes/flank_env_gravel_30m_woa_3d.png) · [Page](figures/scenes/flank_env_gravel_30m_woa.png) · [WebGL](figures/scenes/flank_env_gravel_30m_woa.html) |
+| [`flank_env_deep_silt_1000m_woa`](#flank_env_deep_silt_1000m_woa) | `flank_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 1000 m, 1 scene item, depth profile | [Geometry](scenarios/flank_env_deep_silt_1000m_woa.png) · [3-D](figures/scenes/flank_env_deep_silt_1000m_woa_3d.png) · [Page](figures/scenes/flank_env_deep_silt_1000m_woa.png) · [WebGL](figures/scenes/flank_env_deep_silt_1000m_woa.html) |
 
 ### `flank_12km`
 
@@ -1428,6 +1575,336 @@ The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![flank_passive_moving_ships geometry](scenarios/flank_passive_moving_ships.png)](scenarios/flank_passive_moving_ships.png) | [![flank_passive_moving_ships 3-D scene and beam](figures/scenes/flank_passive_moving_ships_3d.png)](figures/scenes/flank_passive_moving_ships_3d.png) | [![flank_passive_moving_ships 2-D rays and signal](figures/scenes/flank_passive_moving_ships.png)](figures/scenes/flank_passive_moving_ships.png) |
+
+### `flank_passive_moving_ships_realenv`
+
+Realistic-environment twin of `flank_passive_moving_ships` (sonar-umqd, 2026-12-08; a new file, the base unchanged): late-summer shelf, 150 m of water over sand shoaling 1 % towards the ships, in place of the base's no-bottom water; `eigenray`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `flank_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** passive (`transmit: false`), 2 moving ship radiators, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_passive_moving_ships_realenv.html) · [2-D Geometry PNG](scenarios/flank_passive_moving_ships_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/flank_passive_moving_ships_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_passive_moving_ships_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_passive_moving_ships_realenv geometry](scenarios/flank_passive_moving_ships_realenv.png)](scenarios/flank_passive_moving_ships_realenv.png) | [![flank_passive_moving_ships_realenv 3-D scene and beam](figures/scenes/flank_passive_moving_ships_realenv_3d.png)](figures/scenes/flank_passive_moving_ships_realenv_3d.png) | [![flank_passive_moving_ships_realenv 2-D rays and signal](figures/scenes/flank_passive_moving_ships_realenv.png)](figures/scenes/flank_passive_moving_ships_realenv.png) |
+
+### `flank_12km_wind`
+
+Wind twin of `flank_12km` (sonar-h8wx): the base's stated flat-surface override (`propagation.wind_speed: 0.0`) dropped, so its surface bounces take the site's wind (`time_spread.surface`, D-351's default: the coherent part on the ray, the rest as taps spread after it); `flank_12km` stays the control. About 30 times the base's CPU time (the taps; the file's header).
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 67.2 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_wind.html) · [2-D Geometry PNG](scenarios/flank_12km_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_wind geometry](scenarios/flank_12km_wind.png)](scenarios/flank_12km_wind.png) | [![flank_12km_wind 3-D scene and beam](figures/scenes/flank_12km_wind_3d.png)](figures/scenes/flank_12km_wind_3d.png) | [![flank_12km_wind 2-D rays and signal](figures/scenes/flank_12km_wind.png)](figures/scenes/flank_12km_wind.png) |
+
+### `flank_12km_ocean_front_wind`
+
+Wind twin of `flank_12km_ocean_front` (sonar-h8wx): the site's wind on the surface bounces of a range-dependent front in which every arrival touches the surface; the base stays the flat-surface control.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 400 m, 2 scene items, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 66.7 dB at 9704 m, 6 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_ocean_front_wind.html) · [2-D Geometry PNG](scenarios/flank_12km_ocean_front_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_ocean_front_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_ocean_front_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_ocean_front_wind geometry](scenarios/flank_12km_ocean_front_wind.png)](scenarios/flank_12km_ocean_front_wind.png) | [![flank_12km_ocean_front_wind 3-D scene and beam](figures/scenes/flank_12km_ocean_front_wind_3d.png)](figures/scenes/flank_12km_ocean_front_wind_3d.png) | [![flank_12km_ocean_front_wind 2-D rays and signal](figures/scenes/flank_12km_ocean_front_wind.png)](figures/scenes/flank_12km_ocean_front_wind.png) |
+
+### `flank_env_winter_sand_200m_wind`
+
+Wind twin of `flank_env_winter_sand_200m` (sonar-h8wx): the site's wind on the surface bounces of the 200 m winter duct.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 200 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 63.9 dB at 8040 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_winter_sand_200m_wind.html) · [2-D Geometry PNG](scenarios/flank_env_winter_sand_200m_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_winter_sand_200m_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_winter_sand_200m_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_winter_sand_200m_wind geometry](scenarios/flank_env_winter_sand_200m_wind.png)](scenarios/flank_env_winter_sand_200m_wind.png) | [![flank_env_winter_sand_200m_wind 3-D scene and beam](figures/scenes/flank_env_winter_sand_200m_wind_3d.png)](figures/scenes/flank_env_winter_sand_200m_wind_3d.png) | [![flank_env_winter_sand_200m_wind 2-D rays and signal](figures/scenes/flank_env_winter_sand_200m_wind.png)](figures/scenes/flank_env_winter_sand_200m_wind.png) |
+
+### `flank_env_summer_mud_60m_wind`
+
+Wind twin of `flank_env_summer_mud_60m` (sonar-h8wx): the site's wind on the surface bounces of 60 m of summer water over mud.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 60 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 88.8 dB at 4079 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_summer_mud_60m_wind.html) · [2-D Geometry PNG](scenarios/flank_env_summer_mud_60m_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_summer_mud_60m_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_summer_mud_60m_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_summer_mud_60m_wind geometry](scenarios/flank_env_summer_mud_60m_wind.png)](scenarios/flank_env_summer_mud_60m_wind.png) | [![flank_env_summer_mud_60m_wind 3-D scene and beam](figures/scenes/flank_env_summer_mud_60m_wind_3d.png)](figures/scenes/flank_env_summer_mud_60m_wind_3d.png) | [![flank_env_summer_mud_60m_wind 2-D rays and signal](figures/scenes/flank_env_summer_mud_60m_wind.png)](figures/scenes/flank_env_summer_mud_60m_wind.png) |
+
+### `flank_env_gravel_30m_wind`
+
+Wind twin of `flank_env_gravel_30m` (sonar-h8wx): the site's wind on the surface bounces of 30 m over gravel (many bounces).
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 52.8 dB at 3105 m, 3 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_gravel_30m_wind.html) · [2-D Geometry PNG](scenarios/flank_env_gravel_30m_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_gravel_30m_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_gravel_30m_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_gravel_30m_wind geometry](scenarios/flank_env_gravel_30m_wind.png)](scenarios/flank_env_gravel_30m_wind.png) | [![flank_env_gravel_30m_wind 3-D scene and beam](figures/scenes/flank_env_gravel_30m_wind_3d.png)](figures/scenes/flank_env_gravel_30m_wind_3d.png) | [![flank_env_gravel_30m_wind 2-D rays and signal](figures/scenes/flank_env_gravel_30m_wind.png)](figures/scenes/flank_env_gravel_30m_wind.png) |
+
+### `flank_env_deep_silt_1000m_wind`
+
+Wind twin of `flank_env_deep_silt_1000m` (sonar-h8wx): the site's wind on the surface bounces in 1000 m over silt.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 1000 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 72.6 dB at 10032 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_deep_silt_1000m_wind.html) · [2-D Geometry PNG](scenarios/flank_env_deep_silt_1000m_wind.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_deep_silt_1000m_wind_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_deep_silt_1000m_wind.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_deep_silt_1000m_wind geometry](scenarios/flank_env_deep_silt_1000m_wind.png)](scenarios/flank_env_deep_silt_1000m_wind.png) | [![flank_env_deep_silt_1000m_wind 3-D scene and beam](figures/scenes/flank_env_deep_silt_1000m_wind_3d.png)](figures/scenes/flank_env_deep_silt_1000m_wind_3d.png) | [![flank_env_deep_silt_1000m_wind 2-D rays and signal](figures/scenes/flank_env_deep_silt_1000m_wind.png)](figures/scenes/flank_env_deep_silt_1000m_wind.png) |
+
+### `flank_12km_summer_profile`
+
+`flank_12km` with a depth-varying summer thermocline (1522 m/s above 15 m, 1492 m/s at 30 m, 1490 m/s at the bed; ILLUSTRATIVE, ours): downward-refracting, the hard case for a hull array near the surface (sonar-h8wx). Everything else is `flank_12km`'s, which stays the constant-speed control.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 69.7 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_summer_profile.html) · [2-D Geometry PNG](scenarios/flank_12km_summer_profile.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_summer_profile_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_summer_profile.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_summer_profile geometry](scenarios/flank_12km_summer_profile.png)](scenarios/flank_12km_summer_profile.png) | [![flank_12km_summer_profile 3-D scene and beam](figures/scenes/flank_12km_summer_profile_3d.png)](figures/scenes/flank_12km_summer_profile_3d.png) | [![flank_12km_summer_profile 2-D rays and signal](figures/scenes/flank_12km_summer_profile.png)](figures/scenes/flank_12km_summer_profile.png) |
+
+### `flank_12km_winter_profile`
+
+`flank_12km` with a winter mixed layer (1480.0 m/s at the surface rising to 1481.7 m/s at the bed by pressure; ILLUSTRATIVE, ours): upward-refracting, a surface duct (sonar-h8wx).
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 62.7 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_winter_profile.html) · [2-D Geometry PNG](scenarios/flank_12km_winter_profile.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_winter_profile_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_winter_profile.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_winter_profile geometry](scenarios/flank_12km_winter_profile.png)](scenarios/flank_12km_winter_profile.png) | [![flank_12km_winter_profile 3-D scene and beam](figures/scenes/flank_12km_winter_profile_3d.png)](figures/scenes/flank_12km_winter_profile_3d.png) | [![flank_12km_winter_profile 2-D rays and signal](figures/scenes/flank_12km_winter_profile.png)](figures/scenes/flank_12km_winter_profile.png) |
+
+### `flank_bottom_chalk`
+
+A bottom-bottom echo over chalk (sonar-z25q; Jensen, Kuperman, Porter and Schmidt 2011 Table 1.3, confirmed) at about 39.8 deg grazing: the elastic coefficient loses about 9 dB a bounce where the same row as a fluid loses 0.04 dB. One ping, 0.25 s pulse.
+
+- **Sonar:** `flank_face_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 60 m, 1 scene item · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_bottom_chalk.html) · [2-D Geometry PNG](scenarios/flank_bottom_chalk.png) · [3-D Scene & Beam PNG](figures/scenes/flank_bottom_chalk_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_bottom_chalk.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_bottom_chalk geometry](scenarios/flank_bottom_chalk.png)](scenarios/flank_bottom_chalk.png) | [![flank_bottom_chalk 3-D scene and beam](figures/scenes/flank_bottom_chalk_3d.png)](figures/scenes/flank_bottom_chalk_3d.png) | [![flank_bottom_chalk 2-D rays and signal](figures/scenes/flank_bottom_chalk.png)](figures/scenes/flank_bottom_chalk.png) |
+
+### `flank_bottom_moraine`
+
+The same over moraine (sonar-z25q; Jensen et al. 2011 Table 1.3, confirmed): about 1.1 dB a bounce against 0.9 dB as a fluid.
+
+- **Sonar:** `flank_face_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 60 m, 1 scene item · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_bottom_moraine.html) · [2-D Geometry PNG](scenarios/flank_bottom_moraine.png) · [3-D Scene & Beam PNG](figures/scenes/flank_bottom_moraine_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_bottom_moraine.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_bottom_moraine geometry](scenarios/flank_bottom_moraine.png)](scenarios/flank_bottom_moraine.png) | [![flank_bottom_moraine 3-D scene and beam](figures/scenes/flank_bottom_moraine_3d.png)](figures/scenes/flank_bottom_moraine_3d.png) | [![flank_bottom_moraine 2-D rays and signal](figures/scenes/flank_bottom_moraine.png)](figures/scenes/flank_bottom_moraine.png) |
+
+### `flank_rain_25mmh`
+
+Rain noise (sonar-z25q; Ma, Nystuen and Lien 2005, confirmed): `receiver.ambient_noise.rain_rate_mm_hr: 25` at 5 m/s wind raises the 5 kHz noise from the Wenz 51.5 dB to about 64.0 dB re 1 uPa^2/Hz.
+
+- **Sonar:** `flank_face_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item, rain 25 mm/h · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_rain_25mmh.html) · [2-D Geometry PNG](scenarios/flank_rain_25mmh.png) · [3-D Scene & Beam PNG](figures/scenes/flank_rain_25mmh_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_rain_25mmh.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_rain_25mmh geometry](scenarios/flank_rain_25mmh.png)](scenarios/flank_rain_25mmh.png) | [![flank_rain_25mmh 3-D scene and beam](figures/scenes/flank_rain_25mmh_3d.png)](figures/scenes/flank_rain_25mmh_3d.png) | [![flank_rain_25mmh 2-D rays and signal](figures/scenes/flank_rain_25mmh.png)](figures/scenes/flank_rain_25mmh.png) |
+
+### `flank_rain_100mmh`
+
+The same at 100 mm/h: about 74.8 dB re 1 uPa^2/Hz at 5 kHz (sonar-z25q).
+
+- **Sonar:** `flank_face_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item, rain 100 mm/h · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_rain_100mmh.html) · [2-D Geometry PNG](scenarios/flank_rain_100mmh.png) · [3-D Scene & Beam PNG](figures/scenes/flank_rain_100mmh_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_rain_100mmh.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_rain_100mmh geometry](scenarios/flank_rain_100mmh.png)](scenarios/flank_rain_100mmh.png) | [![flank_rain_100mmh 3-D scene and beam](figures/scenes/flank_rain_100mmh_3d.png)](figures/scenes/flank_rain_100mmh_3d.png) | [![flank_rain_100mmh 2-D rays and signal](figures/scenes/flank_rain_100mmh.png)](figures/scenes/flank_rain_100mmh.png) |
+
+### `flank_deep_chen_millero`
+
+A deep-water echo through a profile from the Chen-Millero / UNESCO equation (Wong and Zhu 1995 form, confirmed) for an ILLUSTRATIVE cast to 1000 m (ours) (sonar-z25q); one ping.
+
+- **Sonar:** `flank_face_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 1000 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 63.2 dB at 2000 m, 300 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_deep_chen_millero.html) · [2-D Geometry PNG](scenarios/flank_deep_chen_millero.png) · [3-D Scene & Beam PNG](figures/scenes/flank_deep_chen_millero_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_deep_chen_millero.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_deep_chen_millero geometry](scenarios/flank_deep_chen_millero.png)](scenarios/flank_deep_chen_millero.png) | [![flank_deep_chen_millero 3-D scene and beam](figures/scenes/flank_deep_chen_millero_3d.png)](figures/scenes/flank_deep_chen_millero_3d.png) | [![flank_deep_chen_millero 2-D rays and signal](figures/scenes/flank_deep_chen_millero.png)](figures/scenes/flank_deep_chen_millero.png) |
+
+### `flank_12km_woa_boston_mass_bay_summer`
+
+`flank_12km` at a real place (sonar-pavk): Massachusetts Bay off Boston, summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 80 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 71.5 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_boston_mass_bay_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_boston_mass_bay_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_boston_mass_bay_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_boston_mass_bay_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_boston_mass_bay_summer geometry](scenarios/flank_12km_woa_boston_mass_bay_summer.png)](scenarios/flank_12km_woa_boston_mass_bay_summer.png) | [![flank_12km_woa_boston_mass_bay_summer 3-D scene and beam](figures/scenes/flank_12km_woa_boston_mass_bay_summer_3d.png)](figures/scenes/flank_12km_woa_boston_mass_bay_summer_3d.png) | [![flank_12km_woa_boston_mass_bay_summer 2-D rays and signal](figures/scenes/flank_12km_woa_boston_mass_bay_summer.png)](figures/scenes/flank_12km_woa_boston_mass_bay_summer.png) |
+
+### `flank_12km_woa_boston_mass_bay_winter`
+
+`flank_12km` at a real place (sonar-pavk): Massachusetts Bay off Boston, winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 80 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 62.6 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_boston_mass_bay_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_boston_mass_bay_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_boston_mass_bay_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_boston_mass_bay_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_boston_mass_bay_winter geometry](scenarios/flank_12km_woa_boston_mass_bay_winter.png)](scenarios/flank_12km_woa_boston_mass_bay_winter.png) | [![flank_12km_woa_boston_mass_bay_winter 3-D scene and beam](figures/scenes/flank_12km_woa_boston_mass_bay_winter_3d.png)](figures/scenes/flank_12km_woa_boston_mass_bay_winter_3d.png) | [![flank_12km_woa_boston_mass_bay_winter 2-D rays and signal](figures/scenes/flank_12km_woa_boston_mass_bay_winter.png)](figures/scenes/flank_12km_woa_boston_mass_bay_winter.png) |
+
+### `flank_12km_woa_giuk_denmark_strait_summer`
+
+`flank_12km` at a real place (sonar-pavk): the Denmark Strait (Greenland-Iceland gap), summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 600 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 70.4 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_giuk_denmark_strait_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_giuk_denmark_strait_summer geometry](scenarios/flank_12km_woa_giuk_denmark_strait_summer.png)](scenarios/flank_12km_woa_giuk_denmark_strait_summer.png) | [![flank_12km_woa_giuk_denmark_strait_summer 3-D scene and beam](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer_3d.png)](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer_3d.png) | [![flank_12km_woa_giuk_denmark_strait_summer 2-D rays and signal](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.png)](figures/scenes/flank_12km_woa_giuk_denmark_strait_summer.png) |
+
+### `flank_12km_woa_giuk_denmark_strait_winter`
+
+`flank_12km` at a real place (sonar-pavk): the Denmark Strait (Greenland-Iceland gap), winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 600 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 64.8 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_giuk_denmark_strait_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_giuk_denmark_strait_winter geometry](scenarios/flank_12km_woa_giuk_denmark_strait_winter.png)](scenarios/flank_12km_woa_giuk_denmark_strait_winter.png) | [![flank_12km_woa_giuk_denmark_strait_winter 3-D scene and beam](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter_3d.png)](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter_3d.png) | [![flank_12km_woa_giuk_denmark_strait_winter 2-D rays and signal](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.png)](figures/scenes/flank_12km_woa_giuk_denmark_strait_winter.png) |
+
+### `flank_12km_woa_giuk_iceland_faroe_summer`
+
+`flank_12km` at a real place (sonar-pavk): the Iceland-Faroe Ridge, summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 450 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 68.9 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_giuk_iceland_faroe_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_giuk_iceland_faroe_summer geometry](scenarios/flank_12km_woa_giuk_iceland_faroe_summer.png)](scenarios/flank_12km_woa_giuk_iceland_faroe_summer.png) | [![flank_12km_woa_giuk_iceland_faroe_summer 3-D scene and beam](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer_3d.png)](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer_3d.png) | [![flank_12km_woa_giuk_iceland_faroe_summer 2-D rays and signal](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.png)](figures/scenes/flank_12km_woa_giuk_iceland_faroe_summer.png) |
+
+### `flank_12km_woa_giuk_iceland_faroe_winter`
+
+`flank_12km` at a real place (sonar-pavk): the Iceland-Faroe Ridge, winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 450 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 66.2 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_giuk_iceland_faroe_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_giuk_iceland_faroe_winter geometry](scenarios/flank_12km_woa_giuk_iceland_faroe_winter.png)](scenarios/flank_12km_woa_giuk_iceland_faroe_winter.png) | [![flank_12km_woa_giuk_iceland_faroe_winter 3-D scene and beam](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter_3d.png)](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter_3d.png) | [![flank_12km_woa_giuk_iceland_faroe_winter 2-D rays and signal](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.png)](figures/scenes/flank_12km_woa_giuk_iceland_faroe_winter.png) |
+
+### `flank_12km_woa_med_east_levantine_summer`
+
+`flank_12km` at a real place (sonar-pavk): the Levantine shelf off Israel, summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 120 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 68.4 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_med_east_levantine_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_med_east_levantine_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_med_east_levantine_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_med_east_levantine_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_med_east_levantine_summer geometry](scenarios/flank_12km_woa_med_east_levantine_summer.png)](scenarios/flank_12km_woa_med_east_levantine_summer.png) | [![flank_12km_woa_med_east_levantine_summer 3-D scene and beam](figures/scenes/flank_12km_woa_med_east_levantine_summer_3d.png)](figures/scenes/flank_12km_woa_med_east_levantine_summer_3d.png) | [![flank_12km_woa_med_east_levantine_summer 2-D rays and signal](figures/scenes/flank_12km_woa_med_east_levantine_summer.png)](figures/scenes/flank_12km_woa_med_east_levantine_summer.png) |
+
+### `flank_12km_woa_med_east_levantine_winter`
+
+`flank_12km` at a real place (sonar-pavk): the Levantine shelf off Israel, winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 120 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 63.5 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_med_east_levantine_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_med_east_levantine_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_med_east_levantine_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_med_east_levantine_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_med_east_levantine_winter geometry](scenarios/flank_12km_woa_med_east_levantine_winter.png)](scenarios/flank_12km_woa_med_east_levantine_winter.png) | [![flank_12km_woa_med_east_levantine_winter 3-D scene and beam](figures/scenes/flank_12km_woa_med_east_levantine_winter_3d.png)](figures/scenes/flank_12km_woa_med_east_levantine_winter_3d.png) | [![flank_12km_woa_med_east_levantine_winter 2-D rays and signal](figures/scenes/flank_12km_woa_med_east_levantine_winter.png)](figures/scenes/flank_12km_woa_med_east_levantine_winter.png) |
+
+### `flank_12km_woa_med_west_gulf_of_lion_summer`
+
+`flank_12km` at a real place (sonar-pavk): the Gulf of Lion shelf, summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 90 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 164.6 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_med_west_gulf_of_lion_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_med_west_gulf_of_lion_summer geometry](scenarios/flank_12km_woa_med_west_gulf_of_lion_summer.png)](scenarios/flank_12km_woa_med_west_gulf_of_lion_summer.png) | [![flank_12km_woa_med_west_gulf_of_lion_summer 3-D scene and beam](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer_3d.png)](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer_3d.png) | [![flank_12km_woa_med_west_gulf_of_lion_summer 2-D rays and signal](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.png)](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_summer.png) |
+
+### `flank_12km_woa_med_west_gulf_of_lion_winter`
+
+`flank_12km` at a real place (sonar-pavk): the Gulf of Lion shelf, winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 90 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 69.2 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_med_west_gulf_of_lion_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_med_west_gulf_of_lion_winter geometry](scenarios/flank_12km_woa_med_west_gulf_of_lion_winter.png)](scenarios/flank_12km_woa_med_west_gulf_of_lion_winter.png) | [![flank_12km_woa_med_west_gulf_of_lion_winter 3-D scene and beam](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter_3d.png)](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter_3d.png) | [![flank_12km_woa_med_west_gulf_of_lion_winter 2-D rays and signal](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.png)](figures/scenes/flank_12km_woa_med_west_gulf_of_lion_winter.png) |
+
+### `flank_12km_woa_sydney_shelf_summer`
+
+`flank_12km` at a real place (sonar-pavk): the NSW shelf off Sydney, summer, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 120 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 67.6 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_sydney_shelf_summer.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_sydney_shelf_summer.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_sydney_shelf_summer_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_sydney_shelf_summer.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_sydney_shelf_summer geometry](scenarios/flank_12km_woa_sydney_shelf_summer.png)](scenarios/flank_12km_woa_sydney_shelf_summer.png) | [![flank_12km_woa_sydney_shelf_summer 3-D scene and beam](figures/scenes/flank_12km_woa_sydney_shelf_summer_3d.png)](figures/scenes/flank_12km_woa_sydney_shelf_summer_3d.png) | [![flank_12km_woa_sydney_shelf_summer 2-D rays and signal](figures/scenes/flank_12km_woa_sydney_shelf_summer.png)](figures/scenes/flank_12km_woa_sydney_shelf_summer.png) |
+
+### `flank_12km_woa_sydney_shelf_winter`
+
+`flank_12km` at a real place (sonar-pavk): the NSW shelf off Sydney, winter, WOA23 climatological water written by `tools/woa_site_profile.py`; the water depth and the bed (sand) are ours, WOA gives neither.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 120 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 67.4 dB at 12027 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_12km_woa_sydney_shelf_winter.html) · [2-D Geometry PNG](scenarios/flank_12km_woa_sydney_shelf_winter.png) · [3-D Scene & Beam PNG](figures/scenes/flank_12km_woa_sydney_shelf_winter_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_12km_woa_sydney_shelf_winter.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_12km_woa_sydney_shelf_winter geometry](scenarios/flank_12km_woa_sydney_shelf_winter.png)](scenarios/flank_12km_woa_sydney_shelf_winter.png) | [![flank_12km_woa_sydney_shelf_winter 3-D scene and beam](figures/scenes/flank_12km_woa_sydney_shelf_winter_3d.png)](figures/scenes/flank_12km_woa_sydney_shelf_winter_3d.png) | [![flank_12km_woa_sydney_shelf_winter 2-D rays and signal](figures/scenes/flank_12km_woa_sydney_shelf_winter.png)](figures/scenes/flank_12km_woa_sydney_shelf_winter.png) |
+
+### `flank_env_winter_sand_200m_woa`
+
+`flank_env_winter_sand_200m` with the WOA23 water of an analogue place (sonar-pavk): the Celtic Sea outer shelf, winter; the analogue is ours (`configs/sites.yaml`); every other line the base's.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 200 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 65.4 dB at 8040 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_winter_sand_200m_woa.html) · [2-D Geometry PNG](scenarios/flank_env_winter_sand_200m_woa.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_winter_sand_200m_woa_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_winter_sand_200m_woa.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_winter_sand_200m_woa geometry](scenarios/flank_env_winter_sand_200m_woa.png)](scenarios/flank_env_winter_sand_200m_woa.png) | [![flank_env_winter_sand_200m_woa 3-D scene and beam](figures/scenes/flank_env_winter_sand_200m_woa_3d.png)](figures/scenes/flank_env_winter_sand_200m_woa_3d.png) | [![flank_env_winter_sand_200m_woa 2-D rays and signal](figures/scenes/flank_env_winter_sand_200m_woa.png)](figures/scenes/flank_env_winter_sand_200m_woa.png) |
+
+### `flank_env_summer_mud_60m_woa`
+
+`flank_env_summer_mud_60m` with the WOA23 water of an analogue place (sonar-pavk): the New England Mud Patch, summer; the analogue is ours (`configs/sites.yaml`); every other line the base's.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 75 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 92.7 dB at 4079 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_summer_mud_60m_woa.html) · [2-D Geometry PNG](scenarios/flank_env_summer_mud_60m_woa.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_summer_mud_60m_woa_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_summer_mud_60m_woa.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_summer_mud_60m_woa geometry](scenarios/flank_env_summer_mud_60m_woa.png)](scenarios/flank_env_summer_mud_60m_woa.png) | [![flank_env_summer_mud_60m_woa 3-D scene and beam](figures/scenes/flank_env_summer_mud_60m_woa_3d.png)](figures/scenes/flank_env_summer_mud_60m_woa_3d.png) | [![flank_env_summer_mud_60m_woa 2-D rays and signal](figures/scenes/flank_env_summer_mud_60m_woa.png)](figures/scenes/flank_env_summer_mud_60m_woa.png) |
+
+### `flank_env_gravel_30m_woa`
+
+`flank_env_gravel_30m` with the WOA23 water of an analogue place (sonar-pavk): the Dover Strait approaches, winter; the analogue is ours (`configs/sites.yaml`); every other line the base's.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 30 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 52.9 dB at 3105 m, 3 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_gravel_30m_woa.html) · [2-D Geometry PNG](scenarios/flank_env_gravel_30m_woa.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_gravel_30m_woa_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_gravel_30m_woa.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_gravel_30m_woa geometry](scenarios/flank_env_gravel_30m_woa.png)](scenarios/flank_env_gravel_30m_woa.png) | [![flank_env_gravel_30m_woa 3-D scene and beam](figures/scenes/flank_env_gravel_30m_woa_3d.png)](figures/scenes/flank_env_gravel_30m_woa_3d.png) | [![flank_env_gravel_30m_woa 2-D rays and signal](figures/scenes/flank_env_gravel_30m_woa.png)](figures/scenes/flank_env_gravel_30m_woa.png) |
+
+### `flank_env_deep_silt_1000m_woa`
+
+`flank_env_deep_silt_1000m` with the WOA23 water of an analogue place (sonar-pavk): the Tasman slope off Sydney, summer; the analogue is ours (`configs/sites.yaml`); every other line the base's.
+
+- **Sonar:** `flank_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 1000 m, 1 scene item, depth profile · **Bellhop 1-way TL (`transmission_loss.json`):** 70.7 dB at 10032 m, 4 m depth · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_env_deep_silt_1000m_woa.html) · [2-D Geometry PNG](scenarios/flank_env_deep_silt_1000m_woa.png) · [3-D Scene & Beam PNG](figures/scenes/flank_env_deep_silt_1000m_woa_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_env_deep_silt_1000m_woa.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_env_deep_silt_1000m_woa geometry](scenarios/flank_env_deep_silt_1000m_woa.png)](scenarios/flank_env_deep_silt_1000m_woa.png) | [![flank_env_deep_silt_1000m_woa 3-D scene and beam](figures/scenes/flank_env_deep_silt_1000m_woa_3d.png)](figures/scenes/flank_env_deep_silt_1000m_woa_3d.png) | [![flank_env_deep_silt_1000m_woa 2-D rays and signal](figures/scenes/flank_env_deep_silt_1000m_woa.png)](figures/scenes/flank_env_deep_silt_1000m_woa.png) |
 
 ## 8. Stacked rows
 
@@ -1690,6 +2167,7 @@ The four scenes added for the equivalence fixes (the owner, 2026-12-04): each sh
 | --- | --- | --- | --- | --- | --- |
 | [`fls_120k_sea_state_mine`](#fls_120k_sea_state_mine) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 2 | depth 30 m, 3 scene items, sea state 4 | [Geometry](scenarios/fls_120k_sea_state_mine.png) · [3-D](figures/scenes/fls_120k_sea_state_mine_3d.png) · [Page](figures/scenes/fls_120k_sea_state_mine.png) · [WebGL](figures/scenes/fls_120k_sea_state_mine.html) |
 | [`sas_auv_mesh_multipath`](#sas_auv_mesh_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 12 | depth 25 m, 2 scene items, sea state 3 | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
+| [`sas_auv_mesh_multipath_realenv`](#sas_auv_mesh_multipath_realenv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 12 | depth 25 m, 2 scene items, sea state 3, depth profile | [Geometry](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath_realenv.html) |
 | [`flank_trial_sea_state_bubble`](#flank_trial_sea_state_bubble) | `flank_testauv_1row` (flank) | `image_source` | 2 | depth 40 m, 1 mesh, sea state 5, bubble law | [Geometry](scenarios/flank_trial_sea_state_bubble.png) · [3-D](figures/scenes/flank_trial_sea_state_bubble_3d.png) · [Page](figures/scenes/flank_trial_sea_state_bubble.png) · [WebGL](figures/scenes/flank_trial_sea_state_bubble.html) |
 | [`flank_elastic_layered_bottom`](#flank_elastic_layered_bottom) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 60 m, elastic layered inline bottom | [Geometry](scenarios/flank_elastic_layered_bottom.png) · [3-D](figures/scenes/flank_elastic_layered_bottom_3d.png) · [Page](figures/scenes/flank_elastic_layered_bottom.png) · [WebGL](figures/scenes/flank_elastic_layered_bottom.html) |
 
@@ -1710,6 +2188,17 @@ The four scenes added for the equivalence fixes (the owner, 2026-12-04): each sh
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![sas_auv_mesh_multipath geometry](scenarios/sas_auv_mesh_multipath.png)](scenarios/sas_auv_mesh_multipath.png) | [![sas_auv_mesh_multipath 3-D scene and beam](figures/scenes/sas_auv_mesh_multipath_3d.png)](figures/scenes/sas_auv_mesh_multipath_3d.png) | [![sas_auv_mesh_multipath 2-D rays and signal](figures/scenes/sas_auv_mesh_multipath.png)](figures/scenes/sas_auv_mesh_multipath.png) |
+
+### `sas_auv_mesh_multipath_realenv`
+
+Realistic-environment twin of `sas_auv_mesh_multipath` (sonar-umqd, 2026-12-08; a new file, the base unchanged): winter mixed water (ours, 1488.0 to 1488.4 m/s), bed flat (nothing in the scene for relief to act on); `refracted`. Illustrative (ours): no site was measured.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 12 · **Scene:** depth 25 m, 2 scene items, sea state 3, depth profile · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_mesh_multipath_realenv.html) · [2-D Geometry PNG](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_mesh_multipath_realenv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_auv_mesh_multipath_realenv geometry](scenarios/sas_auv_mesh_multipath_realenv.png)](scenarios/sas_auv_mesh_multipath_realenv.png) | [![sas_auv_mesh_multipath_realenv 3-D scene and beam](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png)](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) | [![sas_auv_mesh_multipath_realenv 2-D rays and signal](figures/scenes/sas_auv_mesh_multipath_realenv.png)](figures/scenes/sas_auv_mesh_multipath_realenv.png) |
 
 ### `flank_trial_sea_state_bubble`
 

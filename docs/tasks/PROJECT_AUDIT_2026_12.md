@@ -14,6 +14,45 @@ passes after), **xfail** (a strict expected failure with the measured numbers, n
 
 ### K. The calibration suite's K-texture result was wrong for a reason in the tool, and stays wrong for two reasons in the scene and the estimator (the one open "cause not found" of the day)
 
+**Fixed by `sonar-s9mc` (2026-12-08; all three causes; the strict xfail is now a passing test with its bounds
+unchanged).** Item 3: `simcal.calibrate_fls(..., k_shapes={i: nu})` (opt-in; unset it is bit-for-bit the old result,
+`test_calibrate_fls_without_k_shapes_is_unchanged_bit_for_bit`) scales boundary `i`'s Rayleigh basis by
+`k_clutter_fit.k_median_ratio(nu)`, the exact median of unit-mean K intensity over ln 2 (ours, from the K exceedance;
+nu 2.5: 0.7834, -1.06 dB; the audit's -1.07 dB was 2 M draws), so only that boundary's offset moves, by +1.06 dB at
+nu 2.5. `tools/run_box_calibration.py` refits with the shape its texture fit finds (no new simulation;
+`--no-k-median-correction` keeps the old offset; a Rayleigh log, `k_shape: null`, is unchanged). Item 2: the hidden-K
+acceptance scene now has the seabed as its only boundary item, and 10 pings 6 s apart (12 m of track each) instead of
+6 pings 0.5 s apart: with 6 pings 1 m apart one world-fixed realisation of 10 m texture leaves +-2 to 4 dB ripple in
+the median profile at 30 to 110 m (fit RMS 1.15 dB, measured), with 10 pings 12 m apart 0.32 dB. Measured on that
+scene (seed 99, the test's run): texture band 72-200 m, `k_shape` 2.96 (95 % CI 2.62-3.47; truth 2.5), correlation
+9.7 m (truth 10), correction +0.91 dB, bottom +3.68 dB before the correction and +4.59 dB after (truth +4.5), noise
+42.08 dB (truth 42.0), fit RMS 0.32 dB (`test_hidden_k_texture_comes_back`). The Rayleigh run of the same file is
+unchanged (bottom +4.49 dB, noise 41.98 dB, fit RMS 0.17 dB, no correction). What was not done: the scene with the
+surface item kept still cannot be calibrated for texture (the surface dominates the band); the fit cannot separate a
+Rayleigh surface from a K bottom where they overlap.
+**The fitted shape was high by a systematic +0.2 to +0.7; fixed by `sonar-s9mc` (follow-on).** Cause, tested: the
+texture band reaches rows where the bottom carries only 80 % of the profile, and Rayleigh noise added in amplitude
+makes a row read as texture s tau + 1 - s (s the bottom's share), which looks less spiky (shape about nu / s^2;
+derivation in `k_clutter_fit.nu_from_log_variance_mixed`, ours). Controlled synthetic (shape 2.5, 6 pings, 3 seeds,
+measured): uncorrected log / moment estimates 2.61 / 2.58 at s 1, 3.06 / 2.87 at 0.95, 3.56 / 3.21 at 0.9, 4.78 / 4.10 at
+0.8 (nu / s^2: 2.77, 3.09, 3.91); with the row shares 2.61-2.65. The hidden-K scene, seeds 99, 1, 2, 3, 4 (measured):
+
+| band (share >=) | uncorrected | corrected with each row's share | band |
+| --- | --- | --- | --- |
+| 0.8 | 2.96, 3.20, 3.03, 2.87, 2.73 (mean 2.96) | 2.53, 2.73, 2.58, 2.43, 2.30 (mean 2.51) | 72-200 m |
+| 0.9 | 2.81, 3.06, 2.87, 2.78, 2.58 (mean 2.82) | 2.52, 2.75, 2.57, 2.48, 2.29 (mean 2.52) | 74-178 m |
+| 0.95 | 2.71, 2.93, 2.80, 2.72, 2.51 (mean 2.73) | 2.51, 2.72, 2.59, 2.52, 2.31 (mean 2.53) | 78-160 m |
+
+(truth 2.5). `tools/run_box_calibration.py` now passes each row's fitted share to the texture fit (`row_share`): the
+summary's `k_shape` is the corrected value and `k_shape_uncorrected` the old one. The 95 % interval is a block
+bootstrap over tiles four texture correlation lengths wide, all pings together (before: over pings and bearing blocks,
+which treated pings sharing one texture as independent; seed 99: 2.62-3.47 around 2.96). `test_hidden_k_texture_comes_back`
+runs all five seeds and asks for the interval to cover 2.5 and the shape within 0.5 of it (tightened from [1.8, 3.5]);
+a Rayleigh log is still reported as Rayleigh. **Worse:** the larger median correction that follows the lower shape
+moves the bottom from +4.43 to +4.63 dB (uncorrected shape) to +4.57 to +4.80 dB (seeds 99, 1, 2, 3, 4: 4.73, 4.57,
+4.74, 4.75, 4.80; truth 4.5), still inside the 0.6 dB bound; intervals 2.23-2.93, 2.42-3.04, 2.39-2.84, 2.26-2.60,
+2.11-2.59 all cover 2.5.
+
 Finding of cal-1-2-3 (`sonar-4g8b`): a simulated FLS log with a K-distributed seabed (`k_shape` 2.5, correlation
 10 m) came back from `tools/run_box_calibration.py` as `k_shape` 11.5 and the bottom +6.1 dB for a truth of +4.5 dB.
 The cause is three things, in this order of size; none is in the simulator's K texture.
@@ -48,10 +87,11 @@ The cause is three things, in this order of size; none is in the simulator's K t
    rows (`np.convolve(mode="same")` returns the longer length). Test:
    `test_detrend_takes_frames_shorter_than_its_window`.
 
-The strict xfail `test_hidden_k_texture_comes_back` stays, its reason updated with these numbers. To make it pass:
-a scene where the bottom dominates over many correlation lengths, and item 3.
+(As written on the day of the audit:) The strict xfail `test_hidden_k_texture_comes_back` stays, its reason updated
+with these numbers. To make it pass: a scene where the bottom dominates over many correlation lengths, and item 3.
+Both were done by `sonar-s9mc` (top of this item).
 
-### A1. A non-finite scatterer or platform pose wrote NaN into every channel without a word (fixed in Python; kernel guard reported)
+### A1. A non-finite scatterer or platform pose wrote NaN into every channel without a word (fixed in Python; C++ guard fixed, sonar-6u7a)
 
 `Scene().add_points([[nan, 250, 0]])` or a NaN pose gave a `flank_32` record with a NaN in sample 0 of each of the 32
 channels; an infinite position the same. Cause: the synthesis kernel's window
@@ -60,18 +100,36 @@ and line 233 casts NaN to `std::int64_t` (undefined behaviour). Fixed: `Scene.ad
 positions, velocities and amplitudes, and `simulate_ping` a non-finite pose
 (`python/gpusonar/sim/scene.py`, `python/gpusonar/sim/simulator.py`). All 132 shipped scenarios build finite scenes
 (checked), so no result moves. Tests: `test_a_non_finite_scatterer_is_refused`, `test_a_non_finite_pose_is_refused`.
-Still open: the C++ guard `if (!(n_last >= n_first)) return;` in the host, CUDA and Metal kernels (C++ change, GPU
-job).
+C++ guard (fixed, sonar-6u7a): `sim::synthesize` refuses a non-finite path position, velocity, acceleration or
+amplitude, receiver position, velocity, lever arm or clock, and transmitter or time by name before any backend runs
+(`libs/sim/src/synth.cpp`; O(paths + channels), nothing in the kernels' loops), and every copy of the kernel skips a
+pair whose arrival times are not finite before the window is cast to an integer: the host kernel (both pulse kinds,
+`synth_kernel.hpp`), its AVX2 form (`libs/sim/src/synth.cpp`), the CUDA stage A (`synth_tiled.hpp`) and Metal
+(`libs/sim/src/synth_metal.metal`). Finite input is unchanged to the bit (the guard only adds a branch that finite
+times never take). GoogleTest: `Synth.NonFiniteInputIsRefusedBeforeTheKernels`,
+`Synth.KernelsSkipAPairWhoseArrivalIsNotFinite`. CUDA and Metal were not compiled here (no GPU, no Apple host): the
+Metal source is checked by `tests/python/test_metal_backend.py`, the CUDA build by the GPU suite.
 
-### A2. `synthesis.exact_ray_doppler: true` turned the per-path target aspect and shadows off without a word (warns now)
+### A2. `synthesis.exact_ray_doppler: true` turned the per-path target aspect and shadows off without a word (fixed, `sonar-rwcl`)
 
 A static 2 m mesh plate at 80 m in the `image_source` tier: echo energy -41.22 dB with the default synthesis, -60.55 dB
 with `exact_ray_doppler: true`, and the second record equals the record of `per_path_targets: false, per_path_shadows:
 false` to the bit. `simulate_ping` sets `per_path = (... and not exact_ray_doppler and not tbufs ...)`. The same holds
 for target pose ticks (RTSIM-1). Not a wrong default (the option is opt-in and no shipped scenario combines it with a
 mesh or occluder: the three example scenes that use it are points), but a silent wrong result for a user who combines
-them. Now a `RuntimeWarning` says so; behaviour unchanged. Test: `test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`.
-Real fix: the per-path treatment for those paths (or refusal).
+them. The audit added a `RuntimeWarning`, behaviour unchanged.
+**Fixed in `sonar-rwcl`:** the per-path treatment now runs with both, on every tier where it applies (`image_source`,
+`sediment`, `eigenray`, `eigenray3d`, `refracted`): every pairing call takes the exact ray-triad velocity of its own two
+legs, and a pose-ticked scatterer's retarded hit time and acceleration (D-377) are carried onto each of its kept pairs by
+the pair's indices (`perpath.kept_pairs`, `per_path_two_way(..., with_rows=True)`, `simulator._retarded_shift`). The
+warning is gone; nothing is refused. The static plate with `exact_ray_doppler: true` now gives the default record's
+energy (within 0.001 dB). Tests: `test_project_audit.py::test_exact_ray_doppler_keeps_the_per_path_aspect` (it checked
+the warning before), and in `test_per_path_targets.py` the plate on `image_source` and `refracted`, each pair's
+two-way path-length rate against the analytic rate of its unfolded legs, the plate with a still and with a moving
+pose-ticked point (the moving one equal to the plate plus the ticked point alone, which takes D-377's branch). Still
+open: a rigid target's per-pair aspect is evaluated at the scene's pose for the ping, not at the pose buffer's (a
+buffer moves scatterers, not an aspect model). The cross-ping ghosts now take the per-path aspect and shadows under
+the ping's keys too (they kept the straight line before), but without `exact_ray_doppler` or pose ticks, as before.
 
 ### A3. A directory of per-board `.wav` files was read in plain sorted order (fixed)
 
@@ -80,7 +138,7 @@ Real fix: the per-path treatment for those paths (or refusal).
 `test_a_directory_of_board_files_is_read_in_natural_order`. Affected: CAL-2 ingests of more than nine unpadded board
 files (new code; nothing shipped).
 
-### A4. MVDR detects every strong echo at many bearings (reported)
+### A4. MVDR detects every strong echo at many bearings (fixed, `sonar-gw0o`)
 
 On the `test_live.py` scene (two 10 dB points at 250 m and 320 m, `flank_32`, six pings), `beamformer: mvdr` gives 96
 to 103 detections and 16 to 18 tracks against 12 detections and 2 tracks for backprojection and farfield, at noise
@@ -90,7 +148,34 @@ engines agree exactly, so it is the method: the detector's sidelobe margin (`cfa
 conventional pattern, not MVDR's data-dependent one. Opt-in beamformer; no shipped deployment uses it (not checked
 for every file).
 
-### A5. A record whose sample rate is NaN breaks the chain's derive step with an unrelated error (xfail)
+**Fix (`sonar-gw0o`).** The suspected cause was not the cause. A rect-window farfield map passes the detector's
+sidelobe rule with 2 detections a ping, and MVDR with its weights forced to the conventional ones (loading 1e6) gave
+49 in the first ping (noise 1e-5): the faults were in the MVDR beamformer, two of them. (1) Brick-wall sub-bands: the
+beam's gain stepped from sub-band to sub-band, a staircase periodic in frequency with the sub-band width (4 kHz / 32 =
+125 Hz), which puts ghost echoes every c / (2 x 125 Hz) = 6 m in range (the 1e-5 detections were at 240, 247, 253, 259,
+265 m along the target's beam). Neighbouring sub-bands now share the bins between their centres with cos^2 / sin^2
+weights (`mvdr_subband_weights`, both engines' beamformer, NumPy reference, batched host, CUDA and Metal kernels).
+(2) About 175 snapshots per sub-band for a 32 x 32 covariance: weights fitted to its noise scatter had random
+sidelobes some 20 dB below the beam (the 3e-3 detections across the fan). The loading is now at least 10 times each
+sub-band's noise floor (the mean of the smaller half of the eigenvalues of its covariance over the record;
+`MvdrOptions::noise_loading`). Before -> after, six pings, both engines equal: noise 1e-5 103 -> 25 detections, 16 -> 4
+tracks; noise 3e-3 96 -> 12 detections, 18 -> 2 tracks (backprojection and farfield 12 and 2 at both).
+**Second step (`sonar-gw0o`).** With (1) and (2) alone, at 1e-5 (echoes 85 dB above the noise) each target was still
+detected at the other's bearing: 25 detections and 4 tracks. Cause: signal self-nulling. A strong echo in other blocks'
+training data close to a beam's look direction is partly nulled by that beam; its weights grow and its sidelobes rose to
+the echo's own level (ping 2: beam -12 deg passed the target at 5 deg 1.4 dB above that target's own beam). Remedies
+tried (NumPy, six pings, noise 1e-5, detections / tracks): loading 0.03 to 0.3, block 512, guard 3, 16 or 64 sub-bands:
+24 to 25 / 4 (no change); leaving strong blocks out of the training: 69 to 91 / 11 to 14 (worse); first-derivative
+constraint: 24 / 4; three-point mainlobe constraint: 32 / 6; white-noise-gain limit 3 dB (1 dB): 14 / 2 (13 / 2); the
+adaptive sidelobe rule alone: 14 / 2. Settled: (3) a white-noise-gain limit, each beam's noise gain n_el |w|^2 at most
+3 dB above the conventional beam's by the least extra loading that meets it (`mvdr_wng_limit`), and (4) the detector's
+sidelobe rule also takes the adaptive weights' own response, per sub-band and range block, to the stronger echo's
+bearing (`MvdrWeights::response`, both engines). After, both engines equal: 12 detections and 2 tracks at both noise
+levels, both targets within 3 m and 1.5 deg on every ping; jammer case 22.6 dB against conventional 7.5 dB (15.1 dB),
+white noise 22.8 dB against 22.8 dB.
+Held by `tests/python/test_beamform_cpp.py` (test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection: exactly 12 and 2).
+
+### A5. A record whose sample rate is NaN broke the chain's derive step with an unrelated error (fixed, sonar-6u7a)
 
 The Python engine fails with `json.JSONDecodeError` (libs/live `derive.cpp` writes `"sample_rate": nan`, which is not
 JSON); the C++ engine with "FFT size is too large". A sound speed of 0 or NaN is refused by name in both. The record
@@ -99,6 +184,14 @@ arms, but neither chain runs it on its input. Strict xfail:
 `test_both_live_engines_refuse_a_record_without_a_sample_rate_by_name`. Fix: check `sample_rate`, `start_time`,
 `center_frequency` in `derive` (both engines), and write non-finite numbers as `null` in derive's JSON as
 `chain.cpp` already does.
+
+Fixed (sonar-6u7a): libs/live `check_record` (`libs/live/include/sonar/live/derive.hpp`) refuses by name a sample rate
+that is not finite or not above 0, a non-finite start time, centre frequency (or a negative one), pulse start or stop
+frequency or duration; `sonar_facts` calls it and also refuses an infinite sound speed. Both engines call it on every
+ping at their input (`LiveChain::process`; `live.py` `LiveChain.process` through `core.live_check_record`), so the
+message is the same (`derive: the record's sample rate (samples.sample_rate) is nan: a finite number of Hz above 0`).
+Derive's JSON writes a non-finite number `null`. The full validator (`gpusonar.validate`) is not run: it reads every
+sample and refuses records the chain takes today (no `metadata.boards`). The strict xfail is now a passing test.
 
 ### A6. Two tests have failed since D-379 wherever Bellhop is built (fixed)
 
@@ -110,7 +203,7 @@ asks for `paths: bellhop` by name (what it is named for) and checks that the def
 tests that might expect Bellhop by default were searched for by name (none found); the Bellhop-dependent files were
 not all run here.
 
-### B1. A scenario's keys are not checked; the K-texture keys were documented under names the code does not read (doc fixed; xfail)
+### B1. A scenario's keys were not checked; the K-texture keys were documented under names the code does not read (fixed, sonar-6u7a)
 
 `docs/CONFIGURATION.md` named the reverberation item's texture keys `texture_corr_m` and `texture_tau_s` with
 defaults 15 / 20 / 25 m and null / 4 / 12 s. The code reads `correlation_length_m` and `decorrelation_time_s`
@@ -122,7 +215,13 @@ not refused (the live chain refuses unknown keys since `sonar-6hf`). Fixed: the 
 `texture_corr_m: 12.0`; its file carries only `k_shape: 3.0` (`configs/scenarios/fls_120k_cluttered_seabed.yaml`
 line 33), so it runs at the default length. D-371 is append-only: a new entry should say so.
 
-### B2. The refracted tier's per-path mesh aspect cannot be switched on (confirmed; reported by its author)
+Fixed (sonar-6u7a): one table of the known keys, `python/gpusonar/config_keys.py`, refuses an unknown key at any level
+of a scenario or sonar file with its path and the nearest known key; `docs/CONFIGURATION.md` "How keys are checked"
+says where it runs, which sections are free-form or checked by their own readers, and how to add a key. Every shipped
+scenario and sonar passes; a test fails a declared key that no code reads and a documented scenario key the table does
+not declare. The strict xfail is now a passing test.
+
+### B2. The refracted tier's per-path mesh aspect cannot be switched on (fixed: wired as `synthesis.per_path_refracted` in wave 9, the default since `sonar-rwcl`)
 
 `perpath.applies(..., refracted=True)` is the only way in, and nothing in `python/gpusonar` calls it with
 `refracted=True` (`simulator.py` line 400 calls `perpath.applies(provider, scene)`). Its tests call the module
@@ -132,7 +231,8 @@ directly. Not a wrong result; a feature that exists only in tests.
 
 - `tools/validate_real_sidecar.py --sidecar <file with a YAML syntax error>` ends in a `yaml.parser.ParserError`
   traceback (exit 1) instead of its named `sidecar_unreadable` error; a list, a missing file and a sidecar without a
-  recording are named properly.
+  recording are named properly. **Fixed (`sonar-s9mc`):** now `sidecar_unreadable` with "YAML syntax
+  error at line L, column C: <what the parser found>", no path (`test_a_yaml_syntax_error_is_named_not_a_traceback`).
 - `tools/hfm_reseed_study.py --scene flank_target_1km` reports re-seed differences of 0 for every interval without
   saying that the scene's pulse is LFM (`flank_32`), where the interval does not apply. On an HFM pulse the interval
   does act (relative differences 8.6e-8 between intervals 1 and 4 to 16 on `flank_long_range`).
@@ -143,7 +243,20 @@ directly. Not a wrong result; a feature that exists only in tests.
 
 1. **The open-data FLS calibrations (D-313) read heavy-tailed beds low** by the K median bias of item K.3 (about 1 dB
    at shape 2.5, more for spikier beds). Confirm: fit the K shape of each calibrated data set's frames
-   (`k_clutter_fit`) and recompute the offsets with the median corrected.
+   (`k_clutter_fit`) and recompute the offsets with the median corrected. **Checked as far as the committed files allow (`sonar-s9mc`); not
+   confirmed.** No K shape, scintillation index or frame statistic of the Oculus or ARIS beds is recorded in
+   `docs/calibration/open_fls_multifreq_oculus_aris.json`, and the frames are not here, so the shape of those beds is
+   unknown. What the files do fix is the direction: all eight Oculus logs are relative-level fits; six hold the
+   Lambert bed (offset 0.0) and move the noise, so a K bed of shape nu would leave the bed offset at 0 and lower
+   `noise_level_db_rel` (and `recommended_overrides` `ambient_noise.level_db`) by 10 log10(1 / k_median_ratio(nu)):
+   2.44 dB at nu 1, 1.06 at 2.5, 0.55 at 5, 0.28 at 10, 0.09 at 30 (ours). The two logs where the Lambert bed was
+   dropped (`125519`, `141252`: the Chapman-Harris surface held) and `133506` (noise held, surface unconstrained at
+   5.3 %) would move only if the surface were K. The InSAS flat-sediment scintillation index 1.132
+   (`open_sas_insas_picmus.json`) read as K gives nu 15.1 and 0.19 dB, but that is a different sonar and seabed and
+   its calibration (`calibrate_sas_image`) is not a median fit. To confirm: run `k_clutter_fit.fit_k_clutter_texture`
+   on each Oculus log's frames and `calibrate_fls(..., k_shapes={0: nu})` (needs the data sets). The hydrophone and
+   EK80 fits (`calibrate_hydrophones`) also use a median and would carry the same kind of bias on a K bed: not
+   examined.
 2. **The buried-point SAS image is "too coherent" because the coarse quadtree cells are fixed-phase points**, not
    because of a sign or conjugation error. Read: the band-centre phase of a delay bin,
    `exp(-i w0 (t - t_b))` (`python/gpusonar/sim/penetration.py` `point_rays`), has the sign of the kernel's carrier phase
@@ -175,7 +288,8 @@ tolerances, then reading.
    kernel is held by physical tests instead (echo level, `test_source_level.py`).
 2. **`test_calibration_json_consistency.py::test_document_ks_percent_equals_json` is a non-strict xfail**: if the
    document is corrected it passes silently (XPASS), and its reason ("being reworded by another package") is stale;
-   it still xfails today.
+   it still xfails today. **Fixed (`sonar-s9mc`):** the document now prints `-56 %` (the JSON's -55.53 % to the precision
+   printed) and the test is a normal one.
 3. **`test_head_wave.py::test_geometry_level_and_validity` restates the implementation's amplitude formula** (rel
    1e-13); the only outside check of the head wave's level is the SPARC comparison, which runs only with
    `GPUSONAR_SLOW_ORACLES=1`.
@@ -188,8 +302,9 @@ tolerances, then reading.
    `test_calibration_json_consistency.py`, which compares documents with committed JSON, not with data.
 6. **Engine-parity tests of the live chain cover options, not methods' validity**: this audit's 16 option sets were
    equal in both engines (section 5), including MVDR, which is wrong in the same way in both (A4).
-7. **`test_project_audit.py::test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`** (this audit) checks a
-   warning, not physics: it will pass as long as the fall-back warns.
+7. **`test_project_audit.py::test_exact_ray_doppler_says_that_it_turns_the_per_path_aspect_off`** (this audit) checked a
+   warning, not physics. Replaced in `sonar-rwcl` by `test_exact_ray_doppler_keeps_the_per_path_aspect`, which checks the
+   level.
 8. Wide tolerances that are derived and adequate, listed so nobody re-scans them: `test_basin.py` line 108
    (rel = 6 / sqrt(n) + 0.01), `test_noise_statistics.py` line 140 (a third moment), `test_elevation.py` line 747 (abs
    in radians times 1000), `test_scene_targets.py` line 62 (rel = 1 / kr). `test_metocean_feeds.py` line 46 compares a
@@ -209,11 +324,11 @@ realism items of the two reviews of the day, Del Grosso and the other SIM-7 sour
 | --- | --- | --- | --- |
 | 1 | Refuse unknown scenario keys (per section, nearest-key message, as the live chain does) | B1: a misspelt or documented-but-unread key runs with the default | 1 to 2 days; a strict mode first, then default |
 | 2 | Run the record validator at every chain input and in trial ingest; refuse non-finite metadata by name in `derive` (both engines); NaN guard in the three synthesis kernels | A1, A5: corrupt metadata gives NaN records or unrelated errors | 1 day plus a GPU job |
-| 3 | K-aware FLS calibration: median correction for the fitted shape, texture band chosen where one boundary dominates over several correlation lengths | item K: -1.1 dB at shape 2.5, and a wrong shape when the band is short | 1 to 2 days |
+| 3 | ~~K-aware FLS calibration~~ done (`sonar-s9mc`): median correction for the fitted shape (opt-in in `calibrate_fls`, applied by the box runner when the texture fit finds K); still open: separating a Rayleigh surface from a K bottom where both overlap | item K: -1.06 dB at shape 2.5 | done; the overlap 1 to 2 days |
 | 4 | A NumPy reference of the analytic echo kernel in the engine-parity tests | section 3 item 1: no independent check of the kernel every scene uses | 2 days |
-| 5 | MVDR-aware sidelobe veto (or a loading tied to the noise floor) | A4: 8 times the detections at strong echoes | 2 to 3 days, both engines |
-| 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2 | 2 days |
-| 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2: written and tested, unreachable | 1 day |
+| 5 | MVDR-aware sidelobe veto and loading tied to the noise floor: done (`sonar-gw0o`) | A4: was 8 times the detections; now equal to backprojection | done |
+| 6 | Per-path treatment for `exact_ray_doppler` and pose-ticked targets (or refusal) | A2; done in `sonar-rwcl` | 2 days |
+| 7 | Wire the refracted per-path aspect into `simulate_ping` behind an option | B2; done in wave 9, the default since `sonar-rwcl` | 1 day |
 | 8 | Cell deviates that decorrelate with incidence angle in the rough-penetration model | section 2 item 2: buried targets too sharp in SAS | 3 to 5 days, both engines |
 | 9 | Bearings-only target motion analysis (passive ranging from own-ship manoeuvre) for the passive flank tracks | no passive range estimate exists in `python/gpusonar` or `libs/live` (no TMA code found) | 1 to 2 weeks |
 | 10 | Track-before-detect or multi-ping integration for the 12 km weak-target case | none in the code; the 12 km design point lives on single-ping SNR | 2 weeks |

@@ -1,0 +1,61 @@
+# Realistic-environment twin of asiaex_dahl_2004 (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same receiver, source, pulse, sea surface and seed; only the water and the tier that can carry it differ. (A
+# full copy, not `base:`: the base's image-source `propagation` keys do not belong to the eigenray tier.)
+# Water: Dahl (JASA 115, 589-599, 2004, Fig. 3a) shows a speed of about 1521 to 1528 m/s over the 105 m (read from the
+# figure, docs/references/surface_forward_scatter_dahl_1996_2004.md Sec. 2.6; via that reading note), and says
+# refraction turns the 9.4-degree iso-speed surface arrival at 52 m into 10.9 degrees. The SHAPE here is ours
+# (ILLUSTRATIVE, not the figure's values): 1528 m/s in a 10 m surface layer, falling through 1523.5 m/s at 30 m to
+# 1521 m/s at the bed. That the fast end is at the surface is inferred (ours) from the steeper arrival Dahl reports
+# and from warm late-May surface water; it is not read in the paper. The receiver (52 m) hears at 1521.8 m/s; the
+# base has 1525 m/s everywhere.
+# Bed: the printed 105 m, flat (no relief is printed for the site and none is invented here); the base's medium sand.
+# Tier: `eigenray` (own_rays; the base is `image_source` to second order). The surface keeps the base's wind and
+# measured height (time spreading).
+# What it is not: a reproduction of Dahl's Fig. 3 arrival times or Fig. 5 coherence (unchanged from the base).
+name: asiaex_dahl_2004_realenv
+sonar: flank_32
+fidelity: eigenray
+sonar_overrides:
+  name: asiaex_dahl_2004_receiver
+  array: {count: 1, pitch: 0.094}             # one element of the lower array; omnidirectional
+  transmit:
+    waveform: {type: cw, f_start: 8.0e+3, f_stop: 8.0e+3, duration: 0.003, window_alpha: 0.1, source_level_db_rms: 190.0}
+  receive:
+    sample_rate: 64.0e+3
+    window: {range: [230.0, 268.5]}           # two-way "range": 5 ms before the first arrival to 45 ms after it
+environment:
+  reference_depth_m: 52.0
+  profile:
+    depth_m: [0.0, 10.0, 20.0, 30.0, 40.0, 60.0, 105.0]
+    speed_m_s: [1528.0, 1528.0, 1526.0, 1523.5, 1522.2, 1521.6, 1521.0]
+  illustrative: true
+  note: "profile shape ours within Dahl 2004 Fig. 3a's 1521-1528 m/s (read from figure), sonar-umqd"
+  temperature_c: 20.0
+  salinity_psu: 34.0
+  water_depth_m: 105.0                        # printed
+  bottom: {speed: 1767.0, density: 1.845, attenuation: 0.88}   # medium sand of configs/sediments.yaml: ours, none printed
+  wind_speed_m_s: 7.0                         # printed: 7 +- 0.5 m/s
+  rms_wave_height_m: 0.3                      # printed: 0.3 +- 0.1 m
+  absorption: francois_garrison
+  water_depth_known: false
+propagation:
+  paths: own
+  max_range: 600.0
+  range_step: 5.0
+  depth_step: 1.0
+time_spread:
+  surface: {wind_speed: 7.0, rms_height: 0.3}   # the measured height in place of the wind law's; slope from the wind (Dahl 1996 eq. (A7))
+  taps: 12
+platform: {position: [0, 0, 52.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
+pings: {count: 20, interval: 5.0, transmit: false}
+scene: []
+sources:
+  - {label: projector, origin: [467.0, 0.0, 25.0], signal: {type: waveform}}   # printed: source 25 m; 467 m (Fig. 4 caption)
+receiver: {noise_rms: 0.0, adc: false}
+seed: 2001
+unconfirmed:
+  - environment.profile           # its shape is ours within the figure's 1521-1528 m/s
+  - environment.bottom            # no sediment printed
+  - sonar_overrides               # source level, pulse taper, sampling, receive window
+  - pings.interval
+  - time_spread.taps

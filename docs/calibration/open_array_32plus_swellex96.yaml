@@ -106,7 +106,6 @@ sonar_overrides:
     sample_rate: 3276.8
     sensitivity_db: -78.67
     gain_db: 0.0
-    adc: false
     window:
       range:
       - 0.0

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <complex>
 #include <iostream>
 #include <stdexcept>
@@ -466,7 +467,86 @@ TEST(Synth, TiledTwoStagePipelineMatchesHostAcrossAllWaveformsAndBatches) {
       EXPECT_GT(peak, 1e-5) << "type " << type << " baseband " << baseband;
       EXPECT_LT(worst, 1e-7 * peak) << "type " << type << " baseband " << baseband
                                     << " worst=" << worst << " peak=" << peak;
+
+      // sonar-7n1z: the CUDA default Stage B (pairs at once, path-order segments), emulated on the host with small
+      // windows so that its pair selection runs over many rounds. One segment: the ordered pipeline to the bit.
+      // Three segments (the float sums regrouped): within the same bound of the host kernel as the ordered pipeline.
+      for (const int at_once : {1, 3, 16}) {
+        std::vector<float> par1(n_out), par3(n_out);
+        for (std::size_t i = 0; i < n_out; ++i) par1[i] = par3[i] = 1.0e-5F * static_cast<float>(static_cast<int>(i % 13) - 6);
+        sim::synthesize_tiled_parallel_host_reference(p, rx, paths, par1.data(), 17, at_once, 1, 5);
+        EXPECT_EQ(par1, tiled) << "type " << type << " baseband " << baseband << " at_once " << at_once;
+        sim::synthesize_tiled_parallel_host_reference(p, rx, paths, par3.data(), 17, at_once, 3, 5);
+        double worst3 = 0.0;
+        for (std::size_t i = 0; i < n_out; ++i) {
+          worst3 = std::max(worst3, static_cast<double>(std::abs(ref[i] - par3[i])));
+        }
+        EXPECT_LT(worst3, 1e-7 * peak) << "type " << type << " baseband " << baseband << " at_once " << at_once;
+      }
+      // Round 2 (sonar-7n1z): the fixed-point Stage B, emulated. Within the same bound of the host kernel, and the
+      // same record whatever the segments and the order the pairs are added in (exact integer sums).
+      std::vector<float> fx1(n_out), fx7(n_out);
+      for (std::size_t i = 0; i < n_out; ++i) fx1[i] = fx7[i] = 1.0e-5F * static_cast<float>(static_cast<int>(i % 13) - 6);
+      sim::synthesize_tiled_fixed_host_reference(p, rx, paths, fx1.data(), 17, 1);
+      sim::synthesize_tiled_fixed_host_reference(p, rx, paths, fx7.data(), 17, 7);
+      EXPECT_EQ(fx1, fx7) << "type " << type << " baseband " << baseband;
+      double worst_fx = 0.0;
+      for (std::size_t i = 0; i < n_out; ++i) worst_fx = std::max(worst_fx, static_cast<double>(std::abs(ref[i] - fx1[i])));
+      EXPECT_LT(worst_fx, 1e-7 * peak) << "type " << type << " baseband " << baseband << " worst=" << worst_fx;
     }
+  }
+}
+
+TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
+  // sonar-7n1z: the default CUDA Stage B (pairs at once, path-order segments when the tiles x channels blocks do not
+  // fill the device) against the ordered kernel (GPUSONAR_SYNTH_KERNEL=ordered) and the host, on a dense SAS-like
+  // scene: a 2 ms LFM, 4,000 scatterers spread over 360 m of range (about 16 overlap a sample), 8 channels, 8 tiles,
+  // so segments are used. Deterministic run to run; within the host bound of CudaTiledPipelineIsDeterministicAndMatchesHost
+  // (1e-6 of the peak). (A first version used a 2 s pulse over which all 12,000 paths overlapped every sample: its
+  // record cancelled to 6e-14 while each term was far larger, so no summation order met a bound relative to that peak.
+  // The host emulation of this scene, synthesize_tiled_parallel_host_reference with 2 to 64 segments, is within
+  // 1.8e-7 of the peak of the host kernel; with a 10 ms pulse, 80 overlaps, 5.1e-7: the regrouped float32 sums drift
+  // with the number of paths that overlap a sample.)
+  if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
+  sim::SynthParams p = hfm_params(1);
+  p.waveform.duration = 0.002;
+  p.start_time = 2.0 * 11900.0 / kC;
+  p.n_samples = 4000;
+  std::vector<sim::SynthElement> rx(8);
+  for (int i = 0; i < 8; ++i) rx[static_cast<std::size_t>(i)] = element(Vec3d{0.0, 0.15 * i, 10.0}, Vec3d{1.5, 0.0, 0.0});
+  std::vector<sim::SynthPath> paths(4000);
+  for (int ip = 0; ip < 4000; ++ip) {
+    auto& sp = paths[static_cast<std::size_t>(ip)];
+    sp.q = Vec3d{40.0 * std::sin(0.013 * ip), 11905.0 + 360.0 * ip / 4000.0, 4.0 + 0.001 * ip};
+    sp.p = sp.q;
+    sp.amp_re = static_cast<float>(0.5 * std::cos(0.37 * ip));
+    sp.amp_im = static_cast<float>(0.5 * std::sin(0.37 * ip));
+  }
+  const std::size_t n_out = rx.size() * static_cast<std::size_t>(p.n_samples) * 2U;
+  std::vector<float> host(n_out, 0.0F), ordered(n_out, 0.0F), fast_a(n_out, 0.0F), fast_b(n_out, 0.0F);
+  sim::synthesize(Backend::Host, p, rx, paths, host.data());
+  setenv("GPUSONAR_SYNTH_KERNEL", "ordered", 1);
+  sim::synthesize(Backend::Cuda, p, rx, paths, ordered.data());
+  unsetenv("GPUSONAR_SYNTH_KERNEL");
+  sim::synthesize(Backend::Cuda, p, rx, paths, fast_a.data());
+  sim::synthesize(Backend::Cuda, p, rx, paths, fast_b.data());
+  EXPECT_EQ(fast_a, fast_b);
+  EXPECT_GT(peak_of(host), 0.0);
+  std::cout << "dense scene: peak " << peak_of(host) << ", |ordered - host| " << worst_diff(host, ordered)
+            << ", |fast - host| " << worst_diff(host, fast_a) << ", |fast - ordered| " << worst_diff(ordered, fast_a)
+            << "\n";
+  EXPECT_LT(worst_diff(host, ordered), 1e-6 * peak_of(host));
+  EXPECT_LT(worst_diff(host, fast_a), 1e-6 * peak_of(host));
+  EXPECT_LT(worst_diff(ordered, fast_a), 1e-6 * peak_of(host));
+  // The other Stage B options (sonar-7n1z): fixed-point and lanes, within the same bounds, deterministic.
+  for (const char* kernel : {"fixed", "lanes"}) {
+    std::vector<float> opt_a(n_out, 0.0F), opt_b(n_out, 0.0F);
+    setenv("GPUSONAR_SYNTH_KERNEL", kernel, 1);
+    sim::synthesize(Backend::Cuda, p, rx, paths, opt_a.data());
+    sim::synthesize(Backend::Cuda, p, rx, paths, opt_b.data());
+    unsetenv("GPUSONAR_SYNTH_KERNEL");
+    EXPECT_EQ(opt_a, opt_b) << kernel;
+    EXPECT_LT(worst_diff(host, opt_a), 1e-6 * peak_of(host)) << kernel;
   }
 }
 
@@ -558,4 +638,48 @@ TEST(Paths, TwoWayPathsCarryARangeRatePerRay) {
   EXPECT_THROW(sim::two_way_paths_doppler(sim::view(out), sim::view(back), tx, rx, amplitude.data(), nullptr, nullptr,
                                           nullptr, sim::RangeRates{}, q.data(), p.data(), amp.data(), vq.data(), nullptr),
                std::invalid_argument);
+}
+
+// D-387 A1 (sonar-6u7a): a non-finite scatterer gave NaN arrival times, whose sample window the kernels cast to an
+// integer (undefined behaviour; in practice a NaN in sample 0 of every channel). `synthesize` refuses non-finite input
+// by name before any backend runs, and each kernel copy skips a pair whose arrival times are not finite.
+TEST(Synth, NonFiniteInputIsRefusedBeforeTheKernels) {
+  const sim::SynthParams p = params(0, false);
+  const std::vector<sim::SynthElement> rx{element(Vec3d{}, Vec3d{})};
+  std::vector<float> out(static_cast<std::size_t>(p.n_samples), 0.0F);
+  for (const double bad : {std::nan(""), HUGE_VAL, -HUGE_VAL}) {
+    auto paths = two_paths();
+    paths[1].q.x = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx, paths, out.data()), std::invalid_argument);
+    paths = two_paths();
+    paths[0].amp_re = static_cast<float>(bad);
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx, paths, out.data()), std::invalid_argument);
+    auto rx_bad = rx;
+    rx_bad[0].velocity.y = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx_bad, two_paths(), out.data()), std::invalid_argument);
+    sim::SynthParams p_bad = p;
+    p_bad.tx.position.z = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p_bad, rx, two_paths(), out.data()), std::invalid_argument);
+  }
+  EXPECT_NO_THROW(sim::synthesize(Backend::Host, p, rx, two_paths(), out.data()));
+}
+
+TEST(Synth, KernelsSkipAPairWhoseArrivalIsNotFinite) {
+  for (const int type : {0, 1, 4}) {
+    sim::SynthParams p = params(type, false);
+    if (type != 0) p.waveform.f_stop = 1.2 * kF0;
+    p.hfm_reseed_interval = 8;
+    const std::vector<sim::SynthElement> rx{element(Vec3d{}, Vec3d{})};
+    for (const double bad : {std::nan(""), HUGE_VAL, -HUGE_VAL}) {
+      std::vector<sim::SynthPath> paths = two_paths();
+      paths[0].q.y = bad;
+      paths[0].p.y = bad;
+      std::vector<float> out(static_cast<std::size_t>(p.n_samples), 0.0F);
+      const sim::SynthKernel<sim::HostAccumulate> k{p, rx.data(), paths.data(), out.data(), 1, 1, sim::HostAccumulate{}};
+      k.pair(0, 0);                                         // the host kernel
+      for (float v : out) ASSERT_EQ(v, 0.0F) << "type " << type << " input " << bad;
+      sim::PreparedSynthPair prep{};
+      EXPECT_FALSE(sim::prepare_synth_pair(p, rx[0], paths[0], prep));   // the CUDA kernels' stage A
+    }
+  }
 }

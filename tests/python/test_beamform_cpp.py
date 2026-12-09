@@ -291,3 +291,105 @@ def test_program_takes_the_beamformer_option(pings, tmp_path):
             assert a["range_m"] == pytest.approx(b["range_m"], abs=0.05) and a["bearing_deg"] == pytest.approx(b["bearing_deg"], abs=0.05)
     bad = subprocess.run([str(EXE), "--replay", str(tmp_path / "rec.h5"), "beamformer=capon"], capture_output=True, text=True, timeout=300)
     assert bad.returncode != 0 and "beamformer" in bad.stderr
+
+
+# --- MVDR in the chain: as many detections as the conventional beamformers (sonar-gw0o) ------------
+
+def two_target_pings(noise_rms: float) -> list:
+    """test_live's scene (two 10 dB points at 250 m and 320 m, flank_32, six pings) at a given noise rms."""
+    sonar = SonarModel.load("flank_32", {"receive": {"window": {"range": [100.0, 400.0]}}})
+    rng = np.random.default_rng(5)
+    out = []
+    for i in range(N):
+        t = i * 2.0
+        scene = Scene().add_points([[40.0 - 3.0 * t, 250.0, 0.0], [-60.0, 320.0, 0.0]], target_strength_db=10.0)
+        out.append(simulate_ping(sonar, make_pose(position=(1.5 * t, 0.0, 0.0), velocity=(1.5, 0.0, 0.0)), scene,
+                                 environment={"sound_speed": 1500.0}, sequence=i, time_ns=int(t * 1e9), noise_rms=noise_rms, rng=rng))
+    return out
+
+
+@pytest.fixture(scope="module", params=[1e-5, 3e-3], ids=["noise1e-5", "noise3e-3"])
+def two_targets(request):
+    return request.param, two_target_pings(request.param)
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_mvdr_chain_reports_the_two_targets_about_as_often_as_backprojection(two_targets, engine):
+    """The audit's finding A4 (docs/tasks/PROJECT_AUDIT_2026_12.md): MVDR gave 96 to 103 detections and 16 to 18 tracks
+    for these two targets where backprojection gives 12 and 2, in both engines (sonar-gw0o). Three causes, all in the
+    beamformer's output against a sidelobe rule that modelled a conventional beam: brick-wall sub-bands made the beam's
+    gain a staircase over frequency (ghosts every 6 m in range); about 175 snapshots per sub-band left random sidelobes
+    some 20 dB below the beam (noise 3e-3); and a strong echo in other blocks' training data near a beam's look direction
+    was partly nulled by that beam, whose weights grew and whose sidelobes rose to the echo's own level (each target seen
+    again at the other's bearing, noise 1e-5). Now: blended sub-bands, a loading at least 10 times the noise floor, a
+    white-noise-gain limit (3 dB), and the detector's sidelobe rule takes the adaptive weights' own response to the
+    stronger echo's bearing. Bound: exactly backprojection's detections and tracks, at both noise levels."""
+    noise, pings_ = two_targets
+    got = {}
+    for bf in ("backprojection", "mvdr"):
+        with LiveChain(dict(CHAIN, beamformer=bf, engine=engine)) as chain:
+            reports = chain.run(copies(pings_))
+        got[bf] = reports
+    n_det = {bf: sum(len(r["detections"]) for r in reps) for bf, reps in got.items()}
+    n_trk = {bf: len(reps[-1]["tracks"]) for bf, reps in got.items()}
+    assert n_det["backprojection"] == 12 and n_trk["backprojection"] == 2, (n_det, n_trk)
+    assert n_det["mvdr"] == n_det["backprojection"] and n_trk["mvdr"] == n_trk["backprojection"], (n_det, n_trk)
+    # Every ping still has both targets, where they are.
+    for i, rep in enumerate(got["mvdr"]):
+        t = i * 2.0
+        for x, y in ((40.0 - 3.0 * t - 1.5 * t, 250.0), (-60.0 - 1.5 * t, 320.0)):
+            r_true, b_true = np.hypot(x, y), np.degrees(np.arctan2(x, y))
+            assert any(abs(d["range_m"] - r_true) < 3.0 and abs(d["bearing_deg"] - b_true) < 1.5 for d in rep["detections"]), (i, x, y)
+
+
+def test_mvdr_subbands_add_up_to_the_band_and_blend_between_centres():
+    """Each bin's shares of the sub-bands add to one inside the band and are zero outside it; between two centres they
+    are cos^2 and sin^2 (no step at the old brick-wall edges); the C++ and NumPy assignments are the same."""
+    fs, n, lo, hi, k = 12000.0, 4096, -2000.0, 2000.0, 32
+    f = np.fft.fftfreq(n, 1.0 / fs)
+    band, weight = flank.mvdr_subband_weights(f, lo, hi, k)
+    inside = (f >= lo) & (f < hi)
+    assert np.all(band[~inside] == -1) and np.all(band[inside] >= 0) and np.all(band[inside] <= k - 1)
+    total = np.zeros(n)
+    for s in range(k):
+        total += np.where(band == s, weight, np.where((band >= 0) & (band + 1 == s), 1.0 - weight, 0.0))
+    assert np.allclose(total[inside], 1.0, atol=1e-6) and np.all(total[~inside] == 0.0)
+    width = (hi - lo) / k
+    on_edge = inside & (np.abs(((f - lo) / width) % 1.0) < 1e-9) & (f > lo + width) & (f < hi - width)
+    assert on_edge.any() and np.allclose(weight[on_edge], 0.5, atol=1e-6)      # an old edge: halfway, not a step
+    cpp_band, cpp_weight = core.mvdr_subband_weights_cpp(n, fs, lo, hi, k)
+    assert np.array_equal(np.asarray(cpp_band), band) and np.allclose(np.asarray(cpp_weight), weight, rtol=0, atol=1e-7)
+
+
+def test_mvdr_noise_loading_is_refused_when_negative(jammed):
+    for key in ("noise_loading", "wng_db"):
+        with pytest.raises(ValueError, match=key):
+            core.mvdr_beamform_cpp(jammed.copy(), list(BEARINGS), **{key: -1.0})
+        with pytest.raises(ValueError, match=key):
+            flank.mvdr_beamform(jammed.copy(), BEARINGS, engine="numpy", **{key: -1.0})
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_mvdr_weights_and_their_response_match_numpy_and_keep_the_white_noise_gain_limit(batched):
+    """The weights a map keeps (keep_weights) are the ones it applied, in C++ (reference and batched) as in NumPy; every
+    beam's noise gain n_el |w|^2 is within the 3 dB limit; each beam passes its own look direction at unit gain; and the
+    response the detector reads is the same from both (sonar-gw0o). The scene: test_live's first ping at noise 1e-5,
+    where the limit binds (strong echoes near look directions in the training data)."""
+    rec = two_target_pings(1e-5)[0]
+    recon.prepare([rec])
+    want = flank.mvdr_beamform(rec.copy(), BEARINGS, engine="numpy", keep_weights=True)
+    got = flank.BeamMap(**{k: v for k, v in core.mvdr_beamform_cpp(rec.copy(), list(BEARINGS), keep_weights=True,
+                                                                   batched=batched).items() if k != "weights"})
+    d = core.mvdr_beamform_cpp(rec.copy(), list(BEARINGS), keep_weights=True, batched=batched)["weights"]
+    assert worst(got.data, want.data) < 1e-4
+    cw, nw = np.asarray(d["coeff"]), want.weights.coeff
+    assert cw.shape == nw.shape and np.abs(cw - nw).max() < 1e-3 * np.abs(nw).max()
+    n_el = cw.shape[-1]
+    noise_gain = (np.abs(cw) ** 2).sum(axis=-1) / n_el
+    assert noise_gain.max() <= 10 ** 0.3 * (1 + 1e-4)
+    a = np.exp(2j * np.pi * want.weights.f_abs[:, None, None] * want.weights.tau[None, :, :])           # [sub, b, el]
+    unit = np.einsum("kibe,kbe->kib", cw.astype(complex), a) / n_el
+    assert np.abs(unit - 1.0).max() < 1e-4
+    cpp = flank.MvdrWeights(cw, np.asarray(d["f_abs"]), np.asarray(d["tau"]), int(d["block"]), want.weights.ranges)
+    for b0, r in ((49, 253.0), (29, 325.0)):
+        assert np.allclose(cpp.response(b0, r - 0.5, r + 0.5), want.weights.response(b0, r - 0.5, r + 0.5), rtol=1e-3, atol=1e-6)

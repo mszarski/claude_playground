@@ -1,0 +1,276 @@
+"""Fast synthesis of a dense point seabed: impulses on a fine grid, one convolution with the pulse (sonar-43ov).
+
+Opt-in on a `type: seafloor` scene item: `synthesis: convolution`. The item's scatterers are drawn exactly as
+for the point bed (the same `seafloor_patch` call, the same generator, so every other item of the scene draws
+the same numbers and the bed is the same world field: the same positions and complex Gaussian amplitudes, fixed
+for the whole run, so every ping and every element samples the same field and the bed stays coherent across the
+synthetic aperture). Only HOW their echoes are put into the record changes:
+
+- point bed (the reference, `synthesis: points`, the default): each (scatterer, element) pair goes through the
+  synthesis kernel, which evaluates the pulse sample by sample over its whole length (T fs samples a pair: 150 on
+  the MINSAS scenes), with the delay warped across the pulse (no stop-and-hop) and the amplitude interpolated
+  between 16 frequency knots (directivity and absorption across the band);
+- `synthesis: convolution` (this module, `ours`): each pair adds four complex weights (a cubic Lagrange
+  fractional delay) to that element's impulse train on a grid U times finer than the record's sampling; each
+  element's train is then convolved once with the transmitted pulse (FFT) and decimated to the record's samples.
+  The cost per pair is O(1) instead of O(T fs).
+
+What the fast path approximates (stated limits, measured in docs/tasks/SAS_IMAGE_QUALITY.md section 9):
+- one delay per pair: the arrival of the middle of the pulse, minus T/2 (the platform's motion during the pulse
+  shifts the echo; the time compression within one pulse, 2 v_r / c, is left out: 1e-6 of T at 1 m/s radial);
+- one amplitude per pair, at the middle of the band: the transmit and element patterns and the absorption at
+  (f_start + f_stop) / 2, not across the band;
+- straight paths only (the `free_field` tier): any other provider raises;
+- shadows: straight-line visibility from the projector and from the array centre against the scene's occluders
+  (as the point bed without the per-path treatment); no wake curtain, no cross-ping echoes, no INS trajectory
+  table (the pose's first-order motion, as `synthesize_into` without one), no clock errors or element position
+  errors (refused when the record carries them), no rotation-rate lever-arm velocity;
+- the beam floor (`synthesis.beam_floor_db`) and the receive window cull exactly as for the point bed.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .. import _gpusonar as core
+from . import stage_timer as _timer
+
+METHODS = ("points", "convolution")
+
+# Fine grid: at least this many fine samples per cycle of the highest baseband frequency of the pulse (ours: cubic
+# Lagrange interpolation error at 1/16 of the fine rate is below -80 dB; measured in tests/python/test_fast_seabed.py).
+SAMPLES_PER_CYCLE = 16.0
+CHANNEL_CHUNK = 8
+ARRIVAL_PASSES = 3
+
+
+class FastBed:
+    """One `synthesis: convolution` seabed: its fixed scatterers (positions [n, 3], complex amplitudes [n], unit
+    normals [n, 3] or NaN for a horizontal bed)."""
+
+    def __init__(self, positions, amplitudes, normals=None, label: str = "seabed"):
+        self.positions = np.ascontiguousarray(positions, dtype=float)
+        self.amplitudes = np.asarray(amplitudes, dtype=complex)
+        n = len(self.positions)
+        self.normals = (np.full((n, 3), np.nan) if normals is None
+                        else np.ascontiguousarray(np.broadcast_to(np.asarray(normals, dtype=float), (n, 3))))
+        self.label = label
+
+    def __len__(self):
+        return len(self.positions)
+
+
+def check_method(item: dict) -> str:
+    m = item.get("synthesis", "points")
+    if m not in METHODS:
+        raise ValueError(f"seafloor synthesis: {m!r} unknown; one of {list(METHODS)}")
+    return m
+
+
+def _body_axes(boresight):
+    """core/directivity.hpp element_axes, in NumPy."""
+    b = np.asarray(boresight, dtype=float)
+    b = b / np.linalg.norm(b)
+    ref = np.array([0.0, 0.0, 1.0])
+    along = ref @ b
+    if abs(along) > 0.999:
+        ref = np.array([1.0, 0.0, 0.0])
+        az = ref - b * (ref @ b)
+        az /= np.linalg.norm(az)
+        return b, az, np.cross(b, az)
+    el = ref - b * along
+    el /= np.linalg.norm(el)
+    return b, np.cross(el, b), el
+
+
+def _world_axes(pose, element):
+    r = np.asarray(core.rotation_ned(*pose.rpy))
+    return tuple(r @ v for v in _body_axes(element.boresight))
+
+
+def _directivity(axes, bw_az, bw_el, d, ratio):
+    """Signed sinc pattern (core/directivity.hpp `directivity`) for unit directions d [..., 3]."""
+    bw_az, bw_el = float(bw_az), float(bw_el)
+    if not (np.isfinite(bw_az) or np.isfinite(bw_el)):
+        return np.ones(d.shape[:-1])
+    b, az, el = axes
+    g = np.where(d @ b > 0.0, 1.0, 0.0)
+    if np.isfinite(bw_az):
+        g = g * np.sinc(0.886 * ratio * (d @ az) / bw_az)
+    if np.isfinite(bw_el):
+        g = g * np.sinc(0.886 * ratio * (d @ el) / bw_el)
+    return g
+
+
+def _lagrange4(t):
+    """Cubic Lagrange weights for nodes -1, 0, 1, 2 at t in [0, 1): [..., 4]."""
+    return np.stack([-t * (t - 1.0) * (t - 2.0) / 6.0, (t + 1.0) * (t - 1.0) * (t - 2.0) / 2.0,
+                     -(t + 1.0) * t * (t - 2.0) / 2.0, (t + 1.0) * t * (t - 1.0) / 6.0], axis=-1)
+
+
+def oversampling(record) -> int:
+    w = record.transmit.waveform
+    fc = record.samples.center_frequency
+    f_hi = max(abs(w.f_start - fc), abs(w.f_stop - fc), 1.0)
+    return int(max(1, np.ceil(SAMPLES_PER_CYCLE * f_hi / record.samples.sample_rate)))
+
+
+def _check_record(record):
+    if record.samples.kind == core.SampleKind.ComplexAnalytic:
+        raise ValueError("seafloor synthesis: convolution: analytic records are not supported (real or baseband)")
+    if record.transmit.waveform.type == core.WaveformType.Arbitrary:
+        raise ValueError("seafloor synthesis: convolution: analytic waveforms only (CW, LFM, HFM, Gaussian)")
+    cal = record.calibration
+    if any(np.any(np.asarray(p, dtype=float)) for p in (cal.position_offset or [])):
+        raise ValueError("seafloor synthesis: convolution: element position errors are not modelled; use the point bed")
+    for b in record.metadata.boards:
+        if b.clock_offset != 0.0 or b.clock_drift_ppm != 0.0:
+            raise ValueError("seafloor synthesis: convolution: board clock errors are not modelled; use the point bed")
+
+
+def add_fast_beds(record, scene, provider, *, tx_position, rx_reference, absorption, spreading: bool = True,
+                  beam_floor_db=None, stats: dict | None = None):
+    """The echoes of every `synthesis: convolution` bed of `scene` for `record`: an array shaped and typed as
+    record.samples.array to be added to it (the caller adds it: sim/overlap.py may still be writing the record), or
+    None. `absorption` is simulator.absorption_table's (f_min, f_max, table) in dB/m. `stats` (optional dict) gets
+    `points`, `kept` (after the beam floor and the shadows) and `pairs` (kept x elements inside the window)."""
+    beds = getattr(scene, "fast_beds", None) or []
+    if not beds:
+        return None
+    if getattr(provider, "tier", None) != "free_field":
+        raise ValueError("seafloor synthesis: convolution needs the free_field tier (straight paths only)")
+    _check_record(record)
+    pts_l, amp_l = [], []
+    tx_position = np.asarray(tx_position, dtype=float)
+    rx_reference = np.asarray(rx_reference, dtype=float)
+    floor = None if beam_floor_db is None else 10.0 ** (float(beam_floor_db) / 10.0)
+    if floor is not None:
+        from . import reverb
+        tx_gain = reverb.tx_power_pattern(record, np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy)))
+        rx_gain = reverb.element_power_pattern(record.geometry.rx[0], np.asarray(core.rotation_ned(*record.geometry.rx_pose.rpy)))
+    with _timer.section("fast_seabed.cull_and_shadow"):
+        for bed in beds:
+            pts, amp = bed.positions, bed.amplitudes
+            d_out = pts - tx_position
+            r_out = np.linalg.norm(d_out, axis=1)
+            d_back = pts - rx_reference
+            r_back = np.linalg.norm(d_back, axis=1)
+            keep = amp != 0
+            if floor is not None:
+                # The point bed's beam floor (simulator.simulate_ping), on the same directions.
+                gain = np.ones(len(pts))
+                if tx_gain is not None:
+                    gain = gain * tx_gain(d_out / np.maximum(r_out, 1e-12)[:, None])
+                if rx_gain is not None:
+                    gain = gain * rx_gain(d_back / np.maximum(r_back, 1e-12)[:, None])
+                keep &= gain >= floor
+            idx = np.flatnonzero(keep)
+            if scene.occluders and len(idx):
+                seen = scene.visible(tx_position, pts[idx]) & scene.visible(rx_reference, pts[idx])
+                idx = idx[seen]
+            # Lambert's law, as propagation.pair_eigenrays: sqrt(sin g_in sin g_out), the sines from the bed's normal
+            # (or the vertical for a horizontal bed), the return leg from the array centre.
+            u_out = d_out[idx] / r_out[idx, None]
+            u_back = d_back[idx] / r_back[idx, None]
+            nrm = bed.normals[idx]
+            has = np.isfinite(nrm).all(axis=1)
+            n_safe = np.where(has[:, None], nrm, 0.0)
+            s_in = np.where(has, np.maximum(-(u_out * n_safe).sum(axis=1), 0.0), np.abs(u_out[:, 2]))
+            s_out = np.where(has, np.maximum(-(u_back * n_safe).sum(axis=1), 0.0), np.abs(u_back[:, 2]))
+            pts_l.append(pts[idx])
+            amp_l.append(amp[idx] * np.sqrt(s_in * s_out))
+    pts = np.concatenate(pts_l) if pts_l else np.zeros((0, 3))
+    amp = np.concatenate(amp_l) if amp_l else np.zeros(0, dtype=complex)
+    if stats is not None:
+        stats["points"] = stats.get("points", 0) + int(sum(len(b) for b in beds))
+        stats["kept"] = stats.get("kept", 0) + int(len(pts))
+    if not len(pts):
+        return None
+    with _timer.section("fast_seabed.synthesis"):
+        n_pairs, add = _synthesize(record, pts, amp, absorption, spreading)
+    if stats is not None:
+        stats["pairs"] = stats.get("pairs", 0) + n_pairs
+    return add
+
+
+def _synthesize(record, pts, amp, absorption, spreading):
+    from .reverb import baseband_pulse
+    s = record.samples
+    fs, n, start = float(s.sample_rate), int(s.n_samples), float(s.start_time)
+    fc = float(s.center_frequency)
+    w = record.transmit.waveform
+    T = float(w.duration)
+    c = float(record.environment.sound_speed)
+    U = oversampling(record)
+    fu = fs * U
+    pulse = baseband_pulse(w, fu, fc) * float(w.amplitude)                  # p(j / fu), j = 0 .. floor(T fu)
+    n_fine = n * U
+    off = len(pulse) + 2                                                  # room for pulses that start before sample 0
+    n_fft = 1 << int(np.ceil(np.log2(off + n_fine + len(pulse) + 4)))
+    P = np.fft.fft(pulse, n_fft)
+    f_mid = 0.5 * (float(w.f_start) + float(w.f_stop))
+    ratio = f_mid / fc if fc > 0 else 1.0
+    f_lo, f_hi, table = absorption
+    tab = np.asarray(table, dtype=float)
+    x = 0.0 if f_hi <= f_lo else np.clip((f_mid - f_lo) / (f_hi - f_lo) * (len(tab) - 1), 0, len(tab) - 1)
+    i0 = min(int(x), len(tab) - 2)
+    alpha_db = (1.0 - (x - i0)) * tab[i0] + (x - i0) * tab[i0 + 1]
+
+    g = record.geometry
+    tx_pose, rx_pose = g.tx_pose, g.rx_pose
+    R_tx = np.asarray(core.rotation_ned(*tx_pose.rpy))
+    tx_pos = np.asarray(tx_pose.position, dtype=float) + R_tx @ np.asarray(g.tx.lever_arm, dtype=float)
+    tx_vel = np.asarray(tx_pose.velocity, dtype=float)
+    tx_axes = _world_axes(tx_pose, g.tx)
+    from ..transmit_beams import transmit_line_of
+    if transmit_line_of(record) is not None:
+        raise ValueError("seafloor synthesis: convolution: steered transmit lines are not supported")
+    R_rx = np.asarray(core.rotation_ned(*rx_pose.rpy))
+    rx_vel = np.asarray(rx_pose.velocity, dtype=float)
+
+    # Outbound leg, shared by every element: emission of the middle of the pulse.
+    tx_mid = tx_pos + tx_vel * (0.5 * T)
+    d_o = pts - tx_mid
+    r_o = np.linalg.norm(d_o, axis=1)
+    ts = 0.5 * T + r_o / c                                               # the pulse's middle reaches the scatterer
+    a_tx = _directivity(tx_axes, g.tx.beamwidth_az, g.tx.beamwidth_el, d_o / r_o[:, None], ratio)
+    base = amp * a_tx                                                     # complex [P]
+
+    out = np.zeros((len(g.rx), n), dtype=complex)
+    n_pairs = 0
+    t_lo, t_hi = start - T, start + n / fs                                # pulse start inside [t_lo, t_hi] overlaps the window
+    for m, e in enumerate(g.rx):
+        e_pos = np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float)
+        axes = _world_axes(rx_pose, e)
+        t = ts.copy()
+        for _ in range(ARRIVAL_PASSES):                                  # the element moves while the echo returns
+            r_b = np.linalg.norm(pts - (e_pos + rx_vel * t[:, None]), axis=1)
+            t = ts + r_b / c
+        tau = t - 0.5 * T                                                 # arrival of the pulse's start, one delay
+        ok = (tau >= t_lo) & (tau <= t_hi)
+        if not ok.any():
+            continue
+        d_b = pts[ok] - (e_pos + rx_vel * t[ok, None])
+        a_rx = _directivity(axes, e.beamwidth_az, e.beamwidth_el, d_b / r_b[ok, None], ratio)
+        gain = a_rx * 10.0 ** (-alpha_db * (r_o[ok] + r_b[ok]) / 20.0)
+        if spreading:
+            gain = gain / (r_o[ok] * r_b[ok])
+        wgt = base[ok] * gain * np.exp(-2j * np.pi * fc * tau[ok])
+        xf = (tau[ok] - start) * fu
+        j0 = np.floor(xf)
+        lag = _lagrange4(xf - j0)                                         # w p(j - xf) ~ sum_k L_k w p(j - (j0 + k))
+        j0 = j0.astype(np.int64)
+        idx = np.stack([j0 - 1, j0, j0 + 1, j0 + 2], axis=1) + off
+        val = wgt[:, None] * lag
+        good = (idx >= 0) & (idx < n_fft)
+        h = (np.bincount(idx[good], weights=val.real[good], minlength=n_fft)[:n_fft]
+             + 1j * np.bincount(idx[good], weights=val.imag[good], minlength=n_fft)[:n_fft])
+        y = np.fft.ifft(np.fft.fft(h) * P)
+        out[m] = y[off:off + n_fine:U][:n]
+        n_pairs += int(ok.sum())
+    if s.kind == core.SampleKind.ComplexBaseband:
+        add = out.astype(np.complex64)
+    else:
+        tn = start + np.arange(n) / fs
+        add = (out * np.exp(2j * np.pi * fc * tn)[None, :]).real.astype(np.float32)
+    return n_pairs, add

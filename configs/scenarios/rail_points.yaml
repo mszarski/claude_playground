@@ -20,5 +20,12 @@ scene:
     label: targets
     positions: [[0.15, 1.88, 1.684], [0.13, 1.84, 1.684]]
     target_strength_db: 0.0
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-2djs): in-band ambient noise of the calibrated SAS link budget: the full Wenz four-term fit,
+# its thermal term Mellen (1952), -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7)
+# (sim/noise.py, via secondary) at 2.72 MHz (53.7 dB re 1 uPa^2/Hz, thermal; ours) over the record's 25 MHz real band,
+# against the SAS design source level 215 dB re 1 uPa at 1 m (configs/sonars/sas_minsas120.yaml, ours), in this
+# uncalibrated chain's units; white and independent between hydrophones. (Two ADC steps, 1.0e-3 as pool_fls_p4_2v,
+# buried the rail floor: the pipe fell from over 30 to 15 dB over the image median.)
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
+receiver: {noise_rms: 3.0e-5, adc: false, self_noise: true}
 seed: 1

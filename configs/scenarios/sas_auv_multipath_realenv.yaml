@@ -1,0 +1,36 @@
+# Realistic-environment twin of sas_auv_multipath (sonar-umqd; the owner, 2026-12-08: "add new twins, change nothing"):
+# the same sonar, track, targets, pings and seed (`base: sas_auv_multipath`); only the water, the bed and the tier that
+# can carry them differ.
+# Water (ILLUSTRATIVE, ours: no site was measured and no climatology was read): shallow temperate coastal water in
+# late summer, a 6 m mixed layer at 16 deg C over a thermocline 9-15 m down to 12.0 deg C and 11.4 deg C at the bed,
+# 35 PSU; speeds by Mackenzie (1981, `acoustics.sound_speed`), 1509.8 m/s at the surface to 1495.2 m/s at 25 m. The
+# sonar (10 m) is in the thermocline at 1506.2 m/s and looks down through it at the bed; the base has 1496.8 m/s
+# everywhere.
+# Bed (ILLUSTRATIVE, ours): the base's 25 m, sloping 1 degree across the track and deepening away from the sonar
+# (`bathymetry: {plane: ...}`, 25 m at the swath centre x 15 m, y 43 m). The scatterer seabed lies on it; the scene
+# list is the base's with the seabed's level `slope: [0, 0]` taken out (a bed with `bathymetry` takes no `slope`).
+# The targets keep their depths: 0.1 m nearer or further from the bed than in the base, so the base's `truth` table
+# (flat bed) is dropped here.
+# Tier: `refracted` (curved paths through the profile; the base is `image_source`, straight paths); the bounce order
+# is the base's (none typed: the energy rule, which the refracted tier applies as the image-source tier does).
+# Since sonar-mrjd the curved bounce paths reflect from the sloping bed (N x 2-D over each bearing's section,
+# sim/refraction_bed.py). Limits: N x 2-D (the 1 degree cross-track slope's out-of-plane turn is not carried); a
+# depth-only profile.
+base: sas_auv_multipath
+name: sas_auv_multipath_realenv
+fidelity: refracted
+environment:
+  reference_depth_m: 10.0
+  profile:
+    depth_m: [0.0, 6.0, 9.0, 12.0, 15.0, 25.0]
+    speed_m_s: [1509.81, 1509.91, 1508.1, 1502.38, 1497.07, 1495.16]
+  illustrative: true
+  note: "late-summer coastal profile from an illustrative T(z) cast by Mackenzie (ours), sonar-umqd"
+bathymetry: {plane: {depth: 25.0, slope: [0.0, 0.0175], point: [15.0, 43.0]}}
+scene:
+  - {type: seafloor, label: seabed, x_range: [-3.0, 32.0], y_range: [34.0, 52.0], density: 4.0, lambert_mu_db: -27.0, depth: 25.0}
+  - {type: points, label: point_1m, positions: [[8.0, 38.0, 24.0]], target_strength_db: 0.0}
+  - {type: points, label: point_3m, positions: [[14.0, 44.0, 22.0]], target_strength_db: 0.0}
+  - {type: points, label: point_8m, positions: [[22.0, 40.0, 17.0]], target_strength_db: 0.0}
+  - {type: sphere, label: sphere_on_bed, centre: [18.0, 47.0, 24.6], radius: 0.4, density: 300.0, mu_db: -12.0}
+truth: null

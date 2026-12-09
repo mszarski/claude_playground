@@ -64,7 +64,7 @@ def test_one_row_per_scenario_file_and_the_tier_counts_add_up(rows):
     assert [r["name"] for r in rows] == files
     assert all(r["tier"] in S.TIERS for r in rows)
     assert sum(1 for r in rows if r["tier"] == "eigenray") == sum(
-        1 for r in rows if r["paths_by"] == "ours (paths: own)") == 35
+        1 for r in rows if r["paths_by"] == "ours (paths: own)") == 66   # 40 before wave 10's 26 eigenray scenes (sonar-h8wx 9, sonar-pavk 16, sonar-z25q 1); 35 before sonar-umqd's five eigenray twins
     assert sum(1 for r in rows if r["tier"] == "eigenray3d") == sum(
         1 for r in rows if r["paths_by"].startswith("Bellhop"))
 
@@ -84,7 +84,7 @@ def test_the_owner_answer_counts_the_scenes_on_bellhop_paths(rows):
     doc = S.DOC.read_text(encoding="utf-8")
     n2 = sum(1 for r in rows if r["tier"] == "eigenray" and r["paths_by"] == "ours (paths: own)")
     n3 = sum(1 for r in rows if r["tier"] == "eigenray3d" and r["paths_by"].startswith("Bellhop3D"))
-    assert n2 == 35 and n3 == sum(1 for r in rows if r["tier"] == "eigenray3d")
+    assert n2 == 66 and n3 == sum(1 for r in rows if r["tier"] == "eigenray3d")
     assert f"{n3} of the {len(rows)} scenarios use" in doc and f"({n2} + {n3}," in doc
 
 

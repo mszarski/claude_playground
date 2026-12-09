@@ -38,17 +38,20 @@ def tool(name):
 def test_unconfirmed_accumulates_through_base_and_confirmed_takes_a_flag_off(tmp_path):
     """A child's `unconfirmed` used to REPLACE its base's (a list is not merged): the base's flags vanished."""
     (tmp_path / "sonars").mkdir()
-    (tmp_path / "sonars" / "a.yaml").write_text("name: a\nx: {p: 1, q: 2}\nunconfirmed: [x.p, x.q, y]\n")
-    (tmp_path / "sonars" / "b.yaml").write_text("base: a\nname: b\nz: 3\nunconfirmed: [z]\n")
-    (tmp_path / "sonars" / "c.yaml").write_text("base: b\nname: c\nconfirmed: [x.p, y]\n")
-    (tmp_path / "sonars" / "d.yaml").write_text("base: c\nname: d\nconfirmed: [x]\nunconfirmed: [y]\n")
+    # Real sonar keys (the key checker of sonar-6u7a refuses made-up ones): x = platform, x.p = platform.depth_m,
+    # x.q = platform.span_m, y = fov (a flag only), z = nominal_sound_speed.
+    (tmp_path / "sonars" / "a.yaml").write_text("name: a\nplatform: {depth_m: 1, span_m: 2}\n"
+                                                "unconfirmed: [platform.depth_m, platform.span_m, fov]\n")
+    (tmp_path / "sonars" / "b.yaml").write_text("base: a\nname: b\nnominal_sound_speed: 1500.0\nunconfirmed: [nominal_sound_speed]\n")
+    (tmp_path / "sonars" / "c.yaml").write_text("base: b\nname: c\nconfirmed: [platform.depth_m, fov]\n")
+    (tmp_path / "sonars" / "d.yaml").write_text("base: c\nname: d\nconfirmed: [platform]\nunconfirmed: [fov]\n")
     config.add_config_dir(tmp_path)
     try:
-        assert load_sonar_config("b")["unconfirmed"] == ["x.p", "x.q", "y", "z"]            # the base's flags stay, in order
+        assert load_sonar_config("b")["unconfirmed"] == ["platform.depth_m", "platform.span_m", "fov", "nominal_sound_speed"]   # the base's flags stay, in order
         c = load_sonar_config("c")
-        assert c["unconfirmed"] == ["x.q", "z"] and c["confirmed"] == ["x.p", "y"]          # the explicit way to confirm
+        assert c["unconfirmed"] == ["platform.span_m", "nominal_sound_speed"] and c["confirmed"] == ["platform.depth_m", "fov"]   # the explicit way to confirm
         d = load_sonar_config("d")
-        assert d["unconfirmed"] == ["z", "y"] and d["confirmed"] == ["x.p", "x"]            # `x` clears what is below it; `y` is unconfirmed again
+        assert d["unconfirmed"] == ["nominal_sound_speed", "fov"] and d["confirmed"] == ["platform.depth_m", "platform"]   # `platform` clears what is below it; `fov` is unconfirmed again
         assert "unconfirmed" not in load_sonar_config("flank_32") or isinstance(load_sonar_config("flank_32")["unconfirmed"], list)
     finally:
         config.remove_config_dir(tmp_path)

@@ -1,0 +1,66 @@
+# Denmark Strait (Greenland-Iceland gap): WOA23 climatological water, winter (WOA field 13, Jan-Mar).
+# Written by tools/woa_site_profile.py (sonar-pavk); do not edit by hand: rerun the tool.
+# SOURCE (status: confirmed, read from the service): World Ocean Atlas 2023 (WOA23), NOAA NCEI; fields t_an (in situ temperature, deg C), s_an (practical salinity): objectively analysed means.
+#   grid 0.25 degree, averaging period decav, WOA time index 13 (Jan-Mar).
+#   titles: WOA23 1/4 degree WINTER temperature Climatological mean | WOA23 1/4 degree WINTER salinity Climatological mean
+#   cell centre 66.1250, -27.1250 (15 km from the asked point 66, -27).
+#   access csv on 2026-12-08; URL pattern https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/{var}/csv/{period}/{grid}/woa23_{period}_{v}{tt:02d}an{gg}.csv.gz
+#   (this field: https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/csv/decav/0.25/woa23_decav_t13an04.csv.gz).
+#   Citation: Reagan, J. R.; Boyer, T. P.; Garcia, H. E.; Locarnini, R. A.; Baranova, O. K.; Bouchard, C.; Cross, S. L.; Mishonov, A. V.; Paver, C. R.; Seidov, D.; Wang, Z.; Dukhovskoy, D. (2024). World Ocean Atlas 2023. NOAA National Centers for Environmental Information. Dataset: NCEI Accession 0270533.
+#   Terms: public domain, a US-government work: the OWNER'S RULING of 2026-12-08 (derived values may be committed with the acknowledgment); what NCEI states literally (file attribute `license`, read 2026-12-08): "These data are openly available to the public. Please acknowledge the use of these data with the text given in the acknowledgment attribute." (no such attribute was found in the file header read; the WOA page's citation is used).
+#   Acknowledgment: Contains data from the World Ocean Atlas 2023, NOAA National Centers for Environmental Information (NCEI Accession 0270533); cited as NCEI asks on the WOA page.
+# Sound speed: TEOS-10 75-term polynomial (Roquet et al. 2015, via secondary through GSW; envbuild.sound_speed -> environment_feeds.seawater_sound_speed) (ours: the conversion). The deepest knot is a WOA standard level.
+# OURS / ILLUSTRATIVE: the site's position, water depth and bottom (configs/sites.yaml); temperature_c / salinity_psu
+# below are WOA's at 10 m and give absorption only; geometry uses the profile. WOA has no bottom type.
+# depth_m, temperature_c, salinity_psu, speed_m_s (WOA T and S, confirmed; speed ours):
+#       0.0    4.075   34.790   1466.59
+#       5.0    4.080   34.798   1466.71
+#      10.0    4.163   34.852   1467.20
+#      15.0    4.195   34.886   1467.46
+#      20.0    4.226   34.893   1467.68
+#      25.0    4.247   34.899   1467.86
+#      30.0    4.271   34.909   1468.05
+#      35.0    4.291   34.917   1468.23
+#      40.0    4.328   34.927   1468.48
+#      45.0    4.354   34.939   1468.68
+#      50.0    4.332   34.940   1468.67
+#      55.0    4.394   34.949   1469.02
+#      60.0    4.518   34.966   1469.64
+#      65.0    4.655   34.989   1470.31
+#      70.0    4.663   34.992   1470.43
+#      75.0    4.676   34.994   1470.57
+#      80.0    4.689   34.997   1470.71
+#      85.0    4.673   34.995   1470.72
+#      90.0    4.660   34.993   1470.75
+#      95.0    4.623   34.994   1470.68
+#     100.0    4.599   34.994   1470.66
+#     125.0    4.300   34.970   1469.80
+#     150.0    4.390   34.983   1470.60
+#     175.0    4.317   34.972   1470.69
+#     200.0    4.327   34.978   1471.15
+#     225.0    4.276   34.972   1471.34
+#     250.0    4.252   34.969   1471.65
+#     275.0    4.243   34.971   1472.02
+#     300.0    4.182   34.973   1472.18
+#     325.0    4.169   34.977   1472.54
+#     350.0    3.944   34.989   1472.03
+#     375.0    3.749   34.986   1471.62
+#     400.0    3.641   34.985   1471.57
+#     425.0    3.529   34.969   1471.49
+#     450.0    3.232   34.960   1470.63
+#     475.0    3.183   34.970   1470.84
+#     500.0    3.234   34.984   1471.49
+#     550.0    3.579   35.033   1473.84
+#     600.0    3.172   35.031   1472.93
+name: woa_giuk_denmark_strait_winter
+title: "Denmark Strait (Greenland-Iceland gap), WOA23 winter (Jan-Mar)"
+water_depth_m: 600.0
+bottom: {speed: 1650.0, density: 1.9, attenuation: 0.8}      # sand (illustrative, ours)
+bottom_scattering: {model: lambert, mu_db: -27.0}      # illustrative, ours
+profile: {depth_m: [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0, 125.0, 150.0, 175.0, 200.0, 225.0, 250.0, 275.0, 300.0, 325.0, 350.0, 375.0, 400.0, 425.0, 450.0, 475.0, 500.0, 550.0, 600.0], speed_m_s: [1466.59, 1466.71, 1467.20, 1467.46, 1467.68, 1467.86, 1468.05, 1468.23, 1468.48, 1468.68, 1468.67, 1469.02, 1469.64, 1470.31, 1470.43, 1470.57, 1470.71, 1470.72, 1470.75, 1470.68, 1470.66, 1469.80, 1470.60, 1470.69, 1471.15, 1471.34, 1471.65, 1472.02, 1472.18, 1472.54, 1472.03, 1471.62, 1471.57, 1471.49, 1470.63, 1470.84, 1471.49, 1473.84, 1472.93]}
+temperature_c: 4.16
+salinity_psu: 34.85
+wind_speed_m_s: 5.0
+shipping: 0.5
+illustrative: true
+note: "water column: WOA23 0.25 deg decav field 13, cell 66.1250 -27.1250, read 2026-12-08 (confirmed); depth and bottom ours"

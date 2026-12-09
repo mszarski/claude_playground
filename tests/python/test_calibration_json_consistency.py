@@ -13,8 +13,9 @@ from the files alone (no data set is needed or fetched):
 4. every "before -> after" figure quoted in the executed-calibration table of `docs/OPEN_DATASETS_FOR_CALIBRATION.md`
    equals the JSON to the precision printed there, and no such figure in that table is left unchecked.
 
-Where the document and the JSON disagree today the single comparison is marked xfail(strict=False) with the reason;
-the document is being reworded elsewhere, so it is not edited here.
+Every comparison passes as a normal test. The one non-strict xfail there was (the document's InSAS amplitude-KS
+change printed -55 %, rounded from 0.310 and 0.138; the JSON gives -55.53 %, -56 % to that precision) was fixed in the
+document by sonar-s9mc.
 """
 
 from __future__ import annotations
@@ -230,9 +231,6 @@ def test_no_before_after_figure_is_left_unchecked():
     assert len(quoted) == len(FIGURES), f"the table quotes {len(quoted)} before -> after figures, {len(FIGURES)} are checked"
 
 
-@pytest.mark.xfail(strict=False, reason="document prints -55 %, the JSON gives -55.53 %, which is -56 % to that "
-                                        "precision (the document's figure is from the rounded 0.310 and 0.138); "
-                                        "the document is being reworded by another package, not edited here")
 def test_document_ks_percent_equals_json():
     text = "\n".join(_executed_rows())
     m = re.search(r"amplitude KS \*\*`[\d.]+ -> [\d.]+` \(`(-?\d+) %`\)", text)
