@@ -10,8 +10,10 @@ and wave data fetchers.
 
 ## What is not done, approximate or unconfirmed (first)
 
-- **Not done:** a rain-noise law, Del Grosso and UNESCO/Chen-Millero sound-speed formulas, seabed rows for moraine,
-  chalk and limestone, vacuum or rigid bottom boundaries, layered columns that change with range, a coastline map, mode
+- **Since done (opt-in):** Del Grosso, vacuum and rigid bottoms (D-382); rain noise (Ma, Nystuen and Lien 2005), the
+  Chen-Millero / UNESCO sound speed (Wong and Zhu 1995) and the moraine, chalk and limestone rows (Jensen et al. 2011
+  Table 1.3), all read in the owner's copies (sonar-z25q; `docs/references/`).
+- **Not done:** layered columns that change with range, a coastline map, mode
   plots, a KRAKEN runner outside the tests, GMRT/EMODnet/sea-ice fetchers, marine-mammal weighting and exposure
   thresholds (proposed out of scope, below). Each has its reason in the table.
 - **Open-Meteo never parsed live; its free API is non-commercial** (sonar-7gmg, 2026-12-04): the four hosts were allowed
@@ -67,11 +69,11 @@ Status words for "had": **had** (in the tree before this package), **partly**, *
 | SSP: isovelocity | had / **added** factory | `sound_speed_m_s`; `envbuild.isovelocity` |
 | SSP: depth-speed pairs | had / **added** factory | `envbuild.pairs` |
 | SSP: canonical Munk | had | family `munk` (`sim/bellhop.py` `munk_profile`, D-217); `envbuild.munk` |
-| SSP from T and S with a formula choice | partly -> **added** | Mackenzie (`acoustics.sound_speed`) and TEOS-10 75-term (`environment_feeds.seawater_sound_speed`, D-299, D-315); **added** Medwin (J&R eq. (4.26), via secondary) and `envbuild.from_temperature_salinity(..., formula)`. **Missing:** Del Grosso (J&R (B.5) prints it; our notes did not transcribe all 19 terms), UNESCO/Chen-Millero (no open copy read) |
+| SSP from T and S with a formula choice | partly -> **added** | Mackenzie (`acoustics.sound_speed`) and TEOS-10 75-term (`environment_feeds.seawater_sound_speed`, D-299, D-315); **added** Medwin (J&R eq. (4.26), via secondary) and `envbuild.from_temperature_salinity(..., formula)`. **Added later (D-382):** Del Grosso, `formula="del_grosso"` (19 terms of J&R (B.5), via secondary), with `del_grosso_pressure="gauge"` the default. Note on the reference (owner's decision 2026-12-08, sonar-umqd): the book (Jensen et al. 2011, App. B.5) prints "absolute" pressure; gauge (sea) pressure is kept because it agrees with the tree's TEOS-10 75-term polynomial, which takes sea pressure (via secondary; the TEOS-10 manual was not read). Chen-Millero added in sonar-z25q (`chen_millero`, Wong and Zhu 1995 Table I, ITS-90; `chen_millero_ipts68`, the 1977 coefficients) |
 | SSP 2-D (matrix over depth and range) | had / **added** factory | `profiles_by_range`; `envbuild.by_range` |
 | Stacked casts at different ranges | **added** | `envbuild.stacked_casts` (one depth grid, nothing extended) |
 | Interpolation: linear, n2-linear, PCHIP, spline | **added** | `envbuild.sample_profile`; Bellhop `OceanEnvironment.ssp_interpolation` C/N/P/S (TOPOPT(1:1), read). Default `C`: the `.env` is byte for byte as before |
-| Seabed catalogue (clay, silt, sand, gravel, moraine, chalk, limestone, basalt, granite) | partly -> **added** mapping | 23 APL grain-size rows, `rock`, `pebbles`, CRUST1.0 basement rows in `configs/sediments.yaml`; **added** `envbuild.SEABED_CATALOGUE`, `seabed`, `seabed_parameters` (each value the row's own, with its source and status). **Missing:** moraine, chalk, limestone (no sourced row; refused by name). `chalk` in `test_wave_oracles.py` is a test case, not a sourced row |
+| Seabed catalogue (clay, silt, sand, gravel, moraine, chalk, limestone, basalt, granite) | partly -> **added** mapping | 23 APL grain-size rows, `rock`, `pebbles`, CRUST1.0 basement rows in `configs/sediments.yaml`; **added** `envbuild.SEABED_CATALOGUE`, `seabed`, `seabed_parameters` (each value the row's own, with its source and status). Moraine, chalk, limestone added in sonar-z25q (Jensen et al. 2011 Table 1.3 rows `jensen_2011_*`; refused by name before). `chalk` in `test_wave_oracles.py` is a test case, not a sourced row |
 | Real data: bathymetry GEBCO | had | `environment_feeds.load_gebco_bathymetry`, `tools/fetch_environment.py` (D-299) |
 | Real data: bathymetry GMRT, EMODnet | partly / missing | EMODnet: the GEBCO reader takes the same NetCDF/ASCII grids (licence recorded); a fetcher: missing. GMRT: missing (GMRT GridServer, `www.gmrt.org`, public; CC BY 4.0 as remembered, unconfirmed) |
 | Real data: water Argo, WOA | had | `load_woa23_profile`, `load_ctd_cast`, `resolve_ssp_ladder` (D-299 to D-303) |
@@ -87,7 +89,7 @@ Status words for "had": **had** (in the tree before this package), **partly**, *
 | Feature | Status | Where |
 |---|---|---|
 | Wenz components: turbulence, wind, shipping, thermal | had (summed) -> **added** selection | `sim/noise.py` `wenz_spectrum_db(components=True)` (Coates 1990 via three open copies); **added** `ambient.components_db`, `ambient_spectrum_db(include=...)`, scenario key `receiver.ambient_noise.components` |
-| Rain | missing | no open source with coefficients read; a measured spectrum can be given as `extra` |
+| Rain | **added** (sonar-z25q) | Ma, Nystuen and Lien (2005), `receiver.ambient_noise.rain_rate_mm_hr` (`sim/noise.py`); a measured spectrum can still be given as `extra` |
 | Spectral level against frequency | had / **added** figure | `viz.environment.noise_spectrum` |
 | Merchant-ship mean source spectrum (Wales and Heitmeyer 2002) | had | `sim/sources.py` `wales_heitmeyer_spectrum_db`, `ship_signature` (D-305); `ambient.merchant_ship_spectrum_db` |
 | Ship monopole source level from a measured RNL (ISO 17208) | **added** (physics ours; the standard not read) | `ambient.monopole_source_level_db`, `surface_image_gain_db` (lloyd.py's image model); `ship_signature.source_spectrum_db` (opt-in table) |
@@ -113,8 +115,8 @@ Item by item:
 
 - **Bottom type: yes.** Named sediments with sources (23 grain-size classes, rock, pebbles, CRUST1.0 basement, measured
   sites), fluid and elastic half-spaces, layered sediment over a half-space for Bellhop, roughness and volume
-  scattering by several published models, penetration. Gaps: the common names moraine, chalk and limestone have no
-  sourced row; vacuum and rigid bottoms are not offered; a bottom that changes with range existed only as 3-D bathymetry
+  scattering by several published models, penetration. Gaps (then): the common names moraine, chalk and limestone had no
+  sourced row (added in sonar-z25q); vacuum and rigid bottoms were not offered (added in D-382); a bottom that changes with range existed only as 3-D bathymetry
   until `geoacoustics_by_range` (added, Bellhop only).
 - **Sea surface and wind: yes, with one gap closed here.** Wind and sea state drive the Wenz noise, the bubble loss law,
   the surface scattering laws, the rough-surface coherent loss, time and Doppler spreading, and moving wave trains in

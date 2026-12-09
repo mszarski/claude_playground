@@ -773,6 +773,7 @@ class FlsCalibration:
     estimated_bottom_onset_m: float | None = None
     expected_bottom_onset_m: float | None = None
     geometry_warning: str | None = None
+    bases: dict | None = field(repr=False, default=None)   # unscaled basis profiles, for calibrate_fls(bases=...)
 
     @property
     def rms_residual_db(self) -> float:
@@ -789,6 +790,8 @@ class FlsCalibration:
         for o, b in zip(out["reverberation"], self.boundaries):
             if b["constrained"]:
                 o["offset_db"] = float(b["item"].get("offset_db", 0.0) + b["offset_db"])
+                if b.get("k_shape") is not None:          # a K-corrected offset holds only with its texture
+                    o["k_shape"] = float(b["k_shape"])
         if self.noise_constrained and self.noise_offset_db is not None:
             out["receiver"] = {"ambient_noise": {"level_db": float(self.reference_noise_level_db + self.noise_offset_db)}}
         return _to_builtin(out)
@@ -808,7 +811,9 @@ class FlsCalibration:
         for b in self.boundaries:
             what = f"boundary at z = {b['boundary_z']:g} m ({b['model']})"
             if b["constrained"]:
-                lines.append(f"{what}: move by {b['offset_db']:+.1f} dB (up to {100 * b['share']:.0f}% of the profile)")
+                lines.append(f"{what}: move by {b['offset_db']:+.1f} dB (up to {100 * b['share']:.0f}% of the profile)"
+                             + (f"; K shape {b['k_shape']:.2f}: median correction {b['k_median_correction_db']:+.2f} dB"
+                                if b.get("k_shape") is not None else ""))
             else:
                 lines.append(f"{what}: not constrained by this log (at most {100 * b['share']:.0f}% of the profile)")
         if self.noise_constrained:
@@ -840,7 +845,7 @@ def _simulate_part(cfg: dict, ranges, bearings, bins, pings, backend, *, reverbe
 
 
 def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise", reference_noise_level_db: float = 50.0,
-                  pings: int = 3, backend=core.Backend.Host) -> FlsCalibration:
+                  pings: int = 3, backend=core.Backend.Host, k_shapes=None, bases: dict | None = None) -> FlsCalibration:
     """Fit the scenario's boundaries and noise to an observed range profile.
 
     `scenario` names the sonar, the geometry (depth, attitude, water depth) and the
@@ -848,6 +853,19 @@ def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise
     and with which model; its strengths are the starting point the offsets are relative to.
     `anchor` matters for a relative log only: "noise" keeps the scenario's noise and moves
     the boundaries, or "boundary:0" keeps the first boundary and moves the rest.
+
+    `k_shapes` (opt-in; sonar-s9mc): the K shape nu of a boundary's texture, as {index: nu} or a list by index (None:
+    Rayleigh), e.g. from `k_clutter_fit.fit_k_clutter_texture` on the same log. The profile is a median over
+    bearings, and the median of K intensity is `k_clutter_fit.k_median_ratio(nu)` times that of Rayleigh intensity
+    of the same mean (0.783, -1.06 dB at nu 2.5; ours), so against a Rayleigh basis a K seabed reads low by that
+    much. A boundary given a shape has its Rayleigh basis scaled by the ratio, which moves only its offset (by
+    -10 log10 of the ratio; NNLS scales the coefficient inversely, the fitted profile is unchanged) and sets
+    `k_shape` in its overrides so the offset is used with the texture it was fitted for. The scaling is exact where
+    that boundary dominates the profile and approximate where it mixes with other terms. A boundary whose scenario
+    item already has a `k_shape` is simulated with its texture and is not scaled again. Unset (the default) or all
+    None: the result is bit-for-bit the uncorrected one.
+    `bases`: the unscaled basis profiles of an earlier call on the same observation and scenario
+    (`FlsCalibration.bases`), to refit without simulating again.
     """
     cfg = load_scenario_config(scenario) if isinstance(scenario, str) else copy.deepcopy(scenario)
     bins = len(observation.ranges)
@@ -858,12 +876,32 @@ def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise
         step = 0.05
     ranges_fine = np.maximum(observation.ranges[0] - 3.5 * step + step * np.arange(bins * 8), 0.05)
     items = list(cfg.get("reverberation") or [])
-    parts = {}
-    for i, item in enumerate(items):
-        parts[f"boundary:{i}"] = _simulate_part(cfg, ranges_fine, observation.bearings, bins, pings, backend,
-                                                reverberation=[item], noise_level_db=None)
-    parts["noise"] = _simulate_part(cfg, ranges_fine, observation.bearings, bins, pings, backend,
-                                    reverberation=[], noise_level_db=reference_noise_level_db)
+    if bases is None:
+        parts = {}
+        for i, item in enumerate(items):
+            parts[f"boundary:{i}"] = _simulate_part(cfg, ranges_fine, observation.bearings, bins, pings, backend,
+                                                    reverberation=[item], noise_level_db=None)
+        parts["noise"] = _simulate_part(cfg, ranges_fine, observation.bearings, bins, pings, backend,
+                                        reverberation=[], noise_level_db=reference_noise_level_db)
+    else:
+        want = [f"boundary:{i}" for i in range(len(items))] + ["noise"]
+        if list(bases) != want or any(np.shape(bases[n]) != (bins,) for n in want):
+            raise ValueError(f"bases must hold {want}, each of {bins} range bins, from the same observation and scenario")
+        parts = {n: np.asarray(bases[n], dtype=float) for n in want}
+    raw_bases = dict(parts)
+    k_ratio = {}
+    if k_shapes is not None:
+        shapes = dict(k_shapes) if isinstance(k_shapes, dict) else dict(enumerate(k_shapes))
+        for i, nu in shapes.items():
+            i = int(i)
+            if not 0 <= i < len(items):
+                raise ValueError(f"k_shapes names boundary {i}; the scenario has {len(items)}")
+            if nu is None or items[i].get("k_shape") is not None:
+                continue
+            from .k_clutter_fit import k_median_ratio
+            k_ratio[i] = (float(nu), k_median_ratio(float(nu)))
+            parts = dict(parts)
+            parts[f"boundary:{i}"] = parts[f"boundary:{i}"] * k_ratio[i][1]
     names = list(parts)
     obs = np.asarray(observation.profile, dtype=float)
     ok = obs > 0
@@ -896,6 +934,9 @@ def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise
     boundaries = [{"boundary_z": float(item["boundary_z"]), "model": item.get("model", "lambert"), "item": dict(item),
                    "offset_db": float(gains_db[f"boundary:{i}"]), "share": share[f"boundary:{i}"],
                    "constrained": bool(constrained[f"boundary:{i}"])} for i, item in enumerate(items)]
+    for i, (nu, ratio) in k_ratio.items():
+        boundaries[i]["k_shape"] = nu
+        boundaries[i]["k_median_correction_db"] = float(-10.0 * np.log10(ratio))
     with np.errstate(divide="ignore"):
         obs_db = 10 * np.log10(np.maximum(obs, 1e-300))
         fitted_db = 10 * np.log10(np.maximum(fitted, 1e-300))
@@ -916,6 +957,7 @@ def calibrate_fls(observation: FlsObservation, scenario, *, anchor: str = "noise
         estimated_bottom_onset_m=onset_info["estimated_bottom_onset_m"],
         expected_bottom_onset_m=onset_info["expected_bottom_onset_m"],
         geometry_warning=onset_info["geometry_warning"],
+        bases=raw_bases,
     )
 
 
@@ -2040,7 +2082,9 @@ class HydrophoneCalibrationResult:
         for b in self.boundaries:
             what = f"boundary at z = {b['boundary_z']:g} m ({b['model']})"
             if b["constrained"]:
-                lines.append(f"{what}: move by {b['offset_db']:+.1f} dB (up to {100 * b['share']:.0f}% of the profile)")
+                lines.append(f"{what}: move by {b['offset_db']:+.1f} dB (up to {100 * b['share']:.0f}% of the profile)"
+                             + (f"; K shape {b['k_shape']:.2f}: median correction {b['k_median_correction_db']:+.2f} dB"
+                                if b.get("k_shape") is not None else ""))
             else:
                 lines.append(f"{what}: not constrained by this log (at most {100 * b['share']:.0f}% of the profile)")
         if self.noise_constrained and self.fitted_noise_level_db is not None:

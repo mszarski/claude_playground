@@ -440,6 +440,13 @@ kernel void synth_prepare_pairs_kernel(constant MetalSynthParams& params [[buffe
       traj_table, params.n_trajectory, params.ping_time,
       params.arrival_passes_out, params.arrival_passes_back, ro1, rb1);
 
+  // A non-finite arrival is skipped, never cast to an integer below: the host kernel's guard (synth_kernel.hpp pair(),
+  // sonar-6u7a), here for Metal.
+  if (!(isfinite(t0.hi) && isfinite(t0.lo) && isfinite(tm.hi) && isfinite(tm.lo) && isfinite(t1.hi) && isfinite(t1.lo))) {
+    active_flag[idx] = uchar(0);
+    return;
+  }
+
   const ds_float fs = ds_mul(params.sample_rate, ds_add(ds_float{1.0f, 0.0f}, e.clock_drift));
   const ds_float start = ds_add(params.start_time, e.clock_offset);
 

@@ -69,6 +69,28 @@ def k_exceedance(x, nu: float) -> np.ndarray:
     return np.clip(np.exp(log_p), 0.0, 1.0)
 
 
+def k_median_ratio(nu: float | None) -> float:
+    """The median of unit-mean K intensity of shape nu over the median of unit-mean exponential (Rayleigh) intensity,
+    ln 2: the factor by which a median-based level reads a K seabed low against a Rayleigh basis of the same mean
+    power (sonar-s9mc; ours, from the exact exceedance above: solve P(I > m) = 1/2). 1.0 for nu None (Rayleigh) or
+    nu >= 1e4 (the K law tends to the exponential as nu grows; at nu 9999 the ratio is 1 - 6.5e-5). Values: nu 1
+    0.5700 (-2.44 dB), nu 2.5 0.7834 (-1.06 dB; 2 M Monte-Carlo draws -1.065 dB), nu 6 -0.46 dB, nu 30 -0.09 dB."""
+    if nu is None or not np.isfinite(nu) or nu >= 1.0e4:
+        return 1.0
+    nu = float(nu)
+    if nu <= 0.0:
+        raise ValueError("k_shape must be positive")
+    if nu <= 100.0:
+        f = lambda m: float(k_exceedance(m, nu)) - 0.5                 # noqa: E731
+    else:                                                               # Bessel form underflows: P = E_tau[exp(-m / tau)]
+        from scipy.integrate import quad
+        from scipy.stats import gamma as gamma_dist
+        lo, hi = gamma_dist.ppf([1e-12, 1.0 - 1e-12], nu, scale=1.0 / nu)
+        f = lambda m: quad(lambda t: gamma_dist.pdf(t, nu, scale=1.0 / nu) * np.exp(-m / t), lo, hi,   # noqa: E731
+                           epsabs=1e-13, epsrel=1e-11, limit=200)[0] - 0.5
+    return float(brentq(f, 1.0e-12, 50.0, xtol=1e-14, rtol=1e-12)) / float(np.log(2.0))
+
+
 def ks_distance(samples, nu: float | None) -> float:
     """Kolmogorov-Smirnov distance of unit-mean samples from the K CDF (exponential for nu None)."""
     s = np.sort(np.asarray(samples, dtype=float))

@@ -796,8 +796,10 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
     """A copy of scenario `cfg` in which every block that needs a site value has it from the resolved environment
     `env` (`resolve`), in the explicit form the simulator has always read. Values typed in a block are kept; one that
     contradicts the environment raises `EnvironmentError` unless `environment_overrides` names it. The result's
-    `_environment_filled` lists what came from the environment."""
-    cfg = dict(cfg)
+    `_environment_filled` lists what came from the environment. Every reader of a scenario dict comes through here, so
+    an unknown key at any level is refused here by name (config_keys.py, sonar-6u7a)."""
+    from .config_keys import check_scenario
+    cfg = dict(check_scenario(cfg))
     site = _Site(cfg.get("environment_overrides"), str(cfg.get("name", "")))
     wind = env.get("wind_speed")
     depth = env.get("site_water_depth", env.get("water_depth"))

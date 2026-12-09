@@ -5765,8 +5765,9 @@ The tree's Wenz fit (Coates 1990 via three open copies; `sim/noise.py`) has four
 shipping 40 + 20 (s - 0.5) + 26 log f - 60 log(f + 0.03), wind 50 + 7.5 w^0.5 + 20 log f - 40 log(f + 0.4), thermal
 -15 + 20 log f (f in kHz). `ambient_spectrum_db(include=...)` sums any subset in power, plus `extra` spectra the caller
 gives (a measured rain or shipping spectrum, the field of nearby ships `ship_noise_at_receiver`: source spectrum minus
-20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. No rain law is in the tree: no
-open source with its coefficients was read, and none is invented.
+20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. A rain law came later (sonar-z25q): Ma, Nystuen and Lien
+(2005), read in the owner's copy, opt-in as `receiver.ambient_noise.rain_rate_mm_hr` (`sim/noise.py`;
+`docs/references/rain_noise_ma_nystuen_lien_2005.md`).
 
 ### 50.4 Bands
 

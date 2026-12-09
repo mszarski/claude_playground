@@ -559,3 +559,47 @@ TEST(Paths, TwoWayPathsCarryARangeRatePerRay) {
                                           nullptr, sim::RangeRates{}, q.data(), p.data(), amp.data(), vq.data(), nullptr),
                std::invalid_argument);
 }
+
+// D-387 A1 (sonar-6u7a): a non-finite scatterer gave NaN arrival times, whose sample window the kernels cast to an
+// integer (undefined behaviour; in practice a NaN in sample 0 of every channel). `synthesize` refuses non-finite input
+// by name before any backend runs, and each kernel copy skips a pair whose arrival times are not finite.
+TEST(Synth, NonFiniteInputIsRefusedBeforeTheKernels) {
+  const sim::SynthParams p = params(0, false);
+  const std::vector<sim::SynthElement> rx{element(Vec3d{}, Vec3d{})};
+  std::vector<float> out(static_cast<std::size_t>(p.n_samples), 0.0F);
+  for (const double bad : {std::nan(""), HUGE_VAL, -HUGE_VAL}) {
+    auto paths = two_paths();
+    paths[1].q.x = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx, paths, out.data()), std::invalid_argument);
+    paths = two_paths();
+    paths[0].amp_re = static_cast<float>(bad);
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx, paths, out.data()), std::invalid_argument);
+    auto rx_bad = rx;
+    rx_bad[0].velocity.y = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p, rx_bad, two_paths(), out.data()), std::invalid_argument);
+    sim::SynthParams p_bad = p;
+    p_bad.tx.position.z = bad;
+    EXPECT_THROW(sim::synthesize(Backend::Host, p_bad, rx, two_paths(), out.data()), std::invalid_argument);
+  }
+  EXPECT_NO_THROW(sim::synthesize(Backend::Host, p, rx, two_paths(), out.data()));
+}
+
+TEST(Synth, KernelsSkipAPairWhoseArrivalIsNotFinite) {
+  for (const int type : {0, 1, 4}) {
+    sim::SynthParams p = params(type, false);
+    if (type != 0) p.waveform.f_stop = 1.2 * kF0;
+    p.hfm_reseed_interval = 8;
+    const std::vector<sim::SynthElement> rx{element(Vec3d{}, Vec3d{})};
+    for (const double bad : {std::nan(""), HUGE_VAL, -HUGE_VAL}) {
+      std::vector<sim::SynthPath> paths = two_paths();
+      paths[0].q.y = bad;
+      paths[0].p.y = bad;
+      std::vector<float> out(static_cast<std::size_t>(p.n_samples), 0.0F);
+      const sim::SynthKernel<sim::HostAccumulate> k{p, rx.data(), paths.data(), out.data(), 1, 1, sim::HostAccumulate{}};
+      k.pair(0, 0);                                         // the host kernel
+      for (float v : out) ASSERT_EQ(v, 0.0F) << "type " << type << " input " << bad;
+      sim::PreparedSynthPair prep{};
+      EXPECT_FALSE(sim::prepare_synth_pair(p, rx[0], paths[0], prep));   // the CUDA kernels' stage A
+    }
+  }
+}

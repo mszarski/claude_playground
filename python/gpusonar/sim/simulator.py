@@ -269,6 +269,10 @@ def _target_sound_speed(provider, points: np.ndarray, c_default: float) -> np.nd
     prof = getattr(env, "profile", None) if env is not None else getattr(base, "profile", None)
     if prof is None or len(points) == 0:
         return None
+    if hasattr(prof, "c") and hasattr(prof, "speed"):
+        # The refracted tier's LayeredProfile (sim/refraction.py): its own c(z). Before sonar-rwcl `exact_ray_doppler`
+        # on that tier raised a TypeError here (np.asarray of the profile object).
+        return np.asarray(prof.c(np.asarray(points, dtype=float)[:, 2]), dtype=float)
     arr = np.asarray(prof, dtype=float)
     if arr.ndim == 2 and arr.shape[1] >= 2 and arr.shape[0] >= 2:
         return np.interp(points[:, 2], arr[:, 0], arr[:, 1])
@@ -287,6 +291,39 @@ def _resolve_target_pose_buffers(target_pose_buffers, n_points: int) -> dict[int
     return out
 
 
+def _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts, exact_ray_doppler: bool, c_tgt):
+    """Carry each kept pair's point hit time t_s and acceleration (target pose buffers, D-377) onto the pair and
+    Taylor-shift (q, p, vq, vp) from the retarded hit instant back to t_s = 0: q - vq t_s + a t_s^2 / 2, vq - a t_s.
+    `rows`: (point, outbound ray, return ray) of each kept pair (perpath.kept_pairs, or per_path_two_way's rows). With
+    `exact_ray_doppler` the acceleration is projected per leg as the velocity is (propagation.project_ray_target_velocity).
+    Returns (q, p, vq, vp, aq, ap)."""
+    from .propagation import project_ray_target_velocity
+    pt, jo, jb = (np.asarray(r, dtype=np.intp) for r in rows)
+    if len(pt) != len(q):
+        raise RuntimeError(f"simulate_ping: target pose buffers: {len(q)} kept path pairs, but {len(pt)} pair indices "
+                           "(the pairing kept other pairs than perpath.kept_pairs expects)")
+    if exact_ray_doppler:
+        a_out = project_ray_target_velocity(
+            point_accels, out_er.launch, out_er.arrival, float(out_er.sound_speed), target_sound_speed=c_tgt,
+            total_bounces=np.asarray(out_er.n_surface, dtype=np.int64) + np.asarray(out_er.n_bottom, dtype=np.int64))
+        a_back = project_ray_target_velocity(
+            point_accels, back_er.launch, back_er.arrival, float(back_er.sound_speed), target_sound_speed=c_tgt,
+            total_bounces=np.asarray(back_er.n_surface, dtype=np.int64) + np.asarray(back_er.n_bottom, dtype=np.int64))
+        aq, ap = a_out[pt, jo], a_back[pt, jb]
+    else:
+        aq = point_accels[pt]
+        ap = aq.copy()
+    ts = point_hit_ts[pt][:, None]
+    if vq is None:
+        vq = np.zeros_like(q)
+        vp = np.zeros_like(p)
+    q = q - vq * ts + 0.5 * aq * (ts ** 2)
+    p = p - vp * ts + 0.5 * ap * (ts ** 2)
+    vq = vq - aq * ts
+    vp = vp - ap * ts
+    return q, p, vq, vp, aq, ap
+
+
 def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   environment: dict | None = None, provider: EigenrayProvider | None = None,
                   sequence: int = 0, sub_sequence: int = 0, time_ns: int = 0,
@@ -303,7 +340,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   cross_ping=None, cross_rng: np.random.Generator | None = None,
                   hfm_reseed_interval: int | None = None, per_path_targets: bool = True,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
-                  per_path_refracted: bool = False,
+                  per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
                   target_pose_buffers=None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
@@ -321,11 +358,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     `exact_ray_doppler` (bool, default False; `synthesis.exact_ray_doppler`): map scatterer 3-D velocity through the
     exact Fermat ray-triad & mirror projector (`propagation.project_ray_target_velocity` / C++ `paths.cpp`).
 
-    `per_path_refracted` (bool, default False; `synthesis.per_path_refracted`, opt-in): on the `refracted` tier, take
-    the per-path target aspect and shadows of sim/perpath.py (`per_path_targets`, `per_path_shadows`) for every eigenray
-    pair: each leg's own Snell-refracted arrival for a rigid target, each leg's own curved polyline for an occluder
-    (`perpath.refracted_ray_paths`). False: the tier's own treatment, the earliest curved path for every pair (as before,
-    to the bit). It changes nothing on the other tiers.
+    `per_path_refracted` (bool, default True since sonar-rwcl, the owner 2026-12-08; `synthesis.per_path_refracted`): on
+    the `refracted` tier, take the per-path target aspect and shadows of sim/perpath.py (`per_path_targets`,
+    `per_path_shadows`) for every eigenray pair: each leg's own Snell-refracted arrival for a rigid target, each leg's
+    own curved polyline for an occluder (`perpath.refracted_ray_paths`). False: the tier's own treatment, the earliest
+    curved path for every pair (the default before sonar-rwcl, to the bit). It changes nothing on the other tiers.
+
+    The per-path treatment works with `exact_ray_doppler` and with `target_pose_buffers` (sonar-rwcl): each pair's legs
+    carry their own exact ray-triad velocity, and a buffered scatterer's hit time and acceleration are carried onto each
+    of its pairs. A rigid target's per-pair aspect is evaluated at the scene's own pose for the ping (a pose buffer moves
+    its scatterers, not its aspect model).
     """
     hfm_reseed_interval = _reseed.check(hfm_reseed_interval, "simulate_ping: hfm_reseed_interval")
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
@@ -411,21 +453,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                 point_accels[idx_pt] = np.asarray(p_hit.acceleration, dtype=float)
                 point_hit_ts[idx_pt] = ts_hit
         from . import perpath
-        # The refracted tier (curved is not None) takes the per-path treatment only when asked
-        # (synthesis.per_path_refracted, opt-in): each pair's legs then come from that tier's own eigenrays, the
-        # shadows along each ray's curved polyline (perpath.leg_visible -> refracted_ray_paths).
+        # The refracted tier (curved is not None) takes the per-path treatment by default since sonar-rwcl (the owner,
+        # 2026-12-08; `synthesis.per_path_refracted: false` gives the tier's own earliest-path treatment of before, to
+        # the bit): each pair's legs then come from that tier's own eigenrays, the shadows along each ray's curved
+        # polyline (perpath.leg_visible -> refracted_ray_paths).
         per_path_tier = curved is None or bool(per_path_refracted)
-        per_path_wanted = (per_path_tier and (per_path_targets or per_path_shadows)
-                           and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
-        per_path = per_path_wanted and not exact_ray_doppler and not tbufs
-        if per_path_wanted and (exact_ray_doppler or tbufs):
-            # Project audit 2026-12: these paths have no per-path treatment; before, the rigid targets' aspect and the
-            # shadows then fell back to the straight line without a word (a 2 m plate in the image_source tier: echo
-            # energy -19.3 dB, the record of per_path_targets: false and per_path_shadows: false to the bit).
-            import warnings
-            warnings.warn("synthesis.exact_ray_doppler / target pose ticks: the per-path target aspect and shadows "
-                          "(synthesis.per_path_targets, per_path_shadows) are not built with them and are OFF for this "
-                          "ping: rigid targets and shadows are taken along the straight line", RuntimeWarning, stacklevel=2)
+        # With `exact_ray_doppler` and target pose ticks too (sonar-rwcl): each pairing call takes the exact ray-triad
+        # velocity, and the pose buffers' hit times and accelerations are carried onto each kept pair
+        # (`_retarded_shift`). Before, both switched the per-path treatment off (project audit 2026-12, item A2).
+        per_path = (per_path_tier and (per_path_targets or per_path_shadows)
+                    and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
         straight_amplitudes = amplitudes
         if scene.occluders and per_path and per_path_shadows:
             pass                                       # every leg is tested in perpath.per_path_two_way
@@ -450,55 +487,35 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             )
         _timer.lap("scene_evaluate")
         aq = ap = None
+        normals_now = scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None
         if per_path:
-            q, p, amp, vq, vp = perpath.per_path_two_way(
+            c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
+            res = perpath.per_path_two_way(
                 provider, scene, scenario_time, tx_position, rx_reference, points, amplitudes, velocities, scene.lambert,
-                scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
-                frequency=sonar.center_frequency, sound_speed=c, aspect=per_path_targets, shadows=per_path_shadows,
-                engine=engine, straight=straight_amplitudes)
+                normals_now, frequency=sonar.center_frequency, sound_speed=c, aspect=per_path_targets,
+                shadows=per_path_shadows, engine=engine, straight=straight_amplitudes,
+                exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt, with_rows=bool(tbufs))
+            if tbufs:
+                q, p, amp, vq, vp, rows, out_er, back_er = res
+                q, p, vq, vp, aq, ap = _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts,
+                                                       exact_ray_doppler, c_tgt)
+            else:
+                q, p, amp, vq, vp = res
         elif tbufs:
-            from .propagation import pair_eigenrays, project_ray_target_velocity
+            from .propagation import pair_eigenrays
             out_er = provider.eigenrays(tx_position, points)
             back_er = provider.eigenrays(rx_reference, points)
             c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
             q, p, amp, vq, vp = pair_eigenrays(
-                out_er, back_er, tx_position, rx_reference, amplitudes, velocities, scene.lambert,
-                scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
+                out_er, back_er, tx_position, rx_reference, amplitudes, velocities, scene.lambert, normals_now,
                 engine=engine, exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt)
-            # Map per-point hit time & acceleration onto kept pairs and Taylor-shift (q, p, vq, vp) back to ts = 0.
-            s_cnt, ko = out_er.delay.shape
-            kb = back_er.delay.shape[1]
-            raw_amp = (np.asarray(amplitudes, dtype=complex)[:, None, None]
-                       * out_er.excess_amplitude()[:, :, None]
-                       * back_er.excess_amplitude()[:, None, :])
-            valid_mask = (out_er.valid[:, :, None] & back_er.valid[:, None, :]).reshape(-1) & (raw_amp.reshape(-1) != 0)
-            if exact_ray_doppler:
-                a_out_leg = project_ray_target_velocity(
-                    point_accels, out_er.launch, out_er.arrival, float(out_er.sound_speed),
-                    target_sound_speed=c_tgt,
-                    total_bounces=np.asarray(out_er.n_surface, dtype=np.int64) + np.asarray(out_er.n_bottom, dtype=np.int64))
-                a_back_leg = project_ray_target_velocity(
-                    point_accels, back_er.launch, back_er.arrival, float(back_er.sound_speed),
-                    target_sound_speed=c_tgt,
-                    total_bounces=np.asarray(back_er.n_surface, dtype=np.int64) + np.asarray(back_er.n_bottom, dtype=np.int64))
-                aq = np.repeat(a_out_leg[:, :, None, :], kb, axis=2).reshape(-1, 3)[valid_mask]
-                ap = np.repeat(a_back_leg[:, None, :, :], ko, axis=1).reshape(-1, 3)[valid_mask]
-            else:
-                aq = np.repeat(np.repeat(point_accels[:, None, None, :], ko, axis=1), kb, axis=2).reshape(-1, 3)[valid_mask]
-                ap = aq.copy()
-            ts_pairs = np.repeat(point_hit_ts, ko * kb)[valid_mask][:, None]
-            if vq is None:
-                vq = np.zeros_like(q)
-                vp = np.zeros_like(p)
-            q = q - vq * ts_pairs + 0.5 * aq * (ts_pairs ** 2)
-            p = p - vp * ts_pairs + 0.5 * ap * (ts_pairs ** 2)
-            vq = vq - aq * ts_pairs
-            vp = vp - ap * ts_pairs
+            rows = perpath.kept_pairs(out_er, back_er, amplitudes, scene.lambert, normals_now)
+            q, p, vq, vp, aq, ap = _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts,
+                                                   exact_ray_doppler, c_tgt)
         else:
             c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
             q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
-                                              velocities, scene.lambert,
-                                              scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
+                                              velocities, scene.lambert, normals_now,
                                               engine=engine, exact_ray_doppler=exact_ray_doppler,
                                               target_sound_speed=c_tgt)
         _timer.lap("paths")
@@ -571,7 +588,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             reverberation_items=list(reverberation or []), scenario_time=scenario_time,
             previous_pings=previous_pings, cross_cfg=cross_cfg,
             rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine,
-            hfm_reseed_interval=hfm_reseed_interval)
+            hfm_reseed_interval=hfm_reseed_interval, per_path_targets=per_path_targets,
+            per_path_shadows=per_path_shadows, per_path_refracted=per_path_refracted)
     _timer.lap("cross_ping")
     if sources:
         # One-way sound of radiating sources (sim/sources.py), with the true clocks and
@@ -837,10 +855,16 @@ def _synthesize_cross_ping_into(
     env: dict, provider, absorption_model: str, *, spreading: bool, acceleration,
     beam_floor_db: float | None, reverberation_items: list, scenario_time: float,
     previous_pings: list, cross_cfg: dict, rng: np.random.Generator, backend, engine: str | None,
-    hfm_reseed_interval: int | None = None,
+    hfm_reseed_interval: int | None = None, per_path_targets: bool = False, per_path_shadows: bool = False,
+    per_path_refracted: bool = False,
 ) -> int:
     """Add late-arriving echoes and boundary reverberation from preceding transmissions into `record`
-    (in pre-TVG, pre-ADC hydrophone units, coherent with `record`'s board clocks and baseband phase)."""
+    (in pre-TVG, pre-ADC hydrophone units, coherent with `record`'s board clocks and baseband phase).
+
+    `per_path_targets`, `per_path_shadows`, `per_path_refracted`: the ping's own synthesis keys (simulate_ping passes
+    them on since sonar-rwcl): a ghost's rigid targets and shadows are then taken per eigenray pair as the ping's own
+    echoes are (sim/perpath.py), from the earlier transmitter to the present array. Before, a ghost kept the straight
+    line (the refracted tier: the earliest curved path); all three false gives that."""
     c = record.environment.sound_speed
     applied = 0
     for prev in previous_pings[-int(cross_cfg["lookback_pings"]):]:
@@ -894,7 +918,13 @@ def _synthesize_cross_ping_into(
             points, amplitudes, velocities = scene.evaluate(
                 prev_t, tx_pos_j, rx_ref_i, frequency=prev_sonar.center_frequency, sound_speed=c,
                 apparent_sensor=None if curved is None else curved.apparent_sensor)
-            if scene.occluders and curved is not None:
+            from . import perpath
+            ghost_per_path = ((curved is None or bool(per_path_refracted)) and (per_path_targets or per_path_shadows)
+                              and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
+            straight_amplitudes = amplitudes
+            if scene.occluders and ghost_per_path and per_path_shadows:
+                pass                                   # every leg is tested in perpath.per_path_two_way
+            elif scene.occluders and curved is not None:
                 seen = (scene.visible_along(*curved.earliest_paths(tx_pos_j, points), tx_pos_j, points)
                         & scene.visible_along(*curved.earliest_paths(rx_ref_i, points), rx_ref_i, points))
                 amplitudes = np.where(seen, amplitudes, 0.0)
@@ -910,9 +940,16 @@ def _synthesize_cross_ping_into(
                     tx_paths=None if curved is None else curved.earliest_paths(tx_pos_j, points),
                     rx_paths=None if curved is None else curved.earliest_paths(rx_ref_i, points),
                 )
-            q, p, amp, vq, vp = two_way_paths(
-                provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,
-                scene.normals_at(prev_t) if len(scene.normals) == len(scene) else None, engine=engine)
+            ghost_normals = scene.normals_at(prev_t) if len(scene.normals) == len(scene) else None
+            if ghost_per_path:
+                q, p, amp, vq, vp = perpath.per_path_two_way(
+                    provider, scene, prev_t, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,
+                    ghost_normals, frequency=prev_sonar.center_frequency, sound_speed=c, aspect=per_path_targets,
+                    shadows=per_path_shadows, engine=engine, straight=straight_amplitudes)
+            else:
+                q, p, amp, vq, vp = two_way_paths(
+                    provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert, ghost_normals,
+                    engine=engine)
             if beam_floor_db is not None and len(amp):
                 from . import reverb
                 tx_gain = reverb.tx_power_pattern(
@@ -977,7 +1014,20 @@ def _synthesize_cross_ping_into(
 
 def _noise_spectrum(cfg):
     """Spectrum callable from a scenario's `receiver.ambient_noise` mapping:
-    {level_db: 45} for a flat spectrum, or {wind_speed: 5, shipping: 0.5} for the Wenz fit."""
+    {level_db: 45} for a flat spectrum, or {wind_speed: 5, shipping: 0.5} for the Wenz fit. Opt-in (sonar-z25q):
+    `rain_rate_mm_hr` (2-200; absent or 0: no rain, the spectrum below unchanged) adds Ma, Nystuen and Lien's (2005) rain
+    noise at the mapping's `wind_speed`, summed in power (sim/noise.py `with_rain`; 1-50 kHz only)."""
+    base = _base_noise_spectrum(cfg)
+    rain = (cfg or {}).get("rain_rate_mm_hr")
+    if rain and (cfg or {}).get("model") == "fitted":
+        raise ValueError("receiver.ambient_noise: rain_rate_mm_hr does not combine with model: fitted (a recording's noise)")
+    if base is None or not rain:
+        return base
+    from . import noise as noise_models
+    return noise_models.with_rain(base, float(rain), float(cfg.get("wind_speed", site.DEFAULT_WIND_SPEED_M_S)))
+
+
+def _base_noise_spectrum(cfg):
     if not cfg or cfg.get("model") == "fitted":
         return None
     from . import noise as noise_models
@@ -1248,7 +1298,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         per_path_targets=bool((cfg.get("synthesis") or {}).get("per_path_targets", True)),
         per_path_shadows=bool((cfg.get("synthesis") or {}).get("per_path_shadows", True)),
         exact_ray_doppler=bool((cfg.get("synthesis") or {}).get("exact_ray_doppler", False)),
-        per_path_refracted=bool((cfg.get("synthesis") or {}).get("per_path_refracted", False)))
+        per_path_refracted=bool((cfg.get("synthesis") or {}).get("per_path_refracted", True)))
     if plat.get("tx_position") is not None:
         ping_kwargs["tx_pose"] = make_pose(
             plat["tx_position"],

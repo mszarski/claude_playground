@@ -265,7 +265,7 @@ void synth_4channels_avx2(const SynthParams& params, const SynthElement* rx4, co
       double nl = std::floor((t1 - start_a[m]) * fs_a[m]);
       if (nf < 0.0) nf = 0.0;
       if (nl > static_cast<double>(n_samples - 1)) nl = static_cast<double>(n_samples - 1);
-      if (nl < nf) {
+      if (!(std::isfinite(t0) && std::isfinite(tm) && std::isfinite(t1)) || nl < nf) {   // as synth_kernel.hpp (sonar-6u7a)
         first_a[m] = 0;
         last_a[m] = -1;
         nb_a[m] = 0;
@@ -557,6 +557,34 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
   }
   if (params.arrival_passes_out < 1 || params.arrival_passes_back < 1) {
     throw std::invalid_argument("synthesize: arrival passes must be at least 1");
+  }
+  // A non-finite position, velocity, acceleration, clock or time gives a NaN arrival time, whose sample window the
+  // kernels would cast to an integer (undefined behaviour; a NaN scatterer wrote NaN into sample 0 of every channel,
+  // D-387 A1). Refused here, on the host, before any backend runs: O(paths + channels), nothing in the kernels' loops
+  // (sonar-6u7a). The kernels also skip a pair whose arrival times are not finite (a degenerate geometry).
+  {
+    const auto finite3 = [](const Vec3d& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    if (!std::isfinite(params.start_time) || !std::isfinite(params.ping_time) || !finite3(params.platform_acceleration) ||
+        !finite3(params.tx.position) || !finite3(params.tx.velocity) || !finite3(params.tx.lever_arm)) {
+      throw std::invalid_argument("synthesize: the transmitter's position, velocity or lever arm, the platform's "
+                                  "acceleration, start_time or ping_time is not finite");
+    }
+    for (std::size_t i = 0; i < rx.size(); ++i) {
+      const SynthElement& e = rx[i];
+      if (!finite3(e.position) || !finite3(e.velocity) || !finite3(e.lever_arm) || !std::isfinite(e.clock_offset) ||
+          !std::isfinite(e.clock_drift)) {
+        throw std::invalid_argument("synthesize: receiver " + std::to_string(i) +
+                                    " has a non-finite position, velocity, lever arm or clock");
+      }
+    }
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+      const SynthPath& q = paths[i];
+      if (!finite3(q.q) || !finite3(q.q_velocity) || !finite3(q.p) || !finite3(q.p_velocity) || !finite3(q.q_accel) ||
+          !finite3(q.p_accel) || !std::isfinite(q.amp_re) || !std::isfinite(q.amp_im)) {
+        throw std::invalid_argument("synthesize: path " + std::to_string(i) +
+                                    " has a non-finite position, velocity, acceleration or amplitude");
+      }
+    }
   }
   if (!hfm_reseed_interval_valid(params.hfm_reseed_interval)) {
     throw std::invalid_argument("synthesize: hfm_reseed_interval " + std::to_string(params.hfm_reseed_interval) +

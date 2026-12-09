@@ -435,7 +435,7 @@ def shapes_from_config(item: dict) -> list[Shape]:
     if kind == "disc":
         return [DiscGlint(item["centre"], item["normal"], float(item["radius"]), **sampled)]
     if kind == "mesh":
-        from .mesh_targets import MeshShape, mesh_from_config
+        from .mesh_targets import MeshShape, mesh_from_config, mesh_roughness
         return [MeshShape(
             mesh_from_config(item),
             self_shadow=bool(item.get("self_shadow", True)),
@@ -443,6 +443,7 @@ def shapes_from_config(item: dict) -> list[Shape]:
             sbr_max_edge_m=item.get("sbr_max_edge_m"),
             sbr_subdivisions=item.get("sbr_subdivisions"),
             cast_shadow=bool(item.get("cast_shadow", True)),
+            roughness_rms_m=mesh_roughness(item),
         )]
     raise ValueError(f"unknown target shape {kind!r}")
 
@@ -692,11 +693,12 @@ class MeshTarget(HighlightTarget):
                  heading_deg: float = 0.0, pitch_deg: float = 0.0, roll_deg: float = 0.0,
                  turn_rate_deg: float = 0.0, trajectory=None, self_shadow: bool = True,
                  sbr_bounces: int = 1, sbr_max_edge_m: float | None = None,
-                 sbr_subdivisions: int | None = None, cast_shadow: bool = True):
+                 sbr_subdivisions: int | None = None, cast_shadow: bool = True,
+                 roughness_rms_m: float = 0.0):
         from .mesh_targets import MeshShape
         shape = MeshShape(mesh, self_shadow=self_shadow, sbr_bounces=sbr_bounces,
                           sbr_max_edge_m=sbr_max_edge_m, sbr_subdivisions=sbr_subdivisions,
-                          cast_shadow=cast_shadow)
+                          cast_shadow=cast_shadow, roughness_rms_m=roughness_rms_m)
         super().__init__(origin=origin, velocity=velocity, heading_deg=heading_deg,
                          pitch_deg=pitch_deg, roll_deg=roll_deg, turn_rate_deg=turn_rate_deg,
                          trajectory=trajectory, shapes=[shape])
@@ -704,7 +706,7 @@ class MeshTarget(HighlightTarget):
 
     @classmethod
     def from_config(cls, item: dict, rng: np.random.Generator | None = None) -> "MeshTarget":
-        from .mesh_targets import mesh_from_config
+        from .mesh_targets import mesh_from_config, mesh_roughness
         _ = rng
         return cls(
             mesh_from_config(item),
@@ -719,6 +721,7 @@ class MeshTarget(HighlightTarget):
             sbr_max_edge_m=item.get("sbr_max_edge_m"),
             sbr_subdivisions=item.get("sbr_subdivisions"),
             cast_shadow=bool(item.get("cast_shadow", item.get("occlude", True))),
+            roughness_rms_m=mesh_roughness(item),
         )
 
 

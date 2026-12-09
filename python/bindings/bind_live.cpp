@@ -1041,6 +1041,9 @@ void bind_live(py::module_& m) {
       py::arg("record"), py::arg("n_fft") = 0, py::arg("hop") = 0, py::arg("n_average") = 8,
       "(n_fft, hop, samples per frame) of the passive chain for this record, with sizes given as 0 derived (derive.hpp).");
   m.attr("SBL_KERNEL_MAX_CHANNELS") = live::kSblMaxChannels;
+  m.def("live_check_record", &live::check_record, py::arg("record"),
+        "Refuse (ValueError, by name) a record whose sample rate, start time, centre frequency or pulse is not finite "
+        "(derive.hpp check_record): the input check of both live-chain engines.");
   m.def(
       "live_derive",
       [](const PingRecord& record, const py::dict& given_dict) {

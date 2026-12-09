@@ -21,5 +21,9 @@ scene:
   - {type: sphere, label: sphere, centre: [5.0, 0.0, 9.7], radius: 0.3, density: 3000.0, mu_db: -15.0}
   - {type: box, label: box, min: [6.0, 1.0, 9.6], max: [6.6, 1.8, 10.0], density: 2000.0, mu_db: -15.0}
   - {type: rocks, label: rocks, x_range: [4.0, 8.0], y_range: [-2.2, -0.8], depth: 10.0, count: 6, radius_range: [0.08, 0.2], density: 3000.0, mu_db: -15.0}
-receiver: {noise_rms: 0.0, adc: false}
+# Receiver noise (sonar-lhd7): in-band ambient noise of the calibrated FLS link budget: the Wenz four-term fit
+# (sim/noise.py, via secondary; its thermal term, which sets this level, confirmed: Mellen 1952 Eq. 3) at 300 kHz (34.6 dB re 1 uPa^2/Hz at the default 5 m/s wind and 0.5 shipping, ours)
+# over the record's 150 kHz baseband band, against the FLS design source level 210 dB re 1 uPa at 1 m
+# (configs/sonars/fls_120k.yaml, ours), in this uncalibrated chain's units; white and independent between hydrophones.
+receiver: {noise_rms: 4.7e-7, adc: false}
 seed: 3

@@ -1,0 +1,44 @@
+# A deep-water Flank echo through a profile made with the Chen-Millero / UNESCO equation (sonar-z25q). The profile is
+# envbuild.from_temperature_salinity(depth_m, temperature_c, salinity_psu, "chen_millero", lat_deg=30.0) for the
+# ILLUSTRATIVE cast below (ours, no measured site), written out here as numbers (the scenario file takes a profile as
+# depth-speed pairs; tests/python/test_new_physics_examples.py recomputes them from the cast and checks every value):
+#   depth_m        0     50    100   200   400   700   1000
+#   temperature_c  20.0  19.0  15.0  10.0  7.0   5.0   4.5
+#   salinity_psu   35.0  35.0  35.1  35.0  34.8  34.6  34.6
+# Chen-Millero here is Wong and Zhu's (1995) ITS-90 form (Table I; confirmed), P = sea pressure in bars (Saunders 1981).
+# What it shows: the same cast through Del Grosso, Mackenzie (the tree's default) and TEOS-10 gives speeds within
+# 0.02-0.31 m/s of these (deepest largest), so the echo time moves by microseconds and the eigenray tier's paths by
+# centimetres (examples/new_physics_comparisons.py). Limits: a depth-only profile; the own_rays eigenray tier
+# (paths: own, the default since D-361); illustrative water; short 0.25 s pulse; one ping.
+name: flank_deep_chen_millero
+sonar: flank_face_1row
+fidelity: eigenray
+sonar_overrides:
+  transmit:
+    waveform: {duration: 0.25}
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window: {range: [1700.0, 2300.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 1000.0
+  reference_depth_m: 30.0
+  profile:
+    depth_m: [0.0, 50.0, 100.0, 200.0, 400.0, 700.0, 1000.0]
+    speed_m_s: [1521.478, 1519.511, 1508.462, 1493.152, 1485.036, 1481.828, 1484.794]
+  absorption: ainslie_mccolm
+  illustrative: true
+  note: "cast illustrative (ours); speeds by envbuild.sound_speed formula chen_millero (Wong and Zhu 1995), sonar-z25q"
+propagation:
+  paths: own
+  max_range: 2500
+  max_arrivals: 24
+platform: {position: [0.0, 0.0, 30.0], rpy: [0.0, 0.0, 0.0], velocity: [0.0, 0.0, 0.0]}
+pings: {count: 1, interval: 5.0}
+scene:
+  - {type: points, label: target, positions: [[0.0, 2000.0, 300.0]], target_strength_db: 10.0}
+receiver:
+  adc: false
+  ambient_noise: {level_db: 45.0}
+seed: 1977

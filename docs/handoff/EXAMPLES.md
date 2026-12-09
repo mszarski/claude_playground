@@ -946,7 +946,34 @@ and the 35 `eigenray` pages say "Bellhop ray file" although the scenes run the o
 in the code (the refracted tier's own curved paths, the own tracer's rays labelled as such) and wait for the pages
 to be made again (`docs/SCENARIO_ATLAS.md`, "The 3-D pages").
 
-## 16. Our own tracer through a Bellhop tutorial's sequence (sonar-pygu)
+## 16. Rain noise, Chen-Millero and the Table 1.3 seabed rows (sonar-z25q)
+
+```bash
+PYTHONPATH=python python3 examples/new_physics_comparisons.py            # three tables, about 10 s on one core
+PYTHONPATH=python python3 examples/new_physics_comparisons.py --engine numpy
+```
+
+It runs the five example scenes `configs/scenarios/flank_rain_25mmh.yaml`, `flank_rain_100mmh.yaml`,
+`flank_deep_chen_millero.yaml`, `flank_bottom_chalk.yaml`, `flank_bottom_moraine.yaml` (all opt-in physics; their
+headers say what each shows and its limits) and prints, measured here on 2026-12-08 with the C++ engine:
+
+| Rain (mm/h), wind 5 m/s | 2 kHz | 5 kHz | 8 kHz | 15 kHz | 30 kHz | noise rise 4-6 kHz | target SNR | SNR drop |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 57.6 | 51.5 | 47.9 | 42.8 | 37.0 | 0 | 35.0 dB | 0 |
+| 25 | 65.6 | 64.0 | 63.3 | 62.1 | 55.9 | 12.41 dB | 22.5 dB | 12.55 dB |
+| 100 | 73.6 | 74.8 | 75.4 | 73.0 | 60.4 | 23.18 dB | 11.8 dB | 23.27 dB |
+
+(levels dB re 1 uPa^2/Hz). Over four beds at about 39 deg grazing the bottom-bottom echo follows twice the loss per
+bounce: moraine 1.1 dB, medium sand 5.4 dB, limestone 8.1 dB, chalk 9.0 dB per bounce (chalk and limestone lose
+through their slow shear wave; as fluids they would lose under 0.05 dB). The example cast's sound speed by
+Chen-Millero is 0.01-0.31 m/s above Del Grosso, Mackenzie and TEOS-10 (0-1000 m), so its vertical travel time to
+1000 m is 68-82 us shorter (Leroy et al. 2008, the fifth row of the table, 97 us longer); in `flank_deep_chen_millero` the echo comes 79-89 us earlier than with the Mackenzie or Del
+Grosso profile. The checks behind these numbers: `tests/python/test_new_physics_examples.py`,
+`test_rain_noise.py`, `test_jensen_seabed_rows.py`, `test_sound_speed_chen_millero.py`; the sources:
+`docs/references/rain_noise_ma_nystuen_lien_2005.md`, `sound_speed_chen_millero_wong_zhu.md`,
+`seabed_jensen_2011_table_1_3.md`.
+
+## 17. Our own tracer through a Bellhop tutorial's sequence (sonar-pygu)
 
 ```bash
 python3 examples/own_tracer_walkthrough.py --out $OUT/own_tracer           # figures; --quick for a coarse run
@@ -985,7 +1012,8 @@ comparison with Bellhop: `docs/tasks/OWN_TRACER_CAPABILITIES.md`.
 | 13 Own depth by reach | yes | no | no (the shelf); yes for the profile sites | no | no | not timed alone (a shared machine) |
 | 14 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 | 15 3-D view from a run | yes | no | no (own tracer); Bellhop3D for `eigenray3d` 3-D rays | no | no | 3.5 s |
-| 16 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
+| 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
+| 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are
