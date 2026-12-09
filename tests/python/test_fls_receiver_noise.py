@@ -40,7 +40,11 @@ LEFT_SILENT = {"point_grid_p4_2v"}          # targets lost with the pool's noise
 # Left without receiver self-noise (sonar-lhd7, stop rule): with it the 1-row sub-aperture of fls_330k_3d_avoidance
 # gave two more detections, at the target's range on its +-8.25 deg sidelobes (14.2 dB), where tests/python/test_fls3d.py
 # holds one; the scene keeps the white 1.0e-5 V it had.
-NO_SELF_NOISE = {"fls_330k_3d_avoidance"}
+# Also left without it (stop rule, tests/python/test_realistic_scenes.py, quick form): fls_330k_transit lost the boat under
+# way (not tracked); fls_170k_traffic lost the closing boat; fls_170k_transit tracked the boat at 2.3 m/s (true 4.0);
+# fls_120k_cluttered_seabed read the anchored boat at 1.32 m/s (limit 1.2).
+NO_SELF_NOISE = {"fls_330k_3d_avoidance", "fls_330k_transit", "fls_170k_traffic", "fls_170k_transit",
+                 "fls_120k_cluttered_seabed"}
 
 
 @pytest.fixture(scope="module")

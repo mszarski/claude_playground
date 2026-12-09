@@ -75,8 +75,12 @@ def test_seafloor_objects_and_harbour():
     assert lv["sphere"] > 35 and lv["box"] > 35 and lv["rocks"] > lv["seafloor"]
     m = quick("harbour_fls_750k")
     lv = m["object_over_median_db"]
-    assert min(lv[f"piling_{i}"] for i in range(1, 7)) > 50
-    assert lv["quay_wall"] > 50 and lv["mooring_block"] > 35
+    # Re-pinned (sonar-lhd7, owner 2026-12-08 "dont keep shadows dark"): with the receiver self-noise the image median of
+    # this sparse floor is the noise, about 10 dB higher, so every object reads about 10 dB less over it (measured:
+    # pilings 43.4 to 47.4, quay 45.7, block 28.8; before: > 50, > 50, > 35). The objects' echoes are unchanged and the
+    # deployment file still detects all six pilings, the block and the quay (test_fls_deploy.py).
+    assert min(lv[f"piling_{i}"] for i in range(1, 7)) > 40
+    assert lv["quay_wall"] > 40 and lv["mooring_block"] > 25
     assert lv["seafloor"] < lv["quay_wall"] - 10
     assert m["hidden_fraction"] > 0.1                        # shadows behind pilings, block and rocks
 
