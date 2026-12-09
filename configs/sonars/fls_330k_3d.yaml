@@ -55,6 +55,11 @@ receive:
   adc_bits: 16
   adc_full_scale: 1.0            # V (ours)
   sensitivity_db: -190.0         # dB re 1 V/uPa (ours)
+  # Receiver self-noise (sonar-lhd7): GENERAL FIGURE, UNCONFIRMED FOR THIS HARDWARE (ours). Mellen (1952) p. 480's factor
+  # F/eta over the thermal floor: a low-noise preamplifier (F 3 dB) and a broadband receive efficiency of 10 %; range
+  # F/eta 3 to 23 dB (F 1-6 dB, eta 0.03-0.5). No open data sheet gave a 100 kHz-1 MHz figure; Mellen's own worked
+  # example is eta = 1 % (20 dB). Used only where a scenario sets receiver.self_noise.
+  self_noise: {noise_figure_db: 3.0, efficiency: 0.1}
   gain_db: 20.0
   window: {range: [2.0, 150.0]}
 

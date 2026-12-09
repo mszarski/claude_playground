@@ -334,7 +334,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
                   per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
-                  target_pose_buffers=None) -> "core.PingRecord":
+                  target_pose_buffers=None, self_noise: dict | None = None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
@@ -700,6 +700,28 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             samples = samples + noise_models.k_noise(
                 samples.shape[1], record.samples.sample_rate, spectrum, rng or np.random.default_rng(),
                 noise_statistics, positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
+    if self_noise:
+        # `receiver.self_noise` (opt-in, sonar-lhd7): the receiver's own noise referred to the water, white at its level
+        # at the record's centre frequency (Mellen 1952 takes F and eta constant over a band with f >> df), independent
+        # between channels, added in power to whatever ambient noise the scene has. Units: the sonar's sensitivity, or
+        # for an uncalibrated chain `reference_source_level_db` (the echo of a 0 dB target at 1 m is that source level).
+        from . import noise as noise_models
+        rx_cfg = sonar.config["receive"]
+        if rx_cfg.get("sensitivity_db") is not None:
+            sens_self = float(rx_cfg["sensitivity_db"]) + float(rx_cfg.get("gain_db", 0.0))
+        elif self_noise.get("reference_source_level_db") is not None:
+            sens_self = 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(self_noise["reference_source_level_db"])
+        else:
+            raise ValueError("receiver.self_noise on an uncalibrated sonar (no receive.sensitivity_db) needs reference_source_level_db")
+        fc_self = record.samples.center_frequency if np.iscomplexobj(samples) else sonar.center_frequency
+        n0 = 10.0 ** ((float(noise_models.self_noise_level_db(self_noise, fc_self)) + sens_self) / 10.0)
+        g = rng or np.random.default_rng()
+        fs_self = record.samples.sample_rate
+        if np.iscomplexobj(samples):
+            sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
+            samples = samples + (sigma * (g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape))).astype(samples.dtype)
+        else:
+            samples = samples + (np.sqrt(n0 * fs_self / 2.0) * g.standard_normal(samples.shape)).astype(samples.dtype)
     if fitted_noise:
         # `receiver.ambient_noise: {model: fitted, file: ...}`: noise with the spectrum, the
         # coherence between hydrophones and the tail of a recording (sim/noise_fit.py), in the
@@ -1034,6 +1056,25 @@ def _base_noise_spectrum(cfg):
                                                     float(cfg.get("shipping", site.DEFAULT_SHIPPING)))
 
 
+def _self_noise(cfg, sonar):
+    """`receiver.self_noise`: absent or false: none (today's records); true: the sonar's `receive.self_noise` figures;
+    a mapping: those figures with the mapping's keys on top (or the mapping alone when the sonar has none)."""
+    if cfg is None or cfg is False:
+        return None
+    figures = dict(sonar.config["receive"].get("self_noise") or {})
+    if cfg is True:
+        if not figures:
+            raise ValueError(f"receiver.self_noise: true, but sonar {sonar.name!r} has no receive.self_noise")
+        return figures
+    if not isinstance(cfg, dict):
+        raise ValueError("receiver.self_noise: true, false or a mapping")
+    if "level_db" in cfg:                                     # one form or the other: the scenario's wins
+        figures = {k: v for k, v in figures.items() if k not in ("noise_figure_db", "efficiency", "temperature_k")}
+    elif "noise_figure_db" in cfg or "efficiency" in cfg:
+        figures.pop("level_db", None)
+    return {**figures, **cfg}
+
+
 def _add_true_ins(record, accel: np.ndarray, rate: float) -> None:
     """Attach error-free INS samples covering the receive window (true trajectory)."""
     s = record.samples
@@ -1278,6 +1319,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         noise_statistics=(rx_cfg.get("ambient_noise") or {}).get("statistics"),
         noise_options={k: v for k, v in (rx_cfg.get("ambient_noise") or {}).items() if k in ("coherence", "spectrum")},
         fitted_noise=(rx_cfg.get("ambient_noise") if (rx_cfg.get("ambient_noise") or {}).get("model") == "fitted" else None),
+        self_noise=_self_noise(rx_cfg.get("self_noise"), sonar),
         sources=sources, transmit=bool(pings.get("transmit", True)),
         reverberation=reverb_run_items,
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,

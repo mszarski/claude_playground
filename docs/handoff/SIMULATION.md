@@ -308,6 +308,12 @@ Receiver noise (`sonar-lhd7`, 2026-12-08): every FLS scene but `point_grid_p4_2v
 
 ### Synthetic aperture sonar and buried objects (19)
 
+Noise (sonar-2djs): every SAS scene has ambient noise (Wenz; the uncalibrated sonars through the 215 dB SAS design source
+level), and all but `buried_cylinder` and `buried_objects` also the receiver's self-noise (`receiver.self_noise: true`: the
+sonar's `receive.self_noise`, Mellen 1952 p. 480 with a general F 3 dB / eta 10 %, ours and unconfirmed, 12.8 dB over
+thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed at 50 m, which now sets the shadows
+(`docs/tasks/SAS_IMAGE_QUALITY.md` sections 7 and 8).
+
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
 | `wreck_sas` | `sas_auv` | free | unknown sway and heave, motion estimation, 80 pings; seabed 5000 per m² (about 2.4 million points) and receiver noise since sonar-2djs | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 4 | GPU since sonar-2djs (before: CPU 70 s on 2 threads, L4 2.6 s at 25 per m²); tests thin the seabed |
@@ -461,7 +467,7 @@ pings: {count: 80, interval: 0.2}                    # s between transmits
 scene:                          # a list of items; each draws scatterers from the scenario's one generator
   - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], depth: 40.0, density: 5000.0, lambert_mu_db: -27.0}   # 2 per resolution cell (sonar-2djs)
   - {type: box, label: wreck, min: [8.0, 41.0, 39.0], max: [11.0, 42.0, 40.0], density: 120.0, mu_db: -15.0}
-receiver: {noise_rms: 1.5e-7, adc: false}            # white receiver noise in the record's units (sonar-2djs); no quantisation
+receiver: {noise_rms: 1.5e-7, adc: false, self_noise: true}   # ambient (Wenz rule) and self-noise (the sonar's receive.self_noise), record units (sonar-2djs); no quantisation
 seed: 5                         # numpy default_rng(seed): scene, motion, noise, reverberation
 ```
 

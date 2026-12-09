@@ -45,10 +45,13 @@ scene:
      edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
      sbr_bounces: 3, cast_shadow: true}
 synthesis: {beam_floor_db: -40.0}
-# Receiver noise (sonar-2djs): ambient noise from the Wenz four-term fit (sim/noise.py, via secondary; thermal
+# Receiver noise (sonar-2djs): ambient noise from the full Wenz four-term fit, its thermal term Mellen (1952),
+# -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7) (sim/noise.py, via secondary; thermal
 # above 100 kHz), wind and shipping the environment's (it names none: the stated defaults 5 m/s and 0.5, ours),
 # through the sonar's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed).
+# Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
 receiver:
   adc: false
   ambient_noise: {model: wenz}
+  self_noise: true
 seed: 331
