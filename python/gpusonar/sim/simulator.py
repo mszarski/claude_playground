@@ -1371,10 +1371,11 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
                 )
             tbufs_map[int(k_idx)] = tb
         ping_kwargs["target_pose_buffers"] = tbufs_map
-    static_mode = (cfg.get("synthesis") or {}).get("static_scatterers", "points")
+    from .fast_seabed import static_default as _static_default
+    static_mode = _static_default(cfg, sonar)
     if static_mode not in ("points", "convolution"):
-        raise ValueError(f"synthesis.static_scatterers: {static_mode!r}; one of points (default), convolution")
-    if static_mode != "points":                      # opt-in (sonar-lnnh): absent, the calls are the ones made before
+        raise ValueError(f"synthesis.static_scatterers: {static_mode!r}; one of points, convolution")
+    if static_mode != "points":                      # absent outside SAS mode: the calls are the ones made before
         ping_kwargs["static_scatterers"] = static_mode
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed

@@ -579,6 +579,20 @@ full, receiver noise off, the gallery's imaging, 2 cm pixels:
 | difference energy | -79.5 dB | -101.4 dB | -81.9 dB |
 | simulation wall, point / convolution | 1387 / 79 s | 1199 / 382 s | 112 / 12 s |
 
+Every shipped SAS scene on the default, with the ramp of this package (`convgpu9` at 2ab0546; same tool, CUDA, first
+leg in full but the UHF wreck's first 16 pings; complex correlation 1.0000000 and bed mean -0.000 dB on every scene;
+every statistic and object level below equal on both beds to the printed digits):
+
+| scene | difference energy | bare-bed intensity std / mean | median / mean | objects over the bed mean |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_survey` (80 pings) | -92.4 dB | 1.916 | -5.68 dB | hull +12.02, deckhouse +5.49, mast -22.49, cable +29.02, rocks +19.74, cube +23.64 |
+| `sas_minsas_boulder_field` (64) | -90.5 dB | 1.926 | -5.36 dB | boulders +23.05 |
+| `sas_minsas_rocky_ripples` (64) | -87.4 dB | 2.848 | -11.78 dB | outcrop +17.79, stones +20.30, cable +22.38 |
+| `wreck_sas` (80) | -83.7 dB | 1.784 | -4.15 dB | wreck +21.09 |
+| `sas_uhf_mesh_shipwreck` (16 of 64) | -82.4 dB | 2.656 | -7.49 dB | hull +5.26, aft mine +23.05; the fore mine (x = 29 m) and the trihedral (x = 32.2 m) lie beyond the swath of the first 16 pings (x 2.6 to 11.3 m), zero power: printed -inf then, "not covered" now |
+| `minefield_sas` (80) | -81.8 dB | 1.999 | -5.46 dB | cylinders +12.47 / +13.23, sphere +11.84, rocks +10.42 |
+| `rail_objects` (151) | owed: the tool's 1 m clear distance left no bare pixels on the 0.4 m x 0.23 m floor (fixed: scaled to the bed) | | | |
+
 The "bare bed" here is pixels more than 1 m from every non-seafloor scatterer; on the mesh wreck it holds hull
 shadows, hence the large std / mean (the same on both beds). The grain printed in `convgpu5` is wrong on the mesh
 wreck (taken over non-bare pixels; fixed since). The remaining scenes and the second-order ramp: GPU job `convgpu9`
@@ -610,7 +624,7 @@ records; arbitrary or sampled pulses; element position errors and board clock er
 transmit; basin reverberation. What it does not model: the INS trajectory table, the rotation-rate lever-arm velocity,
 wake curtains and cross-ping echoes for the bed (the default falls back to the point bed for these).
 
-### 9.5 Opt-in: the static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`)
+### 9.5 The static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`; opt-in, then the SAS default)
 
 The owner, 2026-12-09: "build both as opt-in, bring results back to me". `synthesis.static_scatterers: convolution`
 (default `points`) sends the still, monostatic kept paths of the point list (mesh physical-optics points and diffuse
@@ -619,7 +633,9 @@ layer, Lambert boxes, spheres, cylinders, trihedral SBR points) through the seab
 CUDA). Moving or bistatic paths stay on the point kernel (one log line naming the items); a ping the synthesizer
 cannot take (any tier but `free_field`, basin reverberation, coded transmit, accelerating or pose-table targets,
 analytic records, sampled pulses, steered transmit lines, element position or board clock errors) keeps every
-scatterer on the point kernel (one log line). Nothing is a default.
+scatterer on the point kernel (one log line). Built opt-in; then (the owner, 2026-12-09) the SAS default: absent, the
+key is `convolution` in a SAS-mode scenario and `points` elsewhere, and `points` in a SAS scenario whose seafloor names
+`synthesis: points` (the point kernel's reference, one log line; `fast_seabed.static_default`).
 
 Record error against the point kernel per item class (`tests/python/test_static_scatterers_conv.py`, the
 `sas_minsas_speckle` sonar, platform moving, one CPU core): box -77.8 dB at broadside, -72.1 dB 6.2 m off broadside;

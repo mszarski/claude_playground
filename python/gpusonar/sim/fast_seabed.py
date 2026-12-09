@@ -237,6 +237,26 @@ def add_static_paths(record, q, amp, *, absorption, spreading: bool = True, engi
     return add
 
 
+def static_default(cfg: dict, sonar) -> str:
+    """`synthesis.static_scatterers` of a scenario (sonar-lnnh; the owner, 2026-12-09: the fast path for static
+    scatterers is the SAS default alongside the seabed): the key when given; absent, `convolution` in a SAS-mode
+    scenario (each ping then checks what it supports: `static_unsupported`, moving items stay on the point kernel) and
+    `points` in every other mode. A SAS scenario that names `synthesis: points` on a seafloor item asks for the point
+    kernel's reference: the absent key is `points` there too, with one log line."""
+    syn = cfg.get("synthesis") or {}
+    if "static_scatterers" in syn:
+        return syn["static_scatterers"]
+    if str(getattr(sonar, "mode", "")).lower() != "sas":
+        return "points"
+    named = [it.get("label", "seafloor") for it in cfg.get("scene") or []
+             if isinstance(it, dict) and it.get("type") == "seafloor" and it.get("synthesis") == "points"]
+    if named:
+        log_once(("static-named-points", tuple(named)), "seafloor %s names the point bed: the static scatterers stay on "
+                 "the point kernel too (set synthesis.static_scatterers to choose)", ", ".join(map(repr, named)))
+        return "points"
+    return "convolution"
+
+
 def resolve_defaults(items, cfg: dict, sonar, provider) -> list:
     """The scenario's scene items with the seabed synthesis filled in (the owner, 2026-12-09: "make the fast seabed
     the default for sas"; sonar-lnnh): a `type: seafloor` item with no `synthesis` key in a SAS-mode scenario (the

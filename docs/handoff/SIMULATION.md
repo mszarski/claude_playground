@@ -741,4 +741,4 @@ errors, cross-ping echoes, INS pose table or wake curtain), else the point bed w
 element records differ from the point bed's by -58 to -67 dB of a patch's energy off the transmit main lobe (-71 dB at
 broadside), the SAS image by -80 dB or less; set `synthesis: points` for raw off-broadside records. On an A10G the
 survey's ping takes 1.26 s against 14.3 s with the point bed (job logs `convgpu2`, `convgpu8`; section 9.4 of
-`docs/tasks/SAS_IMAGE_QUALITY.md` has every scene). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.
+`docs/tasks/SAS_IMAGE_QUALITY.md` has every scene). Since the same day the SAS static scatterers (mesh points, boxes, spheres, trihedral SBR points) go through the same synthesizer by default (`synthesis.static_scatterers`, `points` to keep the point kernel; section 9.5 there). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.
