@@ -460,6 +460,30 @@ within the 1.2 x D/2 tolerance. `level_db: -25` (1.31 x D/2; the class's publish
 puts the box's copy at +0.9 dB over the bed and is the next step if the owner prefers it; `none` is the image before.
 The point copy's "at" offset (10.4 to 10.5 m) is the predicted 10.58 m within the grid; the cloud's 10.72 m.
 
+**Before -> after on the shipped scenes, reduced** (`tools/gallery.py --quick --backend host`: thinned seabeds of 4 to
+9 per m^2, 40 to 80 pings; the full scenes are GPU work). Worst first. The thin quick seabeds are points, not speckle,
+so the image median is a sidelobe floor and every `object_over_median_db` rises with the lower sidelobe floor; read
+the differences, not the levels.
+
+| scene | quantity | before | after |
+| --- | --- | --- | --- |
+| `sas_minsas_speckle` | seabed over median (the only quick scene whose bed is speckle) | 30.8 dB | 29.8 dB (-1.0) |
+| `sas_minsas_speckle` | calibration cube over median | 46.1 dB | 45.4 dB (-0.7) |
+| `sas_minsas_speckle` | speckle contrast (1.0 developed) | 4.11 | 3.83 |
+| `sas_minsas_speckle` | the cube's copy over bare seabed | -0.5 dB | -4.2 dB |
+| `sas_minsas_speckle` | the cable's copy over bare seabed | +0.1 dB | +0.0 dB |
+| `sas_minsas_survey` leg 2 | wreck mast over median | 3.2 dB | 2.9 dB (-0.3) |
+| `sas_minsas_survey` legs 1, 2 | wreck hull, deckhouse, cable, rocks, cube over median | 28.8 to 49.5 dB | +1.3 to +2.4 dB each |
+| `sas_minsas_survey` legs 1, 2 | shadow beyond the wreck (far strip over near strip) | -32.2, -42.4 dB | -38.5, -46.1 dB |
+| `sas_minsas_survey` leg 2 | deckhouse copy over the deckhouse (`ghost`: copy and object over bare seabed) | -8.2 dB | -7.7 dB (the quick bed is too thin for this measure: its "bare seabed" is a few points) |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | every object over median | 34.6 to 44.9 dB | +1.3 to +2.1 dB each |
+| `wreck_sas`, `minefield_sas` (and the other six `sas_auv` scenes) | everything | | unchanged, bit for bit (the guard; with the weight forced, `minefield_sas`'s sphere was lost: item 0) |
+| `rail_objects` (and the other rail and the sub-bottom scenes) | everything | | unchanged, bit for bit (no grating lobe in view) |
+| `sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck` | | | not run (mesh scenes on a CPU); `sas_uhf_600k` is weighted (predicted width 0.88 -> 1.08 cm, 1.08 x D/2) |
+
+No object was lost on the MINSAS scenes; the mast, the faintest object, lost 0.3 dB on one leg and gained 1.5 on the
+other. CPU time per quick scene is unchanged within run-to-run noise (79 to 86 s for the survey).
+
 **Keys** (new): `ambiguity_suppression` of `recon.sas_image` and `recon.sas_multipath_gate` and of the chain's
 `{stage: sas_image}`: `weight` (default), `none` (or `null` / `false`), or
 `{method: weight | none, level_db: -20.0, max_widening: 1.2}` (`max_widening: null`: no resolution guard). A call's
@@ -472,3 +496,9 @@ ratio of images); `none` is the image before bit for bit; the cloud's copy energ
 -34.5 dB; the along-track width stays within 1.2 x D/2; the width model matches the measured widths; a `sas_auv`
 strip is left as it was, bit for bit, and says why; CUDA and Metal match the host (device-gated). The physics tests
 of section 8 (`test_sas_scene_realism.py` copy test, `test_minsas_resolution.py` pitch test) now name `none`.
+Pins moved by the default (`tests/python/test_minsas_resolution.py`): the point's along-track width 2.1 +- 0.2 cm ->
+2.35 +- 0.15 cm (2.34 measured; 2.1 cm still pinned with `none`), the same in the uneven-phase-centre test, and the
+display-weighting test's 2.0 +- 0.2 cm -> 2.35 +- 0.15 cm (2.38 measured); the largest along-track sidelobe beyond
+0.2 m < -30 dB -> < -28.5 dB (-29.1 measured; < -30 still pinned with `none`), and the display test's near
+sidelobe < -32.5 dB -> < -29.0 dB (-29.9 measured). `tests/python/test_multigpu.py` spells out the weight in the
+tiled call that is held equal to `sas_image`.
