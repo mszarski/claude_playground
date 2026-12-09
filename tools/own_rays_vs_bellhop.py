@@ -99,6 +99,9 @@ def build(name, paths="bellhop", engine=None):
             prop.pop(k)
         cfg["_own_only_dropped"] = dropped
     provider = make_provider(cfg.get("fidelity"), env["sound_speed"], prop, engine=engine)
+    if paths == "bellhop" and name in BELLHOP_STEP_BY_SCENE:
+        # the Bellhop program's own step convergence (sonar-nye6; BELLHOP_STEP_BY_SCENE): the bearing sections copy it
+        provider.env.bellhop_step = BELLHOP_STEP_BY_SCENE[name]
     item = next((i for i in cfg.get("scene") or [] if i.get("positions")), None)
     pt = None if item is None else np.asarray(item["positions"], dtype=float)[len(item["positions"]) // 2]
     return provider, np.asarray(cfg["platform"]["position"], dtype=float), pt, cfg
@@ -133,13 +136,24 @@ LADDER_BY_SCENE = {
     "flank_env_summer_mud_60m_pchip": (1, 4, 10, 20, 40),
 }
 
-# The Bellhop program's STEP (m) where its automatic step is not converged (sonar-nye6): on the summer-mud spline the
-# automatic step moved Bellhop's own incoherent TL by 1.14 dB (90th percentile node by node) against STEP 0.5 m at the
-# shipped beam count; ours (the cubic traced as it is) agreed with Bellhop at 0.5 m to 0.51 dB, with the automatic step
-# to 2.30 dB. A row run with a step records it (`bellhop.step_m`).
+# The Bellhop program's STEP (m) where its automatic step is not converged (sonar-nye6), applied by `build` to every
+# Bellhop provider of the scene (its bearing sections copy it), so the gate test uses it too. Measured (this machine,
+# 2026-12-09; ours): on the summer-mud spline the automatic step moved Bellhop's own incoherent TL by 1.14 dB (p90 node by
+# node) against STEP 0.5 m; ours agreed with Bellhop at 0.5 m to 0.51 dB, with the automatic step to 2.30 dB. In the
+# refracting scenes below the automatic step put Bellhop's arrival DELAYS tens of microseconds off (the gate's delay
+# tolerance is a tenth of a period, 20 us at 5 kHz) while its levels agreed; against the exact closed form of the water
+# (sim/refraction.py `solve`, tests/python/test_own_rays_vs_bellhop.py `_closed_form_cluster_share`, 40 nodes):
+#   flank_12km_summer_profile   Bellhop automatic 27.1 %, STEP 2 m 98.8 % (ours 98.6 %); own vs Bellhop clusters 0.215 -> 0.989
+#   flank_env_deep_silt_1000m   Bellhop automatic 75.4 %, STEP 5 m 100.0 % (ours 100.0 %); own vs Bellhop 0.751 -> 0.998
+#   flank_12km_ocean_front(_wind) the 0 and 90 deg sections across the front: own vs Bellhop 0.744 -> 0.997 at STEP 2 m
+# A row run with a step records it (`bellhop.step_m`).
 BELLHOP_STEP_BY_SCENE = {
     "flank_env_summer_mud_60m_spline": 0.5,
     "flank_env_summer_mud_60m_pchip": 0.5,
+    "flank_12km_summer_profile": 2.0,
+    "flank_12km_ocean_front": 2.0,
+    "flank_12km_ocean_front_wind": 2.0,
+    "flank_env_deep_silt_1000m": 5.0,
 }
 
 
@@ -257,8 +271,6 @@ def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat"
     own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
     ladder = ladder or LADDER_BY_SCENE.get(name, LADDER)
     pb, src, pt, cfg = build(name)
-    if name in BELLHOP_STEP_BY_SCENE:
-        pb.env.bellhop_step = BELLHOP_STEP_BY_SCENE[name]
     rec = {"scenario": name, "frequency_hz": pb.frequency, "max_range_m": float(pb.ranges[-1]),
            "grid": [int(len(pb.depths)), int(len(pb.ranges))], "source_depth_m": float(src[2]),
            "target": None if pt is None else pt.tolist(), "engine": engine}
