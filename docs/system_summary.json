@@ -3830,7 +3830,7 @@
    "mesh": false,
    "motion": "moving 2.5 m/s",
    "name": "fls_330k_3d_avoidance",
-   "noise": "white, receiver self-noise",
+   "noise": "white",
    "notes": [],
    "paths_by": "ours",
    "pings": 4,
