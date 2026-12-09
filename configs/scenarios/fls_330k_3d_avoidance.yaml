@@ -32,7 +32,6 @@ scene:
   - {type: points, label: seabed_boulder, positions: [[43.71, 0.0, 23.5]],
      velocity: [0.0, 0.0, 0.0], target_strength_db: 2.0}
 receiver:
-  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
   noise_rms: 1.0e-5
   adc: false
 seed: 3303

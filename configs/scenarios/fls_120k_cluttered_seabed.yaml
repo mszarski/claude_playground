@@ -34,7 +34,6 @@ reverberation:
   - {model: chapman_harris}      # fitted at 0.4-6.4 kHz: at 120 kHz an extrapolation with no source behind it
 synthesis: {beam_floor_db: -45.0}
 receiver:
-  self_noise: true      # sonar-lhd7: the sonar's receive.self_noise (flat 36 dB; ours, unconfirmed)
   adc: false
   ambient_noise: {model: wenz}        # wind and shipping: the environment's
 seed: 61
