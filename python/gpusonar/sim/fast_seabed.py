@@ -218,7 +218,8 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     else:
         f_ends = (0.5 * (float(w.f_start) + float(w.f_stop)),) * 2
     P = np.fft.fft(pulse, n_fft)
-    P1 = np.fft.fft(pulse * u_rel, n_fft) if swept else None
+    P1 = np.fft.fft(pulse * u_rel, n_fft)
+    f_mid = 0.5 * (f_ends[0] + f_ends[1])
     ratios = [f / fc if fc > 0 else 1.0 for f in f_ends]
     f_lo, f_hi, table = absorption
     tab = np.asarray(table, dtype=float)
@@ -246,26 +247,26 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     d_o = pts - tx_mid
     r_o = np.linalg.norm(d_o, axis=1)
     ts = 0.5 * T + r_o / c                                               # the pulse's middle reaches the scatterer
+    tx_vel_c = tx_vel / c
+    kappa_tx = -(d_o / r_o[:, None]) @ tx_vel_c                         # the projector's share of the time compression
     a_tx = [amp * _directivity(tx_axes, g.tx.beamwidth_az, g.tx.beamwidth_el, d_o / r_o[:, None], r) for r in ratios]
 
     t_lo, t_hi = start - T, start + n / fs                                # pulse start inside [t_lo, t_hi] overlaps the window
     e_pos = np.array([np.asarray(rx_pose.position, dtype=float) + R_rx @ np.asarray(e.lever_arm, dtype=float) for e in g.rx])
     e_axes = np.array([np.concatenate(_world_axes(rx_pose, e)) for e in g.rx])
     e_bw = np.array([[float(e.beamwidth_az), float(e.beamwidth_el)] for e in g.rx])
-    geo = dict(pts=pts, a_tx0=a_tx[0], a_tx1=a_tx[1], ts=ts, r_o=r_o, e_pos=e_pos, e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel,
+    geo = dict(pts=pts, a_tx0=a_tx[0], a_tx1=a_tx[1], ts=ts, r_o=r_o, kappa_tx=kappa_tx, e_pos=e_pos, e_axes=e_axes, e_bw=e_bw, rx_vel=rx_vel,
                c=c, ratios=ratios, alphas=alphas, spreading=bool(spreading), fc=fc, start=start, fu=fu, T=T, off=off,
-               n_fft=n_fft, t_lo=t_lo, t_hi=t_hi, swept=bool(swept))
+               n_fft=n_fft, t_lo=t_lo, t_hi=t_hi, f_mid=f_mid)
     if _engine.resolve(engine) == "cpp" and hasattr(core, "sim_seabed_trains"):
         h_mid, h_diff, counts = core.sim_seabed_trains(
-            pts, a_tx[0], a_tx[1], ts, r_o, e_pos, e_axes, e_bw, rx_vel, c, ratios[0], ratios[1], alphas[0], alphas[1],
-            bool(spreading), fc, start, fu, T, int(off), int(n_fft), ARRIVAL_PASSES, t_lo, t_hi, bool(swept))
+            pts, a_tx[0], a_tx[1], ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios[0], ratios[1], alphas[0], alphas[1],
+            bool(spreading), fc, start, fu, T, int(off), int(n_fft), ARRIVAL_PASSES, t_lo, t_hi, f_mid)
         _engine.ran("synthesis", "cpp_host")
     else:
         h_mid, h_diff, counts = trains_numpy(**geo)
         _engine.ran("synthesis", "numpy")
-    spec = np.fft.fft(h_mid, axis=1) * P[None, :]
-    if swept:
-        spec += np.fft.fft(h_diff, axis=1) * P1[None, :]
+    spec = np.fft.fft(h_mid, axis=1) * P[None, :] + np.fft.fft(h_diff, axis=1) * P1[None, :]
     out = np.fft.ifft(spec, axis=1)[:, off:off + n_fine:U][:, :n]
     n_pairs = int(np.sum(counts))
     if s.kind == core.SampleKind.ComplexBaseband:
@@ -276,13 +277,13 @@ def _synthesize(record, pts, amp, absorption, spreading, engine=None):
     return n_pairs, add
 
 
-def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, e_pos, e_axes, e_bw, rx_vel, c, ratios, alphas, spreading, fc, start, fu,
-                 T, off, n_fft, t_lo, t_hi, swept):
-    """The impulse trains [M, n_fft] (mid-band; band difference, or None unswept) and the pairs inside the window per
+def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, kappa_tx, e_pos, e_axes, e_bw, rx_vel, c, ratios, alphas, spreading, fc, start, fu,
+                 T, off, n_fft, t_lo, t_hi, f_mid):
+    """The impulse trains [M, n_fft] (mid-band; band difference plus the time compression) and the pairs inside the window per
     element: the NumPy reference of the C++ `sim_seabed_trains` (python/bindings/bind_seabed.cpp)."""
     M = len(e_pos)
     h_mid = np.zeros((M, n_fft), dtype=complex)
-    h_diff = np.zeros((M, n_fft), dtype=complex) if swept else None
+    h_diff = np.zeros((M, n_fft), dtype=complex)
     counts = np.zeros(M, dtype=np.int64)
     for m in range(M):
         axes = (e_axes[m, 0:3], e_axes[m, 3:6], e_axes[m, 6:9])
@@ -314,7 +315,10 @@ def trains_numpy(*, pts, a_tx0, a_tx1, ts, r_o, e_pos, e_axes, e_bw, rx_vel, c, 
             val = (wgt[:, None] * lag)[good]
             return (np.bincount(ig, weights=val.real, minlength=n_fft)[:n_fft]
                     + 1j * np.bincount(ig, weights=val.imag, minlength=n_fft)[:n_fft])
-        h_mid[m] = train(0.5 * (ends[0] + ends[1]))
-        if swept:
-            h_diff[m] = train(ends[1] - ends[0])
+        w_mid = 0.5 * (ends[0] + ends[1])
+        # Time compression within the pulse, first order: kappa = -(v_tx . u_out + v_rx . u_back) / c, the phase ramp
+        # exp(-2 pi i f_mid kappa (u - T/2)) ~ 1 - 2 pi i f_mid kappa T (u / T - 1/2): the second train's pulse.
+        kappa = kappa_tx[ok] - (d_b / r_bo[:, None]) @ rx_vel / c
+        h_mid[m] = train(w_mid)
+        h_diff[m] = train(ends[1] - ends[0] + w_mid * (-2j * np.pi * f_mid * kappa * T))
     return h_mid, h_diff, counts

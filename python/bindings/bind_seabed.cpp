@@ -32,33 +32,34 @@ inline double sinc_np(double x) {  // numpy.sinc: sin(pi x) / (pi x)
 void bind_seabed(py::module_& m) {
   m.def(
       "sim_seabed_trains",
-      [](const ArrD& points, const ArrC& a_tx0, const ArrC& a_tx1, const ArrD& ts, const ArrD& r_out,
+      [](const ArrD& points, const ArrC& a_tx0, const ArrC& a_tx1, const ArrD& ts, const ArrD& r_out, const ArrD& kappa_tx,
          const ArrD& elements, const ArrD& axes, const ArrD& beamwidths, const ArrD& rx_velocity, double sound_speed,
          double ratio0, double ratio1, double alpha0, double alpha1, bool spreading, double fc, double start,
          double fu, double duration, std::int64_t offset, std::int64_t n_fft, int passes, double t_lo, double t_hi,
-         bool swept) {
+         double f_mid) {
         const auto P = points.shape(0);
         const auto M = elements.shape(0);
         if (points.ndim() != 2 || points.shape(1) != 3 || elements.ndim() != 2 || elements.shape(1) != 3 ||
             axes.ndim() != 2 || axes.shape(0) != M || axes.shape(1) != 9 || beamwidths.shape(0) != M ||
-            a_tx0.shape(0) != P || a_tx1.shape(0) != P || ts.shape(0) != P || r_out.shape(0) != P ||
+            a_tx0.shape(0) != P || a_tx1.shape(0) != P || ts.shape(0) != P || r_out.shape(0) != P || kappa_tx.shape(0) != P ||
             rx_velocity.size() != 3 || n_fft <= 0) {
           throw std::invalid_argument("sim_seabed_trains: inconsistent shapes");
         }
         py::array_t<std::complex<double>> h_mid({static_cast<py::ssize_t>(M), static_cast<py::ssize_t>(n_fft)});
-        py::array_t<std::complex<double>> h_diff({static_cast<py::ssize_t>(swept ? M : 0), static_cast<py::ssize_t>(n_fft)});
+        py::array_t<std::complex<double>> h_diff({static_cast<py::ssize_t>(M), static_cast<py::ssize_t>(n_fft)});
         py::array_t<std::int64_t> counts(static_cast<py::ssize_t>(M));
         const double* pt = points.data();
         const auto* t0 = a_tx0.data();
         const auto* t1 = a_tx1.data();
         const double* tsp = ts.data();
         const double* ro = r_out.data();
+        const double* ktx = kappa_tx.data();
         const double* ep = elements.data();
         const double* ax = axes.data();
         const double* bw = beamwidths.data();
         const double v[3] = {rx_velocity.data()[0], rx_velocity.data()[1], rx_velocity.data()[2]};
         auto* hm = h_mid.mutable_data();
-        auto* hd = swept ? h_diff.mutable_data() : nullptr;
+        auto* hd = h_diff.mutable_data();
         auto* cnt = counts.mutable_data();
         const double ln10_20 = std::log(10.0) / 20.0;
         const double two_pi = 6.283185307179586476925;
@@ -66,10 +67,10 @@ void bind_seabed(py::module_& m) {
           py::gil_scoped_release release;
           sonar::parallel_for_host(M, [&](std::int64_t mi) {
             std::complex<double>* rm = hm + mi * n_fft;
-            std::complex<double>* rd = swept ? hd + mi * n_fft : nullptr;
+            std::complex<double>* rd = hd + mi * n_fft;
             for (std::int64_t j = 0; j < n_fft; ++j) {
               rm[j] = 0.0;
-              if (rd) rd[j] = 0.0;
+              rd[j] = 0.0;
             }
             const double* e = ep + 3 * mi;
             const double* b = ax + 9 * mi;          // boresight, az, el
@@ -120,7 +121,10 @@ void bind_seabed(py::module_& m) {
               const std::complex<double> e0 = t0[i] * (d0 * std::exp(-alpha0 * path * ln10_20) * spread) * phase;
               const std::complex<double> e1 = t1[i] * (d1 * std::exp(-alpha1 * path * ln10_20) * spread) * phase;
               const std::complex<double> w_mid = 0.5 * (e0 + e1);
-              const std::complex<double> w_diff = e1 - e0;
+              // Time compression within the pulse, to first order: kappa = -(v_tx . u_out + v_rx . u_back) / c, a
+              // phase ramp -2 pi f_mid kappa (u - T/2) carried by the second train.
+              const double kappa = ktx[i] - (v[0] * ux + v[1] * uy + v[2] * uz) / sound_speed;
+              const std::complex<double> w_diff = e1 - e0 + w_mid * std::complex<double>(0.0, -two_pi * f_mid * kappa * duration);
               const double xf = (tau - start) * fu;
               const double jf = std::floor(xf);
               const double f = xf - jf;
@@ -131,7 +135,7 @@ void bind_seabed(py::module_& m) {
                 const std::int64_t j = j0 - 1 + k;
                 if (j < 0 || j >= n_fft) continue;
                 rm[j] += w_mid * L[k];
-                if (rd) rd[j] += w_diff * L[k];
+                rd[j] += w_diff * L[k];
               }
             }
             cnt[mi] = n_ok;
@@ -139,11 +143,11 @@ void bind_seabed(py::module_& m) {
         }
         return py::make_tuple(h_mid, h_diff, counts);
       },
-      py::arg("points"), py::arg("a_tx0"), py::arg("a_tx1"), py::arg("ts"), py::arg("r_out"), py::arg("elements"),
+      py::arg("points"), py::arg("a_tx0"), py::arg("a_tx1"), py::arg("ts"), py::arg("r_out"), py::arg("kappa_tx"), py::arg("elements"),
       py::arg("axes"), py::arg("beamwidths"), py::arg("rx_velocity"), py::arg("sound_speed"), py::arg("ratio0"),
       py::arg("ratio1"), py::arg("alpha0"), py::arg("alpha1"), py::arg("spreading"), py::arg("fc"), py::arg("start"),
       py::arg("fu"), py::arg("duration"), py::arg("offset"), py::arg("n_fft"), py::arg("passes"), py::arg("t_lo"),
-      py::arg("t_hi"), py::arg("swept"),
-      "Impulse trains [M, n_fft] (mid-band and band-difference) of the convolution seabed (sim/fast_seabed.py), "
+      py::arg("t_hi"), py::arg("f_mid"),
+      "Impulse trains [M, n_fft] (mid-band; band-difference plus the first-order time compression) of the convolution seabed (sim/fast_seabed.py), "
       "and the pairs inside the window per element.");
 }
