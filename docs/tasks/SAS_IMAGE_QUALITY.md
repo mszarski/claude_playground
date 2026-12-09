@@ -359,3 +359,116 @@ Changed: `tests/python/test_sas_image_quality.py` (its no-noise deck test now dr
 says), `tests/python/test_surface_frame.py` (`wreck_sas` thinned to 0.005 of its density, 25 per square metre: cost
 only; the bound is unchanged).
 
+
+## 9. Along-track ambiguity suppression (`sonar-v6rn`): the grating-lobe copies, weighted out in the processing
+
+The owner chose suppression in the processing on 2026-12-08 ("use ambiguity suppression"), not a change of the array
+pitch or transmit beam. Every number here is `ours`, measured on the reduced survey strip of section 8 (leg 1
+geometry, 56 pings, 50.5 to 54.5 m of range, host backend, one core) unless marked.
+
+**What is not suppressed, or got worse, first.**
+
+0. **The `sas_auv` scenes are not suppressed at all** (`wreck_sas`, `minefield_sas`, `stripmap_points`,
+   `point_grid_sas_auv`, `sas_auv_multipath`, `sas_auv_mesh_multipath`, `sas_auv_thermocline`,
+   `sas_auv_thermocline_iso`). That array's element, pitch and projector are all 4 cm, so its grating lobe
+   (lambda / pitch = 0.19 in direction cosine) sits where the transmit beam is still up: at the processed band's edge
+   the ambiguity equals the signal, and its copies are far stronger than MINSAS's (about -16 dB in energy one side,
+   predicted by the pattern model, `ours`; not measured on a scene here). Weighting them out costs resolution beyond
+   the tolerance: the main lobe would go from 2.0 to 3.4 cm (1.7 x D/2, predicted) at -20 dB, and in a quick gallery
+   run with the weight forced on, `minefield_sas`'s sphere fell from 4.1 to -24.0 dB over the median (lost) and
+   `wreck_sas`'s sharpness with estimated motion from 310 to 246. So the default leaves an array alone when the
+   predicted main lobe with the weight exceeds `max_widening` (1.2) x D/2 (`recon.sas.predicted_width`), and these
+   eight scenes image as before, bit for bit. Suppressing their copies needs the owner: a finer receive pitch or a
+   narrower transmit beam (a design change), or accepting the resolution (`{max_widening: null}` forces the weight).
+1. **The copy is weaker, not gone.** With the default (`ambiguity_suppression: weight`, `level_db: -20`) a copy keeps
+   about -36 dB of its object's energy (it had about -31). Beside the 2 m box 18 dB over a 5000-per-m^2 bed, the
+   copy region now reads +1.6 dB over the bed mean (+3.5 dB before): the copy itself is about 3.5 dB under the bed
+   mean, a faint lift of the speckle where it was a visible smear. A stronger level removes more and costs more
+   resolution (table below); no linear processing removes it without that cost (theory below).
+2. **Along-track resolution is coarser.** The main lobe widens from 1.84 cm to 2.35 cm with the gallery's imaging
+   (`fov_factor: 1.6`, directivity weighting), from 1.92 cm to 2.26 cm with `recon.sas_image`'s own defaults: 1.12
+   and 1.08 times the design D/2 = 2.1 cm. The stated tolerance for the default was 1.2 x D/2 (2.52 cm).
+3. **The along-track peak sidelobe rises** with gallery imaging, -34.1 to -30.4 dB (integrated -28.2 to -25.3 dB),
+   because the weight narrows the band the directivity taper shaped; with the plain defaults it falls, -25.8 to
+   -29.7 dB (integrated -17.5 to -23.7).
+4. **Image levels drop by about 1 dB** (the bed mean -1.07 dB with gallery imaging): the weight removes energy from the
+   band's edges. Levels against the bed or the median (`object_over_median_db`, the box 18.1 dB over the bed) do not
+   move. Figures are scaled to the seabed mean (section 8), so they do not change from that.
+5. **The full scenes are not re-measured here** (they are GPU scenes): the gallery metrics
+   (`ghost.*.at_copy_over_bare_seabed_db` and the rest of `docs/figures/gallery.json`, `docs/handoff/OUTPUTS.md`
+   1.4 and 1.5) are the state before until the GPU re-render (`GPUSONAR_JOB=gallery`).
+
+**The mechanism, confirmed on one point and on a 2 m object.** The copy is formed in the backprojection itself: for
+each ping the kernel sums the 48 elements with the delays of the pixel, which steers the receive array to the pixel's
+look angle; an element pitch d of 5 wavelengths gives that receive beam grating lobes at sin(theta) = sin(theta_p) +-
+lambda / d, so a scatterer at that angle on the same range ring adds in phase. Over the pings the copies do not focus
+(the scatterer's range history is not the pixel's), so a point's copy is -52.8 dB at its peak but -30.8 dB in energy
+(measured here; section 8 had -54.3 and -29.6 on its grid). In the displaced-phase-centre view the same thing is the
+along-track sampling: each transmit-element pair acts as one phase centre midway between them (the phase centre
+approximation, `confirmed` in Zhang & Yang 2021, *Remote Sensing* 13, 5008, open access: "a virtual element located
+midway between the transmitter and receiver transmits and receives the signal"), so the phase centres lie d/2 = 1.13
+cm apart and the two-way along-track wavenumber 2 k sin(theta) is sampled at 2 pi / (d/2): energy from sin(theta) +-
+lambda / d aliases onto sin(theta) (that an along-track sampling below Nyquist gives ambiguous targets: `confirmed`
+in the same paper; the grating-lobe relation for a uniform line, `confirmed` in this repository's earlier rows of
+`docs/REFERENCES.md`; the aliasing of the transmit-times-element pattern onto the processed band: `ours`). Only the
+two-way pattern P(u) = tx(u) element(u) at the aliased directions decides the copy's level: with the transmit
+aperture 4.2 cm and the element 2.2 cm, P is -52 dB at u = 0.199 (the element's null nearly on the lobe) but -23 dB
+at the edge of the processed band, so the copy's energy comes from the looks near the band's edges. A pattern model of
+that (`ours`, P from `sonar::directivity`) predicts -29 dB one side for gallery imaging, measured -30.8 dB.
+
+What follows for the remedies (`ours`): once the data are sampled, the copy's energy sits inside the processed band,
+so no filter before or after imaging can separate it (remedy b); a taper over the receive array does not lower a
+grating lobe and, with each ping advancing half the array, modulates the phase-centre sequence every ping (0.544 m),
+which makes ambiguities 0.2 m from every target (remedy c); a coherent estimate of the copy from the main image would
+need the scene's reflectivity at the look angle 11.5 degrees away, which the image does not hold for anything with
+more than one scatterer per resolution cell (a bed, an extended object), so it can cancel isolated points only (remedy
+d, not built). What is left is to weight each look by how much ambiguity it lets in (remedy a).
+
+**The weight** (`libs/recon/include/sonar/recon/backproject_kernel.hpp` `ambiguity_weight`, `ours`): each ping's look
+at a pixel, at direction cosine u along the transmit's azimuth axis, is weighted by
+w = s^2 rho^2 / (s^2 rho^2 + a^2), s = P(u), a^2 = P(u + du)^2 + P(u - du)^2, du = lambda / d (the records' centre
+frequency and sound speed, the elements' pitch along track; `recon.grating_spacing`), rho = 10^(level_db / 20). It is
+1 where the pattern holds the grating lobe far under rho, 1/2 where the ambiguity-to-signal ratio a/s equals rho, and
+goes to 0 beyond: a smooth limit of each pixel's processed azimuth band to the looks that are unambiguous to that
+level. It multiplies whatever weighting the call has (`directivity_weight`, `fov_factor`). It is computed per ping and
+pixel in the kernel, so the host (OpenMP), CUDA (the same header) and Metal (`backproject_metal.metal`, mirrored) apply
+it alike; the NumPy mirror is `recon.ambiguity_weight`. Arrays with no grating lobe in view (one element along track,
+or du of 1 or more: the rail SAS at 0.3 mm pitch and 2.72 MHz, the sub-bottom array) are imaged as before, bit for bit.
+
+**The remedies, measured** (gallery imaging unless marked; copy = against the object's own, peak and energy; width =
+along-track -3 dB; PSLR, ISLR along track; speckle on a bare 5000-per-m^2 bed, Rayleigh 1.0 and 1.6 dB):
+
+| method | point copy peak / energy, dB | 2 m cloud copy peak / energy, dB | box: copy region over bed mean, dB | width, cm (x D/2) | PSLR / ISLR, dB | bed std/mean, mean/median dB | cost (grid of 750 x 70 pixels) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| none (before) | -52.8 / -30.8 | -37.9 / -31.1 | +3.52 | 1.84 (0.88) | -34.1 / -28.2 | 1.165, 2.13 | 2.0 s |
+| (a) weight, -15 dB | -53.9 / -33.4 | -38.9 / -33.7 | +2.39 | 2.08 (0.99) | -32.2 / -27.2 | 1.148, 2.08 | 2.0 s |
+| **(a) weight, -20 dB (the default)** | -54.7 / -36.3 | -40.3 / -36.1 | +1.61 | 2.35 (1.12) | -30.4 / -25.3 | 1.135, 2.02 | 2.4 s |
+| (a) weight, -25 dB | -56.8 / -40.7 | -42.6 / -39.6 | +0.93 | 2.76 (1.31) | -27.7 / -23.0 | 1.121, 2.00 | 1.8 s |
+| (a) weight, -30 dB | -60.5 / -46.1 | -45.6 / -43.7 | +0.51 | 3.37 (1.60) | -24.8 / -20.2 | 1.101, 1.93 | 1.9 s |
+| (b) hard band limit, `fov_factor` 1.0 | -51.6 / -34.1 | -38.8 / -34.4 | +2.04 | 2.41 (1.15) | -22.6 / -19.0 | 1.125, 1.98 | 1.3 s |
+| (b) hard band limit, `fov_factor` 0.8 | -51.6 / -38.6 | -38.6 / -37.2 | +1.24 | 2.94 (1.40) | -20.2 / -16.7 | 1.103, 1.91 | 0.8 s |
+| (c) Hann taper over the 48 elements | -49.0 / -30.7 | -36.4 / -31.3 | +3.49 | 1.84 (0.88) | -6.8 / -3.8 | 1.095, 1.87 | 2.2 s |
+| (e) the multipath sub-aperture coherence gate (`multipath_suppression: subaperture`, D-368) | -72.8 / -55.7 | -54.4 / -55.1 | +1.91 | 1.84 (0.88) | -36.5 / -31.2 | **1.606, 3.81** | 4.2 s |
+| `recon.sas_image` defaults (`fov_factor` 1.13, no directivity): none | -49.2 / -30.5 | -36.8 / -31.1 | +3.40 | 1.92 (0.91) | -25.8 / -17.5 | 1.147, 2.04 | 1.0 s |
+| the same, weight -20 dB | -53.6 / -34.7 | -39.3 / -34.8 | +1.96 | 2.26 (1.08) | -29.7 / -23.7 | 1.135, 2.02 | 0.9 s |
+
+Reading it: (a) gives about 1 dB less copy energy per 0.1 cm of main lobe, and at equal width 2 to 3 dB less copy
+and 8 dB lower sidelobes than a hard band limit (b); (c) leaves the copy and raises 0.2 m ambiguities to -6.8 dB;
+(e) hides isolated copies but is a coherence gate: it darkens the speckle unevenly (std/mean 1.61 against 1.0 for
+developed speckle) and leaves the box's copy region at +1.9 dB. The default is (a) at -20 dB: the most suppression
+within the 1.2 x D/2 tolerance. `level_db: -25` (1.31 x D/2; the class's published sheet gives 3.3 cm before post-processing, `configs/sonars/sas_minsas120.yaml` header)
+puts the box's copy at +0.9 dB over the bed and is the next step if the owner prefers it; `none` is the image before.
+The point copy's "at" offset (10.4 to 10.5 m) is the predicted 10.58 m within the grid; the cloud's 10.72 m.
+
+**Keys** (new): `ambiguity_suppression` of `recon.sas_image` and `recon.sas_multipath_gate` and of the chain's
+`{stage: sas_image}`: `weight` (default), `none` (or `null` / `false`), or
+`{method: weight | none, level_db: -20.0, max_widening: 1.2}` (`max_widening: null`: no resolution guard). A call's
+`stats["ambiguity_suppression"]` says whether the weight was applied and, if not, why.
+`core.backproject(..., ambiguity=(du, rho))` and `BackprojectSession.backproject(..., ambiguity=)` underneath.
+
+**Tests.** `tests/python/test_sas_ambiguity.py`: the grating spacing is lambda / pitch and none for one element; the
+NumPy weight is 1/2 where the ratio equals the level; the kernel applies the NumPy weight ping by ping (one ping,
+ratio of images); `none` is the image before bit for bit; the cloud's copy energy falls at least 3.5 dB and under
+-34.5 dB; the along-track width stays within 1.2 x D/2; the width model matches the measured widths; a `sas_auv`
+strip is left as it was, bit for bit, and says why; CUDA and Metal match the host (device-gated). The physics tests
+of section 8 (`test_sas_scene_realism.py` copy test, `test_minsas_resolution.py` pitch test) now name `none`.

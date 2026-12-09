@@ -122,6 +122,8 @@ AMBIGUITY_METHODS = ("none", "weight")
 AMBIGUITY_DEFAULTS = {
     "method": "weight",   # sonar-v6rn: the owner's 2026-12-08 decision ("use ambiguity suppression"); "none" = before
     "level_db": -20.0,    # ambiguity-to-signal amplitude ratio at which a look's weight is 1/2 (ours, by measurement)
+    "max_widening": 1.2,  # the weight is applied only if the predicted along-track -3 dB width stays within this many
+                          # times D/2 (D the transmit aperture); else the image is as before. None: no limit (ours)
 }
 
 
@@ -144,6 +146,8 @@ def _parse_ambiguity_options(spec) -> dict:
         raise ValueError(f"ambiguity_suppression.method: must be one of {AMBIGUITY_METHODS}, got {cfg['method']!r}")
     if not np.isfinite(float(cfg["level_db"])) or float(cfg["level_db"]) >= 0.0:
         raise ValueError("ambiguity_suppression.level_db: must be a finite number of dB below 0")
+    if cfg["max_widening"] is not None and not float(cfg["max_widening"]) > 0.0:
+        raise ValueError("ambiguity_suppression.max_widening: must be a positive factor or null")
     return cfg
 
 
@@ -188,12 +192,72 @@ def ambiguity_weight(u, bw_tx: float, bw_rx: float, du: float, level_db: float):
     return np.where(den > 0, num / np.where(den > 0, den, 1.0), 0.0)
 
 
-def _ambiguity_arg(records, spec):
-    """The kernel's `ambiguity` argument (du, rho) for `ambiguity_suppression`, or None (off or nothing to do)."""
+def predicted_width(records, du: float | None, level_db: float | None, *, fov_factor: float,
+                    directivity_weight: bool) -> tuple[float, float]:
+    """(along-track -3 dB width, D/2) in metres from the two-way azimuth pattern model (ours).
+
+    The image's along-track response is the sum over the processed looks u of weight(u) P(u) exp(2 i k u x): the
+    `fov_factor` band of the transmit beam, the directivity taper if asked, and the ambiguity weight if `du` is given.
+    D = 0.886 lambda / (transmit FWHM). It matched the measured MINSAS widths within 0.05 cm
+    (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
+    """
+    r0 = records[0]
+    w = r0.transmit.waveform
+    fc = float(r0.samples.center_frequency) or 0.5 * (float(w.f_start) + float(w.f_stop))
+    lam = float(r0.environment.sound_speed) / max(fc, 1.0)
+    bw_tx = float(r0.geometry.tx.beamwidth_az)
+    bw_rx = float(r0.geometry.rx[0].beamwidth_az)
+    half_d = 0.5 * 0.886 * lam / bw_tx
+    u_max = float(np.sin(min(0.5 * fov_factor * bw_tx, 0.5 * np.pi))) if fov_factor > 0 else 1.0
+    u = np.linspace(-u_max, u_max, 801)
+
+    def p(v):
+        out = np.where(np.abs(v) <= 1.0, 1.0, 0.0)
+        for bw in (bw_tx, bw_rx):
+            if np.isfinite(bw):
+                out = out * np.sinc(0.886 * v / bw)
+        return out
+
+    wgt = p(u) if directivity_weight else np.ones_like(u)
+    if du is not None:
+        rho = 10.0 ** (level_db / 20.0)
+        s, a2 = p(u), p(u + du) ** 2 + p(u - du) ** 2
+        den = s * s * rho * rho + a2
+        wgt = wgt * np.where(den > 0, s * s * rho * rho / np.where(den > 0, den, 1.0), 0.0)
+    x = np.linspace(-8.0 * half_d, 8.0 * half_d, 2001)
+    resp = np.abs(np.exp(2j * (2 * np.pi / lam) * np.outer(x, u)) @ (wgt * p(u))) ** 2
+    above = np.nonzero(resp >= 0.5 * resp.max())[0]
+    return float(x[above[-1]] - x[above[0]]), half_d
+
+
+def _ambiguity_arg(records, spec, *, fov_factor: float = 1.13, directivity_weight: bool = False,
+                   info: dict | None = None):
+    """The kernel's `ambiguity` argument (du, rho) for `ambiguity_suppression`, or None (off, nothing to do, or the
+    predicted main lobe beyond `max_widening` x D/2). `info`, when given, receives what was decided and why."""
     cfg = _parse_ambiguity_options(spec)
+    out = {"method": cfg["method"], "applied": False}
+    if info is not None:
+        info.update(out)
     if cfg["method"] == "none":
         return None
     du = grating_spacing(records)
+    if du is None:
+        out["reason"] = "no grating lobe in view"
+    elif not np.isfinite(float(records[0].geometry.tx.beamwidth_az)):
+        out["reason"] = "omnidirectional transmit: no pattern to weight by"
+        du = None
+    else:
+        out["grating_spacing"] = du
+        if cfg["max_widening"] is not None:
+            width, half_d = predicted_width(records, du, float(cfg["level_db"]), fov_factor=fov_factor,
+                                            directivity_weight=directivity_weight)
+            out.update(predicted_width_m=width, half_aperture_m=half_d)
+            if width > float(cfg["max_widening"]) * half_d:
+                out["reason"] = (f"predicted along-track width {width * 100:.2f} cm exceeds "
+                                 f"{float(cfg['max_widening'])} x D/2 = {float(cfg['max_widening']) * half_d * 100:.2f} cm")
+                du = None
+    if info is not None:
+        info.update(out, applied=du is not None)
     if du is None:
         return None
     return (du, float(10.0 ** (float(cfg["level_db"]) / 20.0)))
@@ -456,9 +520,13 @@ def sas_multipath_gate(records, points: np.ndarray, *, interp: str = "sinc", fov
 
     bp_kw: dict = dict(interp=interp, directivity_weight=directivity_weight,
                        position_lookup=position_lookup, backend=backend)
-    amb = _ambiguity_arg(records, ambiguity_suppression)
+    amb_info: dict = {}
+    amb = _ambiguity_arg(records, ambiguity_suppression, fov_factor=fov_factor,
+                         directivity_weight=directivity_weight, info=amb_info)
     if amb is not None:
         bp_kw["ambiguity"] = amb
+    if stats is not None:
+        stats["ambiguity_suppression"] = amb_info
     if cull_block > 0 and fov_factor > 0:
         bp_kw.update(cull_block=cull_block, grid_shape=shape)
     if trajectory_allowance is not None:
@@ -729,7 +797,11 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     `level_db` (default -20 dB). It removes most of the ghost the grating lobe leaves R tan(asin(wavelength / pitch))
     up and down the track, and widens the along-track main lobe (docs/tasks/SAS_IMAGE_QUALITY.md section 9).
     `"none"` (or None / False) is the image before, bit for bit; so is an array with no grating lobe in view
-    (one element along track, or wavelength / pitch of 1 or more). A dict sets {method, level_db}.
+    (one element along track, or wavelength / pitch of 1 or more), and so is a call whose predicted along-track
+    main lobe with the weight (`predicted_width`, for this call's `fov_factor` and `directivity_weight`) would exceed
+    `max_widening` (1.2) x D/2: an array whose grating lobe sits inside its own transmit beam (`sas_auv`: element,
+    pitch and projector all 4 cm) cannot be weighted without losing the resolution, so its images stay as they were.
+    A dict sets {method, level_db, max_widening}. `stats["ambiguity_suppression"]` says what was applied and why.
     """
     if multipath_suppression is None or multipath_suppression is False or (
         isinstance(multipath_suppression, str) and multipath_suppression.strip().lower() == "off"
@@ -747,9 +819,13 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
         if sound_speed_profile is not None:
             from .profile import table_for
             kw["refraction"] = table_for(records, points, sound_speed_profile)
-        amb = _ambiguity_arg(records, ambiguity_suppression)
+        amb_info: dict = {}
+        amb = _ambiguity_arg(records, ambiguity_suppression, fov_factor=fov_factor,
+                             directivity_weight=directivity_weight, info=amb_info)
         if amb is not None:
             kw["ambiguity"] = amb
+        if stats is not None:
+            stats["ambiguity_suppression"] = amb_info
         img = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
                                directivity_weight=directivity_weight, position_lookup=position_lookup,
                                backend=backend, **kw)

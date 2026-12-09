@@ -104,7 +104,9 @@ def test_along_track_ambiguity_falls_with_finer_element_pitch(count, width, limi
     cfg["scene"] = [{"type": "points", "positions": [[16.0, 50.0, BED]], "target_strength_db": 0.0}]
     cfg.pop("synthesis", None)                                   # keep paths far down the beams
     records = run_scenario(cfg, backend=HOST).records
-    kw = dict(interp="linear", fov_factor=1.6, directivity_weight=True, replica_window="hamming", backend=HOST)
+    # The array's own ambiguity, without the ambiguity weight (sonar-v6rn; test_sas_ambiguity.py holds the weight).
+    kw = dict(interp="linear", fov_factor=1.6, directivity_weight=True, replica_window="hamming", backend=HOST,
+              ambiguity_suppression="none")
     peak = np.abs(recon.sas_image(records, np.array([[[16.0, 50.0, BED]]]), **kw)).max()
     x, y = np.arange(4.0, 30.0, 0.04), np.arange(49.5, 51.5, 0.04)
     X, Y = np.meshgrid(x, y, indexing="ij")

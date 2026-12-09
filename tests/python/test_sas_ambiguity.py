@@ -102,7 +102,7 @@ def test_the_weight_is_one_half_where_the_ambiguity_equals_the_level():
     i = int(np.argmin(np.abs(ratio_db + 20.0)))
     assert w[i] == pytest.approx(0.5, abs=0.01)
     assert w[800] > 0.99                                    # broadside: the element null sits on the grating lobe
-    assert np.all(np.diff(w[800:]) <= 1e-12)                # falls toward the band's edges
+    assert np.all(np.diff(w[800:1340]) <= 1e-12)            # falls toward the edges of the fov 1.13 band (u 0.054)
 
 
 def test_the_kernel_applies_the_numpy_weight_ping_by_ping(point):
@@ -138,7 +138,8 @@ def test_none_is_the_image_before_bit_for_bit(point):
 
 def test_suppression_removes_most_of_an_extended_objects_copy(cloud):
     """The 2 m x 0.7 m cloud's copy: energy -30.8 dB and peak -35.6 dB of the object without suppression (gallery
-    imaging; sonar-2djs measured -31 dB); with the default weight BOUND_TODO."""
+    imaging; sonar-2djs measured -31 dB); with the default weight (level -20 dB) -36.1 dB and -40.3 dB (ours, sonar-v6rn,
+    2026-12-09). The bound: at least 3.5 dB less copy energy, and under -34.5 dB."""
     X, pts = _grid()
     off = np.abs(recon.sas_image(cloud, pts, ambiguity_suppression="none", backend=HOST, **GALLERY)) ** 2
     on = np.abs(recon.sas_image(cloud, pts, backend=HOST, **GALLERY)) ** 2
@@ -152,7 +153,8 @@ def test_suppression_removes_most_of_an_extended_objects_copy(cloud):
 
 def test_suppression_keeps_the_along_track_resolution_near_half_the_projector(point):
     """Design resolution D/2 = 2.1 cm (the 4.2 cm projector). The weight narrows each pixel's processed band: the
-    main lobe widens BOUND_TODO."""
+    main lobe widens from 1.84 cm to 2.35 cm with gallery imaging (1.12 x D/2; ours, sonar-v6rn, 2026-12-09). The bound
+    is the tolerance stated for the default: within 1.2 x D/2 = 2.52 cm."""
     d = 0.002
     x = X0 + np.arange(-40, 41) * d
     pts = np.stack([x, np.full_like(x, Y0), np.full_like(x, BED)], axis=-1)[None]
@@ -162,5 +164,62 @@ def test_suppression_keeps_the_along_track_resolution_near_half_the_projector(po
         widths[mode] = _half_power_width(img, d)
     print("along-track -3 dB width, cm:", {k: round(v * 100, 2) for k, v in widths.items()})
     assert widths["none"] == pytest.approx(0.020, abs=0.002)
-    assert widths["weight"] < 1.4 * 0.021
+    assert widths["weight"] < 1.2 * 0.021
     assert widths["weight"] >= widths["none"]
+
+
+@pytest.mark.parametrize("device", ["cuda", "metal"])
+def test_the_device_kernels_apply_the_same_weight(point, device):
+    """CUDA runs the shared kernel header; Metal mirrors the weight in backproject_metal.metal. Both within the
+    host-vs-device parity tolerance of test_multigpu.py (relative rms 1e-4)."""
+    core = gs.core
+    if device == "cuda" and not (core.cuda_compiled() and core.cuda_device_count() > 0):
+        pytest.skip("no CUDA build or device")
+    if device == "metal" and not (hasattr(core, "metal_available") and core.metal_available()):
+        pytest.skip("no Metal build or device")
+    backend = core.Backend.Cuda if device == "cuda" else core.Backend.Metal
+    _, pts = _grid()
+    pts = pts[::4, ::2]
+    host = recon.sas_image(point, pts, backend=HOST, **GALLERY)
+    dev = recon.sas_image(point, pts, backend=backend, **GALLERY)
+    off = recon.sas_image(point, pts, backend=HOST, ambiguity_suppression="none", **GALLERY)
+    scale = np.abs(host).max()
+    assert np.sqrt(np.mean(np.abs(dev - host) ** 2)) / scale < 1e-4
+    assert np.sqrt(np.mean(np.abs(dev - off) ** 2)) / scale > 1e-3      # the weight is applied on the device
+
+
+def test_an_array_whose_lobe_sits_in_its_own_beam_is_left_as_it_was():
+    """sas_auv: element, pitch and projector are all 4 cm, so the grating lobe falls where the transmit beam is still
+    up at the band's edge (a/s = 1 there); the weight would widen the main lobe from 2.0 to 3.4 cm (1.7 x D/2,
+    predicted; ours) and lost the minefield's sphere in a quick gallery run (-28 dB, sonar-v6rn). The default leaves
+    such an array's image as it was, bit for bit, and says why."""
+    cfg = load_scenario_config("stripmap_points")
+    cfg["pings"]["count"] = 20
+    cfg["scene"] = [{"type": "points", "positions": [[2.0, 41.0, 40.0]], "target_strength_db": 0.0}]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        records = run_scenario(cfg, backend=HOST).records
+    recon.prepare(records, backend=HOST)
+    width, half_d = recon.sas.predicted_width(records, recon.grating_spacing(records), -20.0, fov_factor=1.13,
+                                             directivity_weight=False)
+    assert width > 1.5 * half_d
+    X, Y = np.meshgrid(np.linspace(1.0, 3.0, 41), np.linspace(40.5, 41.5, 21), indexing="ij")
+    pts = np.stack([X, Y, np.full_like(X, 40.0)], axis=-1)
+    stats = {}
+    on = recon.sas_image(records, pts, backend=HOST, stats=stats)
+    assert np.array_equal(on, recon.sas_image(records, pts, backend=HOST, ambiguity_suppression="none"))
+    assert stats["ambiguity_suppression"]["applied"] is False
+    assert "exceeds" in stats["ambiguity_suppression"]["reason"]
+    forced = recon.sas_image(records, pts, backend=HOST, ambiguity_suppression={"max_widening": None})
+    assert not np.array_equal(on, forced)
+
+
+def test_the_width_model_matches_the_measured_minsas_widths(point):
+    """predicted_width against the measured widths (gallery imaging: 1.84 cm without, 2.35 cm with the weight)."""
+    du = recon.grating_spacing(point)
+    w0, half_d = recon.sas.predicted_width(point, None, None, fov_factor=1.6, directivity_weight=True)
+    w1, _ = recon.sas.predicted_width(point, du, -20.0, fov_factor=1.6, directivity_weight=True)
+    assert half_d == pytest.approx(0.021, abs=0.0005)
+    assert w0 == pytest.approx(0.0184, abs=0.001)
+    assert w1 == pytest.approx(0.0235, abs=0.001)
+    assert w1 < 1.2 * half_d
