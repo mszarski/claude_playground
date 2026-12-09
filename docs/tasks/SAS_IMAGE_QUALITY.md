@@ -628,8 +628,13 @@ SBR bounces) -79.4 / -74.4 dB. Bounds -70 / -64 dB. The two engines' static synt
 The SBR points are synthesised as the point kernel does (one equivalent point each, its path length), so no class is
 refused for SBR; aspect-dependent amplitudes are evaluated once a ping by both paths.
 
-Wreck timings (A10G) and the image check (`tools/conv_bed_image_check.py --static`): owed from GPU jobs `convgpu13`
-and `convgpu14`. Predicted (`ours`, from the counts): `sas_uhf_mesh_shipwreck` 16.7 s -> about 10 s a ping (its
-point kernel takes 211,362 kept hull, mine and trihedral paths x 96 channels x 375 pulse samples, 6.7 s), the MINSAS
-wreck 3.66 s -> about 2.4 s.
+Wreck timings, A10G, later-ping median (`convgpu13` at b62a382; both runs on the default convolution seabed):
 
+| scene | static `points` (default) | static `convolution` | echo stage (point kernel + static synthesis) |
+| --- | --- | --- | --- |
+| `sas_uhf_mesh_shipwreck` | 16.39 s | 10.75 s | 6.66 -> 1.09 s (0.60 s of it paths left on the point kernel on later pings) |
+| `sas_minsas_mesh_shipwreck` | 3.44 s | 2.61 s | 1.34 -> 0.45 s |
+
+What is left of a UHF wreck ping with both: the seabed on the device 6.0 s (96 elements, 6 trains), the mesh physical
+optics on the host 3.0 s, the beam floor 0.4 s. The image check (`tools/conv_bed_image_check.py --static`) on both
+wrecks: owed from GPU job `convgpu14`.
