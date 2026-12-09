@@ -483,13 +483,73 @@ void envelope_vmax(const SynthParams& params, double& vmax_flat, double& vmax_ba
   }
 }
 
+// --- sonar-7n1z, round 4 (option "lanes"): a partial tile per warp, the lanes over a pair's recurrence blocks -----------
+// For pulses that fill tiles (flank_patrol: a 64,000-sample pulse, every pair over ~125 tiles) the rows kernel spends as
+// much on zeroing and adding rows as on the samples. Here warp w takes the active pairs w, w + W, w + 2W, ... of the
+// block's segment in path order and adds each into its own partial tile in shared memory, lane L computing the pair's
+// recurrence blocks L, L + 32, ...: the blocks of one pair cover disjoint samples, and a warp barrier separates pairs,
+// so each sample of a warp's tile receives its terms in path order. The block then adds the warp tiles to the record
+// tile in warp order (deterministic; the float sums regrouped by warp, as segments regroup them).
+constexpr int kLaneWarps = 4;
+
+__global__ void synth_accumulate_tiles_lanes_kernel(SynthParams params, const PreparedSynthPair* prepared,
+                                                    const std::int32_t* active_idx, const std::int32_t* active_count,
+                                                    std::int64_t batch_paths, std::int64_t chan_offset,
+                                                    std::int64_t batch_chans, std::int64_t block, double u_flat_lo,
+                                                    double u_flat_hi, std::int64_t seg_len, float* out, float* partial) {
+  const auto tile_idx = static_cast<std::int64_t>(blockIdx.x);
+  const auto ic_local = static_cast<std::int64_t>(blockIdx.y);
+  const auto seg = static_cast<std::int64_t>(blockIdx.z);
+  const int tid = static_cast<int>(threadIdx.x);
+  const int warp = tid / 32, lane = tid % 32;
+  const std::int64_t stride = params.complex_baseband ? 2 : 1;
+  const std::int64_t tile_n0 = tile_idx * kSynthTileSamples;
+  if (tile_n0 >= params.n_samples) return;
+  const std::int64_t tile_n1 =
+      tile_n0 + kSynthTileSamples - 1 < params.n_samples - 1 ? tile_n0 + kSynthTileSamples - 1 : params.n_samples - 1;
+  const std::int64_t tile_floats = (tile_n1 - tile_n0 + 1) * stride;
+  float* dst = partial != nullptr
+                   ? partial + ((seg * batch_chans + ic_local) * params.n_samples + tile_n0) * stride
+                   : out + ((chan_offset + ic_local) * params.n_samples + tile_n0) * stride;
+  __shared__ float s_warp[kLaneWarps][2 * kSynthTileSamples];
+  for (std::int64_t i = tid; i < kLaneWarps * 2 * kSynthTileSamples; i += kLaneWarps * 32) (&s_warp[0][0])[i] = 0.0F;
+  __syncthreads();
+  const std::int64_t cnt = active_count[ic_local];
+  std::int64_t a0 = 0, a1 = cnt;
+  if (partial != nullptr) {
+    a0 = seg * seg_len;
+    a1 = a0 + seg_len < cnt ? a0 + seg_len : cnt;
+  }
+  const PreparedSynthPair* chan_pairs = prepared + ic_local * batch_paths;
+  const std::int32_t* chan_idx = active_idx + ic_local * batch_paths;
+  float* mine = s_warp[warp];
+  for (std::int64_t a = a0 + warp; a < a1; a += kLaneWarps) {
+    const PreparedSynthPair& q = chan_pairs[chan_idx[a]];
+    if (q.n_last < tile_n0 || q.n_first > tile_n1) continue;          // the same for every lane of the warp
+    const std::int64_t ov_first = q.n_first > tile_n0 ? q.n_first : tile_n0;
+    const std::int64_t ov_last = q.n_last < tile_n1 ? q.n_last : tile_n1;
+    const std::int64_t kf = (ov_first - q.n_first) / block;
+    const std::int64_t nb = (ov_last - q.n_first) / block - kf + 1;
+    for (std::int64_t b = lane; b < nb; b += 32) {
+      accumulate_synth_tile_pair_block(params, q, tile_n0, tile_n1, b, kf, block, u_flat_lo, u_flat_hi, mine);
+    }
+    __syncwarp();
+  }
+  __syncthreads();
+  for (std::int64_t i = tid; i < tile_floats; i += kLaneWarps * 32) {
+    float v = partial != nullptr ? 0.0F : dst[i];
+    for (int w = 0; w < kLaneWarps; ++w) v += s_warp[w][i];
+    dst[i] = v;
+  }
+}
+
 /// GPUSONAR_SYNTH_KERNEL: "ordered" (the one-pair-at-a-time kernel of before), "fixed" (round 2: fixed-point
 /// accumulation; measured slower on the A10G: survey 22.4 s against 13.9 s a ping, mesh 7.0 s against 4.1 s) or, by
 /// default, "rows" (pairs at once into float rows; round 3: only the span the round's pairs reach is zeroed and added).
 std::string stage_b_kernel() {
   const char* v = std::getenv("GPUSONAR_SYNTH_KERNEL");
   const std::string k = v == nullptr ? "" : std::string(v);
-  return (k == "ordered" || k == "fixed") ? k : "rows";
+  return (k == "ordered" || k == "fixed" || k == "lanes") ? k : "rows";
 }
 bool ordered_kernel_asked() { return stage_b_kernel() == "ordered"; }
 
@@ -542,6 +602,7 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
   const std::int64_t max_chan_slab = std::min(n_channels, kMaxChannelSlab);
   const bool ordered = ordered_kernel_asked();
   const bool fixed = stage_b_kernel() == "fixed";
+  const bool lanes = stage_b_kernel() == "lanes";
   double vmax_flat = 0.0, vmax_band = 0.0;
   if (fixed) envelope_vmax(params, vmax_flat, vmax_band);
   // Pairs a batch: from the device's free memory (a third of it for the prepared pairs and their flags), not fewer
@@ -660,7 +721,11 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
         partial = d_partial.data();
       }
       const dim3 grid(static_cast<unsigned>(n_tiles), static_cast<unsigned>(batch_chans), static_cast<unsigned>(n_seg));
-      if (par_pairs == kParPairs) {
+      if (lanes) {
+        synth_accumulate_tiles_lanes_kernel<<<grid, kLaneWarps * 32>>>(
+            device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, chan_off,
+            batch_chans, block, u_flat_lo, u_flat_hi, seg_len, d_out.data(), partial);
+      } else if (par_pairs == kParPairs) {
         synth_accumulate_tiles_parallel_kernel<kParPairs><<<grid, kParThreads, parallel_smem_bytes(kParPairs, baseband)>>>(
             device_params, d_prepared.data(), d_active_idx.data(), d_active_count.data(), batch_paths, chan_off,
             batch_chans, block, u_flat_lo, u_flat_hi, seg_len, d_out.data(), partial);

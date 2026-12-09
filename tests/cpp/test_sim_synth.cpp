@@ -538,6 +538,16 @@ TEST(Synth, CudaParallelStageBMatchesTheOrderedKernelAndTheHostOnADenseScene) {
   EXPECT_LT(worst_diff(host, ordered), 1e-6 * peak_of(host));
   EXPECT_LT(worst_diff(host, fast_a), 1e-6 * peak_of(host));
   EXPECT_LT(worst_diff(ordered, fast_a), 1e-6 * peak_of(host));
+  // The other Stage B options (sonar-7n1z): fixed-point and lanes, within the same bounds, deterministic.
+  for (const char* kernel : {"fixed", "lanes"}) {
+    std::vector<float> opt_a(n_out, 0.0F), opt_b(n_out, 0.0F);
+    setenv("GPUSONAR_SYNTH_KERNEL", kernel, 1);
+    sim::synthesize(Backend::Cuda, p, rx, paths, opt_a.data());
+    sim::synthesize(Backend::Cuda, p, rx, paths, opt_b.data());
+    unsetenv("GPUSONAR_SYNTH_KERNEL");
+    EXPECT_EQ(opt_a, opt_b) << kernel;
+    EXPECT_LT(worst_diff(host, opt_a), 1e-6 * peak_of(host)) << kernel;
+  }
 }
 
 TEST(Synth, CudaTiledPipelineIsDeterministicAndMatchesHost) {
