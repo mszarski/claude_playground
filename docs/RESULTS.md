@@ -357,6 +357,94 @@ The other fixes moved no shipped record: no shipped scene has an environment bub
 (`tests/python/test_site_equivalence.py` holds both). Warnings now said on loading, moving nothing: seven free_field scenes
 with a site bed (`docs/SYSTEM_SUMMARY.md` section 2).
 
+## The site's wind on the long-range eigenray scenes (sonar-h8wx, 2026-12-08)
+
+The 24 long-range `eigenray` scenes reflect their eigenrays from a flat, lossless surface by a stated override
+(`propagation.wind_speed: 0.0` under `environment_overrides`) although their sites have wind. The owner (2026-12-08)
+kept them unchanged, as controls, and asked for wind as an addition: seven `_wind` twins (`docs/SCENARIOS.md`, "Wind
+twins") drop the override, so their surface bounces take the site's wind (D-351's default `time_spread.surface`: the
+coherent part exp(-Gamma^2) of the intensity stays on the ray, the rest arrives as taps spread after it). No shipped
+record, figure or pin moved. Source: `tools/eigenray_wind_paths.py` → `docs/benchmarks/eigenray_wind_h8wx.json` (ours,
+simulated; host; one way, platform to the scene's first point, incoherent sums of |amplitude|^2; before = the scene as
+shipped, after = the same without the override, which is what its twin is).
+
+**What the wind costs, worst first.** The coherent intensity of the arrivals that touch the surface falls, one way, by:
+`flank_12km_ocean_front` -9.98 dB (all 20 of its arrivals touch the surface), `ssp_thermocline_static_trial_3row`
+-8.36, `flank_patrol_doppler_tone` -6.14, `flank_patrol` and its two other Doppler variants -5.98, `flank_env_gravel_30m`
+-5.03, `flank_far_mover` (and `_doppler`) -4.74, `ssp_front_testauv_trial_1row` -4.18, `flank_env_deep_silt_1000m`
+-3.24, `flank_12km_large_submerged_tone` -3.05, `flank_12km` (and `_2row`, `_3row`, `_doppler`, `_two_ships`) -2.92,
+`flank_12km_large_submerged` -2.90, `ssp_front_static_trial_2row` -2.31, `flank_env_winter_sand_200m` -2.30, the three
+`fjord_*` scenes (1.9 m/s) -0.97 / -0.53 / -0.39, `flank_env_summer_mud_60m` -0.15. The coherent sum of all arrivals
+falls by 0.02 to 9.98 dB (`flank_12km` 2.63 dB). Simulation time: one reduced ping of `flank_12km` (two hydrophones,
+the ship only, no reverberation or noise, window -100 to +400 m about it) took 552 s on one core with the wind against
+18.6 s with the flat surface; the same reduced ping of `flank_patrol` with the wind did not finish in 15 minutes.
+
+**What does not move.** All intensity including the incoherent taps moves by -0.63 to +0.30 dB (`flank_12km` -0.07 dB):
+the model moves the surface paths' energy into a tail behind each arrival rather than removing it (TR 0702's split,
+`confirmed` in D-351; no bubble loss at these sites). Arrivals without a surface bounce do not move (0.00 dB). On the
+reduced `flank_12km` ping above the record's echo energy is -0.52 dB and its strongest sample -2.76 dB with the wind.
+So the "14 dB more each way than spherical spreading" of `docs/handoff/OUTPUTS.md` 1.8 (Bellhop's incoherent loss under a
+flat surface, `docs/design/flank_range_study.json`) holds in energy within a dB; what the wind changes is how much of
+it arrives coherently, on the delays the matched filter and detector see.
+
+**The 12 km margin with wind** is in the next section's table (row 1, illustrative profiles and shipped sites).
+
+## The 12 km ship over depth-varying water: real sites, illustrative profiles, the shipped sites (sonar-h8wx, 2026-12-09)
+
+The owner (2026-12-08): "make the 12km headline case a varying profile one too, i think site scenes are the important
+ones", and the 12 km question at real places (World Ocean Atlas 2023 summer and winter water at six sites, sonar-pavk;
+water depth and bottom ours). Source: `tools/flank_12km_study.py` on GPUs (simulator and chain CUDA; ours, simulated, one
+seed, six pings, the ship of `flank_12km`: five points of +18 dB at 4 m depth crossing at 6 m/s, the array at 10 m, the
+deployment files as shipped, so the chain knows no profile) → `docs/design/flank_12km_profiles_h8wx.json` and
+`docs/design/flank_12km_profiles_range_h8wx.json`. "In the gate": a detection whose ranges reach the ship's within 20 m
+(the study's rule, unchanged). "On its bearing": the strongest detection within 1.5 degrees of the ship's bearing at any
+range in the window (new in this package), its median SNR and median range error. Flat surface unless "wind".
+
+**Worse, first.**
+1. **Gulf of Lion summer (WOA23, 90 m, mud): nothing on the ship's bearing at 4, 6, 8, 10 or 12 km**, and neither for the
+   shipped `flank_env_summer_mud_60m` at 4 to 12 km (summer thermocline over mud). These are real misses.
+2. **In five of the six WOA summers, and in the illustrative summer profile and the shipped deep silt, the ship is seen on
+   its bearing on 6 of 6 pings but placed tens to hundreds of metres beyond it**, so it fails the 20 m gate: the record's one
+   sound speed is the water's at the top (the scenes evaluate the profile at 0 m; 10 m in the two illustrative profile
+   environments since d5aca37), faster than the path's mean under a summer thermocline. The chain images at that one speed:
+   `imaging_profile: {mode: scene}` (D-362) has no profile in a simulated record, and even with one falls back to one-speed
+   delays beyond the direct-ray shadow. The error grows with range (Boston summer +71, +112, +162, +196, +234 m at 4, 6, 8, 10,
+   12 km). A real vehicle measuring the speed at its own depth would make the same error (docs/RECORD_FORMAT.md: the record
+   carries the speed "at the sonar"); about 10 m of the 188 m at 12 km on the illustrative summer comes from the 0 m
+   evaluation.
+
+| case (12 km, row 1, flat) | in the gate | on its bearing | SNR on bearing (dB) | range error (m) |
+| --- | --- | --- | --- | --- |
+| WOA Gulf of Lion summer | 0/6 | 0/6 | — (wind: 0/6 on bearing) | — |
+| WOA Denmark Strait summer | 2/6 | 6/6 | 18.5 (wind 17.5) | +33 (wind +33) |
+| WOA Iceland-Faroe summer | 0/6 | 6/6 | 20.6 (wind 18.1) | +251 (wind +254) |
+| WOA Boston (Mass. Bay) summer | 0/6 | 6/6 | 22.1 (wind 20.9) | +234 (wind +234) |
+| WOA Sydney shelf summer | 0/6 | 6/6 | 24.8 (wind 21.4) | +48 (wind +51) |
+| WOA Levantine summer | 0/6 | 6/6 | 25.2 (wind 22.7) | +89 (wind +91) |
+| WOA Iceland-Faroe winter | 6/6 | 6/6 | 28.0 (wind 27.9) | -4 |
+| WOA Denmark Strait winter | 6/6 | 6/6 | 31.9 (wind 29.7) | -5 |
+| WOA Sydney shelf winter | 6/6 | 6/6 | 33.0 (wind 29.5) | +4 |
+| WOA Boston winter | 6/6 | 6/6 | 38.3 (wind 30.5) | -2 |
+| WOA Levantine winter | 6/6 | 6/6 | 42.2 (wind 37.3) | -6 |
+| WOA Gulf of Lion winter | 6/6 | 6/6 | 44.0 (wind 43.6) | -5 |
+| `flank_env_summer_mud_60m` at 12 km | 0/6 | 0/6 | — | — |
+| illustrative summer profile (`flank_12km_summer_profile`) | 0/6 | 6/6 | 25.2 (wind 23.0) | +188 (wind +187) |
+| `flank_env_deep_silt_1000m` at 12 km | 0/6 | 6/6 | 27.1 (wind 28.9) | +291 (wind +291) |
+| `flank_env_winter_sand_200m` at 12 km | 6/6 | 6/6 | 34.0 (wind 33.0) | -6 |
+| illustrative winter profile (`flank_12km_winter_profile`) | 6/6 | 6/6 | 37.7 (wind 31.8) | -5 |
+| `flank_env_gravel_30m` at 12 km | 6/6 | 6/6 | 37.7 (wind 34.8) | -4 |
+| `flank_12km`, constant speed (the control) | 6/6 | 6/6 | 26.9 (wind 20.7) | -1 (wind +1) |
+| `flank_12km`, image-source paths (reference) | 6/6 | 6/6 | 20.7 | -3 |
+
+Two and three rows (flat; illustrative and shipped scenes only) give the same in-gate counts; on-bearing SNR 29.1 / 25.3 dB
+(summer profile), 28.5 / 27.1 (deep silt), 27.7 / 25.2 (control). Range sweep (row 1, flat): every WOA winter site is in the
+gate on 6 of 6 pings at 4, 6, 8 and 10 km; Sydney summer is in it on 5, 2, 2, 0 of 6 and Levantine summer on 1, 0, 0, 0 of 6
+at 4, 6, 8, 10 km, every other summer site on none, all of them (but the Gulf of Lion) on their bearing on 6 of 6; the
+illustrative summer profile on its bearing at 32.7 / 34.1 / 30.8 / 29.4 dB with +64 / +88 / +122 / +155 m, deep silt at
+19.9 to 26.4 dB with +300 to +375 m. The wind (row 1, 5 m/s at every site: the environments' figure, not a measurement) costs
+the constant-speed control 6.2 dB of on-bearing SNR and the illustrative winter profile 5.9 dB; at the WOA sites it costs 0.0
+(Iceland-Faroe winter) to 7.8 dB (Boston winter) of on-bearing SNR and changes no in-gate count (row 1). Each "wind" case took up to 31 minutes on an L40S (most 8 to 14) against under two minutes flat.
+
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
 Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),

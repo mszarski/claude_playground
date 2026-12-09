@@ -428,7 +428,10 @@ def scenario_config(name, pings=None, density=1.0, overrides=None, quick=False):
 
 
 def needs_bellhop(cfg):
-    return cfg.get("fidelity") == "eigenray"
+    """Bellhop3D (`eigenray3d`) or `paths: bellhop`; the shipped 2-D eigenray scenes run `paths: own` (D-361, D-379) and need
+    none (sonar-h8wx: this used to be every `eigenray` scene)."""
+    fid = cfg.get("fidelity")
+    return fid == "eigenray3d" or (fid == "eigenray" and (cfg.get("propagation") or {}).get("paths") == "bellhop")
 
 
 def without_bellhop(cfg):

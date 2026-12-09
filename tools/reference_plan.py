@@ -1058,7 +1058,7 @@ def twelve_km() -> list:
                          + f" | {v['track_confirmed_at_ping'] or '—'} | {on} | {v['later_arrivals']['tracks']} / {v['later_arrivals']['classified_multipath']} | " + ", ".join(f"{n} {k}" for k, n in v["track_kinds"].items()) + " |")
         spans = [(v["rows"], p_) for by in K["cases"].values() for v in by.values() if not v.get("error") for p_ in v["per_ping"] if p_.get("extent_m")]
         if spans:
-            bh = [p_ for label, by in K["cases"].items() if "Bellhop" in label for v in by.values() if not v.get("error") for p_ in v["per_ping"] if p_.get("extent_m")]
+            bh = [p_ for label, by in K["cases"].items() if "Bellhop" in label or "own paths" in label for v in by.values() if not v.get("error") for p_ in v["per_ping"] if p_.get("extent_m")]
             L.append("\nA detection is a group of arrivals, not one arrival (the chain's detector merges what the tracker cannot keep apart): its range is the energy-weighted mean of the group. "
                      + (f"In Bellhop's fields the ship's detection spans {min(p_['extent_m'] for p_ in bh):.0f} to {max(p_['extent_m'] for p_ in bh):.0f} m, its first arrival is within "
                         f"{max(abs(p_['first_range_error_m']) for p_ in bh):.0f} m of the ship and its range reads {np.median([p_['range_error_m'] for p_ in bh]):.0f} m (median) behind it; " if bh else "")
@@ -1077,7 +1077,7 @@ def twelve_km() -> list:
         L.append(f"**A target near the surface is the hard case for straight rays.** The scenario's ship is at {z_t:g} m and the array at {z_a:g} m: at 12 km the direct path and the surface-reflected one (reflection −1) differ by "
                  f"{2e3 * z_a * z_t / r:.1f} mm, a small fraction of the {d3['wavelength_m'] * 100:.0f} cm wavelength, and nearly cancel: 20 log₁₀(2 sin(2π z₁ z₂ / λR)) = {lloyd:.0f} dB on each leg against the budget's free-field loss, before the bottom's bounces put energy back. "
                  "The noise-limited budget above does not contain this (it is the cautious case for spreading, not for the surface image); the image-source rows of the table do: " + _held(iso, "there the ship is detected")
-                 + ". " + _held(K["cases"].get("flank_12km: 100 m isovelocity over sand, Bellhop", {}), "In Bellhop's field for the same water it is detected") + ". Which is right for a given day is the environment's to say: "
+                 + ". " + _held(K["cases"].get("flank_12km: 100 m isovelocity over sand, Bellhop") or K["cases"].get("flank_12km: 100 m isovelocity over sand, own paths (constant-speed control)", {}), "In Bellhop's field for the same water it is detected") + ". Which is right for a given day is the environment's to say: "
                  "**the 12 km detection of a shallow target rests on the water ducting sound, or on the array's depth, not on the array's size.** The surface term is now in the planner's budget and own depth is planned "
                  "(*Surface interference, own depth, and target classes* above): in non-ducting water the ship is lost with the array at this depth and held with it deep.\n")
         if K.get("not_run"):

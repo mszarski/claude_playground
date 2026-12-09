@@ -392,7 +392,10 @@ Left: the first ping's range-bearing map with truth circled and detections cross
   scoring and classification, D-277, D-279).
 - 100 m of isovelocity water over sand carries about 14 dB more each way than spherical
   spreading: this scene has margin the link budget does not count, and other waters do
-  not (1.9).
+  not (1.9). That is Bellhop's incoherent loss under a flat surface, as this scene runs. With the site's 5 m/s wind
+  (`flank_12km_wind`, sonar-h8wx) the coherent part of the surface-touching arrivals is 2.9 dB lower one way at the
+  ship and all intensity with the incoherent tail 0.07 dB lower (`docs/RESULTS.md`, "The site's wind on the
+  long-range eigenray scenes").
 - The depth of the ship cannot be read at 12 km (section 2.1); as deployed, depth cannot tell a submerged target
   from a ship there (D-266).
 
