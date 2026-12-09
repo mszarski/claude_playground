@@ -33,17 +33,10 @@ has C++, no build). No C++ changed here; the module used was a copy of the w10-i
 ## Shadow fill (nothing switched)
 Shadow re adjacent bed, ping 0, ours.
 - Now: beamformer and range sidelobes, about -30 dB at short range; noise on the mesh wrecks.
-- `image_source` with a flat lossless surface and the illustrative sand:
-
-  | scene | before -> after (dB) | run-time factor |
-  | --- | --- | --- |
-  | `seafloor_objects_fls` | -30.0 -> -24.2 | 3.5x |
-  | `fls_glints_on_sediment` | -30.8 -> -28.2 | 4x |
-  | `harbour_fls_750k` | -12.1 -> -7.4 | 8x |
-  | `fls_750k_mesh_harbour_hull` | -15.4 -> -5.4 | 9x |
-  | `fls_330k_mesh_shipwreck` | -25.3 -> -6.8 | 10x |
-  | `fls_120k_mesh_shipwreck` | -23.8 -> -12.6 | 26x |
-
+- `image_source` with a flat lossless surface and the illustrative sand (before -> after dB, run-time factor):
+  `seafloor_objects_fls` -30.0 -> -24.2 (3.5x), `fls_glints_on_sediment` -30.8 -> -28.2 (4x), `harbour_fls_750k`
+  -12.1 -> -7.4 (8x), `fls_750k_mesh_harbour_hull` -15.4 -> -5.4 (9x), `fls_330k_mesh_shipwreck` -25.3 -> -6.8 (10x),
+  `fls_120k_mesh_shipwreck` -23.8 -> -12.6 (26x).
 - `fls_330k_mesh_shipwreck` by path: surface alone -3.7, bottom alone -20.9. The fill is surface multipath lighting the
   bed behind the 3 m wreck (30 m water, sonar 16 m, about 95 m).
 - `seafloor_objects_fls`: the fill is the bottom image only.
@@ -72,25 +65,10 @@ Test command:
       tests/python/test_fls_deploy.py tests/python/test_live_imaging_profile.py tests/python/test_fls_receiver_noise.py -q
 
 ## Tests
-- Passed at 36 dB (before 2379a05):
-
-  | file | passed |
-  | --- | --- |
-  | `test_sas_scene_realism` | 23 |
-  | `test_fls_deploy` | 17 |
-  | `test_mesh_showcase_scenarios` | 10 |
-  | `test_scene_objects` | 18 |
-  | `test_scene_targets` | 19 |
-  | `test_equivalence_scenes` | 9 |
-  | `test_fls3d_profile` | 6 |
-  | `test_sim` | 48 |
-  | `test_simcal` | 7 |
-  | `test_box_calibration_pipeline` | 23 |
-  | `test_sas_image_quality` | 5 |
-  | `test_mills_cross` | 86 |
-  | `test_refraction_sim` | 35 |
-  | `test_realistic_scenes` transit tests | all |
-
+- Passed at 36 dB (before 2379a05): `test_sas_scene_realism` 23, `test_fls_deploy` 17, `test_mesh_showcase_scenarios` 10,
+  `test_scene_objects` 18, `test_scene_targets` 19, `test_equivalence_scenes` 9, `test_fls3d_profile` 6, `test_sim` 48,
+  `test_simcal` 7, `test_box_calibration_pipeline` 23, `test_sas_image_quality` 5, `test_mills_cross` 86,
+  `test_refraction_sim` 35, and the `test_realistic_scenes` transit tests.
 - Not run: the five-seed cluttered test and the avoidance set.
 - Fails by design until `sonar-ba7d` lands: `test_fls_170k_closing_boat_is_held_on_five_seeds_with_receiver_self_noise`.
   Mark it xfail if merging without the hull.
