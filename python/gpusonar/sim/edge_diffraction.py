@@ -47,6 +47,34 @@ def btm_beta(nu, th_s, th_r, cosh_nueta) -> np.ndarray:
     return out
 
 
+def btm_beta_x(nu, th_s, th_r, x) -> np.ndarray:
+    """beta of [SFV99] eqs. (2)-(3) from x = y - 1 = cosh(eta) - 1 >= 0, in a form without cancellation:
+    cosh(nu eta) - cos(phi) = 2 sinh^2(nu eta / 2) + 2 sin^2(phi / 2), eta = log1p(x + sqrt(x (2 + x))) (`ours`:
+    algebra on eq. (36)). Needed far from the edge, where y - 1 is below double precision's resolution of y."""
+    x = np.maximum(np.asarray(x, dtype=float), 0.0)
+    eta = np.log1p(x + np.sqrt(x * (2.0 + x)))
+    sh = np.sinh(0.5 * nu * eta)
+    den0 = 2.0 * sh * sh
+    out = 0.0
+    for s1 in (1.0, -1.0):
+        for s2 in (1.0, -1.0):
+            arg = nu * (np.pi + s1 * th_s + s2 * th_r)
+            sn = np.sin(0.5 * arg)
+            out = out + np.sin(arg) / (den0 + 2.0 * sn * sn)
+    return out
+
+
+def y_minus_one(r_s, r_r, a, b) -> np.ndarray:
+    """y - 1 for an edge point at a = z - zS, b = z - zR from the source's and receiver's feet on the edge, y from
+    [SFV99] eq. (A7). Exact rearrangement (`ours`): with P = rS rR and Q = rS b + rR a (zero at the apex point),
+    P x^2 + 2 (P - a b) x - Q^2 / P = 0, solved in the form that does not cancel."""
+    p = r_s * r_r
+    q = r_s * b + r_r * a
+    c = p - a * b
+    root = np.sqrt(c * c + q * q)
+    return np.where(c > 0.0, q * q / (p * np.maximum(c + root, 1e-300)), (root - c) / p)
+
+
 def infinite_wedge_ir(tau, r_s, th_s, z_s, r_r, th_r, z_r, theta_w, c=1500.0) -> np.ndarray:
     """Biot-Tolstoy impulse response of an infinite rigid wedge as [SFV99] eqs. (1)-(4) print it (1/s per unit source
     signal); zero before tau0 = L0 / c, L0 = sqrt((rS + rR)^2 + (zR - zS)^2)."""
@@ -197,9 +225,9 @@ def edge_sources(edges: MeshEdges, tx, rx, dz_max: float, *, grade: float = 1.25
             continue
         m = np.sqrt(rs[j] ** 2 + (zm - zs[j]) ** 2)
         l = np.sqrt(rr[j] ** 2 + (zm - zr[j]) ** 2)
-        y = (m * l + (zm - zs[j]) * (zm - zr[j])) / (rs[j] * rr[j])           # eq. (A7) with the source's z
         nu = np.pi / tw[j]
-        beta = btm_beta(nu, ths[j], thr[j], cosh_nu_eta(y, nu))
+        x = y_minus_one(rs[j], rr[j], zm - zs[j], zm - zr[j])                  # eq. (A7), y - 1 without cancellation
+        beta = btm_beta_x(nu, ths[j], thr[j], x)
         amps.append(np.where(dz > 0.0, -(nu / (4.0 * np.pi)) * beta * dz, 0.0) * edges.reflection[j])
     return np.vstack(pts), np.concatenate(amps).astype(np.complex128), np.concatenate(idx)
 
@@ -235,6 +263,12 @@ def facet_images(mesh, tx, rx) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     bv = (d11 * dw2 - d12 * dw1) / den
     inside = front & (bu >= 0.0) & (bv >= 0.0) & (bu + bv <= 1.0)
     idx = np.nonzero(inside)[0]
+    if len(idx) > 1:
+        # A reflection point on an edge or vertex shared by coplanar facets is one image, not one per facet.
+        scale = max(float(np.abs(mesh.vertices).max()), 1.0) * 1.0e-9
+        key = np.round(np.column_stack([p[idx] / scale, n[idx] * 1.0e6]))
+        _, first = np.unique(key, axis=0, return_index=True)
+        idx = idx[np.sort(first)]
     m = np.linalg.norm(p[idx] - tx[None, :], axis=1)
     l = np.linalg.norm(p[idx] - rx[None, :], axis=1)
     amp = (m * l / np.maximum(m + l, 1e-300)) * mesh.reflection[idx]

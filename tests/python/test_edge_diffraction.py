@@ -171,3 +171,20 @@ def test_off_by_default_and_from_config():
     assert on.mesh_shape.edges.n_edges == 12 and on.mesh_shape.n > on.mesh_shape.mesh.n_faces
     with pytest.raises(ValueError, match="edge_element_m"):
         MeshTarget.from_config(dict(item, edge_diffraction=True))
+
+
+def test_box_normal_incidence_cancels_to_the_plate_value_and_counts_one_image():
+    # Straight above the middle of a box's top face (on the diagonal shared by its two triangles), far field: the
+    # specular image of the infinite plane (amplitude R/2) and the face's four edges cancel to the finite plate's
+    # (A / lambda)^2 of Urick Table 9.1 (any-shape plate, normal incidence). The image on the shared diagonal is
+    # counted once (a reflection point on a seam between coplanar facets is one image).
+    lam = 0.015
+    k = 2.0 * np.pi / lam
+    box = TriangleMesh.box(0.6, 0.4, 0.3)
+    tx = np.array([0.0, 0.0, -1.0e4])
+    _, _, ii = ed.facet_images(box, tx, tx)
+    assert len(ii) == 1
+    shape = MeshShape(box, self_shadow=True, edge_diffraction=True, edge_element_m=lam / 4.0)
+    p, a = shape.evaluate(tx, tx, k)
+    ts = 20.0 * np.log10(abs(_transfer(p, a, tx, tx, k)) * 1.0e8)
+    assert ts == pytest.approx(20.0 * np.log10(0.6 * 0.4 / lam), abs=0.1)
