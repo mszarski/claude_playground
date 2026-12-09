@@ -445,6 +445,53 @@ illustrative summer profile on its bearing at 32.7 / 34.1 / 30.8 / 29.4 dB with 
 the constant-speed control 6.2 dB of on-bearing SNR and the illustrative winter profile 5.9 dB; at the WOA sites it costs 0.0
 (Iceland-Faroe winter) to 7.8 dB (Boston winter) of on-bearing SNR and changes no in-gate count (row 1). Each "wind" case took up to 31 minutes on an L40S (most 8 to 14) against under two minutes flat.
 
+## The arrival cap raised to 128 (sonar-emsw, 2026-12-09)
+
+The owner's decision of 2026-12-09: "raise the arrival cap to 128". Without a stated `max_arrivals`, the eigenray
+tiers keep the arrivals within `arrival_floor_db` (20 dB) of a point's strongest up to `max_arrivals_cap` (D-105);
+its default is now 128 (64 before), one constant (`sim/bellhop.py` `DEFAULT_MAX_ARRIVALS_CAP`) for `paths: own` on
+both engines, `paths: bellhop` and `eigenray3d`. Measured here (ours; this tree, the own tracer on the C++ engine,
+one ping, a shared 4-core CPU with `OMP_NUM_THREADS=2`; tool runs listed in the package report). Worse first:
+
+- **Run time.** The gravel scenes reach the new cap over a ping (128 arrivals) and their echo synthesis, which grows
+  with the arrival pairs (as the square of the arrivals), took 1.9 times (`flank_env_gravel_30m`, 169 -> 320 s) and
+  5.7 times (`flank_env_gravel_30m_woa`, 72 -> 408 s) as long; an earlier pair of runs of `flank_env_gravel_30m` read
+  69 -> 616 s. The machine was shared: an unchanged scene (`flank_env_winter_sand_200m`, the same 51 arrivals and
+  the same record) read 43 -> 56 s, so these are not timings; the GPU timings are owed. Peak memory did not move
+  (606 to 661 MB for gravel, 2.0 GB for `flank_12km`).
+- **Cost without effect.** `flank_env_gravel_30m_wind` keeps 126 arrivals at its ship where it kept 64, and its
+  level there does not move: the arrivals are chosen on flat-surface amplitudes and the site's wind takes nearly all of
+  the energy of the extra (many surface bounces). Its pairs grow as the plain gravel scene's do.
+- **Still at the cap.** `flank_env_gravel_30m` over a whole ping keeps 128 and leaves out 1.7 % of a point's arrival
+  energy at the worst point (22 % at 64), and warns; at its ship 0.1 % (16 % at 64).
+
+At the targets (the scene's point targets from the platform, our tracer, incoherent; two-way is twice the one-way
+change in dB), arrivals kept at the target, and the record's energy over one ping (noise and reverberation included):
+
+| Scene | Target level, one-way / two-way (dB) | Arrivals at the target, cap 64 -> 128 | Energy left out at the target | Record energy, one ping (dB) | Arrivals over the ping |
+| --- | --- | --- | --- | --- | --- |
+| `flank_env_gravel_30m_woa` | +0.81 / +1.63 | 64 -> 121 | 17.4 % -> 0.4 % | +1.08 | 64 -> 128 |
+| `flank_env_gravel_30m` | +0.74 / +1.49 | 64 -> 126 | 15.8 % -> 0.1 % | +1.05 | 64 -> 128 |
+| `flank_12km_two_ships` | +0.06 / +0.13 | 64 -> 82 | 1.7 % -> 0.2 % | not run | |
+| `flank_12km`, `_2row`, `_3row`, `_doppler` | +0.05 / +0.10 | 64 -> 78 | 1.4 % -> 0.3 % | +0.03 (`flank_12km`) | 64 -> 82 |
+| `flank_12km_large_submerged`, `_tone` | +0.05 / +0.10 | 64 -> 78 | 1.5 % -> 0.3 % | not run | |
+| `flank_env_gravel_30m_wind`, `flank_12km_wind` | 0.00 | 64 -> 126, 64 -> 78 | 0.0 % | not run | |
+| the other 24 eigenray scenes the cap governs | 0.00 | 5 to 46, under 64 | unchanged | 0.000 where run | unchanged where run |
+
+The other 24: the remaining `flank_env_*` scenes and their `_wind` / `_woa` twins, `flank_12km_ocean_front` (and
+`_wind`), `flank_elastic_layered_bottom`, the four `_nx2d` scenes, the six `eigenray3d` scenes (Bellhop3D), and
+`asiaex_dahl_2004_realenv` and `flank_passive_moving_ships_realenv` (no point target; records identical). Records
+compared over one ping and identical: `flank_env_winter_sand_200m`, `flank_ridge_nx2d`, `flank_elastic_layered_bottom`,
+`asiaex_dahl_2004_realenv`, `flank_passive_moving_ships_realenv`. Scenes that state `max_arrivals` or
+`max_arrivals_cap` (the 12 km WOA and profile scenes state 128 already) do not move.
+
+Against converged Bellhop (`docs/own_rays_vs_bellhop.json`, rows regenerated for the eight scenes above whose target
+reached the cap; Bellhop run as a separate program): Bellhop's own target level moves by the same amount, -53.51 ->
+-52.77 dB at `flank_env_gravel_30m` and -67.23 -> -67.18 dB at the `flank_12km` scenes, and the gate (the hat
+construction, the default) still passes on all eight: own minus Bellhop +0.005 dB at the gravel ship, -0.009 dB at
+12 km. The pair construction (not the default) at the gravel ship moves from -0.52 to -0.94 dB (it failed the gate
+before too).
+
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
 Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),

@@ -759,7 +759,7 @@ What remains unverified or outside git first:
 
 - **No human listening check has been run.** All `228` WAV files across the four Doppler scenes (`57` per scene: `32` whole-record hydrophone WAVs `h000..h031`, `2 x 4` part WAVs on `h000, h031` for `echoes`, `reverberation_0_bottom`, `reverberation_1_surface`, and `noise`, `2 x 8` synthesis-ranked single-arrival WAVs `arrival_0..arrival_7` on `h000, h031`, plus `stereo_h000_h031.whole.rec.wav`) were verified quantitatively by proxy only (sample rate, duration, clipping count, peak dBFS, per-kind RMS dBFS, and pre-ADC tap sum residual).
 - **Large trace and WAV directories are not committed (`docs/handoff/OUTPUTS.md`).** Each Doppler scene produces `6.3–32.5 MB` of `.trace.json` and `10.8–14.5 MB` of `.audio/` WAVs (`54.4 MB` of audio across the four scenes); only `docs/figures/scenes/flank_trial_100m.audio/` remains committed in git.
-- **`flank_12km_doppler` hits `max_arrivals_cap = 64`:** Bellhop's `13.2 km` waveguide returns more than `64` arrivals within `20 dB` of the strongest (`1.4 %` of a point's arrival energy omitted, `RuntimeWarning` emitted as designed by `D-105`).
+- **`flank_12km_doppler` hit `max_arrivals_cap = 64` (when the cap was 64; since sonar-emsw the cap is 128 and the scene keeps 82 arrivals over a ping, uncut):** Bellhop's `13.2 km` waveguide returns more than `64` arrivals within `20 dB` of the strongest (`1.4 %` of a point's arrival energy omitted, `RuntimeWarning` emitted as designed by `D-105`).
 
 ### 16.1 Verified full-rate CUDA timings, ray counts, and audio diagnostics (`job 6b0f647454072e8b71760e82`)
 

@@ -303,6 +303,8 @@ python3 docs/handoff/examples/plot_beam_tap.py $OUT/live12/taps/ping0000 --out $
 
 **1 min 54 s** on an L4 container with the simulator on CUDA (`run_scenario("flank_12km", backend=Backend.Cuda)`, **99.6 s** for six 2 s hyperbolic-sweep pings with Bellhop arrivals, reverberation and noise, then **14.6 s** through the chain; `tools/sonar_live.py --scenario flank_12km`, which runs `run_scenario` on the CPU host with analytic `WaveformType::Hfm`, takes **18 min 21 s** on the container's 4 CPU threads, down from tens of minutes with the 2 s sampled pulse). On an L4 the gallery's full run of this scene takes about 25 s.
 
+The output below was taken at the arrival cap of 64. Since sonar-emsw the cap is 128: `flank_12km` keeps 82 arrivals over a ping and the `RuntimeWarning` is no longer printed; the ship's echo is 0.1 dB stronger two-way (`RESULTS.md` "The arrival cap raised to 128"). The run and its committed report have not been redone at 128.
+
 ```
 RuntimeWarning: eigenray: arrivals were cut at the cap of 64 per point while more lie within 20 dB of the strongest: 1.4 % of a point's arrival energy is left out. Raise `max_arrivals_cap`, or state `max_arrivals`
 ping    0  detections   1  tracks {}  1291 ms
