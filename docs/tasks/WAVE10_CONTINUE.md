@@ -6,50 +6,70 @@ push after each, and ask before any default result moves.
 
 ## State
 
-- Development branch `claude/gpu-sonar-suite-u289p5` holds the first merge of wave 10. Full GPU suite on it (six
-  shards, 2026-12-09, commit 1ad6bc8): 6,540 passed, 0 failed. 177 scenarios.
-- Shipped OFF by the owner's choice (D-406): `propagation.kernel_speed: record` and
-  `chain.imaging_profile.record_profile: true`.
-- Eight package branches are NOT merged. They are on GitHub as `pkg/w10-convgpu`, `-range`, `-metal`, `-refs2`,
-  `-tsrefs`, `-flsnoise`, `-sasambig`, `-hull` (pushed 2026-12-09 with the owner's permission, at the heads in the
-  table below): `git fetch origin 'refs/heads/pkg/w10-*:refs/heads/pkg/w10-*'`. A second copy is the git bundle
-  `w10-branches.bundle.bin` in the private Hugging Face dataset `mszarski/gpusonar-ci` (needs the development
-  branch at or after commit e77d1f5).
+- Development branch `claude/gpu-sonar-suite-u289p5` holds all eight wave 10 package branches (D-407, D-409, D-411,
+  D-412) and the `sonar-gb8x` fixes (D-408, D-410). Full GPU suite on the first merge (six shards, 2026-12-09,
+  commit 1ad6bc8): 6,540 passed, 0 failed, 177 scenarios; that run predates D-407 to D-412.
+- In progress, no result yet: a six-shard GPU suite on commit 4c9aad6, and another agent tightening the 5 km check
+  of `test_depth_range_sweep.py` named in D-410 (D-413).
+- Owner's switches: D-406 shipped `propagation.kernel_speed: record` and `chain.imaging_profile.record_profile: true`
+  OFF; D-410 flipped `kernel_speed` to `record` (owner 2026-12-09) and D-408 flipped `record_profile` to `true`.
+- The `pkg/w10-*` branches on GitHub and the bundle `w10-branches.bundle.bin` in the Hugging Face dataset
+  `mszarski/gpusonar-ci` are no longer needed for merging.
 
-## The branches, in the order to merge them
+## Merged (branch -> decision)
 
-Each merge: merge the development branch into the package branch, resolve, rerun its tests, run the full GPU suite
-(`tools/gpu_job.sh`, `GPUSONAR_SHARD=I/6`, `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1`), one `docs/DECISIONS.md` entry
-(next is D-407), move the five Since-lines, push.
+| Branch | Decision | What |
+| --- | --- | --- |
+| `pkg/w10-refs2` | D-407 | four reading notes (Butler 2018, Chen 2019, Olson 2016, Haghighat 2016); cover-only Blondel note dropped |
+| `pkg/w10-tsrefs` | D-407 | opt-in per-bounce hull roughness (`roughness_bounces: first \| all`) |
+| `pkg/w10-convgpu` | D-407 | convolution seabed as the SAS default (C++, CUDA); `static_scatterers: convolution` opt-in |
+| `pkg/w10-metal` | D-407 | Metal kernels (passive, mesh PO/SBR, seabed FFT), `docs/METAL.md` inventory |
+| `pkg/w10-range` | D-407 | record states the sound speed at the array depth; 25 records move |
+| `pkg/w10-hull` | D-409 | small-craft and displacement hull meshes, opt-in |
+| `pkg/w10-sasambig` | D-411 | along-track ambiguity weight default; eight `sas_auv` scenes (and three `base:` twins) on `sas_minsas120` |
+| `pkg/w10-flsnoise` | D-412 | flat 36 dB receiver self-noise; `fls_330k_3d` `cell_statistic: multiscale` |
 
-| Order | Branch (head) | What | State |
-| --- | --- | --- | --- |
-| 1 | `pkg/w10-refs2` (90a3bea) | reading notes: Butler 2018, Chen 2019, Olson 2016, Haghighat 2016, Blondel 2009 | documents only; merges cleanly; drop the cover-only Blondel note |
-| 2 | `pkg/w10-tsrefs` (95be4c1) | opt-in per-bounce hull roughness (`roughness_bounces`) | finished; CUDA parity passed; two document conflicts (already resolved once inside `pkg/w10-hull`) |
-| 3 | `pkg/w10-convgpu` (3f96c9f) | fast (convolution) seabed as the SAS default, C++ and CUDA; fast static scatterers opt-in | finished; merges cleanly; rerun the twelve test files its report names; gallery and nine SAS scene pages need a GPU redraw |
-| 4 | `pkg/w10-metal` (57e8412) | Metal versions of the passive, mesh and seabed-FFT kernels; inventory and Mac checklist in `docs/METAL.md` | finished; never compiled; merge after 3 (three conflicts) |
-| 5 | `pkg/w10-range` (4b3a358) | the record states the sound speed at the array (owner 2026-12-09) | finished and measured; 25 records change; mapped ranges moved 4 m or less |
-| 6 | `pkg/w10-flsnoise` (7b6e247) | receiver self-noise flat 36 dB (owner 2026-12-09), shadow fill | part done; `docs/tasks/HANDOFF_sonar-lhd7.md` on the branch says what is safe |
-| 7 | `pkg/w10-sasambig` (130b928) | the eight `sas_auv` scenes remodelled on the MINSAS 120 (owner 2026-12-09) | not ready: at least nine tests failing; `docs/tasks/HANDOFF_sonar-v6rn.md` on the branch |
-| 8 | `pkg/w10-hull` (72b4f50) | small-craft and displacement hull meshes | built, no test run; `docs/tasks/HANDOFF_sonar-ba7d.md` on the branch |
+Related, no branch: D-408 and D-410 (`sonar-gb8x`: `record_profile` fix, `ray_depth` travel-time sound speed,
+bounce-aware `profile_depth_sigma`, `kernel_speed: record`).
 
-## Work with no branch yet, by priority
+## Still open: worse / limits from D-407 to D-412
 
-1. `sonar-gb8x`: the chain's ray depth by travel time, and the receive-window edge artefact when imaging through a
-   record's profile; then switch `kernel_speed: record` and `record_profile: true` on by default with a before ->
-   after for the owner. `docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md`. This decides FLK-3 (partly met).
-2. `sonar-qp1m`: regenerate the stale rows of `docs/own_rays_vs_bellhop.json` at Bellhop's fixed step, the step
+- D-407: the GPU redraw of the gallery and nine SAS scene pages (convolution seabed) is owed. `pkg/w10-metal` is
+  host-emulated and syntax-checked, never compiled on Apple Silicon; `sim_mesh_sbr_evaluate` with
+  `roughness_rms_m > 0` refuses `Backend::Metal` and `metal_arithmetic`; Metal lags `static_scatterers: convolution`
+  (`docs/tasks/CPP_PARITY.md` 3.9). `pkg/w10-range` moved 25 records (mapped ranges 4 m or less,
+  `docs/tasks/PROFILE_RANGE.md`). `static_scatterers: convolution` stays opt-in (`default: points`) until its
+  reframe difference is explained.
+- D-408: the full six-shard GPU suite had not run on D-408 when written.
+- D-409: all hull dimensions in `configs/meshes/hull_forms.yaml` are `ours, unconfirmed`; the NACA 00xx thickness
+  form is `unconfirmed`. `displacement_hull` does not cure the horizontal beam-aspect excess (36.0-44.4 dB at 25 kHz
+  vs old 36.8-45.9 dB; 51.7-77.6 dB at band vs old 59.2-75.0 dB).
+- D-410: at 5 km in `test_depth_range_sweep.py:340` (`cast_growth`), `no_growth` and `cast_here` both reach the
+  surface ceiling (`331.6 m`), so the check holds as `<=` there (strict `<` holds at 1.7 km); the check is being
+  tightened (D-413, in progress). Eigenray scenes with a record sound speed unlike the source-depth speed change
+  echo timing; `kernel_speed: source` opts out.
+- D-411: `stripmap_points` bounds widened (peak position 3 -> 4 mm, range-uniformity ratio 1.08 -> 1.10). The
+  `point_grid_sas_auv` 140 m row loses about 25 dB more to absorption at 330 kHz than at 200 kHz. The
+  `docs/SCENARIOS.md` multipath table keeps its 2026-11-26 `sas_auv` figures. Gallery and SAS scene pages of the
+  swapped scenes wait on the GPU redraw.
+- D-412: `fls_170k_traffic` and `fls_170k_traffic_realenv` do not set `receiver.self_noise: true` (owner decision
+  on `docs/tasks/hull_pending/traffic_scene.diff`); their five-seed closing-boat test is `xfail(strict=True)`. The
+  36 dB level is `ours`; element sensitivity and preamplifier noise are `unconfirmed`. Shadow-fill multipath
+  (`image_source` with wind on the 7 bed scenes) is not switched; it awaits the wind shadow study and a real
+  shadow-contrast anchor (`docs/tasks/HANDOFF_sonar-lhd7.md`).
+
+## Still open: work with no branch, by priority
+
+1. `sonar-qp1m`: regenerate the stale rows of `docs/own_rays_vs_bellhop.json` at Bellhop's fixed step, the step
    ladder, the spline twin's 40x beam ladder, Gulf of Lion summer (0.7 dB under the exact form at its target).
    Commands in `docs/tasks/HANDOFF_sonar-nye6.md`. CPU jobs on the GPU boxes.
-3. `sonar-emsw`: finish ranking arrivals after the wind's surface loss (`rank_after_loss`, off).
+2. `sonar-emsw`: finish ranking arrivals after the wind's surface loss (`rank_after_loss`, off).
    `docs/tasks/HANDOFF_sonar-emsw.md`.
-4. Hull roughness images under three fouling conditions: rerun after branch 3 is merged (the job timed out on the
-   slow point seabed; baseline saved only in the session's scratch, so rerun it too).
-5. Remaining Bellhop gaps: coherent loss on relief and fjord scenes, the `flank_ridge_nx2d` row drift, the twelve
+3. Remaining Bellhop gaps: coherent loss on relief and fjord scenes, the `flank_ridge_nx2d` row drift, the twelve
    options not built (`docs/tasks/OWN_TRACER_CAPABILITIES.md`), a full table of the own 3-D tracer against
    Bellhop3D.
-6. After the merges: `sonar-0aby` (embed three.js, redraw every scene page), examples with every option on, a
-   fresh whole-project audit.
+4. `sonar-0aby` (embed three.js, redraw every scene page), examples with every option on, a fresh whole-project
+   audit.
 
 ## Waiting on the owner
 
