@@ -801,6 +801,17 @@ def dahl_coherence_lengths(frequency: float, sound_speed: float, grazing, mean_s
     return factor / sin_g, factor / cos_g
 
 
+class BubbleIntensity:
+    """The intensity left after one surface bounce's bubble absorption at a grazing angle (rad), from a table of
+    (grazing, loss dB): what `TimeSpreadProvider` applies, given to the eigenray lookup to rank by (sonar-emsw)."""
+
+    def __init__(self, grazing, loss_db):
+        self.grazing, self.loss_db = np.asarray(grazing, dtype=float), np.asarray(loss_db, dtype=float)
+
+    def __call__(self, grazing):
+        return 10.0 ** (-np.interp(grazing, self.grazing, self.loss_db) / 10.0)
+
+
 class TimeSpreadProvider(EigenrayProvider):
     """An eigenray provider with time-spread bounce paths (see the module docstring).
 
@@ -864,6 +875,10 @@ class TimeSpreadProvider(EigenrayProvider):
         self.frequency = float(frequency)
         self.surface, self.bottom = surface, bottom
         self.surface_z, self.bottom_z = float(surface_z), (None if bottom_z is None else float(bottom_z))
+        if surface is not None and "bubble_loss" in surface and hasattr(inner, "selection_surface_intensity"):
+            # The eigenray tiers choose their arrivals (floor and cap) by what each will carry after this wrapper's
+            # bubble absorption at the surface bounces (sonar-emsw); the absorption itself is applied below, as before.
+            inner.selection_surface_intensity = BubbleIntensity(*surface["bubble_loss"])
         if isinstance(taps, (bool, np.bool_)) or int(taps) < 1:
             raise ValueError("time_spread: taps must be at least 1")
         self.taps = int(taps)
@@ -934,10 +949,20 @@ class TimeSpreadProvider(EigenrayProvider):
         between = np.where(both & np.isfinite(depth), depth, 0.0)
         total = d_first + d_last + np.maximum(n - 1, 0) * between
         total = np.where(total > 0.0, total, 1.0)
+        # The boundaries alternate from the first, but never past the ray's own counts: in refracting water a ray can
+        # meet the same boundary twice in a row (turning in the water between), and a path with no surface bounce must
+        # never be given one (sonar-nye6: a 0-surface, 2-bottom path of flank_env_summer_mud_60m was given a surface
+        # bounce, so the site's wind moved a path that never meets the surface)
+        left_s = np.asarray(n_surface, dtype=int).copy()
+        left_b = np.asarray(n_bottom, dtype=int).copy()
         for i in range(n_max):
             here = n > i
             frac[..., i] = np.where(here, (d_first + i * between) / total, np.nan)
-            is_surface[..., i] = np.where(here, first_up ^ (i % 2 == 1), False)
+            want = first_up ^ (i % 2 == 1)
+            surf = np.where(want, left_s > 0, left_b <= 0)
+            is_surface[..., i] = here & surf
+            left_s = left_s - (here & surf)
+            left_b = left_b - (here & ~surf)
         return np.clip(frac, 1e-6, 1.0 - 1e-6), is_surface
 
     # -- the provider ----------------------------------------------------------------------------
@@ -950,6 +975,9 @@ class TimeSpreadProvider(EigenrayProvider):
         points = np.asarray(points, dtype=float).reshape(-1, 3)
         s, k = base.delay.shape
         c = float(base.sound_speed)
+        # Snell's invariant is cos(launch) / c at the SOURCE: since sonar-iiql `sound_speed` may be the kernel's (the
+        # record's) speed instead; the source's own speed is `source_sound_speed` where the two differ (sonar-nye6)
+        c_src = float(getattr(base, "source_sound_speed", None) or c)
         bounces = base.valid & ((base.n_surface + base.n_bottom) > 0)
         if not bounces.any():
             return base
@@ -970,7 +998,7 @@ class TimeSpreadProvider(EigenrayProvider):
         for surface, par, c_b in ((True, self.surface, self.c_surface), (False, self.bottom, self.c_bottom)):
             if par is None:
                 continue
-            cos_g = np.clip(cos_launch * ((c_b or c) / c), 0.0, 1.0)
+            cos_g = np.clip(cos_launch * ((c_b or c_src) / c_src), 0.0, 1.0)
             g_b = np.arccos(cos_g)
             exact = getattr(base, "surface_grazing" if surface else "bottom_grazing", None)
             if exact is not None:

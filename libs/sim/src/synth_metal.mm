@@ -7,6 +7,8 @@
 #include <string>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <mutex>
 #include <vector>
 
 #include "sonar/core/ds_float.hpp"
@@ -259,6 +261,16 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
   // sonar-7n1z: the parallel Stage B by default; GPUSONAR_SYNTH_KERNEL=ordered keeps the one-pair-at-a-time kernel.
   const char* kernel_choice = std::getenv("GPUSONAR_SYNTH_KERNEL");
   const bool ordered = kernel_choice != nullptr && std::string(kernel_choice) == "ordered";
+  // sonar-jc0k: the CUDA-only Stage B options (round 2 "fixed": 64-bit integer atomic adds, which MSL does not have,
+  // MSL Specification 4.1 section 6.16.4.6: 64-bit atomics are min/max only; "lanes": measured slower on CUDA) have no
+  // Metal version: say so once, loudly, and run the default.
+  if (kernel_choice != nullptr && (std::string(kernel_choice) == "fixed" || std::string(kernel_choice) == "lanes")) {
+    static std::once_flag warned;
+    std::call_once(warned, [&] {
+      std::fprintf(stderr, "gpusonar: GPUSONAR_SYNTH_KERNEL=%s has no Metal version; the Metal synthesis runs its "
+                           "default Stage B (rows)\n", kernel_choice);
+    });
+  }
   id<MTLComputePipelineState> pso_accum = metal_get_pipeline(
       device, "synth_metal", metal_shaders::kSynthMetalSource, "synth_accumulate_tiles_kernel");
   id<MTLComputePipelineState> pso_par = metal_get_pipeline(

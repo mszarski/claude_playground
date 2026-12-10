@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import bellhop as _bellhop_kernel  # sonar-iiql: the per-ping kernel speed
+
 from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
@@ -343,7 +345,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   per_path_shadows: bool = True, exact_ray_doppler: bool = False,
                   per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
-                  target_pose_buffers=None, self_noise: dict | None = None) -> "core.PingRecord":
+                  target_pose_buffers=None, self_noise: dict | None = None,
+                  static_scatterers: str = "points") -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
@@ -374,417 +377,459 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
     # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
     # it until the next ping sets its own, as sim/engine.py's collection).
     _reseed_token = _reseed._ping.set(hfm_reseed_interval)
-    __import__("gpusonar.sim.mesh_targets", fromlist=["x"]).set_device_for_ping(backend)   # sonar-7n1z: mesh PO/SBR on the ping's device
-    _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
-    ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
-    if ownship_pose_buffer is not None:
-        p_own = ownship_pose_buffer.at(float(scenario_time))
-        pose = make_pose(p_own.position, p_own.rpy, p_own.velocity, p_own.rates)
-        acceleration = p_own.acceleration
-    elif pose is None:
-        pose = make_pose()
-    if not (np.isfinite(pose.position).all() and np.isfinite(pose.velocity).all() and np.isfinite(pose.rpy).all()):
-        # Project audit 2026-12: a NaN pose gave a record with a NaN in sample 0 of every channel (the kernel's window).
-        raise ValueError("simulate_ping: the platform pose (position, velocity, rpy) must be finite")
-    env = resolve_environment(environment, depth=pose.position[2])
-    record = sonar.make_record(pose, sequence=sequence, sub_sequence=sub_sequence,
-                               time_ns=time_ns, environment=env, tx_pose=tx_pose)
-    if ownship_pose_buffer is not None and ownship_pose_buffer.size() >= 2:
-        t0_abs = float(scenario_time)
-        win_dur = float(record.samples.start_time) + float(record.samples.n_samples) / max(float(record.samples.sample_rate), 1.0)
-        dt_ins = (1.0 / float(ins_rate)) if ins_rate > 0.0 else 0.0
-        nav = record.navigation
-        nav.ins = ownship_pose_buffer.slice_ins(t0_abs, t0_abs + max(win_dur, float(record.transmit.waveform.duration)), dt_ins, True)
-        record.navigation = nav
-    c = record.environment.sound_speed
-    if provider is None:
-        provider = make_provider("free_field", c, engine=engine)
-    else:
-        _engine.check_provider(provider, engine, "simulate_ping")
-    if hasattr(provider, "set_ping"):
-        # Time-spread bounce paths fade with time and with the sonar's own speed.
-        v = pose.velocity
-        provider.set_ping(scenario_time, float(np.hypot(v[0], v[1])))
-    _base_prov = getattr(provider, "reverberation_provider", provider)
-    if getattr(_base_prov, "ocean_3d", None) is not None:
-        _base_prov.ocean_3d.scenario_time = float(scenario_time)
-    # The true board clock errors drive synthesis, then are cleared: the record a
-    # processor receives does not know them (the sync stage estimates them).
-    clocks = _set_board_clocks(record, sonar, truth=True, rng=rng)
-    if clock_truth is not None:
-        clock_truth.update(clocks)
-    direct_cfg = overload_cfg = None
-    if sonar.config["transmit"].get("direct_path") or sonar.config["receive"].get("overload") is not None:
-        from . import sources as source_models
-        direct_cfg = source_models.direct_path_config(sonar) if transmit else None
-        overload_cfg = receiver.overload_config(sonar)
-        receiver.report_gain_switch(record, overload_cfg)
-    if channel_errors is not None and channel_errors.get("position") is not None:
-        # True element position errors drive synthesis; the processor is not told.
-        cal = record.calibration
-        cal.position_offset = [tuple(p) for p in np.asarray(channel_errors["position"], dtype=float)]
-        record.calibration = cal
-    coded = _coded_setup(sonar, record, direct_cfg=direct_cfg, cross_ping=cross_ping, beam_floor_db=beam_floor_db,
-                         previous_pings=previous_pings) if transmit else None
-    _timer.lap("setup")
-    if transmit and len(scene) > 0:
-        tx_position = np.array(record.tx_position())
-        rx_reference = record.rx_positions().mean(axis=0)
-        # Positions, amplitudes and velocities for this ping: aspect-dependent targets, glints
-        # and seabed scattering models (Scene.modifiers) are worked out from where the sonar is.
-        curved = _curved(provider)
-        points, amplitudes, velocities = scene.evaluate(scenario_time, tx_position, rx_reference,
-                                                        frequency=sonar.center_frequency, sound_speed=c,
-                                                        apparent_sensor=None if curved is None else curved.apparent_sensor)
-        tbufs = _resolve_target_pose_buffers(target_pose_buffers, len(points))
-        point_accels = None
-        point_hit_ts = None
-        if tbufs:
-            points = np.array(points, dtype=float, copy=True)
-            velocities = np.zeros_like(points) if velocities is None else np.array(velocities, dtype=float, copy=True)
-            point_accels = np.zeros_like(points)
-            point_hit_ts = np.zeros(len(points), dtype=float)
-            half_T = 0.5 * float(record.transmit.waveform.duration)
-            tx_vel = np.asarray(record.geometry.tx_pose.velocity, dtype=float)
-            tx_pos_mid = tuple(float(x) for x in (tx_position + tx_vel * half_T))
-            for idx_pt, buf in tbufs.items():
-                ts_hit = float(buf.retarded_hit_delay(float(scenario_time), tx_pos_mid, float(c), half_T, 4))
-                p_hit = buf.at(float(scenario_time) + ts_hit)
-                points[idx_pt] = np.asarray(p_hit.position, dtype=float)
-                velocities[idx_pt] = np.asarray(p_hit.velocity, dtype=float)
-                point_accels[idx_pt] = np.asarray(p_hit.acceleration, dtype=float)
-                point_hit_ts[idx_pt] = ts_hit
-        from . import perpath
-        # The refracted tier (curved is not None) takes the per-path treatment by default since sonar-rwcl (the owner,
-        # 2026-12-08; `synthesis.per_path_refracted: false` gives the tier's own earliest-path treatment of before, to
-        # the bit): each pair's legs then come from that tier's own eigenrays, the shadows along each ray's curved
-        # polyline (perpath.leg_visible -> refracted_ray_paths).
-        per_path_tier = curved is None or bool(per_path_refracted)
-        # With `exact_ray_doppler` and target pose ticks too (sonar-rwcl): each pairing call takes the exact ray-triad
-        # velocity, and the pose buffers' hit times and accelerations are carried onto each kept pair
-        # (`_retarded_shift`). Before, both switched the per-path treatment off (project audit 2026-12, item A2).
-        per_path = (per_path_tier and (per_path_targets or per_path_shadows)
-                    and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
-        straight_amplitudes = amplitudes
-        if scene.occluders and per_path and per_path_shadows:
-            pass                                       # every leg is tested in perpath.per_path_two_way
-        elif scene.occluders and curved is not None:
-            # Shadowing along the curved paths (the refracted tier): every chord of the earliest path must be clear.
-            seen = (scene.visible_along(*curved.earliest_paths(tx_position, points), tx_position, points)
-                    & scene.visible_along(*curved.earliest_paths(rx_reference, points), rx_reference, points))
-            amplitudes = np.where(seen, amplitudes, 0.0)
-        elif scene.occluders:
-            # Shadowing: a scatterer hidden from the projector or from the array returns nothing.
-            seen = scene.visible(tx_position, points) & scene.visible(rx_reference, points)
-            amplitudes = np.where(seen, amplitudes, 0.0)
-        if scene.wakes and any(w.cast_curtain for w in scene.wakes):
-            from .wakes import apply_wake_curtain
-            amplitudes = apply_wake_curtain(
-                amplitudes, tx_position, rx_reference, points, scene.wakes,
-                scenario_time, sonar.center_frequency, sound_speed=c,
-                exclude_slices=scene.wake_slices,
-                # the refracted tier: the curtain's loss along the curved paths (sonar-xp9i phase 2)
-                tx_paths=None if curved is None else curved.earliest_paths(tx_position, points),
-                rx_paths=None if curved is None else curved.earliest_paths(rx_reference, points),
-            )
-        _timer.lap("scene_evaluate")
-        aq = ap = None
-        normals_now = scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None
-        if per_path:
-            c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
-            res = perpath.per_path_two_way(
-                provider, scene, scenario_time, tx_position, rx_reference, points, amplitudes, velocities, scene.lambert,
-                normals_now, frequency=sonar.center_frequency, sound_speed=c, aspect=per_path_targets,
-                shadows=per_path_shadows, engine=engine, straight=straight_amplitudes,
-                exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt, with_rows=bool(tbufs))
+    _kernel_token = None
+    try:
+        __import__("gpusonar.sim.mesh_targets", fromlist=["x"]).set_device_for_ping(backend)   # sonar-7n1z: mesh PO/SBR on the ping's device
+        _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
+        ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
+        if ownship_pose_buffer is not None:
+            p_own = ownship_pose_buffer.at(float(scenario_time))
+            pose = make_pose(p_own.position, p_own.rpy, p_own.velocity, p_own.rates)
+            acceleration = p_own.acceleration
+        elif pose is None:
+            pose = make_pose()
+        if not (np.isfinite(pose.position).all() and np.isfinite(pose.velocity).all() and np.isfinite(pose.rpy).all()):
+            # Project audit 2026-12: a NaN pose gave a record with a NaN in sample 0 of every channel (the kernel's window).
+            raise ValueError("simulate_ping: the platform pose (position, velocity, rpy) must be finite")
+        env = resolve_environment(environment, depth=pose.position[2])
+        record = sonar.make_record(pose, sequence=sequence, sub_sequence=sub_sequence,
+                                   time_ns=time_ns, environment=env, tx_pose=tx_pose)
+        if ownship_pose_buffer is not None and ownship_pose_buffer.size() >= 2:
+            t0_abs = float(scenario_time)
+            win_dur = float(record.samples.start_time) + float(record.samples.n_samples) / max(float(record.samples.sample_rate), 1.0)
+            dt_ins = (1.0 / float(ins_rate)) if ins_rate > 0.0 else 0.0
+            nav = record.navigation
+            nav.ins = ownship_pose_buffer.slice_ins(t0_abs, t0_abs + max(win_dur, float(record.transmit.waveform.duration)), dt_ins, True)
+            record.navigation = nav
+        c = record.environment.sound_speed
+        # sonar-iiql: every eigenray set of this ping builds its apparent positions at the record's speed, the speed the
+        # synthesis kernel times them with (sim/bellhop.py _kernel_speed); with a profile that is the speed at the array.
+        _kernel_token = _bellhop_kernel.KERNEL_SPEED.set(float(c))
+        if provider is None:
+            provider = make_provider("free_field", c, engine=engine)
+        else:
+            _engine.check_provider(provider, engine, "simulate_ping")
+        if hasattr(provider, "set_ping"):
+            # Time-spread bounce paths fade with time and with the sonar's own speed.
+            v = pose.velocity
+            provider.set_ping(scenario_time, float(np.hypot(v[0], v[1])))
+        _base_prov = getattr(provider, "reverberation_provider", provider)
+        if getattr(_base_prov, "ocean_3d", None) is not None:
+            _base_prov.ocean_3d.scenario_time = float(scenario_time)
+        # The true board clock errors drive synthesis, then are cleared: the record a
+        # processor receives does not know them (the sync stage estimates them).
+        clocks = _set_board_clocks(record, sonar, truth=True, rng=rng)
+        if clock_truth is not None:
+            clock_truth.update(clocks)
+        direct_cfg = overload_cfg = None
+        if sonar.config["transmit"].get("direct_path") or sonar.config["receive"].get("overload") is not None:
+            from . import sources as source_models
+            direct_cfg = source_models.direct_path_config(sonar) if transmit else None
+            overload_cfg = receiver.overload_config(sonar)
+            receiver.report_gain_switch(record, overload_cfg)
+        if channel_errors is not None and channel_errors.get("position") is not None:
+            # True element position errors drive synthesis; the processor is not told.
+            cal = record.calibration
+            cal.position_offset = [tuple(p) for p in np.asarray(channel_errors["position"], dtype=float)]
+            record.calibration = cal
+        coded = _coded_setup(sonar, record, direct_cfg=direct_cfg, cross_ping=cross_ping, beam_floor_db=beam_floor_db,
+                             previous_pings=previous_pings) if transmit else None
+        _timer.lap("setup")
+        if transmit and len(scene) > 0:
+            tx_position = np.array(record.tx_position())
+            rx_reference = record.rx_positions().mean(axis=0)
+            # Positions, amplitudes and velocities for this ping: aspect-dependent targets, glints
+            # and seabed scattering models (Scene.modifiers) are worked out from where the sonar is.
+            curved = _curved(provider)
+            points, amplitudes, velocities = scene.evaluate(scenario_time, tx_position, rx_reference,
+                                                            frequency=sonar.center_frequency, sound_speed=c,
+                                                            apparent_sensor=None if curved is None else curved.apparent_sensor)
+            tbufs = _resolve_target_pose_buffers(target_pose_buffers, len(points))
+            point_accels = None
+            point_hit_ts = None
             if tbufs:
-                q, p, amp, vq, vp, rows, out_er, back_er = res
+                points = np.array(points, dtype=float, copy=True)
+                velocities = np.zeros_like(points) if velocities is None else np.array(velocities, dtype=float, copy=True)
+                point_accels = np.zeros_like(points)
+                point_hit_ts = np.zeros(len(points), dtype=float)
+                half_T = 0.5 * float(record.transmit.waveform.duration)
+                tx_vel = np.asarray(record.geometry.tx_pose.velocity, dtype=float)
+                tx_pos_mid = tuple(float(x) for x in (tx_position + tx_vel * half_T))
+                for idx_pt, buf in tbufs.items():
+                    ts_hit = float(buf.retarded_hit_delay(float(scenario_time), tx_pos_mid, float(c), half_T, 4))
+                    p_hit = buf.at(float(scenario_time) + ts_hit)
+                    points[idx_pt] = np.asarray(p_hit.position, dtype=float)
+                    velocities[idx_pt] = np.asarray(p_hit.velocity, dtype=float)
+                    point_accels[idx_pt] = np.asarray(p_hit.acceleration, dtype=float)
+                    point_hit_ts[idx_pt] = ts_hit
+            from . import perpath
+            # The refracted tier (curved is not None) takes the per-path treatment by default since sonar-rwcl (the owner,
+            # 2026-12-08; `synthesis.per_path_refracted: false` gives the tier's own earliest-path treatment of before, to
+            # the bit): each pair's legs then come from that tier's own eigenrays, the shadows along each ray's curved
+            # polyline (perpath.leg_visible -> refracted_ray_paths).
+            per_path_tier = curved is None or bool(per_path_refracted)
+            # With `exact_ray_doppler` and target pose ticks too (sonar-rwcl): each pairing call takes the exact ray-triad
+            # velocity, and the pose buffers' hit times and accelerations are carried onto each kept pair
+            # (`_retarded_shift`). Before, both switched the per-path treatment off (project audit 2026-12, item A2).
+            per_path = (per_path_tier and (per_path_targets or per_path_shadows)
+                        and perpath.applies(provider, scene, refracted=bool(per_path_refracted)))
+            straight_amplitudes = amplitudes
+            if scene.occluders and per_path and per_path_shadows:
+                pass                                       # every leg is tested in perpath.per_path_two_way
+            elif scene.occluders and curved is not None:
+                # Shadowing along the curved paths (the refracted tier): every chord of the earliest path must be clear.
+                seen = (scene.visible_along(*curved.earliest_paths(tx_position, points), tx_position, points)
+                        & scene.visible_along(*curved.earliest_paths(rx_reference, points), rx_reference, points))
+                amplitudes = np.where(seen, amplitudes, 0.0)
+            elif scene.occluders:
+                # Shadowing: a scatterer hidden from the projector or from the array returns nothing.
+                seen = scene.visible(tx_position, points) & scene.visible(rx_reference, points)
+                amplitudes = np.where(seen, amplitudes, 0.0)
+            if scene.wakes and any(w.cast_curtain for w in scene.wakes):
+                from .wakes import apply_wake_curtain
+                amplitudes = apply_wake_curtain(
+                    amplitudes, tx_position, rx_reference, points, scene.wakes,
+                    scenario_time, sonar.center_frequency, sound_speed=c,
+                    exclude_slices=scene.wake_slices,
+                    # the refracted tier: the curtain's loss along the curved paths (sonar-xp9i phase 2)
+                    tx_paths=None if curved is None else curved.earliest_paths(tx_position, points),
+                    rx_paths=None if curved is None else curved.earliest_paths(rx_reference, points),
+                )
+            _timer.lap("scene_evaluate")
+            aq = ap = None
+            normals_now = scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None
+            if per_path:
+                c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
+                res = perpath.per_path_two_way(
+                    provider, scene, scenario_time, tx_position, rx_reference, points, amplitudes, velocities, scene.lambert,
+                    normals_now, frequency=sonar.center_frequency, sound_speed=c, aspect=per_path_targets,
+                    shadows=per_path_shadows, engine=engine, straight=straight_amplitudes,
+                    exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt, with_rows=bool(tbufs))
+                if tbufs:
+                    q, p, amp, vq, vp, rows, out_er, back_er = res
+                    q, p, vq, vp, aq, ap = _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts,
+                                                           exact_ray_doppler, c_tgt)
+                else:
+                    q, p, amp, vq, vp = res
+            elif tbufs:
+                from .propagation import pair_eigenrays
+                out_er = provider.eigenrays(tx_position, points)
+                back_er = provider.eigenrays(rx_reference, points)
+                c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
+                q, p, amp, vq, vp = pair_eigenrays(
+                    out_er, back_er, tx_position, rx_reference, amplitudes, velocities, scene.lambert, normals_now,
+                    engine=engine, exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt)
+                rows = perpath.kept_pairs(out_er, back_er, amplitudes, scene.lambert, normals_now)
                 q, p, vq, vp, aq, ap = _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts,
                                                        exact_ray_doppler, c_tgt)
             else:
-                q, p, amp, vq, vp = res
-        elif tbufs:
-            from .propagation import pair_eigenrays
-            out_er = provider.eigenrays(tx_position, points)
-            back_er = provider.eigenrays(rx_reference, points)
-            c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
-            q, p, amp, vq, vp = pair_eigenrays(
-                out_er, back_er, tx_position, rx_reference, amplitudes, velocities, scene.lambert, normals_now,
-                engine=engine, exact_ray_doppler=exact_ray_doppler, target_sound_speed=c_tgt)
-            rows = perpath.kept_pairs(out_er, back_er, amplitudes, scene.lambert, normals_now)
-            q, p, vq, vp, aq, ap = _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit_ts,
-                                                   exact_ray_doppler, c_tgt)
-        else:
-            c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
-            q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
-                                              velocities, scene.lambert, normals_now,
-                                              engine=engine, exact_ray_doppler=exact_ray_doppler,
-                                              target_sound_speed=c_tgt)
-        _timer.lap("paths")
-        if beam_floor_db is not None and len(amp):
-            # Skip paths that leave and return far down both beam patterns: with narrow
-            # beams most scatterers contribute nothing measurable to most pings.
-            from . import reverb
-            keep = np.ones(len(amp), dtype=bool)
-            tx_gain = reverb.tx_power_pattern(record, np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy)))
-            rx_gain = reverb.element_power_pattern(record.geometry.rx[0],
-                                                   np.asarray(core.rotation_ned(*record.geometry.rx_pose.rpy)))
-            gain = np.ones(len(amp))
-            for fn, origin, target in ((tx_gain, tx_position, q), (rx_gain, rx_reference, p)):
-                if fn is not None:
-                    d = target - origin
-                    gain = gain * fn(d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12))
-            keep = gain >= 10.0 ** (beam_floor_db / 10.0)
-            q, p, amp = q[keep], p[keep], amp[keep]
-            if vq is not None:
-                vq, vp = vq[keep], vp[keep]
-            if aq is not None:
-                aq, ap = aq[keep], ap[keep]
-        _timer.lap("beam_floor")
-        accel_kw = {} if aq is None else {"q_accel": aq, "p_accel": ap}
-        if record.transmit.waveform.type == core.WaveformType.Arbitrary:
-            # A sampled pulse: the same kernel reading the envelope table of sim/waveform.py
-            # (C++, host or CUDA), or the NumPy reference when that engine is selected.
-            from . import waveform as sampled
-            how = sampled.synthesize(record, sonar.sampled_waveform, q, p, amp, vq, vp,
-                                     absorption=absorption_table(sonar, env, absorption_model),
-                                     spreading=spreading,
-                                     platform_acceleration=tuple(float(a) for a in acceleration),
-                                     backend=backend, engine=engine)
-            _engine.ran("synthesis", "numpy" if how == "numpy" else _engine.on_backend(backend))
-        elif _overlap.enabled(backend, provider, transmit, reverberation) and aq is None and coded is None:
-            # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
-            _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
-                           absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
-                           **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record))
-            _engine.ran("synthesis", _engine.on_backend(backend))
-        else:
-            _t_synth = _timer.start()
-            for _ in _coded_beams(record, coded):         # once, unless coded transmit (SIM-2): once a beam
-                core.synthesize_into(record, q, p, amp, vq, vp,
-                                     absorption=absorption_table(sonar, env, absorption_model),
-                                     spreading=spreading, backend=backend,
-                                     platform_acceleration=tuple(float(a) for a in acceleration),
-                                     **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record), **accel_kw)
-            _timer.stop("echo_synthesis.synthesize_into", _t_synth)
-            _engine.ran("synthesis", _engine.on_backend(backend))
-        _timer.lap("echo_synthesis")
-    if transmit and getattr(scene, "fast_beds", None):
-        # `synthesis: convolution` seabeds (sim/fast_seabed.py, sonar-43ov): impulse trains and one convolution per element.
-        from . import fast_seabed
-        if coded is not None or (getattr(provider, "basin", None) is not None):
-            raise ValueError("seafloor synthesis: convolution: coded transmit and basin reverberation are not supported")
-        bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
-                                        rx_reference=record.rx_positions().mean(axis=0),
-                                        absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                                        beam_floor_db=beam_floor_db)
-        if bed is not None:
-            pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
-            if pending is not None:
-                pending.append(lambda bed=bed: bed)
+                c_tgt = _target_sound_speed(provider, points, float(c)) if exact_ray_doppler else None
+                q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
+                                                  velocities, scene.lambert, normals_now,
+                                                  engine=engine, exact_ray_doppler=exact_ray_doppler,
+                                                  target_sound_speed=c_tgt)
+            _timer.lap("paths")
+            if beam_floor_db is not None and len(amp):
+                # Skip paths that leave and return far down both beam patterns: with narrow
+                # beams most scatterers contribute nothing measurable to most pings.
+                from . import reverb
+                keep = np.ones(len(amp), dtype=bool)
+                tx_gain = reverb.tx_power_pattern(record, np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy)))
+                rx_gain = reverb.element_power_pattern(record.geometry.rx[0],
+                                                       np.asarray(core.rotation_ned(*record.geometry.rx_pose.rpy)))
+                gain = np.ones(len(amp))
+                for fn, origin, target in ((tx_gain, tx_position, q), (rx_gain, rx_reference, p)):
+                    if fn is not None:
+                        d = target - origin
+                        gain = gain * fn(d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12))
+                keep = gain >= 10.0 ** (beam_floor_db / 10.0)
+                q, p, amp = q[keep], p[keep], amp[keep]
+                if vq is not None:
+                    vq, vp = vq[keep], vp[keep]
+                if aq is not None:
+                    aq, ap = aq[keep], ap[keep]
+            _timer.lap("beam_floor")
+            static_add = None
+            if static_scatterers == "convolution" and len(amp):
+                # Opt-in (sonar-lnnh, `synthesis.static_scatterers: convolution`): the still, monostatic kept paths go through
+                # the convolution synthesizer (sim/fast_seabed.py); the rest stay on the point kernel.
+                from . import fast_seabed
+                why = fast_seabed.static_unsupported(record, provider, coded=coded, accelerations=aq is not None,
+                                                     retarded=bool(tbufs))
+                if why is not None:
+                    fast_seabed.log_once(("static", why), "synthesis.static_scatterers: convolution does not take %s; "
+                                         "every scatterer stays on the point kernel", why)
+                else:
+                    still = np.ones(len(amp), dtype=bool) if vq is None else (~np.any(vq != 0.0, axis=1) & ~np.any(vp != 0.0, axis=1))
+                    # Monostatic: the outbound and return points within STATIC_SAME_POINT_M (the pairing can round them
+                    # apart in the last bits, differently in another frame; a test asking for exact equality split the paths
+                    # between the two synthesizers by frame).
+                    still &= np.max(np.abs(q - p), axis=1) <= fast_seabed.STATIC_SAME_POINT_M
+                    if not still.all():
+                        moving = sorted({lab for lab, m in scene.label_masks().items()
+                                         if np.any(velocities[m] != 0.0)}) if len(velocities) == len(scene) else []
+                        fast_seabed.log_once(("static-moving", tuple(moving)), "synthesis.static_scatterers: %d moving or "
+                                             "bistatic paths (items %s) stay on the point kernel", int((~still).sum()),
+                                             ", ".join(moving) or "?")
+                    if still.any():
+                        static_add = fast_seabed.add_static_paths(
+                            record, q[still], amp[still], absorption=absorption_table(sonar, env, absorption_model),
+                            spreading=spreading, engine=engine, backend=backend)
+                        q, p, amp = q[~still], p[~still], amp[~still]
+                        if vq is not None:
+                            vq, vp = vq[~still], vp[~still]
+            accel_kw = {} if aq is None else {"q_accel": aq, "p_accel": ap}
+            if record.transmit.waveform.type == core.WaveformType.Arbitrary:
+                # A sampled pulse: the same kernel reading the envelope table of sim/waveform.py
+                # (C++, host or CUDA), or the NumPy reference when that engine is selected.
+                from . import waveform as sampled
+                how = sampled.synthesize(record, sonar.sampled_waveform, q, p, amp, vq, vp,
+                                         absorption=absorption_table(sonar, env, absorption_model),
+                                         spreading=spreading,
+                                         platform_acceleration=tuple(float(a) for a in acceleration),
+                                         backend=backend, engine=engine)
+                _engine.ran("synthesis", "numpy" if how == "numpy" else _engine.on_backend(backend))
+            elif _overlap.enabled(backend, provider, transmit, reverberation) and aq is None and coded is None:
+                # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
+                _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
+                               absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
+                               backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
+                               **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record))
+                _engine.ran("synthesis", _engine.on_backend(backend))
             else:
-                _overlap.add_series(record, bed)
-        _engine.ran("synthesis", "numpy")
-        _timer.lap("fast_seabed")
-    from .. import taps
-    taps.sim_tap(record, "echoes")
-    if transmit and getattr(provider, "basin", None) is not None:      # `basin_reverberation` (sim/basin.py): the echoes' late tail
-        provider.basin.after_echoes(record, sonar, provider, scenario_time, environment=env, absorption_model=absorption_model, backend=backend, engine=engine)
-    _timer.lap("echo_taps_and_basin")
-    items = list(reverberation or []) if transmit else []
-    taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
-    for _ in _coded_beams(record, coded if items else None, rng):     # once a beam in coded transmit (SIM-2)
-        _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
-                                 prepared=_overlap.prepared(), scenario_time=float(scenario_time))
-    _overlap.finish(record)                                   # each item's series in order, the echoes in, then the series
-    cross_cfg = check_cross_ping(cross_ping)
-    cross_applied = 0
-    if cross_cfg is not None and previous_pings:
-        cross_applied = _synthesize_cross_ping_into(
-            record, sonar, pose, scene, env, provider, absorption_model,
-            spreading=spreading, acceleration=acceleration, beam_floor_db=beam_floor_db,
-            reverberation_items=list(reverberation or []), scenario_time=scenario_time,
-            previous_pings=previous_pings, cross_cfg=cross_cfg,
-            rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine,
-            hfm_reseed_interval=hfm_reseed_interval, per_path_targets=per_path_targets,
-            per_path_shadows=per_path_shadows, per_path_refracted=per_path_refracted)
-    _timer.lap("cross_ping")
-    if sources:
-        # One-way sound of radiating sources (sim/sources.py), with the true clocks and
-        # element positions still in the record.
-        from . import sources as source_models
-        source_models.add_sources(record, sonar, sources, provider, environment=env, absorption_model=absorption_model,
-                                  scenario_time=scenario_time, rng=rng, backend=backend, engine=engine,
-                                  spreading=spreading, acceleration=acceleration)
-    _timer.lap("sources")
-    pre_window = None
-    truth = None
-    if front_end_truth is not None and (direct_cfg is not None or overload_cfg is not None):
-        truth = front_end_truth if isinstance(front_end_truth, dict) else {}
-        if truth is not front_end_truth:
-            front_end_truth.append(truth)
-    if direct_cfg is not None:
-        # The projector heard directly: a one-way source at its own position, with the true
-        # clocks and element positions still in the record.
-        direct_kwargs = dict(environment=env, absorption_model=absorption_model, scenario_time=scenario_time,
-                             backend=backend, engine=engine, spreading=spreading, acceleration=acceleration)
-        direct = source_models.direct_arrival(record, sonar, provider, direct_cfg, **direct_kwargs)
+                _t_synth = _timer.start()
+                for _ in _coded_beams(record, coded):         # once, unless coded transmit (SIM-2): once a beam
+                    core.synthesize_into(record, q, p, amp, vq, vp,
+                                         absorption=absorption_table(sonar, env, absorption_model),
+                                         spreading=spreading, backend=backend,
+                                         platform_acceleration=tuple(float(a) for a in acceleration),
+                                         **_reseed_kw(hfm_reseed_interval), **_tx_line_kwargs(record), **accel_kw)
+                _timer.stop("echo_synthesis.synthesize_into", _t_synth)
+                _engine.ran("synthesis", _engine.on_backend(backend))
+            _timer.lap("echo_synthesis")
+        if transmit and len(scene) > 0 and static_add is not None:
+            pending = _overlap.prepared()                 # as the convolution seabed below (sonar-lnnh)
+            if pending is not None:
+                pending.append(lambda add=static_add: add)
+            else:
+                _overlap.add_series(record, static_add)
+        if transmit and getattr(scene, "fast_beds", None):
+            # `synthesis: convolution` seabeds (sim/fast_seabed.py, sonar-43ov): impulse trains and one convolution per element.
+            from . import fast_seabed
+            if coded is not None or (getattr(provider, "basin", None) is not None):
+                raise ValueError("seafloor synthesis: convolution: coded transmit and basin reverberation are not supported")
+            bed = fast_seabed.add_fast_beds(record, scene, provider, tx_position=np.array(record.tx_position()),
+                                            rx_reference=record.rx_positions().mean(axis=0),
+                                            absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
+                                            beam_floor_db=beam_floor_db, engine=engine, backend=backend)
+            if bed is not None:
+                pending = _overlap.prepared()            # a device synthesis still writing the record: add after it
+                if pending is not None:
+                    pending.append(lambda bed=bed: bed)
+                else:
+                    _overlap.add_series(record, bed)
+            _timer.lap("fast_seabed")
+        from .. import taps
+        taps.sim_tap(record, "echoes")
+        if transmit and getattr(provider, "basin", None) is not None:      # `basin_reverberation` (sim/basin.py): the echoes' late tail
+            provider.basin.after_echoes(record, sonar, provider, scenario_time, environment=env, absorption_model=absorption_model, backend=backend, engine=engine)
+        _timer.lap("echo_taps_and_basin")
+        items = list(reverberation or []) if transmit else []
+        taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
+        for _ in _coded_beams(record, coded if items else None, rng):     # once a beam in coded transmit (SIM-2)
+            _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
+                                     prepared=_overlap.prepared(), scenario_time=float(scenario_time))
+        _overlap.finish(record)                                   # each item's series in order, the echoes in, then the series
+        cross_cfg = check_cross_ping(cross_ping)
+        cross_applied = 0
+        if cross_cfg is not None and previous_pings:
+            cross_applied = _synthesize_cross_ping_into(
+                record, sonar, pose, scene, env, provider, absorption_model,
+                spreading=spreading, acceleration=acceleration, beam_floor_db=beam_floor_db,
+                reverberation_items=list(reverberation or []), scenario_time=scenario_time,
+                previous_pings=previous_pings, cross_cfg=cross_cfg,
+                rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine,
+                hfm_reseed_interval=hfm_reseed_interval, per_path_targets=per_path_targets,
+                per_path_shadows=per_path_shadows, per_path_refracted=per_path_refracted)
+        _timer.lap("cross_ping")
+        if sources:
+            # One-way sound of radiating sources (sim/sources.py), with the true clocks and
+            # element positions still in the record.
+            from . import sources as source_models
+            source_models.add_sources(record, sonar, sources, provider, environment=env, absorption_model=absorption_model,
+                                      scenario_time=scenario_time, rng=rng, backend=backend, engine=engine,
+                                      spreading=spreading, acceleration=acceleration)
+        _timer.lap("sources")
+        pre_window = None
+        truth = None
+        if front_end_truth is not None and (direct_cfg is not None or overload_cfg is not None):
+            truth = front_end_truth if isinstance(front_end_truth, dict) else {}
+            if truth is not front_end_truth:
+                front_end_truth.append(truth)
+        if direct_cfg is not None:
+            # The projector heard directly: a one-way source at its own position, with the true
+            # clocks and element positions still in the record.
+            direct_kwargs = dict(environment=env, absorption_model=absorption_model, scenario_time=scenario_time,
+                                 backend=backend, engine=engine, spreading=spreading, acceleration=acceleration)
+            direct = source_models.direct_arrival(record, sonar, provider, direct_cfg, **direct_kwargs)
+            s = record.samples
+            if direct is not None:
+                kind = s.kind
+                s.array = s.array + direct.astype(s.array.dtype)
+                s.kind = kind
+                record.samples = s
+                taps.sim_tap(record, "direct_arrival", direct)
+            if truth is not None and truth.get("arrays"):
+                truth["direct"] = direct
+            n_pre = int(np.ceil(s.start_time * s.sample_rate - 1e-9))
+            if overload_cfg is not None and n_pre > 0:
+                # From the transmit to the opening of the window, on the same sample clock.
+                pre_window = source_models.direct_arrival(record, sonar, provider, direct_cfg, **direct_kwargs,
+                                                          window=(s.start_time - n_pre / s.sample_rate, n_pre))
+                if pre_window is None:
+                    pre_window = np.zeros((s.n_channels, n_pre))
+                pre_window = receiver.apply_channel_factors(np.asarray(pre_window, dtype=float), channel_errors)
+                ref = sonar.config["receive"].get("reference")
+                if ref and ref.get("dedicated"):
+                    for channel in ref["channels"]:           # a reference input has no hydrophone on it
+                        if channel in record.metadata.channel_element:
+                            pre_window[record.metadata.channel_element.index(channel)] = 0.0
+        _timer.lap("direct_arrival")
+        taps.sim_tap(record, "reverberation")
+        if transmit:
+            receiver.add_reference_signal(record, sonar, clocks)
+        _set_board_clocks(record, sonar, truth=False)
+        if channel_errors is not None:
+            receiver.apply_channel_errors(record, channel_errors)
+        if ins_rate > 0.0 and ownship_pose_buffer is None:
+            _add_true_ins(record, np.asarray(acceleration, dtype=float), ins_rate)
+        taps.sim_tap(record, "reference_and_clocks")
+        _timer.lap("reference_and_clocks")
+        samples = record.samples.array
+        if noise_rms > 0.0:
+            samples = receiver.add_noise(samples, noise_rms, rng or np.random.default_rng())
+        if noise_spectrum is not None:
+            # Ambient noise with a spectrum (dB re 1 uPa^2/Hz against Hz) and the coherence of
+            # an isotropic field across the array.
+            from . import noise as noise_models
+            rx_cfg = sonar.config["receive"]
+            sens = float(rx_cfg.get("sensitivity_db") or 0.0) + float(rx_cfg.get("gain_db", 0.0))
+            # `receiver.ambient_noise`: `coherence: isotropic` (default) | `surface` | `independent` between hydrophones,
+            # `spectrum: shaped` (default: the configured spectrum across the record's band) | `flat` (its level at the
+            # centre frequency). Real-passband and baseband records follow the same two choices (D-103).
+            opts = noise_options or {}
+            coherence = str(opts.get("coherence", noise_models.DEFAULT_COHERENCE))
+            shape = str(opts.get("spectrum", "shaped"))
+            if coherence not in noise_models.COHERENCE_MODELS or shape not in ("shaped", "flat"):
+                raise ValueError(f"receiver.ambient_noise: coherence is one of {', '.join(noise_models.COHERENCE_MODELS)} and spectrum is shaped or flat "
+                                 f"(got {coherence!r}, {shape!r})")
+            stats = noise_models.noise_statistics(noise_statistics)
+            # White, sample-by-sample statistics (alpha-stable; K with no correlation time) keep their own generator: a
+            # colouring or mixing filter would change the distribution they are asked for.
+            white_statistics = stats is not None and (stats["model"] == "alpha_stable" or not stats["correlation_time"] > 0.0)
+            if np.iscomplexobj(samples) and not white_statistics and not (coherence == "independent" and shape == "flat"):
+                # A baseband record covers a band `sample_rate` wide about the carrier: the configured spectrum across
+                # that band, and between hydrophones the coherence the real-passband path gives (sim/noise.py
+                # `baseband_gaussian_noise`). Closely spaced hydrophones then share noise, as they do at sea.
+                fc_bb = record.samples.center_frequency
+                spectrum = noise_models.flat_spectrum(noise_spectrum, fc_bb) if shape == "flat" else noise_spectrum
+                g = rng or np.random.default_rng()
+                ambient = noise_models.baseband_gaussian_noise(samples.shape[1], record.samples.sample_rate, fc_bb, spectrum, g,
+                                                               positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
+                if stats is not None:                       # K with a correlation time: the texture on the Gaussian field
+                    ambient = ambient * noise_models.gamma_texture(samples.shape[1], record.samples.sample_rate, stats["shape"], stats["correlation_time"],
+                                                                   g, samples.shape[0], stats["common"]).astype(np.float32)
+                samples = samples + ambient.astype(samples.dtype)
+            elif np.iscomplexobj(samples):
+                # `coherence: independent, spectrum: flat` (what every baseband record had before D-103), and the white
+                # statistics: white noise at the spectrum level of the centre frequency, independent between channels
+                # (true of an isotropic field at half-wavelength spacing only). The complex envelope carries twice
+                # the power of the real signal in that band.
+                fs_bb = record.samples.sample_rate
+                level = float(np.asarray(noise_spectrum(np.array([record.samples.center_frequency])))[0])
+                sigma = np.sqrt(2.0 * 10.0 ** (level / 10.0) * fs_bb) * 10.0 ** (sens / 20.0)
+                g = rng or np.random.default_rng()
+                ambient = (sigma / np.sqrt(2.0)) * (
+                    g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape)).astype(samples.dtype)
+                if stats is not None and stats["model"] == "alpha_stable":
+                    # Impulsive noise: independent symmetric alpha-stable real and imaginary parts
+                    # with the scale of the Gaussian parts they replace (identical at alpha = 2).
+                    ambient = (noise_models.alpha_stable(stats["alpha"], sigma / 2.0, samples.shape, g)
+                               + 1j * noise_models.alpha_stable(stats["alpha"], sigma / 2.0, samples.shape, g)).astype(samples.dtype)
+                elif stats is not None:
+                    # K-distributed noise (`ambient_noise.statistics`, sim/noise.py): the gamma
+                    # texture on the complex envelope; white here, so no filter follows it.
+                    slow = stats["correlation_time"] > 0.0
+                    ambient = ambient * noise_models.gamma_texture(
+                        samples.shape[1], fs_bb, stats["shape"], stats["correlation_time"], g, samples.shape[0],
+                        stats["common"] if slow else False).astype(np.float32)
+                samples = samples + ambient
+            else:
+                spectrum = noise_models.flat_spectrum(noise_spectrum, sonar.center_frequency) if shape == "flat" else noise_spectrum
+                samples = samples + noise_models.k_noise(
+                    samples.shape[1], record.samples.sample_rate, spectrum, rng or np.random.default_rng(),
+                    noise_statistics, positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
+        if self_noise:
+            # `receiver.self_noise` (opt-in, sonar-lhd7): the receiver's own noise referred to the water, white at its level
+            # at the record's centre frequency (Mellen 1952 takes F and eta constant over a band with f >> df), independent
+            # between channels, added in power to whatever ambient noise the scene has. Units: the sonar's sensitivity, or
+            # for an uncalibrated chain `reference_source_level_db` (the echo of a 0 dB target at 1 m is that source level).
+            from . import noise as noise_models
+            rx_cfg = sonar.config["receive"]
+            if rx_cfg.get("sensitivity_db") is not None:
+                sens_self = float(rx_cfg["sensitivity_db"]) + float(rx_cfg.get("gain_db", 0.0))
+            elif self_noise.get("reference_source_level_db") is not None:
+                sens_self = 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(self_noise["reference_source_level_db"])
+            else:
+                raise ValueError("receiver.self_noise on an uncalibrated sonar (no receive.sensitivity_db) needs reference_source_level_db")
+            fc_self = record.samples.center_frequency if np.iscomplexobj(samples) else sonar.center_frequency
+            n0 = 10.0 ** ((float(noise_models.self_noise_level_db(self_noise, fc_self)) + sens_self) / 10.0)
+            g = rng or np.random.default_rng()
+            fs_self = record.samples.sample_rate
+            if np.iscomplexobj(samples):
+                sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
+                samples = samples + (sigma * (g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape))).astype(samples.dtype)
+            else:
+                samples = samples + (np.sqrt(n0 * fs_self / 2.0) * g.standard_normal(samples.shape)).astype(samples.dtype)
+        if fitted_noise:
+            # `receiver.ambient_noise: {model: fitted, file: ...}`: noise with the spectrum, the
+            # coherence between hydrophones and the tail of a recording (sim/noise_fit.py), in the
+            # recording's sample units (`gain_db` rescales). Added after synthesis on either engine.
+            from . import noise_fit
+            fc_noise = record.samples.center_frequency if np.iscomplexobj(samples) else 0.0
+            samples = samples + noise_fit.scenario_noise(
+                fitted_noise, samples.shape[1], record.samples.sample_rate, rng or np.random.default_rng(),
+                n_channels=samples.shape[0], center_frequency=fc_noise).astype(samples.dtype)
+        taps.sim_tap(record, "noise", samples)
+        _timer.lap("noise")
+        analog_cfg = receiver.analog_filter_config(sonar)
+        if analog_cfg is not None:
+            samples = receiver.apply_analog_filter(record, samples, analog_cfg)
+        if overload_cfg is not None:
+            # The front end with limits (the record's gain ramp is applied inside it).
+            samples = receiver.apply_front_end(record, samples, overload_cfg, pre=pre_window, truth=truth,
+                                               arrays=bool(truth is not None and truth.get("arrays")))
+        else:
+            samples = receiver.apply_hardware_tvg(record, samples)
+        impair_cfg = receiver.impairments_config(sonar)
+        if impair_cfg is not None:
+            samples = receiver.apply_impairments(record, samples, impair_cfg, rng=rng)
+        taps.sim_tap(record, "hardware_gain", samples)
+        _timer.lap("receiver_gain")
+        if adc:
+            samples = receiver.apply_adc(record, samples)
+        taps.sim_tap(record, "adc", samples)
+        _timer.lap("adc")
         s = record.samples
-        if direct is not None:
-            kind = s.kind
-            s.array = s.array + direct.astype(s.array.dtype)
-            s.kind = kind
-            record.samples = s
-            taps.sim_tap(record, "direct_arrival", direct)
-        if truth is not None and truth.get("arrays"):
-            truth["direct"] = direct
-        n_pre = int(np.ceil(s.start_time * s.sample_rate - 1e-9))
-        if overload_cfg is not None and n_pre > 0:
-            # From the transmit to the opening of the window, on the same sample clock.
-            pre_window = source_models.direct_arrival(record, sonar, provider, direct_cfg, **direct_kwargs,
-                                                      window=(s.start_time - n_pre / s.sample_rate, n_pre))
-            if pre_window is None:
-                pre_window = np.zeros((s.n_channels, n_pre))
-            pre_window = receiver.apply_channel_factors(np.asarray(pre_window, dtype=float), channel_errors)
-            ref = sonar.config["receive"].get("reference")
-            if ref and ref.get("dedicated"):
-                for channel in ref["channels"]:           # a reference input has no hydrophone on it
-                    if channel in record.metadata.channel_element:
-                        pre_window[record.metadata.channel_element.index(channel)] = 0.0
-    _timer.lap("direct_arrival")
-    taps.sim_tap(record, "reverberation")
-    if transmit:
-        receiver.add_reference_signal(record, sonar, clocks)
-    _set_board_clocks(record, sonar, truth=False)
-    if channel_errors is not None:
-        receiver.apply_channel_errors(record, channel_errors)
-    if ins_rate > 0.0 and ownship_pose_buffer is None:
-        _add_true_ins(record, np.asarray(acceleration, dtype=float), ins_rate)
-    taps.sim_tap(record, "reference_and_clocks")
-    _timer.lap("reference_and_clocks")
-    samples = record.samples.array
-    if noise_rms > 0.0:
-        samples = receiver.add_noise(samples, noise_rms, rng or np.random.default_rng())
-    if noise_spectrum is not None:
-        # Ambient noise with a spectrum (dB re 1 uPa^2/Hz against Hz) and the coherence of
-        # an isotropic field across the array.
-        from . import noise as noise_models
-        rx_cfg = sonar.config["receive"]
-        sens = float(rx_cfg.get("sensitivity_db") or 0.0) + float(rx_cfg.get("gain_db", 0.0))
-        # `receiver.ambient_noise`: `coherence: isotropic` (default) | `surface` | `independent` between hydrophones,
-        # `spectrum: shaped` (default: the configured spectrum across the record's band) | `flat` (its level at the
-        # centre frequency). Real-passband and baseband records follow the same two choices (D-103).
-        opts = noise_options or {}
-        coherence = str(opts.get("coherence", noise_models.DEFAULT_COHERENCE))
-        shape = str(opts.get("spectrum", "shaped"))
-        if coherence not in noise_models.COHERENCE_MODELS or shape not in ("shaped", "flat"):
-            raise ValueError(f"receiver.ambient_noise: coherence is one of {', '.join(noise_models.COHERENCE_MODELS)} and spectrum is shaped or flat "
-                             f"(got {coherence!r}, {shape!r})")
-        stats = noise_models.noise_statistics(noise_statistics)
-        # White, sample-by-sample statistics (alpha-stable; K with no correlation time) keep their own generator: a
-        # colouring or mixing filter would change the distribution they are asked for.
-        white_statistics = stats is not None and (stats["model"] == "alpha_stable" or not stats["correlation_time"] > 0.0)
-        if np.iscomplexobj(samples) and not white_statistics and not (coherence == "independent" and shape == "flat"):
-            # A baseband record covers a band `sample_rate` wide about the carrier: the configured spectrum across
-            # that band, and between hydrophones the coherence the real-passband path gives (sim/noise.py
-            # `baseband_gaussian_noise`). Closely spaced hydrophones then share noise, as they do at sea.
-            fc_bb = record.samples.center_frequency
-            spectrum = noise_models.flat_spectrum(noise_spectrum, fc_bb) if shape == "flat" else noise_spectrum
-            g = rng or np.random.default_rng()
-            ambient = noise_models.baseband_gaussian_noise(samples.shape[1], record.samples.sample_rate, fc_bb, spectrum, g,
-                                                           positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
-            if stats is not None:                       # K with a correlation time: the texture on the Gaussian field
-                ambient = ambient * noise_models.gamma_texture(samples.shape[1], record.samples.sample_rate, stats["shape"], stats["correlation_time"],
-                                                               g, samples.shape[0], stats["common"]).astype(np.float32)
-            samples = samples + ambient.astype(samples.dtype)
-        elif np.iscomplexobj(samples):
-            # `coherence: independent, spectrum: flat` (what every baseband record had before D-103), and the white
-            # statistics: white noise at the spectrum level of the centre frequency, independent between channels
-            # (true of an isotropic field at half-wavelength spacing only). The complex envelope carries twice
-            # the power of the real signal in that band.
-            fs_bb = record.samples.sample_rate
-            level = float(np.asarray(noise_spectrum(np.array([record.samples.center_frequency])))[0])
-            sigma = np.sqrt(2.0 * 10.0 ** (level / 10.0) * fs_bb) * 10.0 ** (sens / 20.0)
-            g = rng or np.random.default_rng()
-            ambient = (sigma / np.sqrt(2.0)) * (
-                g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape)).astype(samples.dtype)
-            if stats is not None and stats["model"] == "alpha_stable":
-                # Impulsive noise: independent symmetric alpha-stable real and imaginary parts
-                # with the scale of the Gaussian parts they replace (identical at alpha = 2).
-                ambient = (noise_models.alpha_stable(stats["alpha"], sigma / 2.0, samples.shape, g)
-                           + 1j * noise_models.alpha_stable(stats["alpha"], sigma / 2.0, samples.shape, g)).astype(samples.dtype)
-            elif stats is not None:
-                # K-distributed noise (`ambient_noise.statistics`, sim/noise.py): the gamma
-                # texture on the complex envelope; white here, so no filter follows it.
-                slow = stats["correlation_time"] > 0.0
-                ambient = ambient * noise_models.gamma_texture(
-                    samples.shape[1], fs_bb, stats["shape"], stats["correlation_time"], g, samples.shape[0],
-                    stats["common"] if slow else False).astype(np.float32)
-            samples = samples + ambient
-        else:
-            spectrum = noise_models.flat_spectrum(noise_spectrum, sonar.center_frequency) if shape == "flat" else noise_spectrum
-            samples = samples + noise_models.k_noise(
-                samples.shape[1], record.samples.sample_rate, spectrum, rng or np.random.default_rng(),
-                noise_statistics, positions=record.rx_positions(), sound_speed=c, sensitivity_db=sens, coherence=coherence)
-    if self_noise:
-        # `receiver.self_noise` (opt-in, sonar-lhd7): the receiver's own noise referred to the water, white at its level
-        # at the record's centre frequency (Mellen 1952 takes F and eta constant over a band with f >> df), independent
-        # between channels, added in power to whatever ambient noise the scene has. Units: the sonar's sensitivity, or
-        # for an uncalibrated chain `reference_source_level_db` (the echo of a 0 dB target at 1 m is that source level).
-        from . import noise as noise_models
-        rx_cfg = sonar.config["receive"]
-        if rx_cfg.get("sensitivity_db") is not None:
-            sens_self = float(rx_cfg["sensitivity_db"]) + float(rx_cfg.get("gain_db", 0.0))
-        elif self_noise.get("reference_source_level_db") is not None:
-            sens_self = 20.0 * np.log10(sonar.amplitude_at_1m() / np.sqrt(2.0)) - float(self_noise["reference_source_level_db"])
-        else:
-            raise ValueError("receiver.self_noise on an uncalibrated sonar (no receive.sensitivity_db) needs reference_source_level_db")
-        fc_self = record.samples.center_frequency if np.iscomplexobj(samples) else sonar.center_frequency
-        n0 = 10.0 ** ((float(noise_models.self_noise_level_db(self_noise, fc_self)) + sens_self) / 10.0)
-        g = rng or np.random.default_rng()
-        fs_self = record.samples.sample_rate
-        if np.iscomplexobj(samples):
-            sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
-            samples = samples + (sigma * (g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape))).astype(samples.dtype)
-        else:
-            samples = samples + (np.sqrt(n0 * fs_self / 2.0) * g.standard_normal(samples.shape)).astype(samples.dtype)
-    if fitted_noise:
-        # `receiver.ambient_noise: {model: fitted, file: ...}`: noise with the spectrum, the
-        # coherence between hydrophones and the tail of a recording (sim/noise_fit.py), in the
-        # recording's sample units (`gain_db` rescales). Added after synthesis on either engine.
-        from . import noise_fit
-        fc_noise = record.samples.center_frequency if np.iscomplexobj(samples) else 0.0
-        samples = samples + noise_fit.scenario_noise(
-            fitted_noise, samples.shape[1], record.samples.sample_rate, rng or np.random.default_rng(),
-            n_channels=samples.shape[0], center_frequency=fc_noise).astype(samples.dtype)
-    taps.sim_tap(record, "noise", samples)
-    _timer.lap("noise")
-    analog_cfg = receiver.analog_filter_config(sonar)
-    if analog_cfg is not None:
-        samples = receiver.apply_analog_filter(record, samples, analog_cfg)
-    if overload_cfg is not None:
-        # The front end with limits (the record's gain ramp is applied inside it).
-        samples = receiver.apply_front_end(record, samples, overload_cfg, pre=pre_window, truth=truth,
-                                           arrays=bool(truth is not None and truth.get("arrays")))
-    else:
-        samples = receiver.apply_hardware_tvg(record, samples)
-    impair_cfg = receiver.impairments_config(sonar)
-    if impair_cfg is not None:
-        samples = receiver.apply_impairments(record, samples, impair_cfg, rng=rng)
-    taps.sim_tap(record, "hardware_gain", samples)
-    _timer.lap("receiver_gain")
-    if adc:
-        samples = receiver.apply_adc(record, samples)
-    taps.sim_tap(record, "adc", samples)
-    _timer.lap("adc")
-    s = record.samples
-    kind = s.kind
-    s.array = samples
-    s.kind = kind
-    record.samples = s
-    _engine.end_ping(record, ran)
-    _reseed._ping.reset(_reseed_token)
+        kind = s.kind
+        s.array = samples
+        s.kind = kind
+        record.samples = s
+        _engine.end_ping(record, ran)
+    finally:
+        _reseed._ping.reset(_reseed_token)
+        if _kernel_token is not None:
+            _bellhop_kernel.KERNEL_SPEED.reset(_kernel_token)
     used = _reseed.used(hfm_reseed_interval, backend) if record.transmit.waveform.type == core.WaveformType.Hfm else None
     if used is not None and used != _reseed.LEGACY:
         extra = json.loads(record.metadata.extra_json or "{}")
@@ -1321,7 +1366,10 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         provider = basin.attach(provider, cfg["basin_reverberation"], seed=int(cfg.get("seed", 0)))
     _timer.run_lap("config_and_provider")
     rng = np.random.default_rng(int(cfg.get("seed", 0)))
-    scene = build_scene(cfg.get("scene", []), rng)
+    # The SAS default seabed (sonar-lnnh): a SAS scenario's seafloor items without `synthesis` take the convolution bed
+    # where it supports the scenario, the point bed otherwise (one log line why); every other mode is unchanged.
+    from .fast_seabed import resolve_defaults as _seabed_defaults
+    scene = build_scene(_seabed_defaults(cfg.get("scene", []), cfg, sonar, provider), rng)
     _timer.run_lap("scene_build")
     sources = None
     if cfg.get("sources"):
@@ -1393,6 +1441,12 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
                 )
             tbufs_map[int(k_idx)] = tb
         ping_kwargs["target_pose_buffers"] = tbufs_map
+    from .fast_seabed import static_default as _static_default
+    static_mode = _static_default(cfg, sonar)
+    if static_mode not in ("points", "convolution"):
+        raise ValueError(f"synthesis.static_scatterers: {static_mode!r}; one of points, convolution")
+    if static_mode != "points":                      # absent outside SAS mode: the calls are the ones made before
+        ping_kwargs["static_scatterers"] = static_mode
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed

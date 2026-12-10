@@ -75,3 +75,33 @@ def test_items_without_a_cpp_twin_keep_their_law(monkeypatch):
     item = {"model": "volume", "layer": [10.0, 20.0], "sv_db": -70.0}
     assert laws_cpp._surface_kw(item) is None and laws_cpp._bottom_kw(item) is None
     assert _law(item, 12.0e3, monkeypatch, "cpp") is not None
+
+
+@pytest.mark.parametrize("engine", ["numpy", "cpp"])
+def test_the_python_laws_range_warnings_are_given_on_both_engines(engine, monkeypatch):
+    """The Python laws are lazy (their range warnings come when evaluated); on the C++ engine the C++ closure replaced
+    the law and the warnings were lost (found by test_surface_dahl_1997's scenario test, wave-10 integration). Now the
+    Python law is evaluated once when the item becomes a law: the warnings are given on both engines."""
+    monkeypatch.setenv("GPUSONAR_SIM_ENGINE", engine)
+    item = {"model": "bubble_layer_surface", "boundary_z": 0.0, "wind_speed": 8.0, "extinction": "dahl_1997"}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        law = reverberation_item_strength(dict(item), 300.0e+3, ENV)[1]
+        law(G, G)                                          # the evaluation the reverberation makes
+    said = [str(w.message) for w in caught]
+    assert any("dahl_1997" in m and "26.5-70 kHz" in m for m in said), said
+    assert any("bubble_layer_surface_db" in m for m in said), said
+
+
+@pytest.mark.parametrize("opt", [{"roughness_model": "mourad_jackson_1989"}, {"volume_model": "mourad_jackson_1989"}])
+def test_an_option_the_cpp_laws_do_not_know_keeps_the_python_law(opt, monkeypatch):
+    """Mourad and Jackson (1989) is a Python-only opt-in term: on the C++ engine its item keeps the Python law (it raised
+    `unknown roughness_model` in the C++ law before; test_reverberation.py's MJ89 test, wave-10 integration)."""
+    item = dict({"model": "fluid_sediment", "boundary_z": 20.0, "sediment": "medium_sand"}, **opt)
+    assert laws_cpp._bottom_kw(item) is None
+    py = _law(item, 30.0e+3, monkeypatch, "numpy")
+    cpp = _law(item, 30.0e+3, monkeypatch, "cpp")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        g = np.radians([10.0, 30.0])
+        assert np.array_equal(np.asarray(cpp(g, g)), np.asarray(py(g, g)))

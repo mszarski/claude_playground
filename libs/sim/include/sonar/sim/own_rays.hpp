@@ -15,6 +15,10 @@ struct Medium {
   // profiles: n_sec x n_z speeds on depth grid zg (n_z), gradients n_sec x (n_z - 1)
   std::vector<double> zg, cm, gm;
   int n_sec = 1, n_z = 2;
+  // a curved profile (sonar-nye6: 'S' spline, 'P' PCHIP; one profile, n_sec 1): in layer j (a knot interval)
+  // c = cm + g dz + am dz^2 / 2 + bm dz^3 / 6 with gm the curve's slope at the layer's top knot (not the chord)
+  bool curved = false;
+  std::vector<double> am, bm;
   // range intervals: breakpoints rb (n_int + 1, the ends infinite) and per interval: the two profiles (m, m1), the
   // left profile's range r0, the gap dr, whether the interval lies between two profiles (inside), and the straight
   // surface and bed (z at a, slope, a)

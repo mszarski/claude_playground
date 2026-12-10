@@ -1854,6 +1854,42 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
       }
     }
   }
+  // sonar-gb8x: on a rolled array, cone pixels at long range can dip below water_depth or above z = 0 even though the
+  // target is inside the water. build_table clamps [z_lo, z_hi] to [0, prof.bottom], which made backproject_kernel.hpp
+  // return NaN -> 0.0F for every out-of-water cone pixel (wiping out broadside and creating +2900 dB SO-CFAR spikes at
+  // the seabed-crossing bearing). Pad the table in z with one-speed fallback rows (excess = 0, dsin = 0, fallback = 1)
+  // to cover [spec.z_lo, spec.z_hi] so those pixels keep the one-speed delay as documented (no extra ray tracing).
+  {
+    const double z_top_cur = v.z0;
+    const double z_bot_cur = v.z0 + static_cast<double>(v.nz - 1) * v.dz;
+    const std::int64_t pad_lo = spec.z_lo < z_top_cur ? static_cast<std::int64_t>(std::ceil((z_top_cur - spec.z_lo) / v.dz)) : 0;
+    const std::int64_t pad_hi = spec.z_hi > z_bot_cur ? static_cast<std::int64_t>(std::ceil((spec.z_hi - z_bot_cur) / v.dz)) : 0;
+    if (pad_lo > 0 || pad_hi > 0) {
+      const std::int64_t old_nz = v.nz;
+      const std::int64_t new_nz = old_nz + pad_lo + pad_hi;
+      const std::int64_t n_zs = v.n_zs;
+      const auto new_total = static_cast<std::size_t>(n_zs * new_nz * nr);
+      std::vector<float> new_excess(new_total, 0.0F);
+      std::vector<float> new_dsin(new_total, 0.0F);
+      std::vector<std::uint8_t> new_fb(new_total, 1);
+      for (std::int64_t is = 0; is < n_zs; ++is) {
+        const std::size_t src_off = static_cast<std::size_t>(is * old_nz * nr);
+        const std::size_t dst_off = static_cast<std::size_t>((is * new_nz + pad_lo) * nr);
+        const std::size_t count = static_cast<std::size_t>(old_nz * nr);
+        std::copy_n(t->excess.data() + src_off, count, new_excess.data() + dst_off);
+        std::copy_n(t->dsin.data() + src_off, count, new_dsin.data() + dst_off);
+        std::copy_n(t->fallback.data() + src_off, count, new_fb.data() + dst_off);
+      }
+      t->excess = std::move(new_excess);
+      t->dsin = std::move(new_dsin);
+      t->fallback = std::move(new_fb);
+      v.z0 -= static_cast<double>(pad_lo) * v.dz;
+      v.nz = static_cast<std::int32_t>(new_nz);
+      v.excess = t->excess.data();
+      v.dsin = t->dsin.data();
+      t->any_fallback = true;
+    }
+  }
   if (t->any_fallback) {
     const int cs_n = (v.n_zs > 1 && v.zs_exact == 0) ? 2 : 1, cz_n = v.nz > 1 ? 2 : 1, cr_n = v.nr > 1 ? 2 : 1;
     const std::int64_t is_count = (v.zs_exact == 0 && v.n_zs > 1) ? (v.n_zs - 1) : std::max<std::int64_t>(v.n_zs, 1);

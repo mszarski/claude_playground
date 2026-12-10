@@ -233,7 +233,7 @@ class SoundSpeedLadder {
 /// whose bending is not linear in the error (a ray near turning) is not given the linear sensitivity alone.
 double profile_depth_sigma(double receiver_depth, double elevation, double slant_range, const std::vector<double>& depth,
                            const std::vector<double>& speed, const std::vector<double>& sigma, double gradient_sigma,
-                           double water_depth = 0.0, bool arcs = false, bool nonlinear = false);
+                           double water_depth = 0.0, bool arcs = false, bool nonlinear = false, double sound_speed = 0.0);
 /// The correlation of a measured cast's error with the error along a path of `range` m from a vehicle `cast_distance` m
 /// from the cast: the path-weighted mean of exp(-d / L) (weight R - x: the bending at x moves the depth at R by R - x
 /// times it), with d = cast_distance + x (an upper bound on the distance). 1 when L <= 0.

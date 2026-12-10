@@ -225,7 +225,7 @@ oracle `tests/python/reference_bp.py` (`profile`); tests `tests/python/test_reco
 
 Drawn from the tree by `tools/software_diagrams.py` (it fails if a `.cu` file under `libs/` is
 not on the table, held by `tests/python/test_software_diagrams.py`). Look at the right-hand column:
-twelve CUDA translation units (`libs/live/src/doppler_cuda.cu`, D-242, added in `sonar-bbqr`; `libs/sim/src/mesh_cuda.cu` and `libs/sim/src/passive_cuda.cu`, `sonar-7n1z`);
+thirteen CUDA translation units (`libs/live/src/doppler_cuda.cu`, D-242, added in `sonar-bbqr`; `libs/sim/src/mesh_cuda.cu` and `libs/sim/src/passive_cuda.cu`, `sonar-7n1z`; `libs/sim/src/conv_seabed_cuda.cu`, `sonar-lnnh`);
 everything else is host code.
 
 ![Stage by backend at this tree](img/backends_head.png)

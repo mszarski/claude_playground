@@ -34,6 +34,8 @@ import tempfile
 import dataclasses
 from dataclasses import dataclass, field
 
+import contextvars
+
 import numpy as np
 
 from ..acoustics import NOMINAL_SOUND_SPEED
@@ -42,6 +44,13 @@ from .. import acoustics
 from . import engine as _engine
 from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
+
+# The most arrivals kept per field point when `max_arrivals` is not stated (D-105's energy rule: those within
+# `arrival_floor_db` of the strongest, up to this cap). 64 since D-105; 128 was tried and measured in sonar-emsw (the
+# gravel ship +0.74 dB one-way, 12 km +0.05 dB, for 1.4 to 3.5 times the GPU run time) and the owner kept 64
+# (2026-12-09: "lets just set 64 everywhere"). One constant for every eigenray provider: BellhopProvider (`paths: bellhop`), OwnRaysProvider
+# (`paths: own`, both engines: the cap is applied here, in Python, after either engine's tracer) and Bellhop3DProvider.
+DEFAULT_MAX_ARRIVALS_CAP = 64
 
 
 class BellhopError(RuntimeError):
@@ -235,6 +244,31 @@ def find_bellhop() -> str | None:
     return bhc_on_path("Bellhop", why)
 
 
+# sonar-iiql: the record's speed for the ping being simulated (sim/simulator.py simulate_ping sets it, as the HFM re-seed
+# interval): with a profile it is the speed at the array, which can change from ping to ping with the platform's depth.
+KERNEL_SPEED = contextvars.ContextVar("gpusonar_kernel_sound_speed", default=None)
+
+
+def _kernel_speed(provider, c_src: float) -> float:
+    """The speed an eigenray set's apparent positions are built with (EigenraySet.sound_speed). The synthesis kernel turns
+    an apparent position's distance back into time with the RECORD's sound speed (libs/sim synth.cpp), so the two must be
+    the same or every echo lands early or late by (c_src / c_record - 1) x range: Boston summer, array at 10 m where the
+    water is 6.5 m/s slower than the record's 1510.26 m/s, put the ship 35 m early at 8 km and 52 m at 12 km (sonar-iiql;
+    found 2026-12-09 by matched-filtering a simulated ping against the provider's own first eigenray). `make_provider`
+    sets `kernel_sound_speed` to the record's speed; a provider built without it (tools, tests) keeps the source's speed,
+    as before."""
+    stored = getattr(provider, "__dict__", {}).get("kernel_sound_speed")
+    if stored is False:
+        # D-406 (propagation.kernel_speed: source): keep c_src even inside simulate_ping until sonar-gb8x lands.
+        return c_src
+    k = KERNEL_SPEED.get()                                # this ping's record speed (sim/simulator.py simulate_ping)
+    if k is None:
+        k = stored
+    # Where the two agree (the source at the record's reference depth, or isovelocity water) the source's own value is
+    # kept, so those scenes' records are unchanged bit for bit.
+    return float(k) if k is not None and abs(float(k) - c_src) > 1e-9 * c_src else c_src
+
+
 SURFACES = ("vacuum", "rigid", "halfspace", "table")
 BOTTOM_BOUNDARIES = ("halfspace", "rigid", "vacuum")
 ATTENUATION_UNITS = ("W", "N", "F", "M", "Q", "L")
@@ -336,6 +370,9 @@ class OceanEnvironment:
     attenuation_units: str = "W"                   # the typed attenuations' unit: W N F M Q L (converted to W)
     attenuation_frequency: float = None            # Hz: needed by the per-metre units N and M to become dB per wavelength
     geoacoustics_rule: str = "left"                # geoacoustics_by_range between two points (own tracer): left (Bellhop's, black box) | linear
+    # The Bellhop program's STEP (m; 0: its automatic step, the default, written as before). Opt-in, for the oracle's own
+    # step convergence (sonar-nye6: on the summer-mud spline the automatic step is not converged; tools/own_rays_vs_bellhop.py)
+    bellhop_step: float = 0.0
 
     def __post_init__(self):
         if str(self.surface).lower() not in SURFACES:
@@ -685,7 +722,8 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
     lines += [f"{len(rd)}", " ".join(f"{v:.6f}" for v in rd) + " /",
               f"{len(rr)}", " ".join(f"{v / 1000.0:.9f}" for v in rr) + " /",
               f"'{run_type}'", f"{n_beams}", f"{angles[0]:.3f} {angles[1]:.3f} /",
-              f"0.0  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
+              (f"{float(env.bellhop_step):g}" if env.bellhop_step else "0.0") +
+              f"  {1.05 * env.depth:.3f}  {1.05 * rr.max() / 1000.0 + 0.1:.6f}"]
     with open(path, "w", encoding="ascii") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -944,7 +982,7 @@ class BellhopProvider(EigenrayProvider):
     def __init__(self, env: OceanEnvironment, frequency: float, max_range: float,
                  range_step: float | None = None, depth_step: float | None = None,
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
-                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
+                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = DEFAULT_MAX_ARRIVALS_CAP,
                  reflection_phase: str = "exp_plus_iwt", *, front=None, internal_waves=None,
                  azimuth_step_deg: float = 10.0, ocean_3d=None, bathymetry=None, bathymetry_step: float = 50.0):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival
@@ -956,6 +994,14 @@ class BellhopProvider(EigenrayProvider):
         self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray: reflection_phase")
         self.arrival_floor_db = float(arrival_floor_db)
         self.max_arrivals_cap = int(max_arrivals_cap)
+        # A per-surface-bounce intensity factor of the grazing angle (rad) that a wrapper applies after this lookup
+        # (the time-spread surface's bubble absorption, sim/timespread.py): the floor and the cap rank by it too
+        # (sonar-emsw); it does not change the amplitudes returned. None: no such loss.
+        self.selection_surface_intensity = None
+        # Opt-in until measured on every wind scene (sonar-emsw, paused): True ranks the floor and the cap by the amplitude
+        # each arrival carries after the wind's surface loss (and `selection_surface_intensity`); False (the default) is
+        # the rule before: the count by the flat-surface amplitudes, the order by the amplitudes after the wind's loss.
+        self.rank_after_loss = False
         self.arrivals_used = None
         self.dropped_energy = 0.0
         self.truncation = None
@@ -1159,6 +1205,24 @@ class BellhopProvider(EigenrayProvider):
         other.sound_speed = other.env.speed_at(0.0)
         return other
 
+    def _carried(self, arr, jz, jr, c_src, c_surface):
+        """A grid node's arrivals as the run carries them: (amplitudes with the wind's coherent surface loss on each
+        surface bounce, the magnitudes the floor and the cap rank by: those, times a wrapper's per-bounce absorption,
+        `selection_surface_intensity`). With neither, the arrivals as Bellhop or the tracer gave them (sonar-emsw)."""
+        amp = arr.amplitude[jz][jr]
+        extra = self.selection_surface_intensity if self.rank_after_loss else None
+        if len(amp) == 0 or (self.wind_speed <= 0.0 and extra is None):
+            return amp, np.abs(amp)
+        # Grazing angle at the surface from the launch angle by Snell's law.
+        grazing = np.arccos(np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0))
+        if self.wind_speed > 0.0:
+            loss = acoustics.surface_coherent_reflection(grazing, self.wind_speed, self.frequency, c_surface)
+            amp = amp * loss ** arr.n_surface[jz][jr]
+        mag = np.abs(amp)
+        if extra is not None:
+            mag = mag * np.sqrt(np.asarray(extra(grazing), dtype=float)) ** arr.n_surface[jz][jr]
+        return amp, mag
+
     def _eigenray_label(self) -> str:
         """What the record's `engine.eigenrays` says ran: "bellhop" (sim/own_rays.py's provider says "own_numpy" or
         "own_cpp")."""
@@ -1193,7 +1257,7 @@ class BellhopProvider(EigenrayProvider):
                     delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
                     launch=np.zeros((0, k0, 3)), arrival=np.zeros((0, k0, 3)),
                     n_surface=np.zeros((0, k0), dtype=int), n_bottom=np.zeros((0, k0), dtype=int),
-                    valid=np.zeros((0, k0), dtype=bool), sound_speed=c_src,
+                    valid=np.zeros((0, k0), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
                 )
             horiz = points[:, :2] - source[:2]
             psi = np.arctan2(horiz[:, 1], horiz[:, 0])
@@ -1225,7 +1289,7 @@ class BellhopProvider(EigenrayProvider):
                 delay=np.zeros((s, k_max)), amplitude=np.zeros((s, k_max), dtype=complex),
                 launch=np.zeros((s, k_max, 3)), arrival=np.zeros((s, k_max, 3)),
                 n_surface=np.zeros((s, k_max), dtype=int), n_bottom=np.zeros((s, k_max), dtype=int),
-                valid=np.zeros((s, k_max), dtype=bool), sound_speed=c_src,
+                valid=np.zeros((s, k_max), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src,
             )
             for idx, es_b in sector_sets:
                 kb = es_b.delay.shape[1]
@@ -1251,12 +1315,15 @@ class BellhopProvider(EigenrayProvider):
         iz = np.clip(np.rint((points[:, 2] - self.depths[0]) / (self.depths[1] - self.depths[0])).astype(int),
                      0, len(self.depths) - 1)
         s, k = len(points), self.max_arrivals
+        carried = {}
         if k is None:
-            # The energy criterion, on the grid nodes these points use (flat-surface amplitudes: a rough-surface
-            # loss only lowers the later ones further).
+            # The energy criterion, on the grid nodes these points use, by the amplitudes the run will carry: with the
+            # wind's surface loss (and a wrapper's bubble absorption) on each surface bounce (sonar-emsw; before, by the
+            # flat-surface amplitudes, which kept arrivals the wind then emptied and could drop ones it left strongest).
             floor, need, over = 10.0 ** (-self.arrival_floor_db / 20.0), 1, 0.0
             for a_iz, a_ir in {(int(a), int(b)) for a, b in zip(iz, ir)}:
-                mag = np.sort(np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
+                carried[(a_iz, a_ir)] = self._carried(arr, a_iz, a_ir, c_src, c_surface)
+                mag = np.sort(carried[(a_iz, a_ir)][1] if self.rank_after_loss else np.abs(arr.amplitude[a_iz][a_ir]))[::-1]
                 if len(mag) == 0:
                     continue
                 n = int(np.sum(mag >= floor * mag[0]))
@@ -1276,7 +1343,7 @@ class BellhopProvider(EigenrayProvider):
             delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
             launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
             n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-            valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
+            valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (s, 1)), where=rng[:, None] > 0)
         if s > 0:
             if self.env.ssp_range is None:
@@ -1301,19 +1368,13 @@ class BellhopProvider(EigenrayProvider):
         bounds = np.flatnonzero(np.diff(node[by_node])) + 1
         for g in np.split(by_node, bounds) if s > 0 else ():
             jz, jr = iz[g[0]], ir[g[0]]
-            amp = arr.amplitude[jz][jr]
+            amp, mag = carried.get((int(jz), int(jr))) or self._carried(arr, jz, jr, c_src, c_surface)
             if len(amp) == 0:
                 continue
-            if self.wind_speed > 0.0:
-                # Grazing angle at the surface from the launch angle by Snell's law.
-                cos_s = np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0)
-                loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed,
-                                                             self.frequency, c_surface)
-                amp = amp * loss ** arr.n_surface[jz][jr]
-            ranked = np.argsort(-np.abs(amp))
+            ranked = np.argsort(-mag)
             order = ranked[:k]
             if len(ranked) > k:
-                self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
+                self.dropped_energy = max(self.dropped_energy, float(np.sum(mag[ranked[k:]] ** 2) / max(np.sum(mag ** 2), 1e-300)))
             n = len(order)
             la, aa = arr.launch_angle[jz][jr][order], arr.arrival_angle[jz][jr][order]
             cos_la, sin_la, cos_aa, sin_aa = np.cos(la), np.sin(la), np.cos(aa), np.sin(aa)

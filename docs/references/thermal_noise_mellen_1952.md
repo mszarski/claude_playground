@@ -83,3 +83,10 @@ of 10 %, inside a plausible range F/eta 3 to 23 dB (F 1 to 6 dB, eta 0.03 to 0.5
 no open data sheet or paper with a hydrophone/preamplifier noise figure, receive efficiency or equivalent self-noise
 between 100 kHz and 3 MHz: published hydrophone self-noise data stop at 30 to 100 kHz, and one paper on Tonpilz
 efficiency was behind a login.
+
+Since `sonar-v6ax` (2026-12-09): two owner-supplied documents give the equivalent noise pressure of a hydrophone plus
+preamplifier as amplifier noise over sensitivity, flat in frequency below resonance (`transducers_butler_2018.md`,
+`hydrophone_self_noise_chen_2019.md`). With our -190 dB design sensitivity and a "typical" 20 nV/sqrt(Hz) preamplifier
+that is 36 dB re 1 uPa^2/Hz, +9.4 dB over this floor at 120 kHz falling to -17.7 dB at 2.72 MHz, against the general
+figure's constant +12.8 dB (ours; `docs/tasks/SAS_IMAGE_QUALITY.md` section 14). Neither reaches above about 200 kHz or
+prints an efficiency; the general figure stays `ours, unconfirmed`.

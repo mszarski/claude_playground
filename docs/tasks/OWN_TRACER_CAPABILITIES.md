@@ -29,7 +29,7 @@ re-check of the 2011 manual was done for the sections named in the rows (4.1, 5,
 | Beam shift (the print file's "No beam shift in effect") | not built | no formula in the documentation or the two papers read; Brekhovskikh's beam displacement would ground it |
 | Precalculated internal reflection coefficient (bottom 'P') | not built | the documentation gives it to KRAKENC and SCOOTER only |
 | Analytic profile ('A') | refused loudly: cannot be expressed as data | Bellhop's 'A' is a function compiled into the program by the user; a tabulated profile through 'S' or 'P' is the substitute (the refusal says so) |
-| PCHIP ('P') | built (HLS-2021-01 Sec. IV, confirmed), NOT at parity on a sharp 4-knot profile, and it warns when selected | -0.01 dB / 0.12 dB p90 against Bellhop 'P' on a 3-knot profile, but -0.68 dB / 2.80 dB on the summer-mud profile (scipy's Fritsch-Butland PCHIP: -0.07 / 1.22 dB); cause not found |
+| Bellhop's own convergence on curved profiles ('S', 'P'; sonar-nye6) | its automatic STEP and beam count are not converged on the summer-mud cubics; at STEP 0.5 m Bellhop's 4x -> 10x beams still moves its target 0.53 dB and grid 0.81 dB (p90) on the spline twin | the curved rows of `tools/own_rays_vs_bellhop.py` give Bellhop STEP 0.5 m (`propagation.environment.bellhop_step`) and a beam ladder to 40x; that ladder is owed as a GPU job; the arrival share (0.80 spline, 0.79 PCHIP) is below the 0.95 gate against the 10x reference |
 | Geometric Gaussian beams | built; 0.19 dB below the exact waveguide (Bellhop 'CB' 0.22 dB) | the stent (Porter 2019's lower width limit) is ours: the Fresnel zone sqrt(lambda r / pi), with the energy conserved when it acts |
 | Paraxial (Cerveny) beams | built from Porter and Bucker (1987); Bellhop's paraxial run ('CR' with the manual example's 'MS' line) is 0.56 dB off the exact image sum, ours 0.03 dB | the meaning of Bellhop's 'MS', epmult and Rloop is not documented, so the Bellhop comparison is loose (1 dB) |
 | Rigid / vacuum bottom | built; -0.24 dB median (p90 0.45 dB) against Bellhop at the default +-80 deg fan | traced against the exact image sum: every angle is trapped, both codes lose the paths beyond the fan; at +-89 deg ours is within 0.03 dB (coherent median) of the exact field, Bellhop 0.48 to 0.85 dB too quiet: Bellhop is the one off |
@@ -90,9 +90,9 @@ the record, so `flank_12km_txpattern` applies its (illustrative) pattern once.
 | Bellhop | Ours | Where | Validated against | Agreement |
 | --- | --- | --- | --- | --- |
 | 'C' c-linear | yes (default) | `Medium` | closed form (`refracted`), Bellhop | `test_own_rays.py` |
-| 'N' n2-linear | **yes (new)** | `profile_curve`, `resample_profile` (32 c-linear layers a knot interval, `SSP_SUBDIVIDE`) | the exact parabolas of 1 / c^2 linear in z (ours, derived); Bellhop 'N' | 0.48 m and 5.4e-5 s at 20 km (0.062 m, 6.8e-6 s at 128 layers); Bellhop incoherent median -0.007 dB, p90 0.16 dB |
-| 'S' cubic spline | **yes (new)**, not-a-knot ends | `spline_second_derivatives` | the analytic Munk profile's ray integrals (quadrature); Bellhop 'S' | loops within 0.85 m and turning depths 0.006 m over 3 to 12 deg (c-linear: 100.5 m, 3.8 m); Bellhop median -0.07 dB, p90 0.71 dB (the natural spline was -3.60 dB: the end condition was chosen against Bellhop as a black box) |
-| 'P' PCHIP | **yes (new)**, Peterson and Porter (HLS-2021-01) Sec. IV (confirmed, read); warns when selected | `pchip_slopes` | monotone data stay monotone; Bellhop 'P' | 3-knot profile: -0.012 dB, p90 0.12 dB; summer mud: NOT at parity (above) |
+| 'N' n2-linear | **yes (new)** | `profile_curve`, `resample_profile` (32 c-linear layers a knot interval, `SSP_SUBDIVIDE`; N only since sonar-nye6) | the exact parabolas of 1 / c^2 linear in z (ours, derived); Bellhop 'N' | 0.48 m and 5.4e-5 s at 20 km (0.062 m, 6.8e-6 s at 128 layers); Bellhop incoherent median -0.007 dB, p90 0.16 dB |
+| 'S' cubic spline | **yes (new)**, not-a-knot ends (found against Bellhop as a black box: the manual says only "SPLINE approximation to SSP" and that a spline fit "produces smoother looking ray trace plots", HLS-2010-1 pp. 10-12, confirmed; no end condition named); since sonar-nye6 traced as the cubic itself | `spline_second_derivatives`, `cubic_profile_coefficients`, `curved_step` | the curve's own ray integrals (summer mud: bottom-to-bottom cycles; Munk: loops, turning depths); Bellhop 'S' at STEP 0.5 m | summer-mud cycles within 0.003 m (were 1.4 m, 20 m at the grazing ray, as 32 c-linear layers a knot interval); Munk loops 0.16 m (were 0.85 m), turning depths 0.008 m; Bellhop at STEP 0.5 m, 80000 beams, depth-averaged: +0.02 dB median, p90 0.51 dB (before +0.67 / 1.83 dB); the twin row below |
+| 'P' PCHIP | **yes (new)**, Peterson and Porter (HLS-2021-01) Sec. IV (confirmed, read); since sonar-nye6 traced as the cubic itself, and no longer warns | `pchip_slopes`, `cubic_profile_coefficients` | monotone data stay monotone; the curve's own cycles; Bellhop 'P' | 3-knot profile: -0.012 dB, p90 0.12 dB; summer mud against Bellhop at STEP 0.5 m, 80000 beams: +0.02 dB, p90 0.26 dB (the -0.68 / 2.80 dB before was against Bellhop's automatic step; ours as layers was already +0.01 / 0.35 dB against the converged Bellhop) |
 | 'Q' quadrilateral (range-dependent) | yes | `Medium` (bilinear sections) | Bellhop | the parity gate |
 | 'A' analytic | refused loudly: cannot be expressed as data (a user-compiled function) | `OceanEnvironment` | | |
 | 'H' hexahedral (3-D) | out of scope here (`rays3d`) | | | |
@@ -195,7 +195,7 @@ water over sand, target 4 m deep at 12.03 km (the star). At the target node (3.5
 | --- | --- | --- | --- |
 | `flank_12km_gaussbeam` | `flank_12km` | `own_construction: gaussian` | -0.16 dB |
 | `flank_12km_txpattern` | `flank_12km` | `own_source_pattern` (illustrative) | -1.22 dB |
-| `flank_env_summer_mud_60m_spline` | `flank_env_summer_mud_60m` | `environment.ssp_interpolation: S` | -11.82 dB |
+| `flank_env_summer_mud_60m_spline` | `flank_env_summer_mud_60m` | `environment.ssp_interpolation: S` | -11.63 dB (-11.82 dB with the layers before sonar-nye6) |
 
 Held by `tests/python/test_own_rays_twins.py`. They are not in the Bellhop parity gate (a twin's option is judged by its
 own tests; `test_own_rays_vs_bellhop.py` `_new_physics_twin`).
@@ -236,16 +236,68 @@ level moves where arrivals interfere (a node next to a null swings by tens of dB
 first-arrival changes of milliseconds (spline twin, thermocline, passing ships) are most likely a weak early arrival
 crossing the 20 dB floor on one setting and not the other rather than one arrival moving that far (the medians are 1e-12
 to 6e-05 s); this was not checked arrival by arrival.
-`flank_env_summer_mud_60m_spline` is the only scene where `full` matters: its 32 fine c-linear layers a knot interval
-carry the spline's curvature, which the tangential terms see. Bellhop parity with and without `full`
-(`tools/own_rays_vs_bellhop.py --constructions hat --own-delay both`): run on the GPU job box; the table is owed.
+`flank_env_summer_mud_60m_spline` was the only scene where `full` mattered: its 32 fine c-linear layers a knot interval
+carried the spline's curvature as kinks, which the tangential terms saw. Its row above is from before sonar-nye6; with the
+cubic traced itself `full` and `normal` agree with Bellhop alike (grid incoherent p90 0.79 / 0.76 dB, target -0.17 dB
+both; next section). Bellhop parity of the other scenes with and without `full` (`tools/own_rays_vs_bellhop.py
+--constructions hat --own-delay both`, the GPU job box, 2026-12-09): the same gate results with either setting.
+
+## Curved profiles: the spline twin's disagreement with Bellhop (sonar-nye6)
+
+What was wrong, worst first. `flank_env_summer_mud_60m_spline` disagreed with Bellhop 'S' (GPU job log, before: own minus
+Bellhop at the target -1.63 dB, grid incoherent p90 3.22 dB, coherent p90 9.98 dB; the same with `own_delay: full`).
+Two causes, both measured; neither was the spline's definition (ours is the not-a-knot cubic, and the `.env` our
+provider writes gives Bellhop 'SVW' with the same four knots):
+
+1. Ours: the 'S' and 'P' curves were traced as 32 c-linear layers a knot interval. That medium is a different medium: a
+   ray's bottom-to-bottom cycle against the curve's own ray integral (quadrature of xi c / sqrt(1 - xi^2 c^2) with the
+   spline's c) was off by up to 1.42 m at 2 deg and 20.0 m for the ray that grazes the spline's 1526.4 m/s maximum at
+   6.3 m (launch -2.33 deg from 10 m); 0.26 m and 2.3 m at 128 layers. The twin's own TL was not converged in the layer
+   count: 32 -> 128 layers moved incoherent TL by 2.66 dB (p90 node by node; 2.06 dB over 480 m range windows), and
+   4x the rays moved it 2.10 dB. The curve itself was right (the layers within 0.035 m/s of the spline; largest
+   spline-minus-linear difference 20.4 m/s at 47.0 m, the dip below every knot).
+2. Bellhop: its automatic step is not converged on these cubics. On the twin's grid at the shipped 20804 beams, STEP
+   0.5 m moved Bellhop's own incoherent TL by 1.14 dB (p90) against STEP 0; its 1x -> 4x -> 10x beam ladder moved it
+   2.25 and 1.70 dB (p90) with the automatic step (`reference_converged` false in the GPU log), 1.13 and 0.41 dB at
+   0.5 m.
+
+The fix (both engines, opt-in options only): 'S' and 'P' are traced as the cubic they are in each knot interval
+(`cubic_profile_coefficients`: c, c_z and c_zz of one curve; c_nn = c_zz (c xi)^2 in the dynamic ray equations; no kick
+at a knot, where c_z is continuous), with the automatic step at most a 16th of the profile's length scale
+sqrt(c_min / max |c_zz|) (`curved_step`: 4.2 m on the spline, 3.0 m on the PCHIP; ours). The fan refines about the
+curve's interior extremes as about its knots. 'N' stays as layers (its parity was not in question). The C++ engine
+equals NumPy to 3e-16 on the crossings (`test_own_rays_spline.py`). The twin's run takes 6 s for the grid (was about 8
+minutes on one core with the layers, every layer edge a landing).
+
+Measured after (ours; this machine; Bellhop as a separate program):
+
+| Check | Before | After |
+| --- | --- | --- |
+| Summer-mud cycle vs the curve's ray integral, worst over -3 to 9 deg (grazing ray) | 1.42 m (20.0 m) | 0.0008 m (0.0025 m) |
+| Own twin TL, rays x4 / step halved (incoherent p90) | 2.10 dB / (32 -> 128 layers) 2.66 dB | 0.39 dB / 0.006 dB |
+| Twin vs Bellhop 'S' (harness, hat): target / grid incoherent p90 / coherent p90 / arrival share | -1.63 dB / 3.22 / 9.98 / 0.18 (Bellhop automatic step) | -0.17 dB / 0.76 / 6.64 / 0.80 (Bellhop STEP 0.5 m) |
+| Same with `own_delay: full` | -1.63 / 3.23 / 9.90 / 0.18 | -0.17 / 0.79 / 6.84 / 0.80 |
+| PCHIP row (`flank_env_summer_mud_60m_pchip`, harness variant, Bellhop STEP 0.5 m) | not run | +0.02 dB / 0.67 / 5.48 / 0.79 |
+| Summer mud depth-averaged vs Bellhop STEP 0.5 m, 80000 beams: S / P | +0.67 / 1.83 dB; +0.01 / 0.35 dB | +0.02 / 0.51 dB; +0.02 / 0.26 dB |
+
+Still off: the arrival share (0.80 and 0.79 against the gate's 0.95) and the coherent TL; the reference is Bellhop at
+10x beams, which at STEP 0.5 m still moves its target 0.53 dB and grid 0.81 dB (p90) from 4x, so the reference is not
+converged by the harness's own rule. The harness now runs these rows to 40x (`LADDER_BY_SCENE`); that run is a GPU job.
+
+## The arrival share in refracting scenes
+
+Bellhop's automatic STEP puts its arrival delays tens of microseconds off in refracting profiles (levels agree); the
+harness gives those scenes a fixed 2 m step (`tools/own_rays_vs_bellhop.py` `BELLHOP_STEP_BY_SCENE`, with the numbers;
+sonar-qp1m), measured by `tools/bellhop_step_ladder.py`; history in `docs/tasks/HANDOFF_sonar-nye6.md`.
 
 ## Shared with own_rays3d
 
 Signatures kept stable for the 3-D tracer (`own_rays3d.py`, agent `rays3d`), all in `python/gpusonar/sim/own_rays.py`:
 
 - `profile_curve(z, c, kind, zq)`: c at depths for kind 'C', 'N', 'S', 'P'; `resample_profile(z, c, kind, subdivide=None)`;
-  `spline_second_derivatives(z, c)`; `pchip_slopes(z, c)`; `SSP_SUBDIVIDE`.
+  `spline_second_derivatives(z, c)`; `pchip_slopes(z, c)`; `SSP_SUBDIVIDE`; since sonar-nye6
+  `cubic_profile_coefficients(z, c, kind)` (the S / P cubic's slope, second and third derivative per knot interval and
+  its interior extremes), `curved_step(med)`, `Medium.curved`, `Medium.czz(z, j)`.
 - `check_source_pattern(pattern, angles=None)`, `pattern_gain(pattern, launch_rad)`.
 - `lloyd_mirror_factor(launch_rad, frequency, source_depth, c_source)`, `tl_from_arrivals(arr, mode, c_source)`,
   `TL_MODES`.
@@ -259,8 +311,9 @@ Signatures kept stable for the 3-D tracer (`own_rays3d.py`, agent `rays3d`), all
 
 ## What runs on which engine
 
-The trace (all options, including the surface tables, range-dependent geoacoustics, the n2-linear / spline / PCHIP
-profiles as fine layers and the plane-wave p-q solution) runs on both engines, held equal to 1e-9 relative
+The trace (all options, including the surface tables, range-dependent geoacoustics, the n2-linear profile as fine
+layers, the spline and PCHIP profiles as cubics (sonar-nye6: the tables carry `am`, `bm`; C++ `Medium::curved`) and the
+plane-wave p-q solution) runs on both engines, held equal to 1e-9 relative
 (`test_own_rays_boundaries.py::test_the_cpp_engine_equals_numpy_on_the_new_options`). Since wave 10 (sonar-pygu, the owner, 2026-12-09: "make it all faster and equivalent between cpp and
 python") the whole arrival assembly of a C++ trace runs in C++ (`libs/sim/src/own_rays.cpp` `assemble`): the image beams
 at the surface and the bed, the hat, Gaussian and paraxial (Cerveny) sums with OpenMP over ranges, the pair

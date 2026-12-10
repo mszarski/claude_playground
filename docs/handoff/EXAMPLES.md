@@ -1005,6 +1005,35 @@ cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flan
 
 ![Horizontal refraction over a seamount](../figures/own_rays_3d/seamount_horizontal_refraction.png)
 
+## 19. A flank-array scene with a spline profile, traced as the cubic itself (sonar-nye6)
+
+```bash
+python3 examples/flank_spline_profile.py [--pings 2] [--json $OUT/flank_spline.json]   # --quick: no chain (the test)
+```
+
+`flank_env_summer_mud_60m_spline` (the flank_long_range array at 10 m, 5 kHz, 60 m of summer water over mud, an 18 dB
+ship) against its parent `flank_env_summer_mud_60m`: the same four knots (1522, 1520, 1492, 1490 m/s at 0, 15, 30,
+60 m), c-linear in the parent, a not-a-knot spline in the twin. Look at: the profile panel, where the spline leaves its
+knots (the caution about splines: 1526.44 m/s at 6.34 m and 1470.49 m/s at 47.29 m, 20.36 m/s below the line at
+46.95 m); the rays, which the near-surface maximum turns down before they reach the 4 m ship; the TL difference, small
+within the first kilometre and 8 to 20 dB more loss beyond it; the arrivals at the ship; the chain. Measured here
+(ours, 2026-12-09, one core, the C++ engine, 2 pings a case, 165 s in all):
+
+| Ship range | c-linear: detected, median SNR, range error | spline: detected, median SNR, range error |
+| --- | --- | --- |
+| 1.5 km (moved) | 2 of 2, 39.45 dB, -3.4 / +1.4 m | 2 of 2, 36.14 dB, -0.8 / +3.8 m |
+| 2.5 km (moved) | 2 of 2, 19.28 dB, +5.1 / +8.1 m | 0 of 2 |
+| 4.08 km (the scene's) | 0 of 2 (as `docs/RESULTS.md` records for the parent) | 0 of 2 |
+
+One-way incoherent level at the ship (4.08 km, 4 m): -88.85 dB c-linear, -100.48 dB spline (-11.63 dB; 6 and 17
+eigenrays). TL spline minus linear over the field: median +7.99 dB, p90 |.| 12.39 dB. The automatic step on this spline
+is 4.24 m. The ranges are the chain's one-speed ranges (the deployment file's sound speed; this branch has no
+profile-aware range mapping): the profile changes what is detected, not how a delay becomes a range. The ship is moved
+in memory for the 1.5 and 2.5 km cases; no scene file changes. No Bellhop (its comparison stays in
+`tools/own_rays_vs_bellhop.py`; `docs/tasks/OWN_TRACER_CAPABILITIES.md`, "Curved profiles").
+
+![The summer-mud profile, linear against spline: rays and TL](../figures/own_tracer/flank_spline_profile.png)
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -1030,6 +1059,7 @@ cells: under the summit). The opt-in scenario `flank_seamount_3d_own3d` is `flan
 | 16 Rain, Chen-Millero, Table 1.3 rows | yes | no | no | no | no | about 10 s |
 | 17 Own tracer walkthrough, TL tool | yes | no | no (only for the tool's `--bellhop` comparison) | no | no | 26 s + 188 s; tool 17 s |
 | 18 Own 3-D tracer, horizontal refraction | yes | no | no (own3d; Bellhop3D only for the comparison tool) | no | no | 14 s (C++ engine) |
+| 19 Flank array, spline profile | yes | no | no | no | no | 165 s (2 pings a case); `--quick` 4 s |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

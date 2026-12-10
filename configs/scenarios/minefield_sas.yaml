@@ -8,6 +8,7 @@
 # 2 per resolution cell, about 2.4 million points and 80 pings: a GPU scene (tests thin it).
 # Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 15 m above the bed;
 # the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: minefield_sas
 sonar: sas_auv
 fidelity: free_field

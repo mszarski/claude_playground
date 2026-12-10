@@ -36,6 +36,12 @@ if(NOT SONAR_ENABLE_CUDA STREQUAL "OFF")
   include(CheckLanguage)
   check_language(CUDA)
   if(CMAKE_CUDA_COMPILER)
+    # sonar-lnnh: build device code for the job's GPUs (T4 sm_75, A100 sm_80, A10G sm_86, L4 sm_89; PTX of sm_89 for
+    # newer ones). Without it nvcc 12 builds sm_52 only and the driver JIT-compiles every kernel at the first launch of a
+    # process: the 6 to 7 s first CUDA ping. -DCMAKE_CUDA_ARCHITECTURES=... or CUDAARCHS overrides.
+    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
+      set(CMAKE_CUDA_ARCHITECTURES "75-real;80-real;86-real;89")
+    endif()
     enable_language(CUDA)
     set(CMAKE_CUDA_STANDARD 17)
     set(CMAKE_CUDA_STANDARD_REQUIRED ON)
@@ -71,18 +77,8 @@ if(NOT SONAR_ENABLE_METAL STREQUAL "OFF")
 endif()
 message(STATUS "gpusonar: Metal backend ${SONAR_HAVE_METAL}")
 
-# Embed ds_float.hpp + a standalone .metal shader into a generated C++ header for .mm translation units.
-function(sonar_embed_metal_shader const_name out_header shader_file)
-  set(_ds_path "${CMAKE_SOURCE_DIR}/libs/core/include/sonar/core/ds_float.hpp")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${shader_file}" "${_ds_path}")
-  file(READ "${_ds_path}" _ds_text)
-  string(REPLACE "#pragma once" "" _ds_text "${_ds_text}")
-  string(REGEX REPLACE "// BEGIN_SONAR_DS_HOST_ONLY.*// END_SONAR_DS_HOST_ONLY" "" _ds_text "${_ds_text}")
-  file(READ "${shader_file}" _msl_text)
-  string(REPLACE "#include \"sonar/core/ds_float.hpp\"" "${_ds_text}" _combined "${_msl_text}")
-  file(WRITE "${out_header}"
-    "// Auto-generated Metal 3 shader source\n#pragma once\nnamespace sonar::metal_shaders {\ninline constexpr const char ${const_name}[] = R\"SONAR_MSL(\n${_combined}\n)SONAR_MSL\";\n}  // namespace sonar::metal_shaders\n")
-endfunction()
+# Embed a .metal shader (with ds_float.hpp and the shared headers it includes) into a generated C++ header.
+include(SonarEmbedMetal)
 
 find_package(Threads REQUIRED)
 find_package(OpenMP COMPONENTS CXX)

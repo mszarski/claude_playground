@@ -15,6 +15,8 @@ Usage:
 
 `--stub-points` replaces the echo kernel by a counter (host stages and pair counts only, no samples).
 `--density-scale f` multiplies every seafloor density (a thinner bed for a quick look).
+`--compare` turns the receiver noise off and prints, per ping, each later method's record error energy (over the first
+method's record energy, dB) and largest difference over the peak (sonar-lnnh: point bed against convolution bed).
 """
 
 import argparse
@@ -38,6 +40,8 @@ def main(argv=None):
     ap.add_argument("--stub-points", action="store_true", help="count the echo kernel's pairs, do not run it")
     ap.add_argument("--density-scale", type=float, default=1.0)
     ap.add_argument("--json", default=None)
+    ap.add_argument("--compare", action="store_true",
+                    help="receiver noise off; print each later bed method's record error against the first's, per ping")
     args = ap.parse_args(argv)
 
     import numpy as np
@@ -46,11 +50,20 @@ def main(argv=None):
     from gpusonar.sim import fast_seabed, simulator, stage_timer
 
     base = copy.deepcopy(load_scenario_config(args.scene, None, expand=False))
-    leg = dict(base["platform"]["legs"][0])
-    leg["pings"] = int(args.pings)
-    if args.start_x is not None:
-        leg["start"] = [float(args.start_x)] + list(leg["start"][1:])
-    base["platform"]["legs"] = [leg]
+    if (base.get("platform") or {}).get("legs"):
+        leg = dict(base["platform"]["legs"][0])
+        leg["pings"] = int(args.pings)
+        if args.start_x is not None:
+            leg["start"] = [float(args.start_x)] + list(leg["start"][1:])
+        base["platform"]["legs"] = [leg]
+    else:                                   # a scene without legs (wreck_sas, minefield_sas, rail_objects): its ping count
+        base.setdefault("pings", {})["count"] = int(args.pings)
+    if args.compare:
+        rcv = dict(base.get("receiver") or {})
+        rcv.pop("ambient_noise", None)
+        rcv["adc"] = False
+        base["receiver"] = rcv
+    kept_records = {}
     backend = core.Backend.Cuda if args.backend == "cuda" else core.Backend.Host
     results = {}
     orig = core.synthesize_into
@@ -95,6 +108,18 @@ def main(argv=None):
                "kernel_ns_per_sample_update": (1e9 * ksec / work) if work and not args.stub_points else None,
                "fast_bed": fast_stats, "summary": stage_timer.summarise(timings)}
         results[method] = out
+        if args.compare:
+            kept_records[method] = [np.array(r.samples.array) for r in res.records]
+            first = next(iter(kept_records))
+            if method != first:
+                errs = []
+                for a, b in zip(kept_records[first], kept_records[method]):
+                    e = float(np.sum(np.abs(a.astype(complex) - b.astype(complex)) ** 2))
+                    errs.append((10.0 * np.log10(e / float(np.sum(np.abs(a.astype(complex)) ** 2))) if e > 0 else -np.inf,
+                                 float(np.max(np.abs(a.astype(complex) - b.astype(complex)))) / float(np.max(np.abs(a)))))
+                out["record_error_vs_" + first] = [{"error_energy_db": d, "max_diff_over_peak": m} for d, m in errs]
+                print(f"COMPARE {args.scene} {method} vs {first}: per ping error energy (dB) "
+                      + ", ".join(f"{d:.1f}" for d, _ in errs) + "; max |diff| / peak " + ", ".join(f"{m:.3g}" for _, m in errs))
         print(f"== {args.scene}, seabed synthesis: {method}, backend {args.backend}, {len(res.records)} pings, "
               f"wall {wall:.1f} s")
         print(stage_timer.table(timings))

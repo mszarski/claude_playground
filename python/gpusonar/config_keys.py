@@ -88,7 +88,7 @@ AMBIENT_NOISE = ("model", "level_db", "wind_speed", "shipping", "spectrum", "coh
                  "rain_rate_mm_hr")   # sonar-z25q: rain noise, Ma, Nystuen and Lien (2005)
 AMBIENT_STATISTICS = ("model", "shape", "alpha", "common", "correlation_time")
 SYNTHESIS = ("beam_floor_db", "per_path_targets", "per_path_shadows", "exact_ray_doppler", "per_path_refracted",
-             "hfm_reseed_interval")
+             "hfm_reseed_interval", "static_scatterers")
 TIME_SPREAD = ("taps", "min_spacing", "max_spacing", "max_taps", "coherence_length", "seed", "incoherent",
                "angle_spread", "decay_time", "doppler", "doppler_spectrum", "doppler_lines", "multi_bounce", "tap_shape",
                "texture_rate", "tail_quantile", "slope_tail", "frequency")
@@ -227,7 +227,7 @@ def _propagation_keys() -> tuple:
     from .sim.own_rays import OwnRaysProvider
     from .sim.refraction import RefractedProvider
     # surface_loss: taken out of the block by environment.py _surface_loss_mode before a provider is built
-    names = ["environment", "paths", "engine", "surface_loss"]
+    names = ["environment", "paths", "engine", "surface_loss", "kernel_speed"]   # kernel_speed: propagation.py _kernel_speed_option
     for cls in (prop.ImageSourceProvider, prop.SedimentProvider, RefractedProvider, BellhopProvider, OwnRaysProvider,
                 Bellhop3DProvider):
         for p in inspect.signature(cls.__init__).parameters.values():

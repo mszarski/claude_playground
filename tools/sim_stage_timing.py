@@ -15,7 +15,8 @@ another on the calling thread; inside a stage OpenMP threads, parallel_normal's 
 waits, so no two stages overlap and a stage's seconds include that work.
 
 `--sim-backend` host, cuda or metal (metal: written to the same interface, not run on Apple hardware here).
-`--engine` cpp or numpy (default: sim/engine.py's). `--set KEY=VALUE` changes the scene (dotted key, YAML value;
+`--engine` cpp or numpy (default: sim/engine.py's). `--set KEY=VALUE` changes the scene (dotted key, YAML value; an integer part indexes a list, e.g.
+`--set scene.0.synthesis=convolution`;
 tools/doppler_tone_eval.py --set). `--json FILE` writes the timings, the per-ping record digests and the run's
 settings. `--digest` prints a SHA-256 of each record's samples (to compare two trees' records bit for bit).
 `--check-off` simulates again with the timers off and says whether the records are bit for bit the same.
@@ -48,8 +49,12 @@ def apply_sets(cfg: dict, sets) -> dict:
         *path, last = key.split(".")
         node = cfg
         for k in path:
-            node = node.setdefault(k, {})
-        node[last] = yaml.safe_load(value)
+            # A list (e.g. `scene`) is indexed by an integer key: --set scene.0.synthesis=convolution (sonar-lnnh).
+            node = node[int(k)] if isinstance(node, list) else node.setdefault(k, {})
+        if isinstance(node, list):
+            node[int(last)] = yaml.safe_load(value)
+        else:
+            node[last] = yaml.safe_load(value)
     return cfg
 
 
