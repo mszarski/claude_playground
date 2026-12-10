@@ -633,7 +633,7 @@ void bind_live(py::module_& m) {
       "The two profiles a depth sigma is the half difference of: (knots, c + e, c - e) (environment.hpp).");
   m.def("live_profile_depth_sigma", &live::profile_depth_sigma, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
         py::arg("depth"), py::arg("speed"), py::arg("sigma"), py::arg("gradient_sigma"), py::arg("water_depth") = 0.0, py::arg("arcs") = false,
-        py::arg("nonlinear") = false,
+        py::arg("nonlinear") = false, py::arg("sound_speed") = 0.0,
         "One sigma of a depth traced through a profile with the given error at its knots (environment.hpp).");
   m.def("live_cast_correlation", &live::cast_correlation, py::arg("cast_distance"), py::arg("decorrelation"), py::arg("range"),
         "The path-weighted correlation of a measured cast's error along a path of `range` m (environment.hpp).");
@@ -2002,7 +2002,7 @@ void bind_live(py::module_& m) {
       py::arg("step_deg") = 0.5, py::arg("look") = "starboard",
       "Elevation (rad, array frame, up positive) and quality of a noise source at a cone bearing, from stacked rows.");
   m.def("live_ray_depth", &live::ray_depth, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
-        py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("water_depth") = 0.0,
+        py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("water_depth") = 0.0, py::arg("sound_speed") = 0.0,
         "Depth an arrival started at, back along the ray through a sound-speed profile (elevation.hpp).");
   m.def(
       "live_fold_depth",

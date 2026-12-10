@@ -158,11 +158,10 @@ DEFAULTS = {
     # stage on, the map's range and bearing are reported (the elevation's bearing correction is not applied a second time).
     # libs/live ChainOptions::imaging_profile is the same rule (chain_imaging_profile); both build their tables with
     # core.LiveImagingProfile (libs/live imaging_profile.hpp).
-    # record_profile (default false, wave-10 integration): scene mode images through the per-ping record profile only when
-    # true; off, a record-borne profile is used by range_mapping alone (the window-edge artefact of
-    # docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md). libs/live ImagingProfileOptions::record_profile the same.
+    # record_profile (default true, sonar-gb8x): scene mode images through the per-ping record profile by default (out-of-water
+    # rolled-cone pixels padded with one-speed fallback in imaging_profile.cpp); set false to opt out. libs/live the same.
     "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0,
-                        "record_profile": False},
+                        "record_profile": True},
     # sonar-iiql (the owner, 2026-12-08: "flat only when no profile is present, otherwise use it"): echo time to horizontal
     # range. "auto": through the record's sound-speed profile (environment.profile_depth / profile_speed) when it carries one
     # of more than one speed: the first arrival's two-way time against horizontal range at the nominal target depth
@@ -2917,7 +2916,7 @@ class LiveChain:
             """The same arrival through every member of the profile ensemble: where the depth may lie."""
             if rays_water is None or not rays_water["ensemble"]:
                 return {}
-            zs = [depth_m] + [ecfg["surface_z"] + core.ray_depth_arcs(rays_depth, level, rng, rays_water["depth"], member, 0.0 if np.isnan(rays_bottom) else rays_bottom)
+            zs = [depth_m] + [ecfg["surface_z"] + core.ray_depth_arcs(rays_depth, level, rng, rays_water["depth"], member, 0.0 if np.isnan(rays_bottom) else rays_bottom, float(sound))
                               for member in rays_water["ensemble"]]
             return {"depth_ensemble_m": [float(min(zs)), float(max(zs))]}
 
@@ -2933,9 +2932,9 @@ class LiveChain:
                 g_cap = ladder["gradient_sigma"] if np.isfinite(ladder["gradient_sigma"]) else float(el_cfg["gradient_sigma_per_s"])
                 if arcs:
                     return core.live_profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], sig,
-                                                         float(g_cap), water or 0.0, True, bool(ladder["nonlinear"]))
-                return elevation.profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], sig,
-                                                     g_cap, water, nonlinear=bool(ladder["nonlinear"]))
+                                                         float(g_cap), water or 0.0, True, bool(ladder["nonlinear"]), float(sound))
+                return core.live_profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], sig,
+                                                     float(g_cap), water or 0.0, False, bool(ladder["nonlinear"]), float(sound))
             return elevation.refraction_sigma(rng, sound, el_cfg["gradient_sigma_per_s"])
 
         def multipath_term(level, rng, sigma, depth_m, secondary: bool = False):
@@ -3118,7 +3117,7 @@ class LiveChain:
                     if profile is not None:
                         # Back along the ray through the profile, not the straight line.
                         folded = el_cfg["surface_z"] + elevation.ray_depth(origin[2] - el_cfg["surface_z"], level, e.range, profile[0], profile[1], water,
-                                                                           method=el_cfg["ray_method"])
+                                                                           method=el_cfg["ray_method"], sound_speed=sound)
                     # What the angle cannot know: the gradient along the path, and the water depth a bottom bounce is folded about.
                     bent = bend(level, e.range)
                     fold_sigma = 2.0 * el_cfg["water_depth_sigma_m"] if path in ("bottom", "multiple") else 0.0
@@ -3220,7 +3219,8 @@ class LiveChain:
                 if profile is not None:
                     # The track's straight-line depth as an arrival angle at its range, then along the ray.
                     folded = el_cfg["surface_z"] + elevation.ray_depth(origin[2] - el_cfg["surface_z"], float(np.arcsin((origin[2] - tr.depth) / slant)),
-                                                                       slant, profile[0], profile[1], water, method=el_cfg["ray_method"])
+                                                                       slant, profile[0], profile[1], water, method=el_cfg["ray_method"],
+                                                                       sound_speed=sound)
                 track_extra[c_.id] = {"depth_m": folded, "depth_sigma_m": sigma_z, "path": path}
                 track_extra[c_.id].update(ensemble_span(float(np.arcsin(np.clip((origin[2] - tr.depth) / slant, -1.0, 1.0))), slant, folded))
                 level_ = float(np.arcsin(np.clip((origin[2] - tr.depth) / slant, -1.0, 1.0)))

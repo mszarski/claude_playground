@@ -878,7 +878,7 @@ std::string options_json(const ChainOptions& c) {
   // D-353: said only when not the default (auto with no profile of its own), so that every other line is as before.
   const ImagingProfileOptions& ip = c.imaging_profile;
   if (ip.mode != "auto" || !ip.ssp_depth.empty() || !ip.ssp_speed.empty() || !std::isnan(ip.water_depth) || !ip.anchor_local ||
-      ip.anchor_decay_m != 0.0 || ip.record_profile) {
+      ip.anchor_decay_m != 0.0 || !ip.record_profile) {
     j.text("imaging_profile", ip.mode).list("imaging_profile_ssp_depth", ip.ssp_depth).list("imaging_profile_ssp_speed", ip.ssp_speed)
         .num("imaging_profile_water_depth_m", ip.water_depth).flag("imaging_profile_anchor_local", ip.anchor_local)
         .num("imaging_profile_anchor_decay_m", ip.anchor_decay_m).flag("imaging_profile_record_profile", ip.record_profile);

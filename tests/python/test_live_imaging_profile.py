@@ -188,10 +188,10 @@ def test_no_shipped_deployment_file_images_through_a_profile_by_default():
     env.water_depth = 60.0
     rec_cast.environment = env
     for eng in ("python", "cpp"):
-        with LiveChain(dict(fls_chain, engine=eng)) as ch:                     # the default: the record's cast is not imaged through
+        with LiveChain(dict(fls_chain, engine=eng, imaging_profile=dict(fls_chain["imaging_profile"], record_profile=False))) as ch:
             ch.process(rec_cast.copy())
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
-        with LiveChain(dict(fls_chain, engine=eng, imaging_profile=dict(fls_chain["imaging_profile"], record_profile=True))) as ch:
+        with LiveChain(dict(fls_chain, engine=eng)) as ch:                     # default (sonar-gb8x): record cast imaged through
             assert ch.imaging_profile is False
             rep_iso = ch.process(rec_iso.copy())
             assert ch.imaging_profile is False and ch.imaging_table_builds == 0
@@ -860,3 +860,68 @@ def test_gpu_benchmark_suite_if_requested():
     script = pathlib.Path(__file__).resolve().parents[2] / "tools" / "bench_live_imaging_profile_gpu.py"
     res = subprocess.run([sys.executable, str(script)], text=True)
     assert res.returncode == 0
+
+
+def test_rolled_array_record_profile_pads_out_of_water_cone_pixels_in_both_engines():
+    """sonar-gb8x: on a 2-deg rolled array at 30 m in 100 m water, cone pixels at 2.6 km dip below the seabed (z > 100 m)
+    inside broadside. LiveImagingProfile pads out-of-water z rows with one-speed fallback (excess=0, dsin=0) rather than
+    returning NaN -> 0.0F, preventing a +2900 dB SO-CFAR cliff at the seabed-crossing bearing and preserving exact C++ ==
+    Python parity."""
+    import numpy as np
+    from gpusonar import _gpusonar as core
+    from gpusonar.live import LiveChain
+    from gpusonar.sonar import SonarModel
+
+    sonar = SonarModel.load("flank_static_3row_clocks")
+    prof = {"depth": [0.0, 15.0, 25.0, 35.0, 100.0], "speed": [1500.0, 1500.0, 1492.5, 1485.0, 1486.1]}
+    pose = core.Pose()
+    pose.position = (0.0, 0.0, 30.0)
+    pose.rpy = (0.0349, 0.0, 0.0)  # 2 deg roll -> cone crosses z = 100 m around |b| = 39.5 deg at 2.6 km
+    rec = sonar.make_record(pose, environment={"sound_speed": 1488.75, "water_depth": 100.0, "profile": prof})
+    rng = np.random.default_rng(7)
+    s = rec.samples
+    s.start_time = 3.29135
+    n_samp = int(0.41 * s.sample_rate)
+    noise = (rng.standard_normal((s.n_channels, n_samp)) + 1j * rng.standard_normal((s.n_channels, n_samp))).astype(np.complex64) * 1e-4
+    s.array = noise
+    rec.samples = s
+
+    cfg = {"bearings_deg": [-60.0, 60.0, 5.0], "look": "starboard",
+           "imaging_profile": {"mode": "scene", "record_profile": True}, "backend": "host"}
+    reps = {}
+    for engine in ("cpp", "python"):
+        with LiveChain(dict(cfg, engine=engine)) as ch:
+            reps[engine] = ch.run([rec.copy()])[0]
+            if engine == "python":
+                assert np.all(ch._last_fine > 0.0), "out-of-water rolled cone pixels were zeroed out"
+    for engine in ("cpp", "python"):
+        assert reps[engine]["imaging_fallback_pixels"] > 0
+        for d in reps[engine]["detections"]:
+            assert d["snr_db"] < 100.0, (engine, d)
+    assert reps["cpp"]["imaging_fallback_pixels"] == reps["python"]["imaging_fallback_pixels"]
+    assert len(reps["cpp"]["detections"]) == len(reps["python"]["detections"])
+
+
+def test_ray_depth_sound_speed_uses_record_speed_for_travel_time_in_both_engines():
+    """sonar-gb8x: ray_depth and ray_depth_arcs take optional sound_speed (the record's speed) so t_want = slant / c_record
+    rather than slant / c(receiver) when the two differ; C++ and Python agree."""
+    import numpy as np
+    from gpusonar import _gpusonar as core, elevation, raytrace
+
+    depth = [0.0, 30.0, 70.0, 1000.0]
+    speed = [1500.0, 1500.5, 1494.5, 1510.3]
+    prof = raytrace.Profile(depth, speed, 1000.0)
+    ers = raytrace.eigenrays(prof, 150.0, 225.0, 6000.0)
+    e = ers[0]
+    el = -e.arrive  # elevation UP positive (eigenray from 150 -> 225 arrives downward, arrive > 0 -> el = +arrive? check sign)
+    c_rec = 1500.0
+    slant = c_rec * e.time
+    # ray_depth traces from receiver (225) at elevation up = e.arrive (toward 150 m)
+    z_cpp = core.ray_depth_arcs(225.0, e.arrive, slant, depth, speed, 1000.0, c_rec)
+    z_py_ref = raytrace.ray_depth_reference(225.0, e.arrive, slant, depth, speed, 1000.0, sound_speed=c_rec)
+    z_steps_cpp = core.live_ray_depth(225.0, e.arrive, slant, depth, speed, 1000.0, c_rec)
+    z_steps_py = elevation.ray_depth(225.0, e.arrive, slant, depth, speed, 1000.0, method="steps", sound_speed=c_rec)
+    assert z_cpp == pytest.approx(150.0, abs=0.5)
+    assert z_py_ref == pytest.approx(z_cpp, abs=1e-6)
+    assert z_steps_cpp == pytest.approx(z_steps_py, abs=1e-8)
+    assert z_steps_cpp == pytest.approx(150.0, abs=2.0)

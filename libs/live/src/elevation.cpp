@@ -536,7 +536,7 @@ std::pair<double, std::string> fold_depth(double z, double water_depth, double s
 }
 
 double ray_depth(double receiver_depth, double elevation, double slant_range, const std::vector<double>& zs,
-                 const std::vector<double>& cs, double water_depth) {
+                 const std::vector<double>& cs, double water_depth, double sound_speed) {
   if (zs.empty() || zs.size() != cs.size()) throw std::invalid_argument("ray_depth: the profile needs depths and as many speeds");
   auto speed = [&](double z) {                      // numpy.interp: linear between knots, held outside them
     if (z <= zs.front()) return cs.front();
@@ -548,7 +548,8 @@ double ray_depth(double receiver_depth, double elevation, double slant_range, co
   const double step = std::min(std::max(slant_range / 2000.0, 0.5), 10.0);
   const double c0 = speed(receiver_depth);
   const double snell = std::cos(elevation) / c0;
-  double z = receiver_depth, remaining = slant_range / c0;
+  const double c_ref = (std::isfinite(sound_speed) && sound_speed > 0.0) ? sound_speed : c0;
+  double z = receiver_depth, remaining = slant_range / c_ref;
   bool down = elevation < 0.0;
   const bool bottom = std::isfinite(water_depth) && water_depth > 0.0;
   while (remaining > 0.0) {
