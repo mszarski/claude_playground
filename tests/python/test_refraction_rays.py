@@ -108,8 +108,11 @@ def test_bellhop_ping_through_the_true_profile_and_through_none():
     cfg["propagation"] = {"environment": {"depth": 1000.0, "ssp_depth": DEEP["depth"], "ssp_speed": DEEP["speed"], "bottom_speed": 1480.0, "bottom_density": 1.2,
                                           "bottom_attenuation": 1.0},
                           "paths": "bellhop", "frequency": 5000.0, "max_range": 7000.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 8}
+    from gpusonar import raytrace
     rec, origin = T.prepared(cfg)
-    slant = float(np.hypot(rng, target - own)) + 1.0
+    prof = raytrace.Profile(DEEP["depth"], DEEP["speed"], 1000.0)
+    direct = min((e for e in raytrace.eigenrays(prof, own, target, rng) if e.n_surface == 0 and e.n_bottom == 0), key=lambda e: e.time)
+    slant = float(rec.environment.sound_speed * direct.time) + 1.0
     opts = dict(mp.cpp_options({"water_depth": 1000.0}), rays=1)
     flat = core.live_multipath_detection(rec, tuple(origin), 0.0, slant, mp.cpp_options(dict(T.KNOWN, water_depth=1000.0)))
     true = core.live_multipath_detection(rec, tuple(origin), 0.0, slant, opts, profile=dict(DEEP, sigma=[0.1] * 4, gradient_sigma=0.05, rung="supplied"))

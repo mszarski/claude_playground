@@ -701,13 +701,31 @@ double profile_depth_sigma(double receiver_depth, double elevation, double slant
   }
   const double linear = 0.5 * std::abs(trace(knots, fast) - trace(knots, slow)) / kTiltFraction;
   if (!nonlinear) return linear;
-  // The whole tilt each way: where the bending is not linear in the error (a long path, a ray near turning), the depth
-  // moves further than the sensitivity says. The larger departure from the untilted depth is taken.
+  // Across the whole [-1, +1] tilt interval: where a ray turns or bounces off a boundary, checking only +-1 can fold back
+  // closer to z0 at larger sigma and understate uncertainty (and break monotonicity in sigma). Taking the maximum excursion
+  // over the interval is monotonic whenever sigma grows.
   const double z0 = trace(depth, speed);
   double full = 0.0;
-  for (const std::vector<double>* c : {&full_fast, &full_slow}) {
-    const double z = trace(knots, *c);
-    if (std::isfinite(z) && std::isfinite(z0)) full = std::max(full, std::abs(z - z0));
+  if (std::isfinite(z0)) {
+    std::vector<double> tilted(knots.size());
+    for (int k = -8; k <= 8; ++k) {
+      if (k == 0) continue;
+      const double frac = static_cast<double>(k) / 8.0;
+      for (std::size_t i = 0; i < knots.size(); ++i) {
+        const double mid = 0.5 * (full_fast[i] + full_slow[i]);
+        const double half = 0.5 * (full_fast[i] - full_slow[i]);
+        tilted[i] = mid + frac * half;
+      }
+      if (arcs) {
+        const RayEnd end = ray_depth_arcs_end(receiver_depth, elevation, slant_range, knots, tilted, water_depth, sound_speed);
+        if (std::isfinite(end.z)) full = std::max(full, std::abs(end.z - z0));
+        if (end.n_surface > 0) full = std::max(full, std::abs(0.0 - z0));
+        if (end.n_bottom > 0 && std::isfinite(water_depth) && water_depth > 0.0) full = std::max(full, std::abs(water_depth - z0));
+      } else {
+        const double z = ray_depth(receiver_depth, elevation, slant_range, knots, tilted, water_depth, sound_speed);
+        if (std::isfinite(z)) full = std::max(full, std::abs(z - z0));
+      }
+    }
   }
   return std::max(linear, full);
 }
