@@ -54,10 +54,27 @@ def test_mesh_without_diffuse_is_unchanged_and_diffuse_adds_lambert_points():
     assert len(rough.occluders) == 1                                # the mesh still casts its shadow
 
 
-def test_moving_mesh_refuses_diffuse():
-    with pytest.raises(ValueError, match="diffuse"):
-        build_scene([dict(MINE, velocity=[0.1, 0.0, 0.0], cast_shadow=False, diffuse={"mu_db": -15.0})],
+def test_turning_mesh_refuses_diffuse():
+    # Only a mesh that does not move or only translates gets a diffuse layer (sonar-ba7d, D-409/D-414):
+    # a turn rate (or a trajectory) would need the points rotated at every ping.
+    with pytest.raises(ValueError, match="for meshes that do not move or only translate"):
+        build_scene([dict(MINE, turn_rate_deg=2.0, cast_shadow=False, diffuse={"mu_db": -15.0})],
                     np.random.default_rng(1))
+
+
+def test_translating_mesh_diffuse_points_move_with_the_mesh():
+    v = np.array([0.1, 0.05, 0.0])
+    still = build_scene([dict(MINE, cast_shadow=False, diffuse={"mu_db": -15.0, "density": 2000.0})],
+                        np.random.default_rng(1))
+    moving = build_scene([dict(MINE, velocity=list(v), cast_shadow=False, diffuse={"mu_db": -15.0, "density": 2000.0})],
+                         np.random.default_rng(1))
+    assert len(moving) == len(still)
+    n_diffuse = int(moving.lambert.sum())
+    assert n_diffuse > 0                                            # the diffuse layer was built, not refused
+    assert np.allclose(moving.velocities[moving.lambert], v)         # the diffuse points carry the mesh's velocity
+    t = 10.0
+    shift = moving.at_time(t) - still.at_time(t)
+    assert np.allclose(shift[moving.lambert], v * t)                # they have moved with the mesh
 
 
 @pytest.mark.parametrize("scenario", ["sas_minsas_mesh_shipwreck", "fls_400k_mesh_shipwreck"])

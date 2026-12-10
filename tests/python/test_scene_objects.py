@@ -235,7 +235,12 @@ def test_wreck_scenario_through_motion_estimation_and_imaging():
     motion.apply_motion(with_estimate, estimate)
     nav, est, true = image(records), image(with_estimate), image(with_true)
     assert sharpness(est) > 0.8 * sharpness(true)
-    assert sharpness(est) > 2.0 * sharpness(nav)
+    # D-414: the old bound was est > 2.0 * nav. The MINSAS 120 swap (sonar-v6rn) made the uncorrected image
+    # sharper (nav 76.08 -> 101.76 on an L40S, est 185.84 -> 188.22), so est/nav fell from 2.44 to 1.85 with
+    # motion estimation unchanged: est is 1.017 x the true-motion image (true 185.00). Now: est matches the
+    # true-motion image and still clearly beats navigation.
+    assert sharpness(est) >= 0.95 * sharpness(true)
+    assert sharpness(est) > 1.5 * sharpness(nav)
     shadow = (X > 8.4) & (X < 10.6) & (Y > 42.3) & (Y < 44.0)        # behind the 1 m high box
     floor = (X > 8.4) & (X < 10.6) & (Y > 39.3) & (Y < 40.6)
     face = (X > 8.2) & (X < 10.8) & (Y > 40.7) & (Y < 41.3)
