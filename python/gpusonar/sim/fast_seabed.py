@@ -241,11 +241,12 @@ def add_static_paths(record, q, amp, *, absorption, spreading: bool = True, engi
 
 
 def static_default(cfg: dict, sonar) -> str:
-    """`synthesis.static_scatterers` of a scenario (sonar-lnnh): the key when given, else `points`. The owner accepted
-    `convolution` as the SAS default on 2026-12-09; it ships opt-in until a reframe difference is explained
-    (tests/python/test_surface_frame.py on `wreck_sas` and `rail_cylinder_glint`: docs/tasks/SAS_IMAGE_QUALITY.md
-    section 14.5)."""
-    return (cfg.get("synthesis") or {}).get("static_scatterers", "points")
+    """`synthesis.static_scatterers` of a scenario (sonar-lnnh, D-416): the key when given, else `convolution` in SAS
+    mode (`sonar.mode == 'sas'`) and `points` elsewhere (`points` opts out in SAS mode)."""
+    syn = cfg.get("synthesis") or {}
+    if syn.get("static_scatterers") is not None:
+        return syn["static_scatterers"]
+    return "convolution" if str(getattr(sonar, "mode", "")).lower() == "sas" else "points"
 
 
 def resolve_defaults(items, cfg: dict, sonar, provider) -> list:

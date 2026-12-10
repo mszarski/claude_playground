@@ -1,12 +1,14 @@
-"""Opt-in `synthesis.static_scatterers: convolution` (sonar-lnnh; the owner, 2026-12-09: "build both as opt-in"): the
-still, monostatic kept paths of the point list (mesh physical-optics points, a mesh's diffuse layer, Lambert boxes,
-spheres, cylinders, trihedral SBR points: anything still in the free field) go through the convolution synthesizer
-(sim/fast_seabed.py `add_static_paths`, C++ `SimConvSeabed` in raw mode) instead of the point kernel.
+"""`synthesis.static_scatterers: convolution` (sonar-lnnh; SAS default since D-416, `points` opts out; `points`
+default elsewhere): the still, monostatic kept paths of the point list (mesh physical-optics points, a mesh's diffuse
+layer, Lambert boxes, spheres, cylinders, trihedral SBR points: anything still in the free field) go through the
+convolution synthesizer (sim/fast_seabed.py `add_static_paths`, C++ `SimConvSeabed` in raw mode) instead of the point
+kernel.
 
-Held here: the default is the point kernel and untouched; the record error against the point kernel per item class, at
-and off broadside with the platform moving, below a stated bound (measured values printed); the two engines' static
-synthesis equal; moving items stay on the point kernel with one log line; an unsupported scenario (any tier but
-free_field) keeps every scatterer on the point kernel with one log line.
+Held here: SAS defaults to the convolution synthesizer when `static_scatterers` is absent (`points` opts out), while
+non-SAS modes default to `points`; the record error against the point kernel per item class, at and off broadside with
+the platform moving, below a stated bound (measured values printed); the two engines' static synthesis equal; moving
+items stay on the point kernel with one log line; an unsupported scenario (any tier but free_field) keeps every
+scatterer on the point kernel with one log line.
 """
 
 import copy
@@ -66,22 +68,24 @@ def test_the_record_agrees_with_the_point_kernel_per_item_class(cls, where, x0):
     assert err < BOUND_DB[where], (cls, where, err)
 
 
-def test_the_default_is_the_point_kernel_and_unchanged():
-    # Opt-in (sonar-lnnh): the owner accepted it as the SAS default on 2026-12-09; it ships opt-in until the reframe
-    # difference of test_surface_frame.py is explained.
+def test_the_sas_default_is_convolution_and_other_modes_stay_points():
+    # D-416 (sonar-lnnh): convolution is the SAS default (`points` opts out); non-SAS modes stay `points`.
     calls = []
     orig = fast_seabed.add_static_paths
     fast_seabed.add_static_paths = lambda *a, **k: calls.append(1) or orig(*a, **k)
     try:
-        a = _record(_cfg(ITEMS["box"], 2.2, None))              # the key absent
-        b = _record(_cfg(ITEMS["box"], 2.2, "points"))
+        a = _record(_cfg(ITEMS["box"], 2.2, None))              # the key absent -> convolution in SAS mode
+        b = _record(_cfg(ITEMS["box"], 2.2, "convolution"))
+        assert len(calls) == 2 and np.array_equal(a, b)
+        calls.clear()
+        p = _record(_cfg(ITEMS["box"], 2.2, "points"))          # explicit opt-out
+        assert not calls and not np.array_equal(a, p)
     finally:
         fast_seabed.add_static_paths = orig
-    assert not calls and np.array_equal(a, b)
     from gpusonar.sonar import SonarModel
-    for name in ("sas_minsas_survey", "seafloor_objects_fls"):
+    for name, want in (("sas_minsas_survey", "convolution"), ("seafloor_objects_fls", "points")):
         cfg = copy.deepcopy(load_scenario_config(name, None, expand=False))
-        assert fast_seabed.static_default(cfg, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))) == "points"
+        assert fast_seabed.static_default(cfg, SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))) == want, name
     with pytest.raises(ValueError, match="static_scatterers"):
         simulator.run_scenario(_cfg(ITEMS["box"], 2.2, "fast"))
 

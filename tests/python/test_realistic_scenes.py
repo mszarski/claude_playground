@@ -241,15 +241,14 @@ def test_fls_170k_separates_closing_crossing_and_anchored_boats():
     assert t["boat_at_anchor"]["tracked"] and t["boat_at_anchor"]["track_speed_m_s"] < 2.5
 
 
-@pytest.mark.xfail(strict=True, reason="fls_170k_traffic awaits owner decision on docs/tasks/hull_pending/traffic_scene.diff before enabling self_noise (sonar-lhd7 / sonar-ba7d)")
 def test_fls_170k_closing_boat_is_held_on_five_seeds_with_receiver_self_noise():
-    """sonar-lhd7 (the owner's approval 2026-12-09): with the flat 36 dB receiver self-noise the closing boat at about
-    400 m, a Lambert hull seen bow-on, was lost on one seed in five (seed 65). The scene's boats now carry one specular
-    hull highlight each (an aspect table, ours, unconfirmed: the scene header). Held: tracked and closing on all five
-    seeds 63 to 67, quick form, with the self-noise on (the scene's receiver)."""
+    """sonar-ba7d / sonar-lhd7 (owner-approved 2026-12-10, D-416): with the flat 36 dB receiver self-noise the closing
+    boat at about 400 m, a Lambert hull seen bow-on, was lost on one seed in five (seed 65). Each boat now carries a
+    small-craft mesh (`hull_mesh`). Held: tracked and closing on all five seeds 63 to 67, quick form, with self-noise on."""
     for k in range(5):
         cfg = load_scenario_config("fls_170k_traffic")
         gallery.QUICK["fls_170k_traffic"](cfg)
+        assert all(it.get("hull_mesh") for it in cfg["scene"] if it["type"] == "boat")
         assert cfg["receiver"].get("self_noise") is True
         cfg["seed"] = int(cfg["seed"]) + k
         fig, m = gallery.RUNNERS["fls_170k_traffic"]("fls_170k_traffic", cfg, HOST, True)[:2]

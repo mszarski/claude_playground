@@ -762,5 +762,5 @@ the host C++, GPU job). Since `sonar-lnnh` it is the SAS default (the owner, 202
 errors, cross-ping echoes, INS pose table or wake curtain), else the point bed with one log line why. Known limit: raw
 element records differ from the point bed's by -58 to -67 dB of a patch's energy off the transmit main lobe (-71 dB at
 broadside), the SAS image by -80 dB or less; set `synthesis: points` for raw off-broadside records. On an A10G the
-survey's ping takes 1.26 s against 14.3 s with the point bed (job logs `convgpu2`, `convgpu8`; section 14.4 of
-`docs/tasks/SAS_IMAGE_QUALITY.md` has every scene). The SAS static scatterers (mesh points, boxes, spheres, trihedral SBR points) can go through the same synthesizer (`synthesis.static_scatterers: convolution`, opt-in; accepted as the SAS default but held back by a reframe difference, section 14.5 there). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.
+`survey`'s ping takes 1.26 s against 14.3 s with the point bed (job logs `convgpu2`, `convgpu8`; section 15.4 of
+`docs/tasks/SAS_IMAGE_QUALITY.md` has every scene). The SAS static scatterers (mesh points, boxes, spheres, trihedral SBR points) go through the same synthesizer by default in SAS mode since D-416 (`synthesis.static_scatterers: convolution`, `points` opts out; `points` default elsewhere; section 15.5 there). `tools/conv_bed_image_check.py` compares the two beds' SAS images on a shipped scene.
