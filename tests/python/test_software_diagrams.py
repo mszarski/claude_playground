@@ -20,7 +20,7 @@ def test_software_diagrams_check_passes_against_the_tree():
     cu_in_rows = sorted(cuda for *_, cuda, _ in software_diagrams.ROWS if cuda)
     assert cu_in_rows == cu_on_disk
     assert "libs/live/src/doppler_cuda.cu" in cu_in_rows
-    assert len(cu_in_rows) == 12   # 10 before sonar-7n1z's mesh_cuda.cu and passive_cuda.cu
+    assert len(cu_in_rows) == 13   # 12 before sonar-lnnh's conv_seabed_cuda.cu
 
 
 def _bands(arr, colour_hex: str) -> int:
@@ -46,7 +46,7 @@ def test_backends_head_diagram_is_drawn_and_current(tmp_path):
     assert img.is_file() and img.stat().st_size > 20000
     software_md = (ROOT / "docs" / "handoff" / "SOFTWARE.md").read_text(encoding="utf-8")
     sec = software_md.split("### What has a CUDA build", 1)[1].split("### ", 1)[0]
-    assert "twelve CUDA translation units" in sec
+    assert "thirteen CUDA translation units" in sec
     assert "has no row in `tools/software_diagrams.py`" not in sec
     mpl_img = pytest.importorskip("matplotlib.image")
 
@@ -59,7 +59,7 @@ def test_backends_head_diagram_is_drawn_and_current(tmp_path):
     arr_out = rgb(out)
     want_cuda = sum(1 for *_, cuda, _ in software_diagrams.ROWS if cuda)
     want_host = sum(1 for _, _, host, _, _ in software_diagrams.ROWS if host)
-    assert want_cuda == 12   # 10 before sonar-7n1z
+    assert want_cuda == 13   # 12 before sonar-lnnh
     for name, a in (("committed", arr), ("fresh", arr_out)):
         assert _bands(a, "#1baf7a") == want_cuda, f"{name} backends_head.png: aqua CUDA box rows != ROWS; run python3 tools/software_diagrams.py"
         assert _bands(a, "#2a78d6") == want_host, f"{name} backends_head.png: blue host box rows != ROWS; run python3 tools/software_diagrams.py"
