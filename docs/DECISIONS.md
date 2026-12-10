@@ -8421,3 +8421,15 @@ put to the owner before); it was reported to the owner the same day.
   - Eight `sas_auv` scenes (`stripmap_points`, `point_grid_sas_auv`, `wreck_sas`, `minefield_sas`, `sas_auv_multipath`, `sas_auv_mesh_multipath`, `sas_auv_thermocline`, `sas_auv_thermocline_iso`) plus their three `base:` twins switched to `sonar: sas_minsas120` (`2.5 ms` pulse, `0.544 m/ping` or `0.408 m/ping` in motion scenes, Wenz receiver noise, baseband recording on `stripmap_points`). `configs/sonars/sas_auv.yaml` stays for unit tests only.
   - Fixed all 11 test updates (`test_sas`, `test_scene_views`, `test_realistic_scenes`, `test_pipeline`, `test_taps`, `test_hardcoded_defaults`, `test_sas_scene_realism`, `test_sas_multipath`) and regenerated `docs/SYSTEM_SUMMARY.md` + `docs/system_summary.json`.
 - **Verification.** HF L4 CUDA job `6b1a020e521aa6716e05a805` across all 20 affected test files: `1,185 passed, 17 skipped, 0 failed` (`32m 12s`). Local doc/summary gates verified.
+
+### D-412 Flat 36 dB FLS/SAS receiver self-noise default and `fls_330k_3d` multiscale avoidance (`pkg/w10-flsnoise`, `sonar-lhd7`; 2026-12-09)
+
+- **Worse / limits first.**
+  1. `fls_170k_traffic` and `fls_170k_traffic_realenv` do NOT set `receiver.self_noise: true` yet (waiting on owner decision for `docs/tasks/hull_pending/traffic_scene.diff`); `test_fls_170k_closing_boat_is_held_on_five_seeds_with_receiver_self_noise` is marked `xfail(strict=True)` until decided.
+  2. `receive.self_noise: {level_db: 36.0}` is `ours` (`20 nV/sqrt(Hz)` over `-190 dB` per Butler 2018; total noise `-3.0 dB` at `120 kHz` to `-12.9 dB` at `2.72 MHz` vs `F/eta`); element sensitivity and preamplifier noise remain `unconfirmed`.
+  3. Shadow-fill multipath (`image_source` with wind on the 7 bed scenes) is NOT switched here and awaits the wind shadow study and a real shadow-contrast anchor from the owner (`docs/tasks/HANDOFF_sonar-lhd7.md`).
+- **Merged (owner 2026-12-09).**
+  - Every FLS and SAS sonar config sets `receive.self_noise: {level_db: 36.0}` and every sea FLS scene (except `fls_170k_traffic*`) enables `receiver.self_noise: true` with an independent seeded `self_noise_rng` (`python/gpusonar/sim/simulator.py`) so switching self-noise on leaves all other random draws untouched.
+  - `configs/deploy/fls_330k_3d.yaml` switched to `cell_statistic: multiscale` (`cfar: {guard_m: 3.2, train_m: 12.0, range_estimate: centroid}`, owner 2026-12-09), both engines equal (`44.98 / 44.73 / 45.00 / 45.20 m`).
+  - `fls_120k_cluttered_seabed` anchored-speed check updated to five-seed criterion (owner-approved) and calibration templates drop `self_noise`; regenerated `docs/SYSTEM_SUMMARY.md` + `docs/system_summary.json`.
+- **Verification.** HF L4 CUDA job `6b1a0200521aa6716e05a7e6` (`test_fls_receiver_noise`, `test_realistic_scenes`, `test_fls_deploy`, `test_fls3d`, `test_sas_scene_realism`): `83 passed, 8 skipped, 1 xfailed, 0 failed` (`16m 16s`). Local doc/summary/YAML/config gates verified.
