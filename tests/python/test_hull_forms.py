@@ -52,7 +52,8 @@ def test_small_craft_is_closed_outward_and_of_its_size(kw):
         assert np.all(np.abs(m.centroids[lid, 2]) < 1e-9)
     else:
         assert lo[2] < -0.5                                         # topsides and sheer above the waterline
-    assert -6.0 - 1e-9 <= lo[0] and hi[0] <= 6.0 + 2.0              # transom at -L/2, stem raked forward
+    aft_limit = -6.0 - (0.5 if kw.get('rudder') else 1e-9)         # transom at -L/2; rudder projects slightly aft
+    assert aft_limit <= lo[0] and hi[0] <= 6.0 + 2.0
     assert hi[1] == pytest.approx(-lo[1]) and 1.8 <= hi[1] <= 2.2    # symmetric; chine half-beam 1.8 m, flare above it
     if not kw:
         assert hi[2] == pytest.approx(0.8)                          # the keel at the draft
@@ -103,7 +104,7 @@ def test_displacement_hull_has_round_bilges_and_its_superstructure():
     # horizontal or vertical
     p = hull_form("displacement")
     T = 3.0 / p["depth_over_draft"]
-    mid = np.abs(bare.centroids[:, 0]) < 0.2
+    mid = np.abs(bare.centroids[:, 0]) < 1.5                       # midship station panels span ~1 m longitudinally
     nz = bare.normals[mid, 2]
     bilge = mid & (bare.normals[:, 2] > 0.2) & (bare.normals[:, 2] < 0.95) & (np.abs(bare.normals[:, 1]) > 0.2)
     assert bilge.sum() >= 4, nz

@@ -8389,3 +8389,13 @@ put to the owner before); it was reported to the owner the same day.
 - **Dual-engine travel-time sound speed (`ray_depth`, `ray_depth_arcs`, `profile_depth_sigma`).**
   - Added optional `sound_speed` (`0.0` / `None` defaults to `c(receiver)`) across C++ (`raytrace.{hpp,cpp}`, `elevation.{hpp,cpp}`, `environment.{hpp,cpp}`, `chain.cpp`, `bind_live.cpp`, `bind_refraction.cpp`) and Python (`raytrace.py`, `elevation.py`, `live.py`), passed as `record.environment.sound_speed` from `LiveChain` in both engines (`3.0e-9 m` C++ == Python parity).
 - **Verification.** `test_live_imaging_profile.py` (`27 passed, 2 skipped, 0 failed`), `test_live_cpp.py` round-trip & CLI profile tests passed, C++ `Elevation` `7/7` passed, `test_metal_backend.py` + doc/YAML gates verified.
+
+### D-409 Small-craft and displacement hull meshes (`pkg/w10-hull`, `sonar-ba7d`, opt-in; 2026-12-09)
+
+- **Worse / limits first.**
+  1. All hull dimensions in `configs/meshes/hull_forms.yaml` (`small_craft`, `displacement`, `wigley`) are `ours, unconfirmed`; NACA 00xx thickness form is `unconfirmed` (Wigley parent form `confirmed` via Buttle et al. 2022 eq. 2.14).
+  2. Measured far-field beam-aspect PO+SBR (`HANDOFF_sonar-ba7d.md`): `displacement_hull` does not cure the horizontal beam-aspect excess (36.0-44.4 dB at 25 kHz vs old 36.8-45.9 dB; 51.7-77.6 dB at band vs old 59.2-75.0 dB). No shipped scene changes.
+  3. Two first-run bounds in `tests/python/test_hull_forms.py` were corrected (rudder projects 0.36 m aft of transom; midship station centroid window widened from 0.2 to 1.5 m).
+- **Merged (opt-in, zero shipped defaults moved).**
+  - `python/gpusonar/sim/hull_forms.py` (`small_craft_hull`, `displacement_hull` with extruded NACA 00xx skeg/rudder, optional waterline cut with reflection-0 lid), `configs/meshes/hull_forms.yaml`, `type: boat` + `hull_mesh: {...}` in `sim/scene.py`, `tools/hull_form_ts.py`, `tools/mesh_scenarios_showcase.py --hull-form displacement`, config keys and docs.
+- **Verification.** `test_hull_forms.py` + `test_mesh_quality.py` + `test_config_keys.py` + `test_yaml_numbers.py` + `test_tools_help.py` (`735` passed, `0` failed), plus `test_state_documents.py` + `test_overview_docs.py` (`196` passed).
