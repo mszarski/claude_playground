@@ -346,6 +346,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   per_path_refracted: bool = True,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
                   target_pose_buffers=None, self_noise: dict | None = None,
+                  self_noise_rng: np.random.Generator | None = None,
                   static_scatterers: str = "points") -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
@@ -784,7 +785,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                 raise ValueError("receiver.self_noise on an uncalibrated sonar (no receive.sensitivity_db) needs reference_source_level_db")
             fc_self = record.samples.center_frequency if np.iscomplexobj(samples) else sonar.center_frequency
             n0 = 10.0 ** ((float(noise_models.self_noise_level_db(self_noise, fc_self)) + sens_self) / 10.0)
-            g = rng or np.random.default_rng()
+            # Its own generator (run_scenario: seeded from the scene's seed), so that switching it on leaves every other
+            # random draw of the run (scene, reverberation, ambient noise) as it was.
+            g = self_noise_rng or rng or np.random.default_rng()
             fs_self = record.samples.sample_rate
             if np.iscomplexobj(samples):
                 sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
@@ -1401,6 +1404,7 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         noise_options={k: v for k, v in (rx_cfg.get("ambient_noise") or {}).items() if k in ("coherence", "spectrum")},
         fitted_noise=(rx_cfg.get("ambient_noise") if (rx_cfg.get("ambient_noise") or {}).get("model") == "fitted" else None),
         self_noise=_self_noise(rx_cfg.get("self_noise"), sonar),
+        self_noise_rng=np.random.default_rng([int(cfg.get("seed", 0)), 0x534E]) if _self_noise(rx_cfg.get("self_noise"), sonar) else None,
         sources=sources, transmit=bool(pings.get("transmit", True)),
         reverberation=reverb_run_items,
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,
