@@ -20,6 +20,7 @@
 
 #include "sonar/core/record.hpp"
 #include "sonar/core/vec.hpp"
+#include "sonar/sim/passive_float.hpp"
 
 namespace sonar::sim {
 
@@ -50,8 +51,11 @@ struct PassiveStreamOptions {
   int interp_taps = 16;                ///< even number of taps >= 2 for windowed-sinc interpolation
   double interp_beta = 12.0;           ///< Kaiser shape (>= 0 when use_kaiser), ignored when !use_kaiser
   bool use_kaiser = true;              ///< true: Kaiser window; false: Hann window (TR 0702 eq. 17)
-  Backend backend = Backend::Host;     ///< sonar-7n1z: Cuda runs the per-sample sums on the device (passive_cuda.cu)
+  Backend backend = Backend::Host;     ///< sonar-7n1z: Cuda runs the per-sample sums on the device (passive_cuda.cu);
+                                       ///< sonar-jc0k: Metal on the Apple GPU (passive_metal.metal)
   int device = 0;
+  bool metal_arithmetic = false;       ///< sonar-jc0k test hook: the Metal kernel's arithmetic (passive_float.hpp) on
+                                       ///< the host, whatever `backend` says
 };
 
 /// The device form of one call (sonar-7n1z): everything the per-sample loops read, laid out for passive_cuda.cu by the
@@ -77,6 +81,24 @@ struct PassiveDeviceJob {
 /// Runs a PassiveDeviceJob on CUDA, adding into `out_real` / `out_complex` [n_ch, n] (host memory). Defined only when
 /// built with CUDA (SONAR_HAVE_CUDA).
 void passive_run_cuda(const PassiveDeviceJob& job, double* out_real, std::complex<double>* out_complex, int device);
+
+/// sonar-jc0k: a PassiveDeviceJob in the Metal kernel's numbers (passive_float.hpp): ds_float where float cannot hold
+/// the double kernel's quantity, float elsewhere. Every array has at least one element (Metal buffers of length 0).
+struct PassiveFloatJob {
+  PassiveFloatParams p{};
+  std::vector<ds_float> knots, clock_offset, inv_rate, delay, tone_freq;
+  std::vector<float> gain, tone_scale, tone_phase_cycles, amp, series, kaiser;
+};
+PassiveFloatJob passive_float_pack(const PassiveDeviceJob& job);
+
+/// The Metal kernel's arithmetic on the host (OpenMP over samples), adding into the record as passive_run_cuda does:
+/// how the Metal path's numbers are checked without Apple hardware (tests/python/test_metal_emulation.py).
+void passive_run_float_host(const PassiveDeviceJob& job, double* out_real, std::complex<double>* out_complex);
+
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+/// The same on the Apple GPU (passive_metal.mm; written, never compiled or run).
+void passive_run_metal(const PassiveDeviceJob& job, double* out_real, std::complex<double>* out_complex, int device);
+#endif
 
 struct PassiveStreamResult {
   double knot_interval_used = 0.0;     ///< s

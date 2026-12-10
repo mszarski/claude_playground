@@ -64,6 +64,7 @@ void bind_beamform(py::module_& m);
 void bind_tonal(py::module_& m);
 void bind_refraction(py::module_& m);
 void bind_simcpp(py::module_& m);
+void bind_seabed(py::module_& m);   // sonar-43ov: the convolution seabed's impulse trains
 #if SONAR_HAVE_MOTION
 void bind_motion(py::module_& m);
 #endif
@@ -350,6 +351,7 @@ PYBIND11_MODULE(_gpusonar, m) {
   bind_tonal(m);
   bind_refraction(m);
   bind_simcpp(m);
+  bind_seabed(m);
 #if SONAR_HAVE_MOTION
   bind_motion(m);
   m.attr("HAVE_MOTION") = true;

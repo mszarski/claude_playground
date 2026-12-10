@@ -28,6 +28,8 @@ ROWS = [
      "host OpenMP default; synthesis.mesh_backend (sonar-7n1z)"),
     ("Simulator", "One-way passive tones and series", "libs/sim/src/passive_stream.cpp", "libs/sim/src/passive_cuda.cu",
      "CUDA on a CUDA ping (GPUSONAR_PASSIVE_BACKEND=host: host; sonar-7n1z)"),
+    ("Simulator", "Convolution seabed (SAS default)", "libs/sim/src/conv_seabed.cpp", "libs/sim/src/conv_seabed_cuda.cu",
+     "C++, CUDA, Metal"),
     ("Simulator", "Path geometry: free field, images, sediment, Fermat Doppler", "libs/sim/src/paths.cpp", None,
      "host only (D-377)"),
     ("Simulator", "2-D curved eigenrays: own_rays (35/35 Bellhop parity)", "libs/sim/src/own_rays.cpp", None,

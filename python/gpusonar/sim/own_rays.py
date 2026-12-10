@@ -36,7 +36,8 @@ What is NOT carried (refused loudly, never ignored): the analytic profile 'A' (r
 form). Everything else of OceanEnvironment is: one profile or a
 range-dependent field (Bellhop's 'Q', bilinear), piecewise-linear bathymetry and altimetry held flat beyond their ends,
 fluid, elastic and layered bottoms, and (opt-in, sonar-pygu) `ssp_interpolation` N (n2-linear), S (not-a-knot cubic
-spline) and P (PCHIP, Peterson and Porter HLS-2021-01) for one profile, held as fine c-linear layers (`resample_profile`).
+spline) and P (PCHIP, Peterson and Porter HLS-2021-01) for one profile: N held as fine c-linear layers
+(`resample_profile`), S and P traced as the cubic they are in each knot interval (sonar-nye6, `cubic_profile_coefficients`).
 Water volume absorption is not in the paths (the kernel applies it, as for Bellhop's arrivals, whose `.env` the tier
 writes without a volume-attenuation option); nor in `transmission_loss`.
 
@@ -76,18 +77,24 @@ class Medium:
         if env.ssp_interpolation not in ("C", "S", "N", "P"):
             raise OwnRaysError(f"paths: own: ssp_interpolation {env.ssp_interpolation!r} is not carried (C c-linear, N n2-linear, "
                                "S cubic spline, P PCHIP); use the Bellhop program for it")
-        if env.ssp_interpolation == "P":
-            import warnings
-            warnings.warn("paths: own: ssp_interpolation P (PCHIP after HLS-2021-01) is NOT at parity with Bellhop's 'P' on every "
-                          "profile (summer mud: -0.68 dB median, 2.8 dB p90 in incoherent TL; cause not found, "
-                          "docs/tasks/OWN_TRACER_CAPABILITIES.md); S or N are at parity", UserWarning, stacklevel=2)
+        # P no longer warns (sonar-nye6): its summer-mud gap to Bellhop's 'P' (-0.68 dB, p90 2.8 dB) was Bellhop's
+        # unconverged automatic step and beam count; against Bellhop at STEP 0.5 m and 80000 beams +0.02 dB, p90 0.26 dB
         sec = env.section()
         self.resampled = env.ssp_interpolation != "C"
+        # S / P (sonar-nye6): the profile's own cubic in each knot interval, traced as it is: c, c_z and c_zz of the same
+        # piecewise cubic (`cubic_profile_coefficients`), no layers between the knots
+        self.curved = False
+        curve = None
         if sec is None:
             z, c = env.profile()
             sr, zg, cm = np.array([0.0]), np.asarray(z, float), np.asarray(c, float)[None, :]
-            if self.resampled:
-                # S / N (sonar-pygu): the profile's own curve, held as fine c-linear layers (SSP_SUBDIVIDE a knot interval)
+            if env.ssp_interpolation in ("S", "P"):
+                self.curved = True
+                curve = cubic_profile_coefficients(zg, cm[0], env.ssp_interpolation)
+                # the knots and the curve's own extremes set the fan's refinement (`launch_angles`)
+                self.knot_cm = np.concatenate([cm[0], curve[3]])[None, :]
+            elif self.resampled:
+                # N (sonar-pygu): the profile's own curve, held as fine c-linear layers (SSP_SUBDIVIDE a knot interval)
                 self.knot_cm = cm
                 zf, cf = resample_profile(zg, cm[0], env.ssp_interpolation)
                 zg, cm = zf, cf[None, :]
@@ -96,7 +103,12 @@ class Medium:
         self.sr, self.zg, self.cm = sr, zg, cm
         if not self.resampled:
             self.knot_cm = cm
-        self.gm = np.diff(cm, axis=1) / np.diff(zg)[None, :]          # [n_sec, n_layer]
+        if self.curved:
+            # c = c_k + g_k dz + a_k dz^2 / 2 + b_k dz^3 / 6 in layer k (dz from its top knot): g the curve's slope at the
+            # knot (not the chord), a its second derivative there, b its (constant) third derivative in the layer
+            self.gm, self.am, self.bm = (v[None, :] for v in curve[:3])
+        else:
+            self.gm = np.diff(cm, axis=1) / np.diff(zg)[None, :]          # [n_sec, n_layer]
         self.depth = float(env.depth)
         self.r_box = float(r_box)
         if env.bathymetry is not None:
@@ -145,6 +157,14 @@ class Medium:
         """c, c_r, c_z, c_rz at (r, z) on range interval k and depth layer j (the cell's bilinear form, also a little
         beyond it: the stepper evaluates it on overshoot)."""
         m, m1, r0, dr, inside = (v[k] for v in self.sec)
+        if self.curved:
+            # one profile, a cubic in each knot interval (sonar-nye6): no range terms
+            dz = z - self.zg[j]
+            g, a, b = self.gm[0, j], self.am[0, j], self.bm[0, j]
+            c = self.cm[0, j] + dz * (g + dz * (0.5 * a + dz * (b / 6.0)))
+            cz = g + dz * (a + dz * (0.5 * b))
+            zero = np.zeros(np.shape(c))
+            return c, zero, cz, zero
         w = np.where(inside, (r - r0) / dr, 0.0)
         dz = z - self.zg[j]
         ca, cb = self.cm[m, j] + self.gm[m, j] * dz, self.cm[m1, j] + self.gm[m1, j] * dz
@@ -153,6 +173,12 @@ class Medium:
         cr = np.where(inside, (cb - ca) / dr, 0.0)
         crz = np.where(inside, (self.gm[m1, j] - self.gm[m, j]) / dr, 0.0)
         return c, cr, cz, crz
+
+    def czz(self, z, j):
+        """c_zz of a curved profile (S / P, sonar-nye6) in depth layer j; zero in the c-linear layers."""
+        if not self.curved:
+            return np.zeros(np.shape(z))
+        return self.am[0, j] + (z - self.zg[j]) * self.bm[0, j]
 
     def c_at(self, r, z):
         return self.eval(np.asarray(r, float), np.asarray(z, float), self.range_cell(r), self.depth_cell(z))[0]
@@ -198,7 +224,8 @@ def smooth_profile(r, z, spacing: float | None = None):
     return np.array(rs), np.array(zs)
 
 
-SSP_SUBDIVIDE = 32      # c-linear layers per knot interval of an S / N profile (ours; convergence in test_own_rays_physics.py)
+SSP_SUBDIVIDE = 32      # c-linear layers per knot interval of an N profile (ours; convergence in test_own_rays_options.py);
+#                         S and P are traced as cubics since sonar-nye6 (`resample_profile` still serves them on request)
 
 
 def spline_second_derivatives(z, c):
@@ -308,6 +335,57 @@ def resample_profile(z, c, kind: str, subdivide: int | None = None):
     u = np.arange(subdivide) / float(subdivide)
     zf = np.concatenate([z[k] + u * (z[k + 1] - z[k]) for k in range(len(z) - 1)] + [z[-1:]])
     return zf, profile_curve(z, c, kind, zf)
+
+
+CURVED_STEP_FRACTION = 1.0 / 16.0   # the largest step on an S / P profile, as a fraction of its scale (ours, sonar-nye6)
+
+
+def curved_step(med) -> float:
+    """The largest automatic step on a curved (S / P) profile: CURVED_STEP_FRACTION of the profile's length scale
+    L = sqrt(c_min / max |c_zz|) (the e-folding or oscillation length of a ray's spread about an extreme of c, from the
+    dynamic ray equation dp/ds = -c_nn q / c^2; ours). The c-linear layers needed no such limit (straight gradients,
+    circular arcs); a cubic does: RK4's error in the bottom-to-bottom cycle range of the summer-mud spline was 0.9 m
+    at a 21 m step, 0.008 m at 8 m (tests/python/test_own_rays_spline.py; sonar-nye6)."""
+    h = np.diff(med.zg)
+    czz = np.maximum(np.abs(med.am[0]), np.abs(med.am[0] + h * med.bm[0]))
+    worst = float(np.max(czz)) if czz.size else 0.0
+    if worst <= 0.0:
+        return np.inf
+    return CURVED_STEP_FRACTION * float(np.sqrt(np.min(med.cm) / worst))
+
+
+def cubic_profile_coefficients(z, c, kind: str):
+    """The 'S' or 'P' profile as the cubic it is in each knot interval k: (g, a, b, extremes) with
+    c(z) = c_k + g_k dz + a_k dz^2 / 2 + b_k dz^3 / 6, dz = z - z_k: g and a the curve's first and second derivatives
+    at the interval's top knot, b its third derivative (constant in the interval), and `extremes` the speeds at the
+    curve's interior maxima and minima (where c_z = 0 inside an interval). The same curve as `profile_curve` (the
+    not-a-knot spline's second derivatives M: g = (c_k+1 - c_k) / h - h (2 M_k + M_k+1) / 6, a = M_k,
+    b = (M_k+1 - M_k) / h; PCHIP's Hermite cubic from its knot slopes), so the tracer's c, c_z and c_zz are one curve
+    and its derivatives (ours, sonar-nye6; the textbook cubic forms, Press et al. ch. 3.3: via secondary)."""
+    z, c = np.asarray(z, float), np.asarray(c, float)
+    h = np.diff(z)
+    d = np.diff(c) / h
+    if kind == "S":
+        m = spline_second_derivatives(z, c)
+        g = d - h * (2.0 * m[:-1] + m[1:]) / 6.0
+        a = m[:-1].copy()
+        b = (m[1:] - m[:-1]) / h
+    elif kind == "P":
+        sl = pchip_slopes(z, c)
+        g = sl[:-1].copy()
+        a = 2.0 * (3.0 * d - 2.0 * sl[:-1] - sl[1:]) / h
+        b = 6.0 * (sl[:-1] + sl[1:] - 2.0 * d) / h ** 2
+    else:
+        raise OwnRaysError(f"paths: own: cubic profile {kind!r}: S or P")
+    ext = []
+    for k in range(len(h)):
+        # roots of c_z = g + a dz + b dz^2 / 2 strictly inside (0, h_k)
+        roots = np.roots([0.5 * b[k], a[k], g[k]]) if abs(b[k]) > 0.0 else (np.array([-g[k] / a[k]]) if a[k] != 0.0 else [])
+        for t in np.atleast_1d(roots):
+            if np.isreal(t) and 0.0 < float(np.real(t)) < h[k]:
+                t = float(np.real(t))
+                ext.append(c[k] + t * (g[k] + t * (0.5 * a[k] + t * b[k] / 6.0)))
+    return g, a, b, np.array(ext, dtype=float)
 
 
 # --- the bottom ------------------------------------------------------------------------------------------------------
@@ -536,6 +614,9 @@ def _derivs(med, s, k, j):
     c, cr, cz, crz = med.eval(s["r"], s["z"], k, j)
     c2 = c * c
     cnn = -2.0 * crz * c2 * s["xi"] * s["zeta"]
+    if med.curved:
+        # c_nn = c_zz (c xi)^2 on a curved profile (S / P, sonar-nye6; one profile, so c_r = c_rz = 0)
+        cnn = med.czz(s["z"], j) * c2 * s["xi"] * s["xi"]
     return {"r": c * s["xi"], "z": c * s["zeta"], "xi": -cr / c2, "zeta": -cz / c2, "tau": 1.0 / c,
             "q": c * s["p"], "p": -cnn / c2 * s["q"],
             **({"q1": c * s["p1"], "p1": -cnn / c2 * s["q1"]} if "q1" in s else {})}
@@ -769,6 +850,8 @@ def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficien
             g_old = med.eval(s["r"][h_], s["z"][h_], ki[h_], ji[h_])[2]
             g_new = med.eval(s["r"][h_], s["z"][h_], ki[h_], new_j)[2]
             jump = np.where(step > 0, g_new - g_old, g_old - g_new)        # c_z below minus above
+            if med.curved:
+                jump = np.zeros(len(h_))       # S / P: c_z is continuous at the knots (sonar-nye6)
             ct = c[h_]
             s["p"][h_] = s["p"][h_] - s["q"][h_] / ct ** 2 * jump * (tr[h_] ** 2) / np.maximum(np.abs(tz[h_]), 1e-12)
             if "q1" in s:
@@ -1837,6 +1920,7 @@ def launch_angles(med: Medium, zs: float, angles, n_base: int, bottom_speed: flo
 
 def _medium_tables(med: Medium, bottom: BottomTable) -> dict:
     tables = {"zg": med.zg, "cm": np.ascontiguousarray(med.cm), "gm": np.ascontiguousarray(med.gm), "n_sec": int(len(med.sr)),
+              **({"am": np.ascontiguousarray(med.am.ravel()), "bm": np.ascontiguousarray(med.bm.ravel())} if med.curved else {}),
               "rb": med.rb, "sec_m": med.sec[0].astype(np.int64), "sec_m1": med.sec[1].astype(np.int64),
               "sec_r0": med.sec[2].astype(float), "sec_dr": med.sec[3].astype(float),
               "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
@@ -1865,6 +1949,8 @@ def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, be
     bottom = BottomTable(env, frequency)
     n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
     h_max = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
+    if med.curved and not step:
+        h_max = min(h_max, curved_step(med))
     zs = float(source_depth)
     k0 = med.range_cell(np.zeros(1))
     za_t, sl_t, ra_t = med.boundary("top", k0)

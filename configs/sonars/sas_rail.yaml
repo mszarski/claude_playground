@@ -20,6 +20,12 @@ receive:
   # figure for this band. Used only where a scenario sets receiver.self_noise.
   # Uncalibrated chain: reference_source_level_db is the SAS design source level the scenes' Wenz-rule noise uses
   # (sas_minsas120, ours), so that a 0 dB target at 1 m returns that level.
+  # Checked 2026-12-09 (sonar-v6ax; docs/tasks/SAS_IMAGE_QUALITY.md section 14): NOT supported by Butler (2018,
+  # NUWC-NPT TD 12,289, p. 25) or Chen et al. (2019, MATEC Web Conf. 283, 05004, Eq. (2)): their hydrophone-plus-
+  # preamplifier equivalent noise pressure is flat in frequency (voltage noise over sensitivity), not thermal-shaped;
+  # a "typical" 20 nV/sqrt(Hz) over -190 dB (as the calibrated sonars; ours) is 36 dB re 1 uPa^2/Hz, -17.7 dB over thermal at 2.72 MHz
+  # against this figure's +12.8 dB (ours). Neither source reaches this band or prints an efficiency: F and eta stay
+  # `ours, unconfirmed`; Mellen's factor itself is `confirmed`. Not changed (owner's decision).
   self_noise: {noise_figure_db: 3.0, efficiency: 0.1, reference_source_level_db: 215.0}
 
 rail:

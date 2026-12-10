@@ -585,6 +585,106 @@ def _add_box(scene: Scene, lo, hi, item: dict, rng, vel, outward: bool, skip_top
                           float(item["density"]), item.get("label", item["type"]), rng, vel)
 
 
+def _add_mesh_item(scene: Scene, item: dict, rng: np.random.Generator) -> None:
+    """A `type: mesh` scene item (moved here unchanged from `build_scene`; also the hull of a mesh-hulled boat)."""
+    from .targets import MeshTarget
+    cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
+    target = MeshTarget.from_config(item, rng)
+    scene.add_target(target, item.get("label", "mesh"), cast_sh)
+    from .mesh_targets import mesh_diffuse_settings
+    diffuse = mesh_diffuse_settings(item)
+    if diffuse:
+        # Rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets beside its
+        # specular Kirchhoff facets, from the item's `material` (sonar-r6hk) or its own `diffuse:`.
+        # They are hidden by the mesh itself when it casts shadows (cast_shadow), and a facet
+        # turned away from a path returns nothing.
+        from .mesh_targets import mesh_surface_points
+        # A mesh that only translates (constant velocity, no turn rate, no trajectory) carries its points with
+        # it: the points move at the mesh's velocity from where they lie at t = 0, as the mesh does
+        # (`Target.pose`: origin + velocity t; Scene.at_time: position + velocity t), and their normals keep
+        # their direction (sonar-ba7d). A turning mesh or one on a trajectory would need its points rotated
+        # with it at every ping: not done, so it stays an error.
+        translating = target.trajectory is None and target.turn_rate == 0.0
+        if not translating:
+            raise ValueError("mesh diffuse: for meshes that do not move or only translate (no turn_rate, no trajectory)")
+        origin, rot, _, _ = target.pose(0.0)
+        world = target.mesh_shape.mesh.transformed(origin=origin, rotation=rot)
+        d_density = float(diffuse.get("density", 5000.0))
+        pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)),
+                                       max_down_cos=diffuse.get("max_down_cos"))
+        scene.add_surface(pts, nrm, float(diffuse.get("mu_db", -20.0)), d_density,
+                          item.get("label", "mesh"), rng=rng,
+                          velocity=tuple(float(v) for v in np.asarray(target.velocity, dtype=float)))
+
+
+def _add_boat_wake(scene: Scene, item: dict, rng: np.random.Generator) -> None:
+    """The bubble wake (`wake:`) and the ship wake (`ship_wake:`) of a `type: boat` item (moved here unchanged from
+    `build_scene` so that the mesh-hulled boat of sonar-ba7d draws the same wake)."""
+    length, beam, draft = float(item["length"]), float(item["beam"]), float(item["draft"])
+    vel = item.get("velocity", (0.0, 0.0, 0.0))
+    h = np.radians(float(item.get("heading_deg", 0.0)))
+    along, across = np.array([np.cos(h), np.sin(h), 0.0]), np.array([-np.sin(h), np.cos(h), 0.0])
+    origin = np.asarray(item["origin"], dtype=float)
+    label = item.get("label", "boat")
+    wake = item.get("wake")
+    if wake:
+        # Bubbles astern: a wedge of volume scatterers that stays where the boat has
+        # been (it does not move with the boat) and is densest near the stern.
+        m, wl = int(wake.get("count", 600)), float(wake["length"])
+        s_along = wl * rng.uniform(0.0, 1.0, m) ** 1.5
+        half_w = 0.5 * beam + float(wake.get("spread", 0.06)) * s_along
+        wp = (origin - along * (0.5 * length) - along[None, :] * s_along[:, None]
+              + across[None, :] * (rng.uniform(-1.0, 1.0, m) * half_w)[:, None])
+        wp[:, 2] = rng.uniform(0.1, float(wake.get("depth", 2.0)), m)
+        ts_wake = float(wake.get("strength_db_per_m", -25.0)) + 10.0 * np.log10(wl)
+        scene.add_points(wp, np.sqrt(10.0 ** (ts_wake / 10.0) / m) * (rng.standard_normal(m) + 1j * rng.standard_normal(m)) / np.sqrt(2.0),
+                         (0.0, 0.0, 0.0), label + "_wake")
+    ship_wake_cfg = item.get("ship_wake")
+    if ship_wake_cfg:
+        from .wakes import ShipWake
+        sw = dict(ship_wake_cfg) if isinstance(ship_wake_cfg, dict) else {}
+        sw.setdefault("origin", list(origin))
+        sw.setdefault("vessel_length_m", length)
+        sw.setdefault("beam_m", beam)
+        sw.setdefault("draft_m", draft)
+        if "velocity" not in sw and "speed_m_s" not in sw:
+            sw["velocity"] = list(vel)
+        scene.add_wake(ShipWake.from_config(sw, rng), sw.get("label", label + "_ship_wake"))
+
+
+def _add_boat_mesh(scene: Scene, item: dict, rng: np.random.Generator, vel) -> None:
+    """A `type: boat` item's hull as a moving small-craft mesh (`boat_mesh_item`)."""
+    _add_mesh_item(scene, boat_mesh_item(item, vel), rng)
+
+
+def boat_mesh_item(item: dict, vel=None) -> dict:
+    """The `type: mesh` item of a `type: boat` item's hull as a moving small-craft mesh (`hull_mesh:`, sonar-ba7d): the boat's length, beam,
+    draft, origin (amidships on the waterline), heading and velocity; a `keel_depth` gives the skeg that depth under
+    the middle third (the Lambert boat's fin keel); propeller (bladed), shaft and rudder on unless `hull_mesh` says
+    otherwise. The mesh casts no shadow on the rest of the scene (a moving mesh cannot: `Scene.add_target`)."""
+    vel = item.get("velocity", (0.0, 0.0, 0.0)) if vel is None else vel
+    hm = dict(item["hull_mesh"]) if isinstance(item["hull_mesh"], dict) else {}
+    mitem = {"type": "mesh", "label": item.get("label", "boat"), "shape": "small_craft_hull",
+             "origin": list(np.asarray(item["origin"], dtype=float)), "heading_deg": float(item.get("heading_deg", 0.0)),
+             "velocity": list(np.asarray(vel, dtype=float)), "length_m": float(item["length"]),
+             "beam_m": float(item["beam"]), "draft_m": float(item["draft"]), "cast_shadow": False,
+             "propeller": "bladed", "shaft": True, "rudder": True}
+    keel_depth = float(item.get("keel_depth", 0.0))
+    if keel_depth > 0.0:
+        form = dict(hm.get("hull_form") or {})
+        app = dict(form.get("appendages") or {})
+        app["skeg"] = {**dict(app.get("skeg") or {}), "x0": 1.0 / 3.0, "x1": 2.0 / 3.0,
+                       "depth": keel_depth / float(item["draft"])}
+        form["appendages"] = app
+        mitem["keel"] = True
+        mitem["hull_form"] = form
+    for k, v in hm.items():
+        if k == "hull_form" and "hull_form" in mitem:
+            continue
+        mitem[k] = v
+    return mitem
+
+
 def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Scene:
     """Build a scene from the `scene:` list of a scenario config."""
     scene = Scene()
@@ -605,27 +705,7 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
             scene.add_target(HighlightTarget.from_config(item, rng), item.get("label", "target"),
                              bool(item.get("occlude", False)))
         elif kind == "mesh":
-            from .targets import MeshTarget
-            cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
-            target = MeshTarget.from_config(item, rng)
-            scene.add_target(target, item.get("label", "mesh"), cast_sh)
-            from .mesh_targets import mesh_diffuse_settings
-            diffuse = mesh_diffuse_settings(item)
-            if diffuse:
-                # Rough-surface term (sonar-6w61, `ours`): Lambert points on the mesh's facets beside its
-                # specular Kirchhoff facets, from the item's `material` (sonar-r6hk) or its own `diffuse:`.
-                # They are hidden by the mesh itself when it casts shadows (cast_shadow), and a facet
-                # turned away from a path returns nothing.
-                from .mesh_targets import mesh_surface_points
-                if not target.is_static():
-                    raise ValueError("mesh diffuse: for meshes that do not move")
-                origin, rot, _, _ = target.pose(0.0)
-                world = target.mesh_shape.mesh.transformed(origin=origin, rotation=rot)
-                d_density = float(diffuse.get("density", 5000.0))
-                pts, nrm = mesh_surface_points(world, d_density, rng, lift_m=float(diffuse.get("lift_m", 2.0e-3)),
-                                               max_down_cos=diffuse.get("max_down_cos"))
-                scene.add_surface(pts, nrm, float(diffuse.get("mu_db", -20.0)), d_density,
-                                  item.get("label", "mesh"), rng=rng)
+            _add_mesh_item(scene, item, rng)
         elif kind == "seafloor":
             mu = item.get("lambert_mu_db")
             sediment = None
@@ -766,6 +846,13 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
                     scene.redrawn.append((len(scene), n, iso, seed + 1))
                 scene.add_points(pts.copy(), iso * (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2.0),
                                  vel, item.get("label", "sea_surface"))
+        elif kind == "boat" and item.get("hull_mesh"):
+            # sonar-ba7d (the owner, 2026-12-09: the glint is to come from the mesh itself): the boat's hull, keel,
+            # propeller and rudder as one small-craft mesh (`small_craft_hull`, PO and SBR, cut at the waterline)
+            # moving with the boat, in place of the Lambert hull points, keel plate and propeller cluster; the wake
+            # is the same as below. `hull_mesh` holds the mesh item's own keys (form, propeller, sbr_bounces, ...).
+            _add_boat_mesh(scene, item, rng, vel)
+            _add_boat_wake(scene, item, rng)
         elif kind == "boat":
             # A boat afloat: hull, keel, propeller and rudder at the stern, and optionally the
             # bubble wake it has left astern. `origin` is amidships on the waterline.
@@ -796,30 +883,7 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
             ts_prop = float(item.get("propeller_ts_db", -5.0))
             scene.add_points(prop, np.sqrt(10.0 ** (ts_prop / 10.0) / k) * (rng.standard_normal(k) + 1j * rng.standard_normal(k)) / np.sqrt(2.0),
                              vel, label)
-            wake = item.get("wake")
-            if wake:
-                # Bubbles astern: a wedge of volume scatterers that stays where the boat has
-                # been (it does not move with the boat) and is densest near the stern.
-                m, wl = int(wake.get("count", 600)), float(wake["length"])
-                s_along = wl * rng.uniform(0.0, 1.0, m) ** 1.5
-                half_w = 0.5 * beam + float(wake.get("spread", 0.06)) * s_along
-                wp = (origin - along * (0.5 * length) - along[None, :] * s_along[:, None]
-                      + across[None, :] * (rng.uniform(-1.0, 1.0, m) * half_w)[:, None])
-                wp[:, 2] = rng.uniform(0.1, float(wake.get("depth", 2.0)), m)
-                ts_wake = float(wake.get("strength_db_per_m", -25.0)) + 10.0 * np.log10(wl)
-                scene.add_points(wp, np.sqrt(10.0 ** (ts_wake / 10.0) / m) * (rng.standard_normal(m) + 1j * rng.standard_normal(m)) / np.sqrt(2.0),
-                                 (0.0, 0.0, 0.0), label + "_wake")
-            ship_wake_cfg = item.get("ship_wake")
-            if ship_wake_cfg:
-                from .wakes import ShipWake
-                sw = dict(ship_wake_cfg) if isinstance(ship_wake_cfg, dict) else {}
-                sw.setdefault("origin", list(origin))
-                sw.setdefault("vessel_length_m", length)
-                sw.setdefault("beam_m", beam)
-                sw.setdefault("draft_m", draft)
-                if "velocity" not in sw and "speed_m_s" not in sw:
-                    sw["velocity"] = list(vel)
-                scene.add_wake(ShipWake.from_config(sw, rng), sw.get("label", label + "_ship_wake"))
+            _add_boat_wake(scene, item, rng)
         elif kind == "ship_wake":
             from .wakes import ShipWake
             scene.add_wake(ShipWake.from_config(item, rng), item.get("label", "ship_wake"))

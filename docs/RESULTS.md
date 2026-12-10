@@ -445,6 +445,52 @@ illustrative summer profile on its bearing at 32.7 / 34.1 / 30.8 / 29.4 dB with 
 the constant-speed control 6.2 dB of on-bearing SNR and the illustrative winter profile 5.9 dB; at the WOA sites it costs 0.0
 (Iceland-Faroe winter) to 7.8 dB (Boston winter) of on-bearing SNR and changes no in-gate count (row 1). Each "wind" case took up to 31 minutes on an L40S (most 8 to 14) against under two minutes flat.
 
+## The arrival cap: 128 tried, 64 kept (sonar-emsw, 2026-12-09)
+
+Without a stated `max_arrivals`, the eigenray tiers keep the arrivals within `arrival_floor_db` (20 dB) of a point's
+strongest, up to `max_arrivals_cap` (D-105). The owner asked for 128 (2026-12-09, "raise the arrival cap to 128"), it
+was measured, and after the GPU timings below he kept 64 ("lets just set 64 everywhere"). What stays from the package:
+one constant for every eigenray provider (`sim/bellhop.py` `DEFAULT_MAX_ARRIVALS_CAP = 64`: `paths: own` on both
+engines, `paths: bellhop`, `eigenray3d`). Ranking the floor and the cap after the wind's loss is written but off by
+default, its measurement unfinished (`docs/tasks/HANDOFF_sonar-emsw.md`). Every shipped scene
+without wind on its eigenrays gives the record it gave before the package, bit for bit (one ping, CPU, SHA-256 of the
+samples: `flank_12km`, `flank_env_gravel_30m`, `flank_env_summer_mud_60m`, `flank_env_deep_silt_1000m`).
+
+Why 64 (ours; measured at 128 against 64). Worst first, the cost: A10G, first ping, simulator on CUDA (GPU jobs
+cap-t0, cap-t1, cap-t2 at cf92ccc, `tools/sim_stage_timing.py`); the time goes to the echo series (`series_cpp`),
+which grows with the arrival pairs:
+
+| Scene | 64 -> 128 (s) | ratio |
+| --- | --- | --- |
+| `flank_env_gravel_30m_woa` | 6.8 -> 24.0 | 3.50 |
+| `flank_env_gravel_30m_wind` | 259.2 -> 840.1 | 3.24 |
+| `flank_env_gravel_30m` | 11.0 -> 23.0 | 2.10 |
+| `flank_12km_two_ships` | 14.9 -> 21.8 | 1.46 |
+| `flank_12km_large_submerged_tone` | 86.9 -> 126.7 | 1.46 |
+| `flank_12km_doppler` | 31.8 -> 45.9 | 1.44 |
+| `flank_12km_3row` | 18.3 -> 25.2 | 1.38 |
+| `flank_12km_large_submerged` | 11.9 -> 15.6 | 1.31 |
+| `flank_12km_wind` | 245.4 -> 315.1 | 1.28 |
+| `flank_12km_2row`, `flank_12km` | 18.0 -> 18.6, 13.7 -> 12.5 | 1.03, 0.91 |
+| the other 24 scenes the cap governs | unchanged | 0.97 to 1.03 |
+
+The gain, at the targets (our tracer, incoherent; two-way is twice the one-way change in dB) and on one CPU ping:
+
+| Scene | Target, one-way / two-way (dB) | Arrivals at the target, 64 -> 128 | Energy left out at the target | Record energy (dB) |
+| --- | --- | --- | --- | --- |
+| `flank_env_gravel_30m_woa` | +0.81 / +1.63 | 64 -> 121 | 17.4 % -> 0.4 % | +1.08 |
+| `flank_env_gravel_30m` | +0.74 / +1.49 | 64 -> 126 | 15.8 % -> 0.1 % | +1.05 |
+| `flank_12km_two_ships` | +0.06 / +0.13 | 64 -> 82 | 1.7 % -> 0.2 % | |
+| `flank_12km`, `_2row`, `_3row`, `_doppler`, `_large_submerged`, `_tone` | +0.05 / +0.10 | 64 -> 78 | 1.4 % -> 0.3 % | +0.03 (`flank_12km`) |
+| 26 others | 0.00 | under 64 | unchanged | 0.000 where run |
+
+Converged Bellhop agrees (its own target level -53.51 -> -52.77 dB at the gravel ship, -67.23 -> -67.18 dB at 12 km;
+`docs/own_rays_vs_bellhop.json` keeps its 64 rows). At 128 `flank_env_gravel_30m` still reached the cap over a ping
+(1.7 % left out at its worst point, 22 % at 64). The 14 scenes that state `max_arrivals_cap: 128` (the twelve
+`flank_12km_woa_*` real sites and `flank_12km_summer_profile`, `_winter_profile`, written by `woa_profiles.py`;
+sonar-h8wx: up to 9 % of the ship's arrival energy cut at 64 at some sites) keep 128; their cost of 128 against 64 was
+not measured (GPU job owed).
+
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
 Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),

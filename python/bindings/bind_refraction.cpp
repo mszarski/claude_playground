@@ -261,7 +261,7 @@ void bind_refraction(py::module_& m) {
         py::arg("attenuation") = 0.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
         "The live chain's bottom reflection coefficient (raytrace.hpp): a fluid, or with shear_speed > 0 the simulator's elastic one.");
   m.def("ray_depth_arcs", &live::ray_depth_arcs, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"), py::arg("ssp_depth"),
-        py::arg("ssp_speed"), py::arg("water_depth") = 0.0, "Depth an arrival started at, back along the ray in closed-form arcs (raytrace.hpp).");
+        py::arg("ssp_speed"), py::arg("water_depth") = 0.0, py::arg("sound_speed") = 0.0, "Depth an arrival started at, back along the ray in closed-form arcs (raytrace.hpp).");
   m.def(
       "ray_eigenrays",
       [](const std::vector<double>& depth, const std::vector<double>& speed, double water_depth, double z_source, double z_receiver, double range,

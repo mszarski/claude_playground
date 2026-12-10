@@ -11,6 +11,9 @@
 # roughness (optional, sonar-h5es): a named hull condition from `roughness_conditions` below in place of
 #   `roughness_rms_m` (not both); its rms is rt50_um x 1e-6 x `roughness_rt50_to_rms` (python/gpusonar/sim/
 #   mesh_targets.py `hull_roughness_rms`). Opt-in like `roughness_rms_m`; no row below and no shipped scene sets it.
+# roughness_bounces (optional, sonar-h5es): `first` (default: the single-bounce PO facets only, as before) or `all`
+#   (also every bounce of the SBR ray tubes, each at its own geometry, exp(-(k sigma n.(k_out - k_in))^2 / 2) a bounce;
+#   multiplying the bounces' factors is ours). Opt-in; no row below and no shipped scene sets it.
 #
 # STATUS OF THE NUMBERS: `ours, unconfirmed`. A search of the open literature (arXiv and open-access papers,
 # 2026-12-08) found no measured diffuse or Lambert backscatter strength for corroded steel hulls, concrete or
@@ -27,6 +30,14 @@
 # SERDP MR-2231 (munitions at 1-30 kHz, levels only as figures), Urick and Pryce 1956 (qualitative), Kim et al. 2010
 # (5 mm rods) and the cover of Blondel 2009. None gives a diffuse or per-area strength of a man-made surface, nor data
 # from which one follows; the placeholders stay (docs/tasks/SAS_IMAGE_QUALITY.md section 13).
+# Rock at 100 kHz (sonar-v6ax; docs/references/rock_outcrop_scattering_olson_2016.md): Olson, Lyons and Saebo (2016,
+# arXiv:1601.06078, `confirmed`) measured glacially abraded rock at -33 to -26 dB and plucked rock at -30 to -20 dB at
+# 20 degrees grazing, Lambert fits mu -19.0 to -12.3 dB (HISAS 1030, model-calibrated, +2/-4 dB). This layer's
+# monostatic strength mu + 20 log10 sin(grazing) is their Lambert law, so mu compares one to one (a strength S at
+# grazing g is mu = S - 20 log10 sin g, +9.3 dB at 20 degrees; ours): abraded -23.7 to -16.7 dB at 20 degrees, plucked
+# -19.0 to -12.3 dB. So -20 dB (corroded_steel, concrete) lies inside the rock bracket and -25 dB (smooth_casing) below
+# all of it, for 7 to 50 degrees grazing at 100 kHz only. Rock is not steel, concrete or a wreck and one band is not
+# 120-750 kHz: the values below stay `ours, unconfirmed` (docs/tasks/SAS_IMAGE_QUALITY.md section 14).
 materials:
   corroded_steel:
     diffuse_mu_db: -20.0

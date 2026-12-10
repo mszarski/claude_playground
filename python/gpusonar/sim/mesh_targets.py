@@ -48,7 +48,7 @@ from . import engine as sim_engine
 from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
 
 
-MESH_BACKENDS = ("host", "cuda", "auto")
+MESH_BACKENDS = ("host", "cuda", "metal", "auto")
 # sonar-7n1z: where the C++ engine runs the PO and SBR kernels in the ping being simulated (None: the host). Set by
 # simulate_ping from `synthesis.mesh_backend` (opt-in; the host is the default and the reference), read by MeshShape.
 _device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend", default=None)
@@ -56,13 +56,15 @@ _device: contextvars.ContextVar = contextvars.ContextVar("gpusonar_mesh_backend"
 
 def resolve_mesh_backend(choice, backend) -> "core.Backend | None":
     """`synthesis.mesh_backend` for a ping simulated on `backend`: "host" (default) -> None (the host kernels, the
-    reference); "cuda" -> CUDA (refused by the binding on a build without it); "auto" -> CUDA when the ping's own
-    synthesis runs on CUDA, else the host."""
+    reference); "cuda" -> CUDA, "metal" -> Metal (sonar-jc0k; each refused by the binding on a build without it);
+    "auto" -> the ping's own backend when that is CUDA or Metal, else the host."""
     name = "host" if choice is None else str(choice).lower()
     if name not in MESH_BACKENDS:
         raise ValueError(f"synthesis.mesh_backend: {choice!r} (one of {', '.join(MESH_BACKENDS)})")
     if name == "cuda" or (name == "auto" and backend == core.Backend.Cuda):
         return core.Backend.Cuda
+    if name == "metal" or (name == "auto" and backend == core.Backend.Metal):
+        return core.Backend.Metal
     return None
 
 
@@ -73,13 +75,16 @@ def set_device(backend) -> None:
 
 def set_device_for_ping(backend) -> None:
     """The simulator's hook (simulate_ping, sonar-7n1z): the C++ mesh kernels of this ping on the ping's own backend when
-    that is CUDA (the owner, 2026-12-09: device paths by default), else on the host. GPUSONAR_MESH_BACKEND=host keeps
-    them on the host whatever the ping's backend (for checking)."""
+    that is CUDA or Metal (the owner, 2026-12-09: device paths by default; Metal: sonar-jc0k), else on the host.
+    GPUSONAR_MESH_BACKEND=host keeps them on the host whatever the ping's backend (for checking);
+    GPUSONAR_MESH_BACKEND=metal_emulation runs the Metal kernels' arithmetic on the host (a test hook)."""
     choice = "host" if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "host" else "auto"
     set_device(resolve_mesh_backend(choice, backend))
 
 
 def _device_kw() -> dict:
+    if os.environ.get("GPUSONAR_MESH_BACKEND", "").lower() == "metal_emulation":
+        return {"metal_arithmetic": True}
     b = _device.get()
     return {} if b is None else {"backend": b}
 
@@ -955,6 +960,43 @@ class TriangleMesh:
         return merged
 
 
+    @classmethod
+    def small_craft_hull(cls, length_m: float = 12.0, beam_m: float = 3.6, draft_m: float = 0.8, *,
+                         depth_m: float | None = None, form: str = "small_craft", form_overrides: dict | None = None,
+                         keel: bool = False, rudder: bool = False, shaft: bool = False, propeller=False,
+                         cabin: bool = False, waterline_cut: bool = True, reference: str = "waterline",
+                         n_stations: int = 24, n_girth: int = 12, reflection: complex = 1.0,
+                         max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """A planing / semi-displacement small craft from the form table (sonar-ba7d, `sim/hull_forms.py`): hard chine,
+        deadrise, flare, raked stem, sheer, transom; optional skeg (`keel`), `rudder`, `shaft`, `propeller` ('disc' or
+        'bladed') and `cabin`. With `waterline_cut` (default) only the part in the water is kept, closed by a
+        waterplane lid of reflection 0. Body frame NED, origin amidships on the waterline. Illustrative."""
+        from .hull_forms import build_hull
+        return build_hull(cls, "small_craft", length_m=length_m, beam_m=beam_m, draft_m=draft_m, depth_m=depth_m,
+                          form=form, form_overrides=form_overrides, keel=keel, rudder=rudder, shaft=shaft,
+                          propeller=propeller, cabin=cabin, waterline_cut=waterline_cut, reference=reference,
+                          n_stations=n_stations, n_girth=n_girth, reflection=reflection, max_sagitta_m=max_sagitta_m)
+
+    @classmethod
+    def displacement_hull(cls, length_m: float = 18.0, beam_m: float = 4.5, depth_m: float = 3.0, *,
+                          draft_m: float | None = None, form: str = "displacement", form_overrides: dict | None = None,
+                          deckhouse: bool = True, cargo_hold: bool = True, mast: bool = True,
+                          deckhouse_position: str = "aft", keel: bool = False, rudder: bool = False,
+                          shaft: bool = False, propeller=False, waterline_cut: bool = False, reference: str = "keel",
+                          n_stations: int = 24, n_girth: int = 12, reflection: complex = 1.0,
+                          max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """A round-bilge displacement hull (trawler / coaster) from the form table (sonar-ba7d, `sim/hull_forms.py`):
+        bilge radius, flare at the bow, raked stem, sheer, transom; deckhouse, cargo hold and mast laid out as
+        `ship_hull` lays them out, the same appendages as `small_craft_hull`. `reference: keel` (default) puts the
+        lowest point at z = 0 (a wreck upright on the bed). Illustrative."""
+        from .hull_forms import build_hull
+        return build_hull(cls, "displacement", length_m=length_m, beam_m=beam_m, draft_m=draft_m, depth_m=depth_m,
+                          form=form, form_overrides=form_overrides, keel=keel, rudder=rudder, shaft=shaft,
+                          propeller=propeller, deckhouse=deckhouse, cargo_hold=cargo_hold, mast=mast,
+                          deckhouse_position=deckhouse_position, waterline_cut=waterline_cut, reference=reference,
+                          n_stations=n_stations, n_girth=n_girth, reflection=reflection, max_sagitta_m=max_sagitta_m)
+
+
 # --- vectorized Morton-sorted linear bounding volume hierarchy (LBVH) ------------------------
 
 def _expand_bits_10(v: np.ndarray) -> np.ndarray:
@@ -1337,6 +1379,7 @@ class MeshShape(Shape):
     sbr_subdivisions: int | None = None
     cast_shadow: bool = True
     roughness_rms_m: float = 0.0
+    roughness_bounces: str = "first"
     edge_diffraction: bool = False
     edge_min_dihedral_deg: float = 0.5
     edge_element_m: float | None = None
@@ -1347,6 +1390,10 @@ class MeshShape(Shape):
         self.roughness_rms_m = float(self.roughness_rms_m or 0.0)
         if self.roughness_rms_m < 0.0:
             raise ValueError("MeshShape: roughness_rms_m must be >= 0")
+        self.roughness_bounces = str(self.roughness_bounces or "first")
+        if self.roughness_bounces not in ("first", "all"):
+            raise ValueError("MeshShape: roughness_bounces must be 'first' (single-bounce facets only, the default) "
+                             "or 'all' (also every SBR bounce)")
         self.sbr_bounces = int(self.sbr_bounces)
         self.sbr_mesh = (_default_sbr_mesh(self.mesh, self.sbr_max_edge_m, self.sbr_subdivisions)
                          if self.sbr_bounces >= 2 else None)
@@ -1372,7 +1419,8 @@ class MeshShape(Shape):
         I_0 exp(-g), g = k^2 sigma^2 C^2 (Jafari et al. 2005, arXiv:physics/0504149, Eqs. 2 and 11, `confirmed`;
         after Ogilvy, Theory of Wave Scattering from Random Rough Surfaces, `via secondary`). Here
         k C = -k n.(s + r) with the facet normal and the unit vectors to projector and receiver (`ours`: per facet,
-        at its centroid). Monostatic at normal incidence: exp(-2 k^2 sigma^2). The energy taken from the facets is
+        at its centroid). Monostatic at normal incidence: exp(-2 k^2 sigma^2). With `roughness_bounces: all` the SBR
+        tubes take the same factor at every bounce (`_sbr_evaluate`, sonar-h5es). The energy taken from the facets is
         not put back: the diffuse part is the separate Lambert layer (`material` / `diffuse`), not energy-balanced."""
         if self.roughness_rms_m <= 0.0:
             return 1.0
@@ -1467,6 +1515,11 @@ class MeshShape(Shape):
         n_m = sm.n_faces
         if n_m == 0:
             return sm.centroids.copy(), np.zeros(0, dtype=np.complex128)
+        # Opt-in per-bounce roughness (`roughness_bounces: all`, sonar-h5es): each tube's amplitude takes
+        # exp(-sigma^2 sum_b (k n_b.(k_out,b - k_in,b))^2 / 2), the single-bounce facet factor of `_roughness_factor`
+        # (Jafari et al. 2005 eq. 2, `confirmed`) at every bounce's own geometry; the last bounce's out direction is the
+        # receiver's. Multiplying the bounces' coherent factors is `ours`.
+        sbr_sigma = self.roughness_rms_m if self.roughness_bounces == "all" else 0.0
         if _use_cpp_mesh(engine):
             return core.sim_mesh_sbr_evaluate(
                 self.mesh.bvh._get_cpp_bvh(),
@@ -1475,6 +1528,7 @@ class MeshShape(Shape):
                 (float(tx[0]), float(tx[1]), float(tx[2])),
                 (float(rx[0]), float(rx[1]), float(rx[2])),
                 float(k), int(self.sbr_bounces), bool(self.self_shadow), **_device_kw(),
+                **({"roughness_rms_m": sbr_sigma} if sbr_sigma > 0.0 else {}),
             )
         out_pts = sm.centroids.copy()
         out_amp = np.zeros(n_m, dtype=np.complex128)
@@ -1509,6 +1563,7 @@ class MeshShape(Shape):
         k_in = d1_vec / np.maximum(d1[:, None], 1e-30)
         k_dir = k_in - 2.0 * np.einsum("rc,rc->r", k_in, n1)[:, None] * n1
         rho = sm.reflection[active].copy()
+        rough_q2 = (2.0 * k * np.einsum("rc,rc->r", k_in, n1)) ** 2 if sbr_sigma > 0.0 else None
         internal_len = np.zeros(len(active), dtype=float)
         cur_face = np.full(len(active), -1, dtype=np.int64)
 
@@ -1555,6 +1610,8 @@ class MeshShape(Shape):
             p_first = p_first[sub]
             tube_slot = tube_slot[sub]
             rho = rho[sub] * self.mesh.reflection[cur_face]
+            if rough_q2 is not None:
+                rough_q2 = rough_q2[sub]
             k_out = kb_in - 2.0 * kb_dot_n[:, None] * nb
             k_dir = k_out
 
@@ -1597,6 +1654,9 @@ class MeshShape(Shape):
                     slots = tube_slot[ok]
                     out_pts[slots] = p_virt
                     out_amp[slots] = FLAT_PHASE * rho[ok] * (k / (2.0 * np.pi)) * obliq * integ * sp_scale
+                    if rough_q2 is not None:
+                        q2_ok = rough_q2[ok] + (2.0 * k * obliq) ** 2
+                        out_amp[slots] = out_amp[slots] * np.exp(-0.5 * sbr_sigma ** 2 * q2_ok)
 
             if bounce < self.sbr_bounces:
                 cont = np.nonzero(~exits)[0]
@@ -1609,6 +1669,8 @@ class MeshShape(Shape):
                 p_first = p_first[cont]
                 tube_slot = tube_slot[cont]
                 rho = rho[cont]
+                if rough_q2 is not None:
+                    rough_q2 = rough_q2[cont] + (2.0 * k * kb_dot_n[cont]) ** 2
                 k_dir = k_dir[cont]
                 w0, w1, w2 = w0[cont], w1[cont], w2[cont]
 
@@ -1668,6 +1730,9 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
     if mesh.n_faces == 0:
         return np.zeros((0, 3)), np.zeros((0, 3))
     weight = mesh.areas.copy()
+    # Facets that return nothing (reflection 0: the waterplane lid of a hull cut at the waterline, sonar-ba7d) carry
+    # no points either; no shipped mesh had such a facet before.
+    weight[np.abs(mesh.reflection) == 0.0] = 0.0
     if max_down_cos is not None:
         weight[mesh.normals[:, 2] > float(max_down_cos)] = 0.0
     n = int(round(float(weight.sum()) * float(density)))
@@ -1688,8 +1753,8 @@ def mesh_surface_points(mesh: TriangleMesh, density: float, rng: np.random.Gener
 
 
 MESH_MATERIALS_FILE = "materials/mesh_materials.yaml"
-_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "edge_diffraction", "status",
-                  "note")
+_MATERIAL_KEYS = ("diffuse_mu_db", "diffuse_density", "roughness_rms_m", "roughness", "roughness_bounces",
+                  "edge_diffraction", "status", "note")
 
 
 def mesh_materials() -> dict:
@@ -1789,6 +1854,20 @@ def mesh_roughness(item: dict) -> float:
         if m is not None:
             return m
     return 0.0
+
+
+def mesh_roughness_bounces(item: dict) -> str:
+    """Which bounces of a mesh item take its facet roughness (sonar-h5es): `first` (the single-bounce PO facets only;
+    the default, the behaviour before) or `all` (also every bounce of the SBR ray tubes): its own `roughness_bounces`,
+    else its material's, else `first`."""
+    v = item.get("roughness_bounces")
+    if v is None:
+        mat = mesh_material(item)
+        v = mat.get("roughness_bounces") if mat is not None else None
+    v = "first" if v is None else str(v)
+    if v not in ("first", "all"):
+        raise ValueError(f"mesh item: roughness_bounces must be 'first' or 'all', not {v!r}")
+    return v
 
 
 def mesh_edge_diffraction(item: dict) -> bool:
@@ -1896,6 +1975,32 @@ def mesh_from_config(item: dict) -> TriangleMesh:
                 reflection=refl, max_sagitta_m=sag,
                 deckhouse_position=str(item.get("deckhouse_position", "aft")),
             )
+        elif kind in ("small_craft_hull", "displacement_hull"):
+            small = kind == "small_craft_hull"
+            kw = dict(length_m=float(item.get("length_m", item.get("length", 12.0 if small else 18.0))),
+                      beam_m=float(item.get("beam_m", item.get("beam", 3.6 if small else 4.5))),
+                      form=str(item.get("form", "small_craft" if small else "displacement")),
+                      form_overrides=item.get("hull_form"),
+                      keel=bool(item.get("keel", False)), rudder=bool(item.get("rudder", False)),
+                      shaft=bool(item.get("shaft", False)), propeller=item.get("propeller", False) or False,
+                      waterline_cut=bool(item.get("waterline_cut", small)),
+                      reference=str(item.get("reference", "waterline" if small else "keel")),
+                      n_stations=int(item.get("n_stations", 24)), n_girth=int(item.get("n_girth", 12)),
+                      reflection=refl, max_sagitta_m=sag)
+            draft = item.get("draft_m", item.get("draft"))
+            depth = item.get("depth_m", item.get("depth"))
+            if small:
+                mesh = TriangleMesh.small_craft_hull(draft_m=float(draft if draft is not None else 0.8),
+                                                     depth_m=None if depth is None else float(depth),
+                                                     cabin=bool(item.get("cabin", False)), **kw)
+            else:
+                mesh = TriangleMesh.displacement_hull(depth_m=float(depth if depth is not None else 3.0),
+                                                      draft_m=None if draft is None else float(draft),
+                                                      deckhouse=bool(item.get("deckhouse", True)),
+                                                      cargo_hold=bool(item.get("cargo_hold", True)),
+                                                      mast=bool(item.get("mast", True)),
+                                                      deckhouse_position=str(item.get("deckhouse_position", "aft")),
+                                                      **kw)
         else:
             raise ValueError(f"mesh_from_config: unknown or missing mesh specification in {sorted(item)}")
 

@@ -41,8 +41,21 @@ def _surface_kw(item: dict) -> dict | None:
     return None
 
 
+# The option values libs/sim/src/acoustic_laws.cpp knows (D-378): an item naming another (the Python-only Mourad and
+# Jackson 1989 roughness or volume term, opt-in) keeps its Python law on the C++ engine instead of failing there.
+_CPP_BOTTOM_OPTIONS = {
+    "roughness_model": ("none", "lambert", "perturbation", "kirchhoff", "small_slope", "composite", "combined",
+                        "williams_jackson_1998"),
+    "volume_model": ("none", "stockhausen", "williams_jackson_1998", "spectral_3d"),
+    "slope_average": ("isotropic_2d", "book_1d"),
+    "shadowing": ("wagner", "none"),
+}
+
+
 def _bottom_kw(item: dict) -> dict | None:
     if item.get("model") != "fluid_sediment":
+        return None
+    if any(item.get(k) is not None and item[k] not in known for k, known in _CPP_BOTTOM_OPTIONS.items()):
         return None
     from . import bottom as bottom_model
     spectral = bottom_model.item_volume_spectral(item)
@@ -51,6 +64,22 @@ def _bottom_kw(item: dict) -> dict | None:
     kw.update({k: (item[k] if k != "small_scale_kh" else float(item[k])) for k in _SEDIMENT_OPTIONS if k in item})
     kw.update(spectral)
     return kw
+
+
+# Grazing angles at which the Python law is evaluated once before its C++ twin replaces it (rad).
+_CHECK_GRAZING = np.radians(np.linspace(0.5, 89.5, 90))
+
+
+def _python_checks(strength, bistatic: bool) -> None:
+    """Evaluate the Python law once, on a grid of grazing angles (and the monostatic azimuth for a bistatic law), and
+    discard the values: the Python laws are lazy, so their checks and range warnings (dahl_1997's 26.5-70 kHz fit,
+    `bubble_layer_surface_db`'s stated range, ...) are raised only when a law is evaluated, which on the C++ engine it
+    never was (wave-10 integration). The numbers the C++ closure returns are not touched."""
+    g = _CHECK_GRAZING
+    if bistatic:
+        strength(g, g, np.pi)
+    else:
+        strength(g, g)
 
 
 def strength_on_engine(item: dict, frequency: float, sound_speed: float, strength):
@@ -63,6 +92,9 @@ def strength_on_engine(item: dict, frequency: float, sound_speed: float, strengt
     core = _engine.core
     from .reverb_bistatic import takes_azimuth
     bistatic = takes_azimuth(strength)
+    if (_surface_kw(item) is not None and hasattr(core, "sim_surface_strength")) or \
+            (_bottom_kw(item) is not None and hasattr(core, "sim_bottom_strength")):
+        _python_checks(strength, bistatic)
     surface_kw = _surface_kw(item)
     if surface_kw is not None and hasattr(core, "sim_surface_strength"):
         if bistatic:

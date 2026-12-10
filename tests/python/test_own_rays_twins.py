@@ -5,8 +5,9 @@ on one grid node; twin minus base, the engine the module offers):
 
   flank_12km_gaussbeam               own_construction: gaussian        -0.16 dB (all five points)
   flank_12km_txpattern               own_source_pattern (illustrative)  -1.22 dB
-  flank_env_summer_mud_60m_spline    environment.ssp_interpolation: S  -11.82 dB (the spline's 1526 m/s overshoot at 5 m
-                                                                         and 1471 m/s dip at 50 m bend the paths to the
+  flank_env_summer_mud_60m_spline    environment.ssp_interpolation: S  -11.63 dB (-11.82 dB before sonar-nye6 traced the
+                                                                         cubic itself; the spline's 1526 m/s overshoot at 6 m
+                                                                         and 1470.5 m/s dip at 47 m bend the paths to the
                                                                          4 m target away)
 
 Bounds (set after measuring): Gaussian within 0.5 dB of hat and not equal; the pattern lowers every point by at least

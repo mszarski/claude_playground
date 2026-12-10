@@ -1,0 +1,78 @@
+# Hull forms for the `small_craft_hull` and `displacement_hull` mesh primitives (sonar-ba7d; python/gpusonar/sim/hull_forms.py).
+#
+# Every number in this file is OURS, UNCONFIRMED: an illustrative form, not a surveyed or published hull, chosen to look
+# like a small planing/semi-displacement craft and a small round-bilge trawler/coaster. The one sourced piece is the
+# Wigley parent form (section `wigley` and `half_beam: {model: wigley}`): Y(x, z) = +-(beta/2) (1 - z^2/delta^2)
+# (1 - 4 x^2), -1/2 < x < 1/2, -delta < z < 0 (lengths over the hull length), Buttle et al. (2022), arXiv:2205.01870,
+# eq. (2.14), `confirmed` (read there); after Wigley (1934), `via secondary`. Its transom-stern variant (eq. 2.15) keeps
+# the midship section from midships to the stern (`parallel_aft: 1.0` below). No Series 60, DTMB/KCS/KVLCC offsets or
+# planing-hull series was read; real station offsets drop in as `half_beam` tables (and the other tables) per form or
+# per scene item.
+#
+# Conventions (body frame NED: +x bow, +y starboard, +z down; waterline at z = 0):
+#   u           station along the hull, 0 = stern (transom), 1 = bow (stem at the waterline); x = (u - 0.5) L.
+#   half_beam   half-breadth of the section's widest point below the sheer (the chine or the bilge's outer side), over B/2:
+#               a table [[u, value], ...] (monotone cubic, Fritsch-Carlson) or {model: wigley, parallel_fwd, parallel_aft,
+#               transom}: 1 - s^2 with s the distance from the parallel middle body over the run (fore) or entrance (aft),
+#               parallel_* in units of the half-length, transom the half-breadth kept at the stern (0: a pointed stern).
+#   keel        depth of the keel below the waterline over the draft T.
+#   sheer       height of the deck edge above the waterline over the freeboard (depth D - draft T).
+#   deadrise_deg  rise of the bottom from the keel to the chine, degrees from the horizontal (round_bilge section).
+#   bilge_radius  the fillet between the bottom and the side over T (0: a hard chine).
+#   flare_deg   the side above the chine leaning outboard going up, degrees from the vertical (negative: tumblehome).
+#   stem_rake_deg, stem_extent  the stem raked forward going up by this angle from the vertical, faded in over the
+#               forward `stem_extent` of u (below the waterline the forefoot is cut back by the same rule).
+#   section     round_bilge (bottom with deadrise, bilge fillet, side with flare) or wigley (1 - (z/T)^2 below the
+#               waterline, the side carried up with the flare above it).
+
+forms:
+  small_craft:          # planing / semi-displacement motor boat, hard chine (ours, unconfirmed)
+    section: round_bilge
+    half_beam: [[0.0, 0.90], [0.2, 0.97], [0.45, 1.0], [0.7, 0.93], [0.85, 0.72], [0.95, 0.40], [1.0, 0.0]]
+    keel: [[0.0, 1.0], [0.6, 1.0], [0.85, 0.85], [1.0, 0.45]]
+    sheer: [[0.0, 0.9], [0.5, 1.0], [1.0, 1.35]]
+    deadrise_deg: [[0.0, 16.0], [0.5, 19.0], [0.8, 32.0], [1.0, 50.0]]
+    bilge_radius: [[0.0, 0.0], [1.0, 0.0]]
+    flare_deg: [[0.0, 6.0], [0.6, 10.0], [1.0, 28.0]]
+    stem_rake_deg: 35.0
+    stem_extent: 0.12
+    depth_over_draft: 2.0      # D / T when an item gives no depth_m
+    appendages:                # fractions of L, B or T; each switched by the item (keel, rudder, shaft, propeller)
+      skeg: {x0: 0.06, x1: 0.40, depth: 0.45, thickness: 0.04}           # x0, x1: u; depth: below the keel, over T; NACA 00xx foil, thickness over chord
+      shaft: {x_exit: 0.30, x_prop: 0.06, radius_m: 0.025}               # u of the hull exit and of the propeller
+      propeller: {diameter: 0.70, blades: 3, pitch_deg: 25.0, hub: 0.22, chord: 0.30, thickness_m: 0.012}  # diameter over T; hub, chord over the diameter
+      rudder: {x: 0.015, chord: 0.045, height: 0.95, thickness: 0.12}    # x: u of its leading edge; chord over L; height over the propeller diameter; foil t/c
+    cabin: {x0: 0.35, x1: 0.70, width: 0.70, height: 0.55}                # u range; width over B; height over the freeboard
+  displacement:         # round-bilge trawler / coaster with a transom (ours, unconfirmed); waterline after Wigley
+    section: round_bilge
+    half_beam: {model: wigley, parallel_fwd: 0.15, parallel_aft: 0.35, transom: 0.55}
+    keel: [[0.0, 1.0], [1.0, 1.0]]
+    sheer: [[0.0, 1.15], [0.5, 1.0], [1.0, 1.45]]
+    deadrise_deg: [[0.0, 3.0], [1.0, 3.0]]
+    bilge_radius: [[0.0, 0.55], [0.5, 0.35], [1.0, 0.65]]
+    flare_deg: [[0.0, 0.0], [0.6, 0.0], [0.85, 12.0], [1.0, 25.0]]
+    stem_rake_deg: 25.0
+    stem_extent: 0.12
+    depth_over_draft: 1.6
+    appendages:
+      skeg: {x0: 0.0, x1: 0.30, depth: 0.12, thickness: 0.04}
+      shaft: {x_exit: 0.12, x_prop: 0.035, radius_m: 0.06}
+      propeller: {diameter: 0.65, blades: 4, pitch_deg: 25.0, hub: 0.20, chord: 0.30, thickness_m: 0.03}
+      rudder: {x: 0.0, chord: 0.05, height: 1.05, thickness: 0.12}
+  wigley:               # the Wigley parent form (eq. 2.14 above); with sheer 0 freeboard and no rake it is the formula
+    section: wigley
+    half_beam: {model: wigley, parallel_fwd: 0.0, parallel_aft: 0.0, transom: 0.0}
+    keel: [[0.0, 1.0], [1.0, 1.0]]
+    sheer: [[0.0, 1.0], [1.0, 1.0]]
+    deadrise_deg: [[0.0, 0.0], [1.0, 0.0]]
+    bilge_radius: [[0.0, 0.0], [1.0, 0.0]]
+    flare_deg: [[0.0, 0.0], [1.0, 0.0]]
+    stem_rake_deg: 0.0
+    stem_extent: 0.12
+    depth_over_draft: 1.5
+    appendages:
+      skeg: {x0: 0.06, x1: 0.40, depth: 0.2, thickness: 0.04}
+      shaft: {x_exit: 0.30, x_prop: 0.06, radius_m: 0.025}
+      propeller: {diameter: 0.6, blades: 3, pitch_deg: 25.0, hub: 0.22, chord: 0.30, thickness_m: 0.012}
+      rudder: {x: 0.015, chord: 0.045, height: 0.95, thickness: 0.12}
+    cabin: {x0: 0.35, x1: 0.70, width: 0.70, height: 0.55}

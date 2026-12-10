@@ -16,6 +16,7 @@
 # displaced-phase-centre micronavigation needs. 47 pings keep the 19.2 m track (80 before).
 # The unknown motion keeps its along-track scale: correlation_pings 4.7 of 0.408 m is the 1.9 m that 8 pings of
 # 0.24 m were (with 8 the sway would vary over 3.3 m, longer than the 4.3 m synthetic aperture's half, and hardly blur).
+# Seabed synthesis (sonar-lnnh): the SAS default convolution bed (sim/fast_seabed.py); `synthesis: points` gives the point bed, the reference.
 name: wreck_sas
 sonar: sas_minsas120
 fidelity: free_field

@@ -176,6 +176,7 @@ bool RangeMapper::Key::operator==(const Key& o) const {
 RangeMapper::RangeMapper(RangeMappingOptions options) : opt_(std::move(options)) {
   if (opt_.mode != "auto" && opt_.mode != "flat") throw std::invalid_argument("range_mapping: mode '" + opt_.mode + "' (auto or flat)");
   if (opt_.arrival != "leading_edge" && opt_.arrival != "first") throw std::invalid_argument("range_mapping: arrival '" + opt_.arrival + "' (leading_edge or first)");
+  if (!(opt_.arrival_margin_db >= 0.0)) throw std::invalid_argument("range_mapping: arrival_margin_db >= 0");
   if (!(opt_.bottom_speed >= 0.0)) throw std::invalid_argument("range_mapping: bottom speed >= 0 (0: no bottom loss)");
   const bool interval_default = std::isnan(opt_.depth_lo) && std::isnan(opt_.depth_hi);
   if (!(std::isnan(opt_.target_depth) || opt_.target_depth >= 0.0) || !(interval_default || (opt_.depth_lo >= 0.0 && opt_.depth_hi >= opt_.depth_lo)) ||
@@ -242,7 +243,14 @@ RangeMapResult RangeMapper::map(double r_flat, double margin_db) const {
     if (no_bed_) out.status = RangeMapStatus::FlatNoBed;
     return out;
   }
-  RangeMapResult out = table_->map(r_flat, opt_.arrival == "first" ? std::numeric_limits<double>::infinity() : std::max(0.0, margin_db));
+  const bool lead = opt_.arrival != "first";
+  const double margin = std::isfinite(margin_db) ? std::max(0.0, std::min(margin_db, opt_.arrival_margin_db)) : opt_.arrival_margin_db;
+  RangeMapResult out = table_->map(r_flat, lead ? margin : std::numeric_limits<double>::infinity());
+  if (lead && out.status == RangeMapStatus::Profile) {
+    // Which family the detector timed is not known: half the distance to the first-arrival map is said in the sigma.
+    const RangeMapResult first = table_->map(r_flat);
+    if (first.status == RangeMapStatus::Profile) out.sigma = std::hypot(out.sigma, 0.5 * (first.range - out.range));
+  }
   if (out.status == RangeMapStatus::Profile && opt_.profile_sigma > 0.0) {
     out.sigma = std::hypot(out.sigma, out.range * opt_.profile_sigma / table_->c_rec);   // the profile's own error, first order
   }

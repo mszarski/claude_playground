@@ -60,6 +60,10 @@ def self_noise_level_db(cfg: dict, frequency) -> np.ndarray:
     is K T_a df [1 + (T/T_a)(F/eta - 1)] in pressure terms, F the amplifier noise figure, eta the hydrophone's
     electroacoustic efficiency, T the receiver's temperature; the part over the ambient term is K T (F/eta - 1), i.e.
     the thermal spectrum at T times (F/eta - 1), whatever the ambient T_a is. It is added to the ambient noise in power.
+    The sonar files' F 3 dB, eta 0.1 are `ours, unconfirmed`. Butler (2018, NUWC-NPT TD 12,289, p. 25) and Chen et al.
+    (2019, MATEC Web Conf. 283, 05004, Eq. (2)) give a hydrophone-plus-preamplifier's equivalent noise pressure as the
+    amplifier noise over the sensitivity, flat in frequency below resonance: the `{level_db}` form, not the thermal-shaped
+    one (sonar-v6ax, `docs/tasks/SAS_IMAGE_QUALITY.md` section 14; neither reaches above about 200 kHz).
     """
     unknown = sorted(set(cfg) - set(SELF_NOISE_KEYS))
     if unknown:

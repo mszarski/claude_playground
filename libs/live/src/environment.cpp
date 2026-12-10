@@ -685,12 +685,12 @@ void tilted_profiles(double own, const std::vector<double>& depth, const std::ve
 
 double profile_depth_sigma(double receiver_depth, double elevation, double slant_range, const std::vector<double>& depth,
                            const std::vector<double>& speed, const std::vector<double>& sigma, double gradient_sigma, double water_depth,
-                           bool arcs, bool nonlinear) {
+                           bool arcs, bool nonlinear, double sound_speed) {
   std::vector<double> knots, fast, slow;
   tilted_profiles(receiver_depth, depth, speed, sigma, gradient_sigma, knots, fast, slow);
   auto trace = [&](const std::vector<double>& d, const std::vector<double>& c) {
-    return arcs ? ray_depth_arcs(receiver_depth, elevation, slant_range, d, c, water_depth)      // the chain's one ray calculation (raytrace.hpp)
-                : ray_depth(receiver_depth, elevation, slant_range, d, c, water_depth);
+    return arcs ? ray_depth_arcs(receiver_depth, elevation, slant_range, d, c, water_depth, sound_speed)      // the chain's one ray calculation (raytrace.hpp)
+                : ray_depth(receiver_depth, elevation, slant_range, d, c, water_depth, sound_speed);
   };
   const std::vector<double> full_fast = fast, full_slow = slow;
   // A twentieth of the tilt each way, scaled back up: the sensitivity, not the spread of two folded rays.

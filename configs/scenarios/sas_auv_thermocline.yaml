@@ -11,6 +11,7 @@
 # (configs/sonars/sas_minsas120.yaml: 330 kHz, 310-350 kHz LFM, 48 elements at 2.27 cm, 4.2 cm projector) in place of
 # the generic 200 kHz 4 cm array `sas_auv` (kept for unit tests). 0.544 m per ping (2.72 m/s at 0.2 s): half the 1.088 m array, so the phase centres of successive pings are evenly
 # spaced, as the 0.32 m of the generic array were. 53 pings keep the 28.8 m track (90 before).
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 name: sas_auv_thermocline
 sonar: sas_minsas120
 fidelity: refracted

@@ -474,7 +474,8 @@ def outside_water(z: float, sigma: float, water_depth: float | None, surface_z: 
 
 
 def ray_depth(receiver_depth: float, elevation: float, slant_range: float, ssp_depth, ssp_speed,
-              water_depth: float | None = None, step: float | None = None, method: str = "steps") -> float:
+              water_depth: float | None = None, step: float | None = None, method: str = "steps",
+              sound_speed: float | None = None) -> float:
     """Depth at which an arrival seen at `elevation` (rad, up positive, level-referenced) at
     `receiver_depth` started, back along the ray for the one-way travel time slant_range / c
     (c: the sound speed at the receiver) through a sound-speed profile, linear between its
@@ -484,7 +485,7 @@ def ray_depth(receiver_depth: float, elevation: float, slant_range: float, ssp_d
     In constant sound speed this is the straight line, folded."""
     if method == "arcs":                # closed-form arcs: the chain's one ray calculation (raytrace.py, libs/live raytrace.hpp)
         from .raytrace import ray_depth as arcs
-        return arcs(receiver_depth, elevation, slant_range, ssp_depth, ssp_speed, water_depth or 0.0)
+        return arcs(receiver_depth, elevation, slant_range, ssp_depth, ssp_speed, water_depth or 0.0, sound_speed=sound_speed)
     if method != "steps":
         raise ValueError(f"ray_method: {method!r} (steps or arcs)")
     zs, cs = np.asarray(ssp_depth, dtype=float), np.asarray(ssp_speed, dtype=float)
@@ -494,7 +495,8 @@ def ray_depth(receiver_depth: float, elevation: float, slant_range: float, ssp_d
     c0 = speed(receiver_depth)
     snell = np.cos(elevation) / c0
     z, down = float(receiver_depth), elevation < 0.0
-    remaining = slant_range / c0                                        # s
+    c_ref = float(sound_speed) if (sound_speed is not None and np.isfinite(sound_speed) and sound_speed > 0.0) else c0
+    remaining = slant_range / c_ref                                     # s
     while remaining > 0.0:
         c = speed(z)
         sin_t = np.sqrt(max(1.0 - (snell * c) ** 2, 0.0))

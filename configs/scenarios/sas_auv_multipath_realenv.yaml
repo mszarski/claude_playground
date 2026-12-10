@@ -17,6 +17,7 @@
 # sim/refraction_bed.py). Limits: N x 2-D (the 1 degree cross-track slope's out-of-plane turn is not carried); a
 # depth-only profile.
 # Sonar: since 2026-12-09 the MINSAS 120 model through its base (sonar-v6rn; the owner: "Model a kraken minsas120").
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 base: sas_auv_multipath
 name: sas_auv_multipath_realenv
 fidelity: refracted

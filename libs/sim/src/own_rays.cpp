@@ -27,6 +27,16 @@ struct Grad {
 };
 
 Grad eval(const Medium& m, double r, double z, std::int64_t k, std::int64_t j) {
+  if (m.curved) {  // one profile, a cubic in each knot interval (sonar-nye6): no range terms
+    const double dz = z - m.zg[j];
+    const double g = m.gm[j], a = m.am[j], b = m.bm[j];
+    Grad o;
+    o.c = m.cm[j] + dz * (g + dz * (0.5 * a + dz * (b / 6.0)));
+    o.cz = g + dz * (a + dz * (0.5 * b));
+    o.cr = 0.0;
+    o.crz = 0.0;
+    return o;
+  }
   const std::int64_t a = m.sec_m[k], b = m.sec_m1[k];
   const bool inside = m.sec_inside[k] != 0;
   const double w = inside ? (r - m.sec_r0[k]) / m.sec_dr[k] : 0.0;
@@ -46,7 +56,8 @@ Grad eval(const Medium& m, double r, double z, std::int64_t k, std::int64_t j) {
 State derivs(const Medium& m, const State& s, std::int64_t k, std::int64_t j) {
   const Grad g = eval(m, s.r, s.z, k, j);
   const double c2 = g.c * g.c;
-  const double cnn = -2.0 * g.crz * c2 * s.xi * s.zeta;
+  const double cnn = m.curved ? (m.am[j] + (s.z - m.zg[j]) * m.bm[j]) * c2 * s.xi * s.xi  // c_zz (c xi)^2 (sonar-nye6)
+                              : -2.0 * g.crz * c2 * s.xi * s.zeta;
   return {g.c * s.xi, g.c * s.zeta, -g.cr / c2, -g.cz / c2, 1.0 / g.c, g.c * s.p, -cnn / c2 * s.q, g.c * s.p1, -cnn / c2 * s.q1};
 }
 
@@ -465,7 +476,8 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
         if (!(edge[row] && moving && j + step >= 0 && j + step <= med.n_z - 2)) continue;
         const double g_old = eval(med, st.r, st.z, k, j).cz;
         const double g_new = eval(med, st.r, st.z, k, j + step).cz;
-        const double jump = step > 0 ? g_new - g_old : g_old - g_new;
+        // a curved profile's c_z is continuous at the knots (sonar-nye6): no kick
+        const double jump = med.curved ? 0.0 : (step > 0 ? g_new - g_old : g_old - g_new);
         st.p = st.p - st.q / (g.c * g.c) * jump * (tr * tr) / std::max(std::abs(tz), 1e-12);
         st.p1 = st.p1 - st.q1 / (g.c * g.c) * jump * (tr * tr) / std::max(std::abs(tz), 1e-12);
         j += step;

@@ -162,7 +162,7 @@ std::pair<double, std::string> fold_depth(double z, double water_depth, double s
 /// (linear between its knots; Snell's law in steps; turning points; mirrored at the surface and, with a
 /// water depth > 0, at the bottom). The counterpart of elevation.ray_depth in Python.
 double ray_depth(double receiver_depth, double elevation, double slant_range, const std::vector<double>& ssp_depth,
-                 const std::vector<double>& ssp_speed, double water_depth = 0.0);
+                 const std::vector<double>& ssp_speed, double water_depth = 0.0, double sound_speed = 0.0);
 
 /// Whether a straight-line depth lies outside the water column by more than n_sigma sigma.
 bool outside_water(double z, double sigma, double water_depth, double surface_z = 0.0, double n_sigma = 2.0,

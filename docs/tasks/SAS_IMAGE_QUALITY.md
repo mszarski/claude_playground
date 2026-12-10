@@ -229,7 +229,8 @@ What was built:
    exp(-(k sigma n.(s + r))^2 / 2), i.e. the coherent intensity by exp(-g), g = k^2 sigma^2 C^2,
    C = -(cos theta_1 + cos theta_2) (Jafari et al. 2005, arXiv:physics/0504149, eqs. 2 and 11, `confirmed`; after
    Ogilvy, `via secondary`), per facet at its centroid, both mesh engines (applied after the C++ or NumPy PO sum).
-   Not applied to SBR bounces. The energy taken is not handed to the diffuse layer.
+   Not applied to SBR bounces by default (opt-in `roughness_bounces: all` since sonar-h5es, section 12.1). The energy
+   taken is not handed to the diffuse layer.
 5. **Hull variety:** `ship_hull` takes `deckhouse_position: midship` (a bridge amidships in place of the hold). The
    SAS pair (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`) now carries a 22 m x 5.6 m x 3.2 m midship-bridge
    wreck with no hold instead of the 18 m FLS hull; the harbour hull (14 m) and the long-range vessel (10 m) were
@@ -765,6 +766,515 @@ kHz, lies at about -10 to +5 dB (read from figure) between our rigid mesh's free
 phase); Kim et al.'s nine 5 mm rods (-23 to -10 dB at ka 0.6-2.7) are outside physical optics. Urick and Pryce (1956)
 report submarine beam-aspect values of 12 to 37 dB re 1 yd and no surface-ship data since the war, consistent with
 Urick's "highly uncertain". No document disagrees with Urick's tables in the repository.
+
+### 13.1 Per-bounce roughness, measured (`roughness_bounces: all`, sonar-h5es; the owner's "build both as opt-in", 2026-12-09)
+
+Built: `roughness_bounces` on a mesh item or material, `first` (default: the single-bounce PO facets only, today's
+result to the bit) or `all` (also every bounce of every SBR ray tube). Each bounce b takes the single-bounce factor at
+its own geometry, exp(-(k sigma n_b.(k_out,b - k_in,b))^2 / 2), the last bounce's out direction being the receiver's;
+at a specular bounce that is exp(-2 (k sigma cos theta_b)^2). The per-bounce form is the single-bounce form the code
+already used (Jafari et al. 2005 eq. 2, `confirmed`); multiplying the bounces' factors is `ours`. In the NumPy engine
+(`_sbr_evaluate`), the C++ host kernel (`MeshBvh::sbr_evaluate`, `rough_sigma`) and the CUDA kernel (`SbrKernel`),
+binding argument `roughness_rms_m` of `sim_mesh_sbr_evaluate`. Tests: `tests/python/test_mesh_roughness_bounces.py`
+(default and `first` bit for bit; a dihedral's tubes lose exp(-2 (k sigma)^2 cos^2 elevation) and a trihedral's
+three-bounce tubes exp(-2 (k sigma)^2), each the product of the bounces' own factors; NumPy and C++ equal to 1e-12);
+the CUDA kernel against the host in `tests/python/test_mesh_cuda.py` (device-gated, not run here).
+
+What got worse or is not done, first:
+
+- **With heavy calcareous fouling (and medium at 330 kHz and above) the hull IS the unsourced diffuse layer.**
+  Measured in-scene, 97 to 100 % of the hull's energy then comes from the -20 dB placeholder; the level drops 6 to
+  21 dB and its spread over the track collapses to 0.1-0.3 dB. At 120 kHz medium fouling leaves SBR carrying 93 %
+  (-4.8 dB). Any default built on these rows is a default on the placeholder.
+- **At Urick's band nothing changes.** At 25 kHz the beam-aspect excess stays +10.2 to +21.7 dB for every condition:
+  the flat-sided procedural hull, not roughness, sets it.
+- **No single condition fits Urick across bands** at the scenes' own frequency (medium calcareous: +5.6 / +6.2 dB at
+  330 kHz, -4.8 at 400, +30.1 at 120, -52 to -57 at 600-750 kHz).
+- **The image part is not measured here**: the formed-image object level over the bed needs the GPU (job line below).
+- Light slime (Schultz "deteriorated coating or light slime", 106 um rms) moves every scene by 0.0 to -1.4 dB.
+
+Measured (`ours`; one CPU core; each hull item alone, monostatic, 9 positions on the scene's own track as in section
+7; rms in um at factor 0.354; roughness on every bounce). Level: mean over positions of the incoherent echo energy,
+path loss removed, dB re 1 m^2 (change from today). Carried by: share of the energy summed over the 9 positions (PO
+single-bounce facets, SBR multi-bounce tubes, diffuse layer; edge diffraction is off in all six scenes, so it carries
+nothing). Beam: exact horizontal beam aspect, far field, coherent, the item's own `sbr_bounces`, dB re 1 m, total
+(PO and SBR parts) / minus Urick's +24.2 dB re 1 m, at the scene's band and at 25 kHz. Worst first by level change.
+
+| scene | condition (rms um) | in-scene level | spread | carried by | beam at band / - Urick | beam at 25 kHz / - Urick |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fls_330k_mesh_shipwreck` 330 kHz | smooth (today) (0) | 18.1 (+0.0) | 2.8 | SBR 98 %, PO 1 %, diffuse 1 % | 67.2 (PO 67.2, SBR -5.9) / +43.0 | 36.8 (SBR -27.0) / +12.6 |
+|  | light slime (106) | 17.7 (-0.4) | 2.8 | SBR 98 %, PO 1 %, diffuse 1 % | 66.8 (PO 66.8, SBR -6.3) / +42.6 | 36.8 (SBR -27.0) / +12.6 |
+|  | medium calcareous (1062) | -2.8 (-20.9) | 0.1 | diffuse 97 %, SBR 3 % | 29.8 (PO 29.8, SBR -43.0) / +5.6 | 36.6 (SBR -27.2) / +12.4 |
+|  | heavy calcareous (3540) | -2.9 (-21.0) | 0.1 | diffuse 100 % | -49.8 (PO -49.8, SBR below -99) / -74.0 | 34.4 (SBR -29.4) / +10.2 |
+| `fls_400k_mesh_shipwreck` 400 kHz | smooth (today) (0) | 16.5 (+0.0) | 4.0 | SBR 99 %, diffuse 1 %, PO 1 % | 74.4 (PO 74.4, SBR -4.8) / +50.2 | 36.8 (SBR -27.0) / +12.6 |
+|  | light slime (106) | 15.9 (-0.5) | 4.0 | SBR 99 %, diffuse 1 %, PO 1 % | 73.9 (PO 73.9, SBR -5.4) / +49.7 | 36.8 (SBR -27.0) / +12.6 |
+|  | medium calcareous (1062) | -3.0 (-19.5) | 0.2 | diffuse 100 % | 19.4 (PO 19.4, SBR -59.3) / -4.8 | 36.6 (SBR -27.2) / +12.4 |
+|  | heavy calcareous (3540) | -3.0 (-19.5) | 0.2 | diffuse 100 % | -47.6 (PO -47.6, SBR below -99) / -71.8 | 34.4 (SBR -29.4) / +10.2 |
+| `fls_120k_mesh_shipwreck` 120 kHz | smooth (today) (0) | 15.4 (+0.0) | 1.0 | SBR 96 %, PO 3 %, diffuse 2 % | 59.2 (PO 59.2, SBR -9.4) / +35.0 | 36.8 (SBR -22.7) / +12.6 |
+|  | light slime (106) | 15.4 (-0.0) | 1.0 | SBR 96 %, PO 3 %, diffuse 2 % | 59.2 (PO 59.2, SBR -9.5) / +35.0 | 36.8 (SBR -22.7) / +12.6 |
+|  | medium calcareous (1062) | 10.7 (-4.8) | 0.9 | SBR 93 %, diffuse 4 %, PO 3 % | 54.3 (PO 54.3, SBR -14.3) / +30.1 | 36.6 (SBR -22.9) / +12.4 |
+|  | heavy calcareous (3540) | -2.8 (-18.3) | 0.1 | diffuse 100 % | 4.1 (PO 4.1, SBR -63.9) / -20.1 | 34.4 (SBR -25.1) / +10.2 |
+| `fls_750k_mesh_harbour_hull` 750 kHz | smooth (today) (0) | 3.4 (+0.0) | 5.2 | SBR 86 %, PO 7 %, diffuse 6 % | 75.0 (PO 75.0, SBR -5.2) / +50.8 | 40.8 (SBR -31.4) / +16.6 |
+|  | light slime (106) | 2.0 (-1.4) | 4.8 | SBR 83 %, diffuse 10 %, PO 7 % | 73.1 (PO 73.1, SBR -7.1) / +48.9 | 40.8 (SBR -31.4) / +16.6 |
+|  | medium calcareous (1062) | -5.6 (-9.1) | 0.2 | diffuse 100 % | -32.6 (PO -32.6, SBR below -99) / -56.8 | 40.6 (SBR -31.7) / +16.4 |
+|  | heavy calcareous (3540) | -5.6 (-9.1) | 0.2 | diffuse 100 % | -44.0 (PO -44.0, SBR below -99) / -68.2 | 38.4 (SBR -33.8) / +14.2 |
+| `sas_uhf_mesh_shipwreck` 600 kHz | smooth (today) (0) | 3.0 (+0.0) | 9.8 | SBR 98 %, diffuse 2 % | 62.5 (PO 62.5, SBR 1.9) / +38.3 | 45.9 (SBR -22.9) / +21.7 |
+|  | light slime (106) | 2.6 (-0.4) | 9.3 | SBR 98 %, diffuse 2 % | 61.3 (PO 61.3, SBR 0.7) / +37.1 | 45.9 (SBR -22.9) / +21.7 |
+|  | medium calcareous (1062) | -3.1 (-6.1) | 0.2 | diffuse 100 % | -27.6 (PO -27.6, SBR below -99) / -51.8 | 45.7 (SBR -23.1) / +21.5 |
+|  | heavy calcareous (3540) | -3.1 (-6.1) | 0.2 | diffuse 100 % | -50.9 (PO -50.9, SBR below -99) / -75.1 | 43.5 (SBR -25.2) / +19.3 |
+| `sas_minsas_mesh_shipwreck` 330 kHz | smooth (today) (0) | 2.8 (+0.0) | 8.8 | SBR 97 %, diffuse 3 % | 67.8 (PO 67.8, SBR -1.3) / +43.6 | 45.9 (SBR -22.7) / +21.7 |
+|  | light slime (106) | 2.6 (-0.1) | 8.7 | SBR 97 %, diffuse 3 % | 67.4 (PO 67.4, SBR -1.6) / +43.2 | 45.9 (SBR -22.7) / +21.7 |
+|  | medium calcareous (1062) | -3.0 (-5.8) | 0.3 | diffuse 99 %, SBR 1 % | 30.4 (PO 30.4, SBR -38.4) / +6.2 | 45.7 (SBR -22.9) / +21.5 |
+|  | heavy calcareous (3540) | -3.1 (-5.8) | 0.2 | diffuse 100 % | -38.5 (PO -38.5, SBR below -99) / -62.7 | 43.5 (SBR -25.1) / +19.3 |
+
+The measured medium and heavy rows equal section 12's 90-degree-corner estimate to 0.1 dB: the hulls' SBR returns are
+two-bounce corners close to 90 degrees.
+
+**GPU job (owed; the formed-image object level over the bed).** `tools/mesh_scenarios_showcase.py` now takes
+`--hull-roughness CONDITION --roughness-bounces all` (opt-in, scene copies in memory; nothing shipped changes); its
+JSON gives `wreck_peak_db` / `wreck_p995_db` (SAS, over the sunlit seabed's mean) and `peak_db_mid` / `peak_db_close`
+(FLS, over the sunlit seabed's median). Run four times on the device, once without the two flags and once with each of
+`deteriorated_coating_or_light_slime`, `medium_calcareous_fouling`, `heavy_calcareous_fouling`:
+`python3 tools/mesh_scenarios_showcase.py --backend cuda --only sas_minsas_mesh_shipwreck,sas_uhf_mesh_shipwreck,fls_120k_mesh_shipwreck,fls_330k_mesh_shipwreck,fls_400k_mesh_shipwreck,fls_750k_mesh_harbour_hull --hull-roughness <condition> --roughness-bounces all --out-dir /work/hullrough/<condition> --json /work/hullrough/<condition>.json`.
+
+## 14. Receiver self-noise and diffuse strength against four more documents (sonar-v6ax)
+
+Sources (owner's copies of 2026-12-09, reading notes in `docs/references/`): Butler (2018), NUWC-NPT TD 12,289,
+transducers, hydrophones, preamplifiers and self-noise, approved for public release (`transducers_butler_2018.md`);
+Chen et al. (2019), MATEC Web of Conferences 283, 05004, hydrophone-plus-preamplifier self-noise, CC BY
+(`hydrophone_self_noise_chen_2019.md`); Olson, Lyons and Saebo (2016), arXiv:1601.06078, rock outcrop scattering at
+100 kHz (`rock_outcrop_scattering_olson_2016.md`); Haghighat et al. (2016), forward-scan image segmentation
+(`fls_image_segmentation_haghighat_2016.md`). Urick and Pryce (1956) came again, byte-identical; its noise passage was
+added to `sonar_parameters_urick_pryce_1956.md` (qualitative, nothing for these questions). None is the
+distribution-limited report named in `docs/REFERENCES.md` (Olson et al. cite it; it was not opened). Every comparison
+number below is `ours`. No value, default, scene or code moved.
+
+What the sources do not support, worst first:
+
+1. **The self-noise figure's frequency shape is not the sources'.** The tree adds thermal x (F/eta - 1), +12.8 dB over
+   Mellen's floor at every band, so it rises 20 dB a decade. Butler (p. 25) and Chen et al. (Eq. (2)) refer a
+   hydrophone's and preamplifier's noise to the water through the sensitivity: below resonance, with a flat
+   sensitivity and a preamplifier voltage noise flat above a few kHz (Butler Fig. 33, Chen Figs. 5-6), the equivalent
+   noise pressure is FLAT. Neither source has data above about 200 kHz (Butler's smallest sphere) or 100 kHz (Chen,
+   and Butler's self-noise curve), and neither prints a receive efficiency, so neither can set F/eta for our bands.
+2. **With our own design sensitivity the sources put self-noise far under the tree's above 120 kHz.** Butler's formula
+   with `receive.sensitivity_db: -190.0` (ours, design) and his "typical" 20 nV/sqrt(Hz) preamplifier gives 36 dB re
+   1 uPa^2/Hz; 7 nV/sqrt(Hz) (his H56 above 10 kHz, read from figure) 27 dB; 2 nV/sqrt(Hz) ("as low as") 16 dB; an
+   insensitive element (F42C on 30 m of cable, -206 dB, p. 23) with 20 nV 52 dB. Self-noise over thermal, against the
+   tree's +12.8 dB:
+
+   | band | thermal (dB re 1 uPa^2/Hz) | 2 nV, -190 dB | 20 nV, -190 dB | 20 nV, -206 dB | tree (F 3 dB, eta 0.1) | tree minus the 20 nV, -190 dB case |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 120 kHz (`fls_120k`) | 26.6 | -10.6 | +9.4 | +25.4 | +12.8 | +3.4 |
+   | 170 kHz (`fls_170k`) | 29.6 | -13.6 | +6.4 | +22.4 | +12.8 | +6.4 |
+   | 300 kHz (`fls_300k`) | 34.5 | -18.5 | +1.5 | +17.5 | +12.8 | +11.3 |
+   | 330 kHz (`fls_330k`, `sas_minsas120`) | 35.4 | -19.4 | +0.6 | +16.6 | +12.8 | +12.2 |
+   | 400 kHz (`fls_400k`) | 37.0 | -21.0 | -1.0 | +15.0 | +12.8 | +13.8 |
+   | 600 kHz (`sas_uhf_600k`) | 40.6 | -24.6 | -4.6 | +11.4 | +12.8 | +17.4 |
+   | 750 kHz (`fls_750k`) | 42.5 | -26.5 | -6.5 | +9.5 | +12.8 | +19.3 |
+   | 2.72 MHz (`sas_rail`) | 53.7 | -37.7 | -17.7 | -1.7 | +12.8 | +30.5 |
+
+   Verdict per band (ours): 13 dB is **not supported and too high** for a -190 dB element with any preamplifier the
+   sources name: by 3 dB at 120 kHz, 6 at 170, 11-14 at 300-400, 17-19 at 600-750 kHz and 30 dB on the rail (20 nV
+   case; 23 to 50 dB with 2 nV). It would be **too low** at 120 to 600 kHz only for an element 16 dB less sensitive
+   than our design (-206 dB). The sources cannot fix which: our element sensitivity, capacitance and preamplifier are
+   design values or unknown (`docs/handoff/HARDWARE.md` item 8). The hydrophone's own dielectric-loss noise (Butler
+   p. 24, tan delta 0.006-0.01, 100 pF to 1 nF) is 14 dB or more under the thermal floor at every band: negligible.
+   Near resonance Butler's H56 reaches the thermal floor (F/eta about 0.3 dB near 65 kHz, 3.8 dB at 30 kHz, 13 dB at
+   10 kHz, from Fig. 34): the 13 dB of the sonar files is what that hydrophone shows a decade below its resonance.
+3. **No diffuse strength of a man-made surface, again.** Olson et al. measured rock: glacially abraded (smooth, rms
+   2.0-2.1 mm at the 1 m scale, 13.1 mm at 2 m, slope 0.32-0.37; spectrum phi_2 4.847e-8, gamma_2 2.73) at -33 to -26
+   dB at 20 degrees, not Lambertian, agreeing with the small-slope model; glacially plucked (rms 45.6 mm, slope 5.2;
+   phi_2 6.083e-3, gamma_2 4.36) at -30 to -20 dB at 20 degrees, Lambert fits mu -19.0 / -17.4 / -13.7 / -12.3 dB, where
+   perturbation theory (+8 dB) and the small-slope model (+19 dB) overpredict. All at 100 kHz, 7 to 50 degrees, with a
+   model-based calibration (+2/-4 dB). The mesh layer's monostatic strength mu + 20 log10 sin(theta) is their Lambert
+   law, so mu compares directly; a strength S at grazing theta is mu_eq = S - 20 log10 sin(theta) (+9.3 dB at 20 deg).
+   Abraded: mu_eq -23.7 to -16.7 dB at 20 deg (read from figure: -20 to -13 at 10 deg, -25 to -19 at 30 deg); plucked
+   fits -19.0 to -12.3 dB.
+   Verdict: `corroded_steel` and `concrete` at -20 dB lie **inside** the rock bracket, at the rough end of the smooth
+   rock and 1 to 7 dB under the rough rock's fits; `smooth_casing` at -25 dB lies **below all rock** (1.3 dB under the
+   smoothest at 20 degrees, 5 to 12 dB under the plucked fits), consistent with a smoother surface but not supported by
+   any measurement. The bracket holds for 7 to 50 degrees grazing at 100 kHz only. It cannot say anything about steel
+   (denser and stiffer: the paper finds the level below the critical angle "more sensitive to the density contrast",
+   p. 12, but no steel case), thin elastic plates, rust scale, concretion or fouling roughness, or frequency (one band;
+   first-order k^(4 - gamma_2) scaling would add 6.6 dB at 330 kHz for the abraded rock but kh is then about 2.8, outside
+   the regime the paper trusts).
+4. **FLS image statistics and shadows: qualitative only.** Haghighat et al. print no sonar, frequency or level; they
+   find lognormal speckle in DISPLAYED forward-scan images (after normalisation and two-frame log averaging), where our
+   synthesis is Rayleigh/K by construction, and show surface multipath streaks inside shadows in shallow water. No
+   shadow contrast or depth; nothing adopted. Their multipath statement agrees with section 8, item 2.
+
+**For the owner: before -> after, if the self-noise were taken from these sources** (not done; the sources do not fix
+the number). Proposal A: the flat form the code already has, `receive.self_noise: {level_db: 36.0}` (Butler p. 25's
+20 nV/sqrt(Hz) "typical" preamplifier over our -190 dB design sensitivity) on the calibrated sonars (`fls_120k`,
+`fls_170k`, `fls_330k`, `fls_330k_3d`, `fls_400k`, `sas_minsas120`, `sas_uhf_600k`), and the same 36 dB with their
+`reference_source_level_db` on the uncalibrated ones. Self-noise level and total noise (Wenz at 5 m/s plus self-noise),
+dB re 1 uPa^2/Hz, ours:
+
+| band | self-noise now -> A | total now -> A | total change |
+| --- | --- | --- | --- |
+| 120 kHz | 39.4 -> 36.0 | 39.7 -> 36.8 | -3.0 |
+| 170 kHz | 42.4 -> 36.0 | 42.7 -> 37.0 | -5.6 |
+| 200 kHz (`sas_auv`) | 43.8 -> 36.0 | 44.1 -> 37.3 | -6.8 |
+| 300 kHz | 47.3 -> 36.0 | 47.6 -> 38.4 | -9.2 |
+| 330 kHz | 48.2 -> 36.0 | 48.4 -> 38.7 | -9.7 |
+| 400 kHz | 49.8 -> 36.0 | 50.1 -> 39.6 | -10.5 |
+| 600 kHz | 53.4 -> 36.0 | 53.6 -> 41.9 | -11.7 |
+| 750 kHz | 55.3 -> 36.0 | 55.5 -> 43.4 | -12.1 |
+| 2.72 MHz | 66.5 -> 36.0 | 66.7 -> 53.8 | -12.9 |
+
+Expected effect on shadows (ours, an estimate from the measured with/without numbers, assuming noise-limited shadows
+before and after; not run): the shadows go back most of the way to their Wenz-only depth. MinSAS (section 11): image
+noise floor -15.8 -> about -25.5 dB re the bed mean, the box shadow -15.1 -> about -21.7 dB (now sidelobe-limited again,
+-24.0 dB without self-noise); `sas_auv` floor -34.5 -> about -41 dB (its shadows were sidelobe-limited and stay so);
+the rail's objects over the image median back up by most of the 7.7 dB they lost. FLS darkest 2 % re the image median
+(`docs/tasks/VISUAL_REVIEW.md` item 6; without self-noise -> now -> A): `fls_330k_mesh_shipwreck` -32.7 -> -20.7 ->
+about -29.4; `fls_400k_mesh_shipwreck` -34.7 -> -23.1 -> about -32.2; `fls_120k_mesh_shipwreck` -38.8 -> -28.9 -> about
+-30.9; `fls_750k_mesh_harbour_hull` -22.4 -> -11.4 -> about -21.5; `harbour_fls_750k` -16.3 -> -6.4 -> about -15.4. So A
+would undo most of the owner's "dont keep shadows dark" at 300 kHz and above, which is the direct consequence of the
+sources' lower noise for a -190 dB element: the shadows of real sonars at these bands would then be filled by
+multipath, volume and reverberation rather than by the receiver (section 8, item 2). The six FLS scenes left without
+self-noise (a detection got worse) would see 3 to 10 dB less noise than they were tested with; whether they could then
+take it is untested. Proposal B (keep 13 dB as a deliberately pessimistic general figure, now stated as not supported
+by these sources) leaves everything as it is. This package recommends B until the owner names hardware, and if a
+source-shaped figure is wanted, A with the element's real sensitivity in place of -190 dB (each 1 dB less sensitive is
+1 dB more noise).
+
+**Diffuse placeholders:** no change proposed. If the owner wanted `corroded_steel` and `concrete` set to the rough rock's
+middle (-16 dB, the plucked fits' centre and the `rock` seabed row's mu), the diffuse-only target strengths of section 9
+would rise by 4.0 dB (hulls -1.3 to -4.7 -> +2.7 to -0.7 dB re 1 m), the fouled-hull in-scene level of section 13 (the
+diffuse layer alone) -2.8 to -5.6 -> +1.2 to -1.6 dB, and the hulls' total in-scene level (section 7) by under 0.1 dB
+on the three FLS wrecks (16 to 18 dB, carried by specular facets and SBR), about +1.4 dB on the SAS pair's hull (3.0
+dB, about half of it diffuse by section 13) and about +2.0 dB on the harbour hull (3.4 dB, of which 1.2 dB specular)
+(ours, estimate from those tables, power sums). Not proposed: rock is not steel, and -20 dB already sits
+in the rock bracket. `smooth_casing` (-25 dB) has no source either way.
+
+## 15. Why dense SAS scenes are slow, and the opt-in convolution seabed (sonar-43ov)
+
+Every number here is `ours` (measured in this package with `tools/sas_synth_cost.py` and the stage timers of
+`python/gpusonar/sim/stage_timer.py`) unless marked. "One CPU core" is this shared 4-core machine; "A10G" is one GPU
+job (an A10G box, the CUDA kernel as it was at the start of wave 10, before the `cpp` agent's restructuring).
+
+**What is still slow or not done, first** (updated in `sonar-lnnh`, section 15.4): the convolution seabed now runs
+whole on the C++ engine and on CUDA (a survey ping 0.8 s on an A10G against 14.3 s with the point bed); its record
+error against the point kernel off the transmit main lobe was -19 to -25 dB with the two band knots of this section
+and is -58 dB or better since `sonar-lnnh` (section 15.4); the Metal path is in source only. The point bed stays the
+default and the reference; nothing shipped changed.
+
+### 15.1 Where the time goes (the cost model)
+
+The point bed is raw element-level time-domain synthesis: every seabed point, every receive element, every ping,
+every sample of the pulse. Per ping:
+
+- host (NumPy): evaluate the scene (6.2 M points on `sas_minsas_survey`, with the occluder shadow test), pair the
+  paths, apply the beam floor: about 4.9 us a point a ping (survey: 27.7 s `scene_evaluate`, 0.85 s `paths`,
+  1.7 s `beam_floor` a ping, A10G box's host);
+- echo kernel: kept paths x elements x T fs sample updates (T fs = 2.5 ms x 60 kHz = 150 on the MINSAS scenes),
+  each with its own delay warp, phase recurrence and 16-knot amplitude; per pair a set-up of 17 knots x (two sinc
+  patterns and one power).
+
+| quantity | `sas_minsas_speckle` (390 k bed points) | `sas_minsas_survey` (6.16 M bed points) |
+| --- | --- | --- |
+| paths kept by the -40 dB beam floor | 358 k (93 %) | 2.77 M (45 %) |
+| sample updates a ping (paths x 48 x 150) | 2.6e+9 | 2.0e+10 |
+| echo kernel, one CPU core | 66 to 80 s a ping, 30.5 ns an update | (about 600 s a ping, extrapolated) |
+| echo kernel, A10G (old CUDA kernel) | 13.5 s a ping, 5.6 ns an update | 52.8 s a ping, 2.6 ns an update |
+| host stages, A10G box | 2.4 s a ping | 30.2 s a ping |
+| whole ping, A10G | 16.0 s | 83.1 s (160 pings: 3.7 h) |
+
+The -40 dB floor of two sinc^2 patterns keeps points out to about +-27 degrees off broadside (+-26 m at 50 m), so it
+culls little on these strips. Reading of `libs/sim/src/synth_cuda.cu` at the start of the wave: pair preparation
+(stage A) is on the device, but in batches of 262,144 pairs (5461 paths x 48 elements; about 500 batches, three
+launches each, a survey ping); the tile kernel's grid is 5 tiles x 48 elements = 240 blocks of 64 threads, and inside
+a block a 150-sample pair keeps about 10 of the 64 threads busy, pair after pair; pings are not batched; the same
+6.2 M still points are evaluated, shadow-tested and paired again on the host every ping. `nvidia-smi` showed 100 %
+in bursts and 0 % for about half the samples, at most 760 MiB (job log, `sasfast1`). The `cpp` agent's restructured
+kernel (several pairs a tile, batches from device memory; not this package) gave 41 s a survey ping with the device
+27 % busy: most of a ping is now the host NumPy.
+
+**What an image-domain simulator does instead** (general description, `ours`): it never forms element samples. It
+writes the seabed reflectivity (a random complex field) straight onto the image grid and convolves it with the
+system's point spread function, or computes each image pixel from the scatterers near it, so its cost scales with
+the number of pixels (or scatterers) once, not with scatterers x elements x pings x pulse samples. It cannot show what
+happens before the image (motion errors, element errors, grating-lobe ghosts, multipath, noise through the chain) and
+it needs the point spread function as an input. Our chain synthesises the raw element records and runs the real
+backprojection on them; that is why a dense bed costs 10^10 to 10^12 sample updates a scene.
+
+**ApertureLab (the owner's look target).** From its public data card only (`idg101/Aperture_Lab_Synthetic_Aperture_Sonar_v1_1`,
+read 2026-12-09; nothing downloaded): the images are "beamformed by time-domain back-projection at 10,000 scatterers
+per square metre" (`confirmed`, the card), and image file names carry `simtype=ps`, `pm2=10000` and `tdbp`. The card
+does not say whether element-level echoes are simulated before the back-projection, how long a swath takes, or on what
+hardware; it distributes 8-bit images, labels, terrain and scene files, not raw or complex data. So we could not
+establish why it is fast, or whether it is: a swath's compute time is not published. (`ps` may mean point scatterers;
+that reading is ours, unconfirmed.)
+
+### 15.2 The fast seabed: `synthesis: convolution` (opt-in)
+
+A statistical generator of the reverberation-machinery kind (`python/gpusonar/sim/reverb.py`: a power against time
+and angle with new Gaussian draws every ping, a `WorldTexture` multiplying the power) cannot make a SAS image: the
+speckle of a SAS image is the coherent sum of the same scatterers seen from every ping and element, so the bed must
+be a fixed world field sampled consistently by every ping, and its phase history must follow each scatterer's range
+across the aperture. Any generator with the right element-to-element and ping-to-ping coherence is a deterministic
+function of such a field, i.e. scatterers at least at the resolution's Nyquist density. So the fast path keeps the
+point bed's scatterers (the same draws, the same positions and complex amplitudes) and makes each one cheap:
+
+- per (scatterer, element) pair: one delay (the arrival of the pulse's middle, three passes for the element's
+  motion), the amplitude at the two band edges (transmit and element sinc patterns and absorption at f_start and
+  f_stop, linear across the pulse, as the kernel's knots), Lambert's law, spreading, and the time compression within
+  the pulse kappa = -(v_tx . u_out + v_rx . u_back) / c;
+- four complex weights (a cubic Lagrange fractional delay) into that element's impulse train on a grid U times finer
+  than the record (U = ceil(16 f_half / fs): 6 on MINSAS);
+- scatterers sorted into bins of kappa (width 0.15 / (pi f_mid T)); each bin's trains convolved once by FFT with that
+  bin's compressed pulse, the remainder inside the bin carried to first order by a second train; decimated to the
+  record's samples.
+
+The cost per pair no longer grows with the pulse length. The trains are C++ (`sim_seabed_trains`,
+`python/bindings/bind_seabed.cpp`, OpenMP over the elements) or NumPy (`engine: numpy`); the two agree to 6e-16.
+The beam floor culls exactly the points the point bed drops, and the shadow test is the scene's own, each occluder
+tested only on the points inside the cone that holds it (the same answer, `tests/python/test_fast_seabed.py`).
+
+**Record-level agreement with the point kernel** (sparse bed, 48 points over 4 m x 6 m, two pings, the speckle
+scene's sonar and motion; error energy over the record's energy): -33 dB with one delay and one amplitude a pair;
+-40.8 dB with the two band-edge knots and the first-order time compression; -59.0 / -59.4 dB with the kappa bins
+(-78.6 dB with the platform still: what remains is the motion within the pulse).
+
+**Image-level validation** (the speckle scene's sonar, a 5 m x 4 m bed at 5000 per square metre, 100,000 points,
+a 0.4 m x 0.4 m x 0.5 m cube, 15 pings, no noise; gallery imaging: linear interpolation, 1.6 beamwidths,
+directivity weighting, Hamming replica, 1 cm pixels):
+
+| quantity | point bed | convolution bed |
+| --- | --- | --- |
+| simulation, one CPU core | 160.9 s | 18.9 s (the cube still by the point kernel) |
+| bare-bed intensity std / mean (exponential: 1.0) | 1.221 | 1.221 |
+| bare-bed amplitude std / mean (Rayleigh: 0.52) | 0.592 | 0.592 |
+| bed median over mean | -2.21 dB | -2.21 dB |
+| speckle grain, amplitude autocorrelation half-width along track x range | 1.24 x 1.77 cm | 1.23 x 1.77 cm |
+| shadow behind the cube, over the bed mean | -20.33 dB | -20.33 dB |
+| shadow edge, 10 % to 90 % across track | 5 cm | 5 cm |
+| cube over the bed mean | +20.05 dB | +20.04 dB |
+| bed mean, convolution over point | | +0.007 dB |
+| complex image correlation; difference energy | | 0.9999998; -75.3 dB |
+
+The two beds are the same scatterers, so focusing, the decorrelation of the speckle with aspect across the aperture,
+the grain and the shadow geometry are the point bed's by construction; the table shows the synthesis does not
+change them.
+
+**What it cannot reproduce** (stated limits; the point bed remains the reference): any tier but `free_field`
+(multipath, refraction: refused); time-varying or moving beds, `model: fluid_sediment` (refused); frequency dependence
+across the band beyond two knots; motion within the pulse beyond the kappa bins (second-order remainder); the INS
+trajectory table, rotation-rate lever-arm velocity, board clock errors and element position errors (the last two
+refused); coded transmit, steered transmit lines, sampled pulses, basin reverberation (refused); wake curtains and
+cross-ping echoes for the bed; the per-path shadow treatment (straight lines from the projector and the array centre,
+as the point bed without it).
+
+### 15.3 Timing per shipped SAS scene (for the owner's choice)
+
+Columns: (a) the point bed as shipped (5000 per square metre; 12,500 on UHF), old CUDA kernel on the A10G; (b) the
+same at a quarter of the density (1250 per square metre, 0.5 per resolution cell: not developed speckle, amplitude
+std / mean 0.79 in E2); (c) the convolution bed, one CPU core of this machine. "m" measured; "x" extrapolated from
+the measured constants (host 4.9 us a bed point a ping; kernel 2.64 ns a sample update; convolution 14 us a kept point
+a ping for 48 elements, scaled by elements; kept fraction 0.45 where a -40 dB floor is set and not measured, 1.0
+without a floor); L4 taken equal to the A10G (not measured). Objects other than the bed are left out of (c).
+
+| scene | bed points | pings | (a) points, A10G | (b) quarter density, A10G | (c) convolution, 1 CPU core | (c) convolution, A10G box (whole ping) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_minsas_survey` | 6.16 M | 160 | 3.7 h (m: 83 s a ping) | 0.9 h (x) | 1.8 h (m: 39.5 s a ping) | 66 min (m: 24.7 s a ping, 19.1 s of it the NumPy cull before the cone test) |
+| `sas_minsas_speckle` | 0.39 M | 44 | 12 min (m: 16 s a ping) | 3 min (x) | 3 min (m: 4.4 s a ping) | 3.0 min (m: 4.0 s a ping) |
+| `sas_minsas_boulder_field`, `sas_minsas_rocky_ripples` | 5.22 M | 64 | 1.3 h each (x) | 0.3 h (x) | 0.6 h each (x) | about 25 min each (x) |
+| `sas_minsas_mesh_shipwreck` | 5.44 M | 64 | 1.3 h (x, plus the mesh) | 0.33 h (x) | 0.6 h (x, plus the mesh) | about 25 min plus the mesh (x) |
+| `sas_uhf_mesh_shipwreck` | 13.6 M | 64 | 11.5 h (x, 96 elements x 375 samples) | 2.9 h (x) | 3.0 h (x) | 52 min (m: 49 s a ping; the bed 18.6 s, the mesh hull and its diffuse layer 27.2 s on the old kernel) |
+| `wreck_sas`, `minefield_sas` (no beam floor) | 2.38 M | 80 | 42 min each (x) | 11 min (x) | 15 min each (x) | under 10 min each (x) |
+| `rail_objects` | 0.28 M | 151 | 11 min (m: 667 s on an L4) | 3 min (x) | 13 min (x): no gain | not measured |
+
+The A10G-box column (jobs `sasfast2` at 6e42538 and `sasfast3` at 88aa21c, 48 host cores, NumPy cull and FFTs on one
+of them, the trains on all) predates the cone-limited shadow test, which took the survey's cull from 19 to 20 s to
+7.7 s a ping on one core here; a rerun at the final head is owed. With the `cpp` agent's restructured kernel the
+survey's point bed was 41 s a ping (1.8 h). The device kernel specified in the package report (one thread per pair,
+atomic adds into the trains, batched FFTs; the static bed uploaded once, the cull and shadows on the device) is what
+brings a survey to minutes.
+
+### 15.4 The SAS default, the device kernel, the accuracy limit found and fixed, and the owner's table (`sonar-lnnh`)
+
+Every number `ours`; A10G timings and images from the GPU job logs named (`convgpu2` at 75c1612; `convgpu4`, `convgpu5`,
+`convgpu6` at 8c00499; `convgpu8` and `convgpu8base` at 2ab0546 and a4dd4b9); record errors on one core of this machine
+(`tests/python/test_fast_seabed.py`).
+
+**The known limit, first.** The convolution bed's raw element records are not the point bed's off the transmit main
+lobe: with the ramp of this package they differ by -58 to -67 dB of a bed patch's own record energy there (-71 dB at
+broadside); before it (4 knots, first-order ramp; what `convgpu5` imaged) by about -37 dB, and with the two knots of
+section 15.2 by -19 to -25 dB. The SAS image agrees to -80 dB or better either way (below). Anyone using raw
+off-broadside element records should set `synthesis: points`.
+
+**The default (the owner, 2026-12-09: "make the fast seabed the default for sas").** In a SAS-mode scenario (the
+sonar's `mode: sas`) a `type: seafloor` item without `synthesis` takes the convolution bed where the scenario allows it
+(`fast_seabed.unsupported_reason`: the `free_field` tier, no basin reverberation, a still Lambert bed, an analytic
+pulse, no transmit beam plan, no board clock errors, no cross-ping echoes, no INS pose table, no wake curtain) and the
+point bed otherwise, with one log line (`gpusonar.sim.fast_seabed`) naming the bed and why. `synthesis: points` and
+`synthesis: convolution` stay explicit; an explicit `convolution` the scenario cannot take refuses by name. Shipped SAS
+scenes on the convolution bed: `sas_minsas_survey`, `sas_minsas_speckle`, `sas_minsas_boulder_field`,
+`sas_minsas_rocky_ripples`, `sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `wreck_sas`, `minefield_sas`,
+`rail_objects`; on the point bed with the log line: `sas_auv_multipath` (image_source), `sas_auv_thermocline`,
+`sas_auv_thermocline_iso`, `sas_auv_multipath_realenv` (refracted), `buried_objects` (sediment). FLS and long-range
+scenes are untouched: record digests of `seafloor_objects_fls`, `fls_120k_mesh_shipwreck` and `flank_12km` (2 pings
+each, CUDA) are identical before and after (`convgpu8` against `convgpu8base`).
+
+**Record error by where a patch sits in the beam** (the `sas_minsas_speckle` geometry, one ping at x = -5 m, the
+platform at 2.176 m/s, a 50 per square metre bed; error energy over that patch's own record energy):
+
+| bed patch (x, m; broadside at x = -5) | 2 knots, first-order ramp on the constant term (`sonar-43ov`) | 4 knots, same ramp | 4 knots, second-order ramp on the whole polynomial, bins twice as wide (now) |
+| --- | --- | --- | --- |
+| broadside patch (ping at x = 2, bed 0 to 4) | -60.4 dB | -60.4 dB | -70.9 dB |
+| 0 to 4 (5 to 9 m ahead) | -24.9 dB | not measured | -67.3 dB |
+| 4 to 8 | -22.7 dB | -36.9 dB | -60.9 dB |
+| 8 to 13 | -19.3 dB | not measured | -58.5 dB |
+
+What the -37 dB was (single scatterers; the point kernel against the exact two-way delay solved here matches it, and the
+convolution path's linear delay warp matches it to 2e-4 rad): inside a time-compression bin the remainder of the
+compression (kappa less the bin's: up to half a bin plus the spread across the 1.07 m array, 2e-5) was applied to
+first order to the amplitude polynomial's constant term only. Missing: the rest of the polynomial (near a pattern null
+the amplitude changes fast across the band, so the x, x^2 and x^3 coefficients are as large as the constant one) and
+the chirp's frequency change across the pulse (the remainder's phase is 2 pi kappa (u - T/2) f(u), not f_mid). Now the
+whole polynomial is multiplied by exp(-i (theta1 x + theta2 x^2)) to second order (theta1 = 2 pi f_mid kappa T, theta2
+= 2 pi B kappa T): BAND_KNOTS + RAMP_ORDER = 6 trains, bins twice as wide (KAPPA_BIN_PHASE 0.15 -> 0.3). Single
+scatterers 0 to 14 m off broadside, moving: -56.9 to -79.7 dB; the worst (-56.9 dB at 10 m) is the platform-still floor
+there (-57.3 dB). Two knots still fail off broadside (-15 to -29 dB with the new ramp), so the knots stay at four.
+The Metal kernel keeps the first-order ramp until it is ported (`ramp_order: 0` forced in the binding).
+
+**Whole records, the default against the point bed** (`tools/sas_synth_cost.py --compare`, CUDA, receiver noise off,
+the scene's first pings; error energy over the point bed's record energy, per ping; `convgpu10` at 876d33c):
+`sas_uhf_mesh_shipwreck` -65.6 dB; `sas_minsas_boulder_field` -70.3, -70.6; `sas_minsas_rocky_ripples` -70.3, -70.5;
+`sas_minsas_mesh_shipwreck` -72.1, -70.6; `sas_minsas_survey` -73.6, -74.3; `sas_minsas_speckle` -78.8, -76.2 dB.
+`minefield_sas` -67.4, -67.5; `wreck_sas` -67.1, -67.0; `rail_objects` -116.6, -116.7 dB (`convgpu14` at b62a382).
+
+**Why the image agrees when the record does not** (verified here): `sas_minsas_speckle` at 5 % density, 44 pings,
+host, the first-order ramp: image difference energy -81.7 dB with the gallery's 1.6 beamwidths of aperture and still
+-81.5 dB with 8 beamwidths, so it is not that the aperture leaves the sidelobe pings out. The off-lobe patches carry
+24 to 36 dB less record energy than the broadside one (the table's runs: 9e-5, 5e-6 and 7e-6 against 0.02), and the
+imaging's directivity weighting lowers them further, so their -20 to -37 dB error is -60 to -80 dB of the image's
+energy (`ours`, reasoning on these measurements).
+
+**Image level, `tools/conv_bed_image_check.py` on CUDA (`convgpu5`, 4 knots and the first-order ramp)**, first leg in
+full, receiver noise off, the gallery's imaging, 2 cm pixels:
+
+| quantity | `sas_minsas_survey` (80 pings) point / convolution | `sas_minsas_mesh_shipwreck` (64) | `sas_minsas_speckle` (44) |
+| --- | --- | --- | --- |
+| bare-bed intensity std / mean | 1.916 / 1.916 | 9.876 / 9.874 | 1.233 / 1.233 |
+| amplitude std / mean | 0.966 / 0.966 | 1.292 / 1.292 | 0.604 / 0.604 |
+| median over mean | -5.68 / -5.68 dB | -6.57 / -6.57 dB | -2.33 / -2.33 dB |
+| darkest 10 % of 0.5 m cells over the bed mean (shadows) | -34.05 / -34.05 dB | -41.93 / -41.93 dB | -1.85 / -1.85 dB |
+| objects over the bed mean | hull +12.02, deckhouse +5.49, mast -22.49, cable +29.02, rocks +19.74, cube +23.64 (both) | hull +15.61, mines +13.63 / +22.92, trihedral +47.10 (both) | cube +26.81, cable +18.61, rocks +21.49, pipe +24.23 (both) |
+| bed mean, convolution over point | +0.001 dB | +0.001 dB | +0.001 dB |
+| complex correlation | 0.9999999 | 0.9999999 | 1.0000002 (float32 sums; complex128 since) |
+| difference energy | -79.5 dB | -101.4 dB | -81.9 dB |
+| simulation wall, point / convolution | 1387 / 79 s | 1199 / 382 s | 112 / 12 s |
+
+Every shipped SAS scene on the default, with the ramp of this package (`convgpu9` at 2ab0546; same tool, CUDA, first
+leg in full but the UHF wreck's first 16 pings; complex correlation 1.0000000 and bed mean -0.000 dB on every scene;
+every statistic and object level below equal on both beds to the printed digits):
+
+| scene | difference energy | bare-bed intensity std / mean | median / mean | objects over the bed mean |
+| --- | --- | --- | --- | --- |
+| `sas_minsas_survey` (80 pings) | -92.4 dB | 1.916 | -5.68 dB | hull +12.02, deckhouse +5.49, mast -22.49, cable +29.02, rocks +19.74, cube +23.64 |
+| `sas_minsas_boulder_field` (64) | -90.5 dB | 1.926 | -5.36 dB | boulders +23.05 |
+| `sas_minsas_rocky_ripples` (64) | -87.4 dB | 2.848 | -11.78 dB | outcrop +17.79, stones +20.30, cable +22.38 |
+| `wreck_sas` (80) | -83.7 dB | 1.784 | -4.15 dB | wreck +21.09 |
+| `sas_uhf_mesh_shipwreck` (16 of 64) | -82.4 dB | 2.656 | -7.49 dB | hull +5.26, aft mine +23.05; the fore mine (x = 29 m) and the trihedral (x = 32.2 m) lie beyond the swath of the first 16 pings (x 2.6 to 11.3 m), zero power: printed -inf then, "not covered" now |
+| `minefield_sas` (80) | -81.8 dB | 1.999 | -5.46 dB | cylinders +12.47 / +13.23, sphere +11.84, rocks +10.42 |
+| `rail_objects` (151) | owed: the tool's 1 m clear distance left no bare pixels on the 0.4 m x 0.23 m floor (fixed: scaled to the bed) | | | |
+
+The "bare bed" here is pixels more than 1 m from every non-seafloor scatterer; on the mesh wreck it holds hull
+shadows, hence the large std / mean (the same on both beds). The grain printed in `convgpu5` is wrong on the mesh
+wreck (taken over non-bare pixels; fixed since). The remaining scenes and the second-order ramp: GPU job `convgpu9`
+(owed).
+
+**Timing per shipped dense SAS scene, A10G, later-ping wall** (point bed `rows`; convolution as the default runs it now,
+6 trains, `convgpu8`; earlier forms in brackets):
+
+| scene | path now | point bed | convolution | run, point | run, convolution | log |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sas_uhf_mesh_shipwreck` (64 pings) | convolution | 137 s | 16.7 s | 2.4 h | 18 min | convgpu6, convgpu8 |
+| `sas_minsas_boulder_field` (64) | convolution | 15.6 s | 1.38 s (4 knots 0.88) | 17 min | 1.5 min | convgpu6, convgpu8 |
+| `sas_minsas_mesh_shipwreck` (64) | convolution | 14.7 s | 3.66 s (4.05) | 16 min | 3.9 min | convgpu6, convgpu8 |
+| `sas_minsas_survey` (160) | convolution | 14.29 s | 1.26 s (0.81; 2 knots 0.48) | 38 min | 3.4 min | convgpu2, convgpu8 |
+| `sas_minsas_rocky_ripples` (64) | convolution | 11.1 s | 1.37 s | 12 min | 1.5 min | convgpu8 |
+| `wreck_sas` (80) | convolution | 5.9 s | 0.33 s | 7.9 min | 27 s | convgpu6, convgpu8 |
+| `minefield_sas` (80) | convolution | 5.3 s | 0.36 s | 7.1 min | 29 s | convgpu8 |
+| `sas_minsas_speckle` (44) | convolution | 2.23-2.38 s | 0.31 s | 1.7 min | 14 s | convgpu6, convgpu8 |
+| `rail_objects` (151) | convolution | 1.25 s | 0.25 s | 3.1 min | 38 s | convgpu6, convgpu8 |
+
+With `synthesis.static_scatterers: convolution` as well (the default at cc5c9dc, opt-in since; `convgpu16`, later-ping median):
+UHF wreck 10.7 s, MINSAS wreck 2.64 s, boulder field 1.42 s, rocky ripples 1.41 s, survey 1.30 s, minefield 0.356 s,
+wreck_sas 0.345 s, speckle 0.27 s, rail 0.226 s. The digests of `seafloor_objects_fls`, `fls_120k_mesh_shipwreck` and
+`flank_12km` are again identical to the base's (`convgpu16` against `convgpu8base`).
+
+The six trains cost about 1.6x the four-train bed on the device (survey bed 0.76 -> 1.21 s). The mesh wrecks'
+convolution pings are mostly not the bed: on `sas_uhf_mesh_shipwreck` 6.7 s is the point kernel for the hull's, mines'
+and trihedral's own scatterers (211,362 kept paths x 96 channels x 375 pulse samples, 0.88 ns an update), 3.2 s the
+mesh physical optics and 6.0 s the bed (96 elements); the mesh shadow test of the bed went 3.2 -> 0.008 s with the C++
+test (`conv_seabed_mesh_hidden`; minsas wreck 1.20 -> 0.009 s).
+
+What the convolution bed refuses when named: any tier but `free_field`; moving beds and beds with a `model`; analytic
+records; arbitrary or sampled pulses; element position errors and board clock errors; steered transmit lines; coded
+transmit; basin reverberation. What it does not model: the INS trajectory table, the rotation-rate lever-arm velocity,
+wake curtains and cross-ping echoes for the bed (the default falls back to the point bed for these).
+
+### 15.5 The static non-bed scatterers through the convolution synthesizer (`sonar-lnnh`; opt-in, accepted as the SAS default but held back)
+
+The owner, 2026-12-09: "build both as opt-in, bring results back to me". `synthesis.static_scatterers: convolution`
+(default `points`) sends the still, monostatic kept paths of the point list (mesh physical-optics points and diffuse
+layer, Lambert boxes, spheres, cylinders, trihedral SBR points) through the seabed's convolution synthesizer
+(`fast_seabed.add_static_paths`; C++ raw mode: the simulator's final amplitudes, no cull, no Lambert factor; host and
+CUDA). Moving or bistatic paths stay on the point kernel (one log line naming the items); a ping the synthesizer
+cannot take (any tier but `free_field`, basin reverberation, coded transmit, accelerating or pose-table targets,
+analytic records, sampled pulses, steered transmit lines, element position or board clock errors) keeps every
+scatterer on the point kernel (one log line). Built opt-in; the owner accepted it as the SAS default on 2026-12-09, and
+it was the default at cc5c9dc, but it ships opt-in (default `points` everywhere) because
+`tests/python/test_surface_frame.py::test_the_reframe_is_a_translation_of_the_record` failed with it on (GPU job
+`convgpu15`): `wreck_sas` 1.5e-4 of the peak raw (1.7e-4 pulse compressed) and `rail_cylinder_glint` 8.6e-6 (1.7e-6)
+against the test's 6e-7. What is known: in the seabed frame two of `wreck_sas`'s three pings sent 386 and 364 paths
+to the convolution synthesizer against 840 and 827 in the surface frame; the monostatic test was exact equality of
+the outbound and return points, which the pairing rounds apart differently in the two frames, so the frames split the
+paths differently between the two synthesizers (each -70 dB from the other). A tolerance of 1e-7 m
+(`fast_seabed.STATIC_SAME_POINT_M`) is in; that it makes the frame test pass is not yet shown.
+
+Record error against the point kernel per item class (`tests/python/test_static_scatterers_conv.py`, the
+`sas_minsas_speckle` sonar, platform moving, one CPU core): box -77.8 dB at broadside, -72.1 dB 6.2 m off broadside;
+sphere -78.4 / -69.8; mesh mine (physical optics, a diffuse layer, two-bounce SBR) -74.8 / -69.5; trihedral (three
+SBR bounces) -79.4 / -74.4 dB. Bounds -70 / -64 dB. The two engines' static synthesis agree to 1.6e-16 of the peak.
+The SBR points are synthesised as the point kernel does (one equivalent point each, its path length), so no class is
+refused for SBR; aspect-dependent amplitudes are evaluated once a ping by both paths.
+
+Wreck timings, A10G, later-ping median (`convgpu13` at b62a382; both runs on the default convolution seabed):
+
+| scene | static `points` (default) | static `convolution` | echo stage (point kernel + static synthesis) |
+| --- | --- | --- | --- |
+| `sas_uhf_mesh_shipwreck` | 16.39 s | 10.75 s | 6.66 -> 1.09 s (of it 0.60 s timed in the point-kernel call on later pings, 0.0002 s on the first; not traced) |
+| `sas_minsas_mesh_shipwreck` | 3.44 s | 2.61 s | 1.34 -> 0.45 s |
+
+The rest of the shipped SAS scenes, static `convolution` against `points` (`tools/conv_bed_image_check.py --static`,
+CUDA, first leg in full, both on the default convolution seabed; `convgpu17` at cc5c9dc): raw records over all pings,
+image difference energy (complex correlation 1.0000000 and bed mean 0.000 dB on each):
+`sas_minsas_rocky_ripples` -72.6 / -84.0 dB, `minefield_sas` -71.6 / -83.5, `sas_minsas_boulder_field` -71.3 / -82.9,
+`sas_minsas_speckle` -71.2 / -82.6, `sas_minsas_survey` -71.1 / -82.7, `wreck_sas` -70.9 / -82.1 dB. `rail_objects`:
+the tool stopped on the small floor (no 0.5 m cells for the shadow statistic; fixed, rerun owed).
+
+What is left of a UHF wreck ping with both: the seabed on the device 6.0 s (96 elements, 6 trains), the mesh physical
+optics on the host 3.0 s, the beam floor 0.4 s. The image check (`tools/conv_bed_image_check.py --static`, CUDA, `convgpu14`
+at b62a382; both runs on the default convolution seabed, only the static scatterers differ):
+`sas_minsas_mesh_shipwreck` (64 pings) complex correlation 1.0000000, difference energy -87.2 dB, bed mean 0.000 dB,
+speckle statistics, shadow cells and object levels equal to the printed digits (hull +15.61, mines +13.63 / +22.92,
+trihedral +47.10 dB over the bed mean); `sas_uhf_mesh_shipwreck` (first 16 pings, which do not reach the fore mine or
+the trihedral) correlation 1.0000000, difference energy -75.8 dB, hull +5.26 and aft mine +23.05 dB on both. The grain
+the tool prints on the mesh wrecks is not meaningful (its bare-bed rectangle holds the hull's shadow).
+
+**Next steps (open, sonar-lnnh):** (1) the reframe test with `synthesis.static_scatterers: convolution` on
+`wreck_sas` and `rail_cylinder_glint` after the 1e-7 m monostatic tolerance; if it passes, the static default can be
+switched on as the owner accepted; (2) `rail_objects` in `tools/conv_bed_image_check.py` (bed and `--static`) on the
+GPU: the tool now sizes pixels, the clear distance and the shadow cells to the 0.4 m floor (a thinned host run gives
+-119.7 dB image, -109.7 dB records for the bed); (3) the UHF wreck's remaining cost: the seabed on the device 6.0 s (96
+elements, 6 trains; the trains' 64-bit atomics are the suspect, not profiled) and the mesh physical optics on the host
+3.0 s; (4) the Metal kernel's port of the second-order ramp (n_knots + 2 trains).
+
 
 ## 14. The `sas_auv` copies (`sonar-v6rn`, reopened 2026-12-09): measured, the sphere explained, an opt-in adaptive remedy
 

@@ -38,6 +38,12 @@ receive:
   # F/eta 3 to 23 dB (F 1-6 dB, eta 0.03-0.5). No open data sheet gave a 100 kHz-1 MHz figure; Mellen's own worked
   # example is eta = 1 % (20 dB). Used only where a scenario sets receiver.self_noise.
   # Uncalibrated chain: the self-noise is put in its units through the FLS design source level 210 dB (ours).
+  # Checked 2026-12-09 (sonar-v6ax; docs/tasks/SAS_IMAGE_QUALITY.md section 14): NOT supported by Butler (2018,
+  # NUWC-NPT TD 12,289, p. 25) or Chen et al. (2019, MATEC Web Conf. 283, 05004, Eq. (2)): their hydrophone-plus-
+  # preamplifier equivalent noise pressure is flat in frequency (voltage noise over sensitivity), not thermal-shaped;
+  # a "typical" 20 nV/sqrt(Hz) over -190 dB (as the calibrated sonars; ours) is 36 dB re 1 uPa^2/Hz, -6.5 dB over thermal at 750 kHz
+  # against this figure's +12.8 dB (ours). Neither source reaches this band or prints an efficiency: F and eta stay
+  # `ours, unconfirmed`; Mellen's factor itself is `confirmed`. Not changed (owner's decision).
   self_noise: {noise_figure_db: 3.0, efficiency: 0.1, reference_source_level_db: 210.0}
   window: {range: [1.0, 50.0]}
   # Francois-Garrison absorption at 750 kHz is about 0.2 dB/m: 20 dB two-way at 50 m on

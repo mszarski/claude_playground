@@ -803,7 +803,7 @@ Report LiveChain::process(PingRecord& record) {
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
   if (!imaging_static_) {
     imaging_.reset();
-    if (opt_.imaging_profile.mode == "scene" && opt_.beamformer == "backprojection" &&
+    if (opt_.imaging_profile.mode == "scene" && opt_.imaging_profile.record_profile && opt_.beamformer == "backprojection" &&
         opt_.doppler.mode == DopplerMode::Off) {
       const auto& pd = record.environment.profile_depth;
       const auto& ps = record.environment.profile_speed;
@@ -1618,7 +1618,7 @@ Report LiveChain::process(PingRecord& record) {
   // The stacked rows' depth back along a ray: the stepped ray as before, or (elevation.ray_arcs) the chain's one ray calculation.
   auto back_trace = [&](double level, double range) {
     const double own = f.origin.z - eo.surface_z;
-    return eo.ray_arcs ? ray_depth_arcs(own, level, range, profile_depth, profile_speed, water) : ray_depth(own, level, range, profile_depth, profile_speed, water);
+    return eo.ray_arcs ? ray_depth_arcs(own, level, range, profile_depth, profile_speed, water, sound) : ray_depth(own, level, range, profile_depth, profile_speed, water, sound);
   };
   // The same arrival through every member of the profile ensemble: where the depth may lie.
   auto ensemble_span = [&](double level, double range, double depth_m) {
@@ -1626,7 +1626,7 @@ Report LiveChain::process(PingRecord& record) {
     if (rays_water.ensemble.empty()) return out;
     double lo = depth_m, hi = depth_m;
     for (const std::vector<double>& speeds : rays_water.ensemble) {
-      const double z = eo.surface_z + ray_depth_arcs(f.origin.z - eo.surface_z, level, range, rays_water.depth, speeds, water);
+      const double z = eo.surface_z + ray_depth_arcs(f.origin.z - eo.surface_z, level, range, rays_water.depth, speeds, water, sound);
       lo = std::min(lo, z);
       hi = std::max(hi, z);
     }
@@ -1664,7 +1664,7 @@ Report LiveChain::process(PingRecord& record) {
     if (!(laddered && !ladder.depth.empty())) return refraction_sigma(range, sound, eo.gradient_sigma);
     return profile_depth_sigma(f.origin.z - eo.surface_z, level, range, ladder.depth, ladder.speed,
                                sigma_at_range(ladder.sigma, ladder.sigma_far, ladder.cast_distance, ladder.decorrelation, range),
-                               std::isfinite(ladder.gradient_sigma) ? ladder.gradient_sigma : eo.gradient_sigma, water, eo.ray_arcs, ladder.nonlinear);
+                               std::isfinite(ladder.gradient_sigma) ? ladder.gradient_sigma : eo.gradient_sigma, water, eo.ray_arcs, ladder.nonlinear, sound);
   };
   // What echoes sharing the range cell add to a depth read at `level` with the angle's own sigma `sigma` (rad): the
   // term in metres, and its members appended to the report's extra ones (elevation.multipath_sigma; 0 when off).
@@ -1894,6 +1894,10 @@ Report LiveChain::process(PingRecord& record) {
       std::ostringstream ms;
       ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
       if (!range_map_.bed_source().empty()) ms << ", \"range_mapping_bed\": \"" << range_map_.bed_source() << "\"";
+      if (range_map_.table() != nullptr) {                // the depth it assumed (a line array measures none) and its interval
+        const auto& dz = range_map_.table()->depths;
+        ms << ", \"range_mapping_depth_m\": " << dz[0] << ", \"range_mapping_depth_interval_m\": [" << dz[1] << ", " << dz[2] << "]";
+      }
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }
