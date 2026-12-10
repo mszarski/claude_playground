@@ -337,12 +337,17 @@ def test_a_cast_s_sigma_grows_with_range_and_with_distance_from_the_cast():
     by = {r["range_m"]: r for r in rows}
     for r in (1700.0, 5000.0):
         s = {k: by[r][k]["cpp"]["refraction_sigma_m"] for k in ("no_growth", "cast_here", "cast_10km_away")}
-        # At 5 km (el=8.64 deg, z0=331.6 m) both no_growth and cast_here reach the sea surface (z=0) across +-1 sigma,
-        # so both hit the exact same surface ceiling (dz=z0=331.6 m); 1.7 km is strictly increasing throughout.
+        # 1.7 km is strictly increasing throughout. At 5 km (el=8.64 deg, z0=331.6 m) both no_growth and cast_here reach the sea
+        # surface (z=0) across +-1 sigma, so both are capped at the same surface ceiling dz = z0, the detection depth the row
+        # reports (D-410's `<=`, made exact in D-413); only the cast 10 km away is strictly larger. The rows do not carry the
+        # input sound-speed sigma, so its growth (0.5 -> 0.92 m/s) is not asserted here.
         if r < 3000.0:
             assert s["no_growth"] < s["cast_here"] < s["cast_10km_away"], (r, s)
         else:
-            assert s["no_growth"] <= s["cast_here"] < s["cast_10km_away"], (r, s)
+            for k in ("no_growth", "cast_here"):
+                z0 = by[r][k]["cpp"]["depth_m"]
+                assert s[k] == pytest.approx(z0, rel=1e-6), (r, k, s[k], z0)
+            assert s["cast_here"] > 0.0 and s["cast_10km_away"] > s["cast_here"], (r, s)
         for k in s:
             # D-321 (projector at the bottom centre): the 5 km sigma is 526 m here and the engines differ by 0.0102 m on it (2e-5 of it;
             # their elevation maps differ in single precision). A sigma is compared to 1e-4 of itself, as test_multipath_sigma does;
