@@ -94,6 +94,8 @@ RayEnd ray_trace(const RayProfile& profile, double z0, double launch, double r_e
 /// layer (bisection on range for the travel time). As raytrace.ray_depth.
 double ray_depth_arcs(double receiver_depth, double elevation, double slant_range, const std::vector<double>& ssp_depth,
                       const std::vector<double>& ssp_speed, double water_depth = 0.0, double sound_speed = 0.0);
+RayEnd ray_depth_arcs_end(double receiver_depth, double elevation, double slant_range, const std::vector<double>& ssp_depth,
+                          const std::vector<double>& ssp_speed, double water_depth = 0.0, double sound_speed = 0.0);
 
 /// Whether sound can arrive at `receiver_depth` from elevation `elevation` (rad, UP positive) after a slant range
 /// `slant_range` with at most `max_bounces` boundary reflections, from a depth no greater than `max_depth` (m; the water

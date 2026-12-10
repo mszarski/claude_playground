@@ -278,22 +278,26 @@ def tilted_profiles(own_depth: float, depth, speed, sigma, gradient_sigma: float
 
 
 def profile_depth_sigma(receiver_depth: float, elevation: float, slant_range: float, depth, speed, sigma, gradient_sigma: float,
-                        water_depth: float | None = None, nonlinear: bool = False) -> float:
+                        water_depth: float | None = None, nonlinear: bool = False,
+                        sound_speed: float | None = None) -> float:
     """One sigma of `ray_depth` through a profile whose error at its knots is `sigma` (m/s): the
     sensitivity of the depth to the tilt of `tilted_profiles`, measured with a twentieth of it each
     way and scaled back up (linear, and not folded at the boundaries: a sigma beyond the water depth
     says the depth is not known). `nonlinear` (a profile with a provenance, libs/live profile_depth_sigma):
-    also the larger departure of the depth through the fully tilted profiles."""
+    also the maximum departure of the depth across the [-1, +1] tilted interval."""
     knots, fast, slow = tilted_profiles(receiver_depth, depth, speed, sigma, gradient_sigma)
     mid, half = 0.5 * (fast + slow), 0.5 * (fast - slow)
     eps = 0.05
-    linear = 0.5 * abs(ray_depth(receiver_depth, elevation, slant_range, knots, mid + eps * half, water_depth)
-                       - ray_depth(receiver_depth, elevation, slant_range, knots, mid - eps * half, water_depth)) / eps
+    linear = 0.5 * abs(ray_depth(receiver_depth, elevation, slant_range, knots, mid + eps * half, water_depth, sound_speed=sound_speed)
+                       - ray_depth(receiver_depth, elevation, slant_range, knots, mid - eps * half, water_depth, sound_speed=sound_speed)) / eps
     if not nonlinear:
         return linear
-    z0 = ray_depth(receiver_depth, elevation, slant_range, depth, speed, water_depth)
-    full = [abs(z - z0) for z in (ray_depth(receiver_depth, elevation, slant_range, knots, c, water_depth) for c in (fast, slow))
-            if np.isfinite(z) and np.isfinite(z0)]
+    z0 = ray_depth(receiver_depth, elevation, slant_range, depth, speed, water_depth, sound_speed=sound_speed)
+    if not np.isfinite(z0):
+        return linear
+    full = [abs(z - z0) for k in range(-8, 9) if k != 0
+            for z in (ray_depth(receiver_depth, elevation, slant_range, knots, mid + (k / 8.0) * half, water_depth, sound_speed=sound_speed),)
+            if np.isfinite(z)]
     return max([linear] + full)
 
 

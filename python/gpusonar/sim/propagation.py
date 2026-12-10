@@ -1396,11 +1396,10 @@ KERNEL_SPEEDS = ("source", "record")
 
 
 def _kernel_speed_option(opts: dict) -> bool:
-    """`propagation.kernel_speed` (taken out of `opts`): "source" (default, the timing before sonar-iiql) or "record"
-    (opt-in: apparent positions at the record's sound speed, the speed the synthesis kernel times them with). True for
-    "record". Off by default because the chain's ray depth takes record speed x time as arc length (depth 148.5 -> 296.9 m
-    at 6 km with it on; docs/tasks/HANDOFF_chain_depth_and_profile_imaging.md)."""
-    v = opts.pop("kernel_speed", "source")
+    """`propagation.kernel_speed` (taken out of `opts`): "record" (default since D-410, owner 2026-12-09: apparent
+    positions at the record's sound speed, the speed the synthesis kernel times them with) or "source" (opt-out: the
+    timing before sonar-iiql). True for "record"."""
+    v = opts.pop("kernel_speed", "record")
     if v not in KERNEL_SPEEDS:
         raise ValueError(f"propagation.kernel_speed: {v!r}; one of {', '.join(KERNEL_SPEEDS)}")
     return v == "record"
