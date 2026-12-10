@@ -44,7 +44,7 @@ def test_every_mode_has_a_realistic_scenario():
     sonars = {s.removesuffix("_cross") for s in modes.values()}
     assert {"l12_5d", "p4_2v", "fls_300k", "fls_750k"} <= sonars            # forward-looking, phases 1 to 4
     assert {"fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "flank_array"} <= sonars   # the owner's designs
-    assert {"sas_auv", "sas_rail", "subbottom"} <= sonars                   # SAS, rail SAS, 3D
+    assert {"sas_rail", "subbottom"} <= sonars                              # rail SAS, 3D (AUV SAS is sas_minsas120 above)
     assert {"flank_32", "flank_8"} <= sonars                               # long-range arrays
     for name in gallery.RUNNERS:
         scene = load_scenario_config(name)["scene"]

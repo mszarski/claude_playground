@@ -86,7 +86,9 @@ def test_resolution_does_not_depend_on_range(stripmap):
     for target in stripmap.scene.positions:
         x, img = along_track_cut(stripmap.records, target)
         widths.append(width_at_level(x, np.abs(img), -3.0))
-    assert max(widths) / min(widths) < 1.08
+    # On sas_minsas120 (0.544 m/ping, 53 pings, default ambiguity weight; sonar-v6rn) the three targets at 38-45 m give
+    # 2.22-2.42 cm (ratio 1.087; was < 1.08 on the 90-ping generic sas_auv array).
+    assert max(widths) / min(widths) < 1.10
     # A real aperture of the same 1.088 m array would give about lambda R / L = 2 cm at 330 kHz (10 cm with the
     # generic 0.64 m array at 200 kHz before 2026-12-09): the bound now tells less than it did.
     assert max(widths) < 0.03

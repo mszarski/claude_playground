@@ -45,7 +45,7 @@ def test_processing_log_has_timings_choices_and_the_config(run):
     assert image_step["parameters"]["pixel"] == [0.02, 0.04]
     assert 0 < image_step["ping_blocks_kept"] < image_step["ping_blocks_total"]   # culling reported
     assert entries[-1]["real_time_factor"] > 0
-    assert any(e["event"] == "source" and e["pings"] == 90 for e in entries)
+    assert any(e["event"] == "source" and e["pings"] == 53 for e in entries)
 
 
 def test_debug_products_exist_for_every_stage(run):

@@ -112,8 +112,8 @@ def test_every_scenario_yields_a_trace_and_a_models_list(name):
 def test_sas_pages_show_the_middle_ping_and_say_so():
     raw = load_scenario_config("stripmap_points", None, expand=False)
     plan = catalogue.view_plan(raw)
-    assert plan["ping"] == 45 and len(plan["track"]) == 90
-    np.testing.assert_allclose(plan["overrides"]["platform"]["position"], plan["track"][45])
+    assert plan["ping"] == 26 and len(plan["track"]) == 53
+    np.testing.assert_allclose(plan["overrides"]["platform"]["position"], plan["track"][26])
     assert "middle" in plan["note"]
     legs = catalogue.view_plan(load_scenario_config("sas_minsas_survey", None, expand=False))
     assert legs["ping"] == 40 and len(legs["track"]) == 160 and legs["overrides"]["platform"]["legs"][0]["pings"] == 1

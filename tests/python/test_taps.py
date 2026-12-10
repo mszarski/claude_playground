@@ -16,8 +16,10 @@ STEPS = [{"stage": "prepare"}, {"stage": "whiten", "gamma": 0.1},
 @pytest.fixture(scope="module")
 def tapped(tmp_path_factory):
     d = tmp_path_factory.mktemp("taps")
-    cfg = {"source": {"type": "scenario", "name": "stripmap_points", "sim_taps": str(d / "sim")}, "steps": STEPS,
-           "backend": "host", "output": {"taps": {"dir": str(d / "stages")}}}
+    cfg = {"source": {"type": "scenario", "name": "stripmap_points", "sim_taps": str(d / "sim"),
+                      "overrides": {"sonar_overrides": {"receive": {"kind": "real", "sample_rate": 1.0e+6}},
+                                    "receiver": {"noise_rms": 1.0e-7, "ambient_noise": None, "adc": False, "self_noise": False}}},
+           "steps": STEPS, "backend": "host", "output": {"taps": {"dir": str(d / "stages")}}}
     return d, pipeline.run(cfg)
 
 
