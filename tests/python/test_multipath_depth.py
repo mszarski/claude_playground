@@ -472,7 +472,10 @@ def test_depth_in_refracting_water_from_bellhop_arrivals():
     assert tau is not None
     predicted = raytrace.flat_depth_from_delay(tau, own, rng, float(prof.c(own)))
     bias = abs(predicted - target) / target
-    d = detect(cfg, own, target, rng, {"model_sigma_fraction": max(bias, 0.005)})
+    rec, origin = prepared(cfg)
+    direct = min((e for e in raytrace.eigenrays(prof, own, target, rng) if e.n_surface == 0 and e.n_bottom == 0), key=lambda e: e.time)
+    slant = float(rec.environment.sound_speed * direct.time) + 1.0
+    d = core.live_multipath_detection(rec, tuple(origin), 0.0, slant, mp.cpp_options(dict(KNOWN, model_sigma_fraction=max(bias, 0.005))))
     assert d["valid"], d["reason"]
     assert abs(d["depth"] - target) <= 3.0 * d["sigma"] + 1.0
     assert abs(d["depth"] - predicted) <= 0.02 * target + 1.0          # the ray code says where the flat formula lands

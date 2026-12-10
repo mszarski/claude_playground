@@ -1,9 +1,14 @@
 # Isovelocity twin of sas_auv_thermocline (sonar-xp9i): the same scene in water of the sonar's speed, 1505.1 m/s.
+# Sonar (sonar-v6rn; the owner, 2026-12-09: "Model a kraken minsas120"): since 2026-12-09 the MINSAS 120 model
+# (configs/sonars/sas_minsas120.yaml: 330 kHz, 310-350 kHz LFM, 48 elements at 2.27 cm, 4.2 cm projector) in place of
+# the generic 200 kHz 4 cm array `sas_auv` (kept for unit tests). 0.544 m per ping (2.72 m/s at 0.2 s): half the 1.088 m array, so the phase centres of successive pings are evenly
+# spaced, as the 0.32 m of the generic array were. 53 pings keep the 28.8 m track (90 before).
 # Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 name: sas_auv_thermocline_iso
-sonar: sas_auv
+sonar: sas_minsas120
 fidelity: refracted
 sonar_overrides:
+  transmit: {waveform: {duration: 2.5e-3}}   # 2.5 ms as the other MINSAS scenes (the sonar's 5 ms doubles the LFM range-Doppler shift)
   receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
 environment:
   base: coastal_12c
@@ -19,19 +24,17 @@ propagation:
 platform:
   position: [0.0, 0.0, 10.0]
   rpy: [0.0, 0.0, 0.0]
-  velocity: [1.6, 0.0, 0.0]
-pings: {count: 90, interval: 0.2}
+  velocity: [2.72, 0.0, 0.0]       # 0.544 m per ping: half the 1.088 m MINSAS array
+pings: {count: 53, interval: 0.2}
 scene:
   - {type: seafloor, label: seabed, x_range: [-3.0, 32.0], y_range: [34.0, 52.0], density: 1.0, lambert_mu_db: -27.0, depth: 25.0,
      slope: [0.0, 0.0]}
   - {type: points, label: point_1m, positions: [[8.0, 38.0, 24.0]], target_strength_db: 0.0}
   - {type: points, label: point_3m, positions: [[14.0, 44.0, 22.0]], target_strength_db: 0.0}
-# Receiver noise (sonar-2djs): in-band ambient noise of the calibrated SAS link budget: the full Wenz four-term fit,
-# its thermal term Mellen (1952), -15 + 20 log10 f_kHz (confirmed, read by sonar-lhd7)
-# (sim/noise.py, via secondary) at 200 kHz (31.4 dB re 1 uPa^2/Hz at the default 5 m/s wind and 0.5 shipping, ours)
-# over the record's 100 kHz baseband band, against the SAS design source level 215 dB re 1 uPa at 1 m
-# (configs/sonars/sas_minsas120.yaml, ours), in this uncalibrated chain's units; white and independent between
-# hydrophones. sas_auv has no source level of its own (unconfirmed hardware: the level lives here, in config).
+# Receiver noise: ambient noise from the full Wenz four-term fit, its thermal term Mellen (1952), -15 + 20 log10 f_kHz
+# (confirmed, read by sonar-lhd7; sim/noise.py, via secondary), wind and shipping the stated defaults (5 m/s, 0.5, ours),
+# through the MINSAS model's design source level and sensitivity (configs/sonars/sas_minsas120.yaml, ours, unconfirmed),
+# as the other MINSAS scenes (the explicit 200 kHz level of the generic array went with it).
 # Self-noise (sonar-2djs, owner 2026-12-08): the sonar's receive.self_noise, Mellen (1952) p. 480, F 3 dB / eta 10 %: a GENERAL figure, unconfirmed for this hardware (ours).
-receiver: {noise_rms: 1.5e-7, adc: false, self_noise: true}
+receiver: {adc: false, ambient_noise: {model: wenz}, self_noise: true}
 seed: 2317

@@ -101,14 +101,14 @@ Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63
 | [`point_grid_p4_2v`](#point_grid_p4_2v) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_p4_2v.png) · [3-D](figures/scenes/point_grid_p4_2v_3d.png) · [Page](figures/scenes/point_grid_p4_2v.png) · [WebGL](figures/scenes/point_grid_p4_2v.html) |
 | [`point_grid_fls_300k`](#point_grid_fls_300k) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_300k.png) · [3-D](figures/scenes/point_grid_fls_300k_3d.png) · [Page](figures/scenes/point_grid_fls_300k.png) · [WebGL](figures/scenes/point_grid_fls_300k.html) |
 | [`point_grid_fls_750k`](#point_grid_fls_750k) | `fls_750k_cross` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_750k.png) · [3-D](figures/scenes/point_grid_fls_750k_3d.png) · [Page](figures/scenes/point_grid_fls_750k.png) · [WebGL](figures/scenes/point_grid_fls_750k.html) |
-| [`point_grid_sas_auv`](#point_grid_sas_auv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
+| [`point_grid_sas_auv`](#point_grid_sas_auv) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
 | [`point_grid_sas_rail`](#point_grid_sas_rail) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_rail.png) · [3-D](figures/scenes/point_grid_sas_rail_3d.png) · [Page](figures/scenes/point_grid_sas_rail.png) · [WebGL](figures/scenes/point_grid_sas_rail.html) |
 | [`point_grid_flank_32`](#point_grid_flank_32) | `flank_32` (flank, 32 ch, 6–10 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_32.png) · [3-D](figures/scenes/point_grid_flank_32_3d.png) · [Page](figures/scenes/point_grid_flank_32.png) · [WebGL](figures/scenes/point_grid_flank_32.html) |
 | [`point_grid_flank_8`](#point_grid_flank_8) | `flank_8` (flank, 8 ch, 20–35 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_8.png) · [3-D](figures/scenes/point_grid_flank_8_3d.png) · [Page](figures/scenes/point_grid_flank_8.png) · [WebGL](figures/scenes/point_grid_flank_8.html) |
 | [`point_grid_flank_8_low`](#point_grid_flank_8_low) | `flank_8_low` (flank, 8 ch, 6–10 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_8_low.png) · [3-D](figures/scenes/point_grid_flank_8_low_3d.png) · [Page](figures/scenes/point_grid_flank_8_low.png) · [WebGL](figures/scenes/point_grid_flank_8_low.html) |
 | [`point_grid_flank_4x8`](#point_grid_flank_4x8) | `flank_4x8` (flank, 32 ch, 20–35 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_4x8.png) · [3-D](figures/scenes/point_grid_flank_4x8_3d.png) · [Page](figures/scenes/point_grid_flank_4x8.png) · [WebGL](figures/scenes/point_grid_flank_4x8.html) |
 | [`pool_wires_l12_5d`](#pool_wires_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 3 scene items | [Geometry](scenarios/pool_wires_l12_5d.png) · [3-D](figures/scenes/pool_wires_l12_5d_3d.png) · [Page](figures/scenes/pool_wires_l12_5d.png) · [WebGL](figures/scenes/pool_wires_l12_5d.html) |
-| [`stripmap_points`](#stripmap_points) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 90 | free field, 1 scene item | [Geometry](scenarios/stripmap_points.png) · [3-D](figures/scenes/stripmap_points_3d.png) · [Page](figures/scenes/stripmap_points.png) · [WebGL](figures/scenes/stripmap_points.html) |
+| [`stripmap_points`](#stripmap_points) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 53 | free field, 1 scene item | [Geometry](scenarios/stripmap_points.png) · [3-D](figures/scenes/stripmap_points_3d.png) · [Page](figures/scenes/stripmap_points.png) · [WebGL](figures/scenes/stripmap_points.html) |
 | [`rail_points`](#rail_points) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_points.png) · [3-D](figures/scenes/rail_points_3d.png) · [Page](figures/scenes/rail_points.png) · [WebGL](figures/scenes/rail_points.html) |
 | [`rail_position_errors`](#rail_position_errors) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_position_errors.png) · [3-D](figures/scenes/rail_position_errors_3d.png) · [Page](figures/scenes/rail_position_errors.png) · [WebGL](figures/scenes/rail_position_errors.html) |
 
@@ -160,7 +160,7 @@ Point grid for the 750 kHz sonar (the plan's Phase 3; every value a placeholder)
 
 Point grid for the 200 kHz SAS array.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_sas_auv.html) · [2-D Geometry PNG](scenarios/point_grid_sas_auv.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_sas_auv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_sas_auv.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -237,7 +237,7 @@ Thin wires on a frame at 0.5, 1 and 2 m: beam width and range resolution of the 
 
 Stripmap SAS with known navigation past three point targets, 90 pings.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 90 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 53 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 6 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/stripmap_points.html) · [2-D Geometry PNG](scenarios/stripmap_points.png) · [3-D Scene & Beam PNG](figures/scenes/stripmap_points_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/stripmap_points.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -719,8 +719,8 @@ Isovelocity twin of `fls_120k_cross_narrow_thermocline`.
 
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
 | --- | --- | --- | --- | --- | --- |
-| [`wreck_sas`](#wreck_sas) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 80 | free field, 2 scene items | [Geometry](scenarios/wreck_sas.png) · [3-D](figures/scenes/wreck_sas_3d.png) · [Page](figures/scenes/wreck_sas.png) · [WebGL](figures/scenes/wreck_sas.html) · [Gallery](figures/wreck_sas.png) |
-| [`minefield_sas`](#minefield_sas) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 80 | free field, 5 scene items | [Geometry](scenarios/minefield_sas.png) · [3-D](figures/scenes/minefield_sas_3d.png) · [Page](figures/scenes/minefield_sas.png) · [WebGL](figures/scenes/minefield_sas.html) · [Gallery](figures/minefield_sas.png) |
+| [`wreck_sas`](#wreck_sas) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 47 | free field, 2 scene items | [Geometry](scenarios/wreck_sas.png) · [3-D](figures/scenes/wreck_sas_3d.png) · [Page](figures/scenes/wreck_sas.png) · [WebGL](figures/scenes/wreck_sas.html) · [Gallery](figures/wreck_sas.png) |
+| [`minefield_sas`](#minefield_sas) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 47 | free field, 5 scene items | [Geometry](scenarios/minefield_sas.png) · [3-D](figures/scenes/minefield_sas_3d.png) · [Page](figures/scenes/minefield_sas.png) · [WebGL](figures/scenes/minefield_sas.html) · [Gallery](figures/minefield_sas.png) |
 | [`sas_minsas_survey`](#sas_minsas_survey) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 160 | free field, 7 scene items | [Geometry](scenarios/sas_minsas_survey.png) · [3-D](figures/scenes/sas_minsas_survey_3d.png) · [Page](figures/scenes/sas_minsas_survey.png) · [WebGL](figures/scenes/sas_minsas_survey.html) · [Gallery](figures/sas_minsas_survey.png) |
 | [`sas_minsas_boulder_field`](#sas_minsas_boulder_field) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 2 scene items | [Geometry](scenarios/sas_minsas_boulder_field.png) · [3-D](figures/scenes/sas_minsas_boulder_field_3d.png) · [Page](figures/scenes/sas_minsas_boulder_field.png) · [WebGL](figures/scenes/sas_minsas_boulder_field.html) · [Gallery](figures/sas_minsas_boulder_field.png) |
 | [`sas_minsas_rocky_ripples`](#sas_minsas_rocky_ripples) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 4 scene items | [Geometry](scenarios/sas_minsas_rocky_ripples.png) · [3-D](figures/scenes/sas_minsas_rocky_ripples_3d.png) · [Page](figures/scenes/sas_minsas_rocky_ripples.png) · [WebGL](figures/scenes/sas_minsas_rocky_ripples.html) · [Gallery](figures/sas_minsas_rocky_ripples.png) |
@@ -729,19 +729,19 @@ Isovelocity twin of `fls_120k_cross_narrow_thermocline`.
 | [`rail_cylinder_glint`](#rail_cylinder_glint) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_cylinder_glint.png) · [3-D](figures/scenes/rail_cylinder_glint_3d.png) · [Page](figures/scenes/rail_cylinder_glint.png) · [WebGL](figures/scenes/rail_cylinder_glint.html) |
 | [`buried_cylinder`](#buried_cylinder) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 1 scene item | [Geometry](scenarios/buried_cylinder.png) · [3-D](figures/scenes/buried_cylinder_3d.png) · [Page](figures/scenes/buried_cylinder.png) · [WebGL](figures/scenes/buried_cylinder.html) |
 | [`buried_objects`](#buried_objects) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 4 scene items | [Geometry](scenarios/buried_objects.png) · [3-D](figures/scenes/buried_objects_3d.png) · [Page](figures/scenes/buried_objects.png) · [WebGL](figures/scenes/buried_objects.html) · [Gallery](figures/buried_objects.png) |
-| [`sas_auv_multipath`](#sas_auv_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
-| [`sas_auv_multipath_realenv`](#sas_auv_multipath_realenv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 90 | depth 25 m, 5 scene items, depth profile, bed relief | [Geometry](scenarios/sas_auv_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_multipath_realenv.html) |
-| [`sas_auv_multipath_free`](#sas_auv_multipath_free) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
+| [`sas_auv_multipath`](#sas_auv_multipath) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `image_source` | 53 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
+| [`sas_auv_multipath_realenv`](#sas_auv_multipath_realenv) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `refracted` | 53 | depth 25 m, 5 scene items, depth profile, bed relief | [Geometry](scenarios/sas_auv_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_multipath_realenv.html) |
+| [`sas_auv_multipath_free`](#sas_auv_multipath_free) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 53 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
 | [`sas_minsas_mesh_shipwreck`](#sas_minsas_mesh_shipwreck) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 5 scene items | [Geometry](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_minsas_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_minsas_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) |
 | [`sas_uhf_mesh_shipwreck`](#sas_uhf_mesh_shipwreck) | `sas_uhf_600k` (sas, 96 ch, 550–650 kHz) | `free_field` | 64 | free field, 5 scene items | [Geometry](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_uhf_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_uhf_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) |
-| [`sas_auv_thermocline`](#sas_auv_thermocline) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 90 | depth 25 m, illustrative thermocline 12-18 m, 3 scene items | [Geometry](scenarios/sas_auv_thermocline.png) · [3-D](figures/scenes/sas_auv_thermocline_3d.png) · [Page](figures/scenes/sas_auv_thermocline.png) · [WebGL](figures/scenes/sas_auv_thermocline.html) |
-| [`sas_auv_thermocline_iso`](#sas_auv_thermocline_iso) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 90 | depth 25 m, isovelocity 1505.1 m/s, 3 scene items | [Geometry](scenarios/sas_auv_thermocline_iso.png) · [3-D](figures/scenes/sas_auv_thermocline_iso_3d.png) · [Page](figures/scenes/sas_auv_thermocline_iso.png) · [WebGL](figures/scenes/sas_auv_thermocline_iso.html) |
+| [`sas_auv_thermocline`](#sas_auv_thermocline) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `refracted` | 53 | depth 25 m, illustrative thermocline 12-18 m, 3 scene items | [Geometry](scenarios/sas_auv_thermocline.png) · [3-D](figures/scenes/sas_auv_thermocline_3d.png) · [Page](figures/scenes/sas_auv_thermocline.png) · [WebGL](figures/scenes/sas_auv_thermocline.html) |
+| [`sas_auv_thermocline_iso`](#sas_auv_thermocline_iso) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `refracted` | 53 | depth 25 m, isovelocity 1505.1 m/s, 3 scene items | [Geometry](scenarios/sas_auv_thermocline_iso.png) · [3-D](figures/scenes/sas_auv_thermocline_iso_3d.png) · [Page](figures/scenes/sas_auv_thermocline_iso.png) · [WebGL](figures/scenes/sas_auv_thermocline_iso.html) |
 
 ### `wreck_sas`
 
 Stripmap past a 3 m box with sway and heave that navigation does not report; motion estimation.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 80 · **Scene:** free field, 2 scene items · **Simulated (`scenes/index.json`):** 2 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 47 · **Scene:** free field, 2 scene items · **Simulated (`scenes/index.json`):** 2 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/wreck_sas.html) · [2-D Geometry PNG](scenarios/wreck_sas.png) · [3-D Scene & Beam PNG](figures/scenes/wreck_sas_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/wreck_sas.png) · [Gallery Output PNG](figures/wreck_sas.png) · [Gallery GIF](figures/wreck_sas.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -752,7 +752,7 @@ Stripmap past a 3 m box with sway and heave that navigation does not report; mot
 
 Rippled sand, two 2 m cylinders, a sphere, rocks; unknown motion.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 80 · **Scene:** free field, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 47 · **Scene:** free field, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/minefield_sas.html) · [2-D Geometry PNG](scenarios/minefield_sas.png) · [3-D Scene & Beam PNG](figures/scenes/minefield_sas_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/minefield_sas.png) · [Gallery Output PNG](figures/minefield_sas.png) · [Gallery GIF](figures/minefield_sas.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -851,7 +851,7 @@ A buried cylinder and sphere under a rough interface with sediment clutter.
 
 Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image sources, energy rule; `sonar-0nsi`): point targets 1, 3 and 8 m above the bed, a sphere on it, a Lambert seabed; truth entries for the multipath copies.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `image_source` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 56 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `image_source` · **Pings:** 53 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 56 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -862,7 +862,7 @@ Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image so
 
 Realistic-environment twin of `sas_auv_multipath` (sonar-umqd, 2026-12-08; a new file, the base unchanged): late-summer thermocline between the sonar and the bed (ours), the scatterer seabed on a 1 degree across-track slope; `refracted`. Illustrative (ours): no site was measured.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `refracted` · **Pings:** 53 · **Scene:** depth 25 m, 5 scene items, depth profile, bed relief · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath_realenv.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath_realenv.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -873,7 +873,7 @@ Realistic-environment twin of `sas_auv_multipath` (sonar-umqd, 2026-12-08; a new
 
 The same in free field (`base: sas_auv_multipath`), for the difference.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 53 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath_free.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath_free.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_free_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath_free.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -906,7 +906,7 @@ Ultra-high-frequency sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 
 
 Stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed (`sonar-xp9i`): the focus SAS loses when one sound speed is assumed.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 90 · **Scene:** depth 25 m, illustrative thermocline 12-18 m, 3 scene items
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `refracted` · **Pings:** 53 · **Scene:** depth 25 m, illustrative thermocline 12-18 m, 3 scene items
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_thermocline.html) · [2-D Geometry PNG](scenarios/sas_auv_thermocline.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_thermocline_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_thermocline.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -917,7 +917,7 @@ Stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) t
 
 Isovelocity twin of `sas_auv_thermocline`.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 90 · **Scene:** depth 25 m, isovelocity 1505.1 m/s, 3 scene items
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `refracted` · **Pings:** 53 · **Scene:** depth 25 m, isovelocity 1505.1 m/s, 3 scene items
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_thermocline_iso.html) · [2-D Geometry PNG](scenarios/sas_auv_thermocline_iso.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_thermocline_iso_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_thermocline_iso.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -2226,8 +2226,8 @@ The four scenes added for the equivalence fixes (the owner, 2026-12-04): each sh
 | Scenario | Sonar | Tier | Pings | Scene | Views |
 | --- | --- | --- | --- | --- | --- |
 | [`fls_120k_sea_state_mine`](#fls_120k_sea_state_mine) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 2 | depth 30 m, 3 scene items, sea state 4 | [Geometry](scenarios/fls_120k_sea_state_mine.png) · [3-D](figures/scenes/fls_120k_sea_state_mine_3d.png) · [Page](figures/scenes/fls_120k_sea_state_mine.png) · [WebGL](figures/scenes/fls_120k_sea_state_mine.html) |
-| [`sas_auv_mesh_multipath`](#sas_auv_mesh_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 12 | depth 25 m, 2 scene items, sea state 3 | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
-| [`sas_auv_mesh_multipath_realenv`](#sas_auv_mesh_multipath_realenv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `refracted` | 12 | depth 25 m, 2 scene items, sea state 3, depth profile | [Geometry](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath_realenv.html) |
+| [`sas_auv_mesh_multipath`](#sas_auv_mesh_multipath) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `image_source` | 7 | depth 25 m, 2 scene items, sea state 3 | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
+| [`sas_auv_mesh_multipath_realenv`](#sas_auv_mesh_multipath_realenv) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `refracted` | 7 | depth 25 m, 2 scene items, sea state 3, depth profile | [Geometry](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath_realenv.html) |
 | [`flank_trial_sea_state_bubble`](#flank_trial_sea_state_bubble) | `flank_testauv_1row` (flank) | `image_source` | 2 | depth 40 m, 1 mesh, sea state 5, bubble law | [Geometry](scenarios/flank_trial_sea_state_bubble.png) · [3-D](figures/scenes/flank_trial_sea_state_bubble_3d.png) · [Page](figures/scenes/flank_trial_sea_state_bubble.png) · [WebGL](figures/scenes/flank_trial_sea_state_bubble.html) |
 | [`flank_elastic_layered_bottom`](#flank_elastic_layered_bottom) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 60 m, elastic layered inline bottom | [Geometry](scenarios/flank_elastic_layered_bottom.png) · [3-D](figures/scenes/flank_elastic_layered_bottom_3d.png) · [Page](figures/scenes/flank_elastic_layered_bottom.png) · [WebGL](figures/scenes/flank_elastic_layered_bottom.html) |
 
@@ -2242,7 +2242,7 @@ The four scenes added for the equivalence fixes (the owner, 2026-12-04): each sh
 
 ### `sas_auv_mesh_multipath`
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `image_source` · **Pings:** 12 · **Scene:** depth 25 m, 2 scene items, sea state 3
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `image_source` · **Pings:** 7 · **Scene:** depth 25 m, 2 scene items, sea state 3
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_mesh_multipath.html) · [2-D Geometry PNG](scenarios/sas_auv_mesh_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_mesh_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_mesh_multipath.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -2253,7 +2253,7 @@ The four scenes added for the equivalence fixes (the owner, 2026-12-04): each sh
 
 Realistic-environment twin of `sas_auv_mesh_multipath` (sonar-umqd, 2026-12-08; a new file, the base unchanged): winter mixed water (ours, 1488.0 to 1488.4 m/s), bed flat (nothing in the scene for relief to act on); `refracted`. Illustrative (ours): no site was measured.
 
-- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `refracted` · **Pings:** 12 · **Scene:** depth 25 m, 2 scene items, sea state 3, depth profile · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `refracted` · **Pings:** 7 · **Scene:** depth 25 m, 2 scene items, sea state 3, depth profile · **Views:** the geometry diagram and the 3-D figure are drawn; the scene page and the WebGL page are owed to the next GPU gallery run
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_mesh_multipath_realenv.html) · [2-D Geometry PNG](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_mesh_multipath_realenv.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |

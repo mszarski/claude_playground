@@ -261,12 +261,12 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `point_grid_p4_2v` | `p4_2v` | free | grid for the 2.7 MHz phased array | `sim`, `pipeline` | seconds |
 | `point_grid_fls_300k` | `fls_300k_cross` | free | grid for the 300 kHz FLS | `backproject`, `literature_models`, `medium_models`, `sediment_table`; `gpu_benchmark_all.py` | seconds |
 | `point_grid_fls_750k` | `fls_750k_cross` | free | grid for the 750 kHz placeholder sonar | `sim` | seconds |
-| `point_grid_sas_auv` | `sas_auv` | free | grid for the 200 kHz SAS array | `sim` | seconds |
+| `point_grid_sas_auv` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | free | grid for the MINSAS 120 model (the 200 kHz generic array before 2026-12-09) | `sim` | seconds |
 | `point_grid_sas_rail` | `sas_rail` | free | grid for the rail SAS | `sim` | seconds |
 | `point_grid_flank_32` | `flank_32` | free | 20 targets, 1 to 9 km | `sim`; `EXAMPLES.md` examples 2, 12 | 1.5 s (measured here) |
 | `point_grid_flank_8`, `_8_low`, `_4x8` | `flank_8`, `flank_8_low`, `flank_4x8` | free | grids for the Flank boards | `sim` | seconds |
 | `pool_wires_l12_5d` | `l12_5d` | free | thin wires: beam width and range resolution | `scene_objects` | seconds |
-| `stripmap_points` | `sas_auv` | free | stripmap with exact navigation, 90 pings | `sas`, `pipeline`, `taps`, `holoscan`, `multigpu`, `hardcoded_defaults`; `configs/chains/stripmap_points.yaml` | not recorded |
+| `stripmap_points` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | free | stripmap with exact navigation, 53 pings (90 before the sonar swap) | `sas`, `pipeline`, `taps`, `holoscan`, `multigpu`, `hardcoded_defaults`; `configs/chains/stripmap_points.yaml` | not recorded |
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
@@ -318,8 +318,8 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
-| `wreck_sas` | `sas_auv` | free | unknown sway and heave, motion estimation, 80 pings; seabed 5000 per m² (about 2.4 million points) and receiver noise since sonar-2djs | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 4 | GPU since sonar-2djs (before: CPU 70 s on 2 threads, L4 2.6 s at 25 per m²); tests thin the seabed |
-| `minefield_sas` | `sas_auv` | free | rippled sand, cylinders, sphere, rocks; unknown motion; seabed 5000 per m² and receiver noise since sonar-2djs | gallery; `realistic_scenes`; `gpu_benchmark_all.py` | GPU since sonar-2djs (before: L4 5.8 s at 30 per m²); tests thin the seabed |
+| `wreck_sas` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | free | unknown sway and heave, motion estimation, 47 pings (80 before); seabed 5000 per m² (about 2.4 million points) and receiver noise since sonar-2djs | gallery; `realistic_scenes`, `scene_objects`; `EXAMPLES.md` example 4 | GPU since sonar-2djs (before: CPU 70 s on 2 threads, L4 2.6 s at 25 per m²); tests thin the seabed |
+| `minefield_sas` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | free | rippled sand, cylinders, sphere, rocks; unknown motion; seabed 5000 per m² and receiver noise since sonar-2djs | gallery; `realistic_scenes`; `gpu_benchmark_all.py` | GPU since sonar-2djs (before: L4 5.8 s at 30 per m²); tests thin the seabed |
 | `sas_minsas_survey` | `sas_minsas120` | free | two opposite legs over a wreck, a cable, a cube; seabed 5000 per m² (about 6.2 million points) and Wenz noise since sonar-2djs | gallery; `realistic_scenes`, `minsas_resolution`, `moving_ownship` | GPU since sonar-2djs (before: CPU 3 min, L4 16.3 s at 8 per m²); tests thin the seabed |
 | `sas_minsas_boulder_field` | `sas_minsas120` | free | 45 boulders on sand (5000 per m², Wenz noise since sonar-2djs) | gallery; `realistic_scenes`, `minsas_resolution` | GPU since sonar-2djs (before: L4 17.1 s at 18 per m²) |
 | `sas_minsas_rocky_ripples` | `sas_minsas120` | free | rippled sand, outcrop, stones, cable (5000 per m², Wenz noise since sonar-2djs) | gallery; `realistic_scenes`, `minsas_resolution` | GPU since sonar-2djs (before: L4 20.2 s at 18 per m²) |
@@ -328,14 +328,14 @@ thermal). On the MINSAS scenes it puts the image noise about 16 dB under the bed
 | `rail_cylinder_glint` | `sas_rail` | free | a smooth rod: one glint per ping | `scene_targets`; `gpu_benchmark_all.py` | not recorded |
 | `buried_cylinder` | `subbottom` | sediment (`penetration: fluid`, medium sand at 1700 m/s, D-212) | refraction into the sediment, one cylinder | `scene_objects` | not recorded |
 | `buried_objects` | `subbottom` | sediment (`penetration: fluid`, D-212; its gallery figure regenerated after D-240, cylinder over clutter 21.12 -> 20.32 dB) | cylinder and sphere under a rough interface; raster of 625 positions | gallery; `realistic_scenes`, `sediment_penetration` | CPU 109 s; L4 20.1 s (`gallery.json`, job 6b08c12b54072e8b71683be9; 19.5 s before) |
-| `sas_auv_multipath` | `sas_auv` | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 90 pings | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
-| `sas_auv_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: late-summer thermocline between sonar and bed (ours), the scatterer seabed on a 1 degree slope | `realenv_twins` | CPU 3.3 s a ping (about 5 min for 90); `docs/tasks/REALENV_TWINS.md` |
-| `sas_auv_multipath_free` | `sas_auv` | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
+| `sas_auv_multipath` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 53 pings (90 before the sonar swap) | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
+| `sas_auv_multipath_realenv` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | refracted | sonar-umqd twin: late-summer thermocline between sonar and bed (ours), the scatterer seabed on a 1 degree slope | `realenv_twins` | CPU 3.3 s a ping (about 5 min for 90); `docs/tasks/REALENV_TWINS.md` |
+| `sas_auv_multipath_free` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
 | `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 22 m x 5.6 m `ship_hull` with a midship bridge and no hold (sonar-r6hk; was the 18 m FLS hull) (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, lambda/8 tessellation and `material` diffuse layers at 2500 per m^2, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP Seabed 5000 per m2 (2 per resolution cell, about 5.4 M points: a GPU scene) and Wenz receiver noise since sonar-2djs. |
 | `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same 22 m wreck, mines & `trihedral` (mines watertight since sonar-r6hk) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP Seabed 12,500 per m2 (1 per cell, about 13.6 M points: a GPU scene) and Wenz receiver noise since sonar-2djs. |
-| `sas_auv_thermocline`, `_iso` | `sas_auv` | refracted (max_order 1) | stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed, 90 pings; `_iso` its isovelocity twin (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | not recorded |
-| `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
-| `sas_auv_mesh_multipath_realenv` | `sas_auv` | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
+| `sas_auv_thermocline`, `_iso` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | refracted (max_order 1) | stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed, 53 pings (90 before the sonar swap); `_iso` its isovelocity twin (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | not recorded |
+| `sas_auv_mesh_multipath` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
+| `sas_auv_mesh_multipath_realenv` | `sas_minsas120` (since 2026-12-09, sonar-v6rn; `sas_auv` before) | refracted | sonar-umqd twin: winter mixed water (ours); bed flat (nothing for relief to act on) | `realenv_twins` | CPU 2.6 s a ping; `docs/tasks/REALENV_TWINS.md` |
 
 ### Flank array, 32 hydrophones, 6 to 10 kHz (24)
 

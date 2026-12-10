@@ -50,6 +50,10 @@ def multipath_pair():
     """Compact 30-ping 1-row and 2-row stripmap SAS simulations with full angular support (track 9.28 m > 8.1 m)."""
     base = load_scenario_config("sas_auv_multipath")
     c1_mp = copy.deepcopy(base)
+    c1_mp["sonar"] = "sas_auv"
+    c1_mp["sonar_overrides"].pop("transmit", None)
+    c1_mp["platform"]["velocity"] = [1.6, 0.0, 0.0]
+    c1_mp["receiver"] = {"noise_rms": 1.5e-7, "adc": False, "self_noise": True}
     c1_mp["pings"] = {"count": 30, "interval": 0.2}
     c1_mp["scene"] = [
         {"type": "seafloor", "label": "seabed", "x_range": [0.0, 9.5], "y_range": [36.0, 49.0],

@@ -252,7 +252,7 @@ def test_pipeline_tvg_step_derives_and_logs(tmp_path):
     cfg["output"] = {}
     result = pipeline.run(cfg, backend=core.Backend.Host)
     entry = [e for e in result.log if e.get("stage") == "tvg"][0]
-    alpha = float(acoustics.absorption(200e3, 12.0, 35.0, 0.0))
+    alpha = float(acoustics.absorption(330e3, 12.0, 35.0, 0.0))
     assert entry["absorption_db_per_m"] == pytest.approx(alpha, rel=0.02)
     assert entry["spreading_db_per_decade"] == 40.0 and entry["clamped_samples"] == 0
     explicit = dict(cfg, steps=[{"stage": "prepare"}, {"stage": "tvg", "spreading": "two_way", "absorption": "record"}])
@@ -263,9 +263,12 @@ def test_pipeline_tvg_step_derives_and_logs(tmp_path):
         old = pipeline.run(dict(cfg, steps=[{"stage": "prepare"}, step]), backend=core.Backend.Host)
         plain = [e for e in old.log if e.get("stage") == "tvg"][0]
         assert plain["absorption_db_per_m"] == 0.0
-        # 52 m is the far end of this window: the old law is 2 alpha R lower there.
+        # 52 m + c*T/2 is the far end of this window: the old law is 2 alpha R lower there.
         last = lambda run: float(np.abs(run.records[0].samples.array[0, -1]))        # noqa: E731
-        assert plain["gain_last_db"] == pytest.approx(entry["gain_last_db"] - 2 * entry["absorption_db_per_m"] * 52.0, abs=0.3)
+        r_last = 0.5 * result.records[0].environment.sound_speed * (
+            result.records[0].samples.start_time + (result.records[0].samples.n_samples - 1) / result.records[0].samples.sample_rate
+        )
+        assert plain["gain_last_db"] == pytest.approx(entry["gain_last_db"] - 2 * entry["absorption_db_per_m"] * r_last, abs=0.1)
         assert last(old) <= last(result)
 
 
@@ -317,9 +320,12 @@ def test_holoscan_condition_op_applies_the_chains_tvg_step():
     # The chain's default step (tvg=True) is the opt-in to absorption: 2 alpha R more gain at the far end.
     derived = op(tvg=True)
     alpha = recon.record_absorption(raw[0])
+    r_last = 0.5 * raw[0].environment.sound_speed * (
+        raw[0].samples.start_time + (raw[0].samples.n_samples - 1) / raw[0].samples.sample_rate
+    )
     ratio_db = 20 * np.log10(np.abs(derived[0][0, -1]) / np.abs(old[0].samples.array[0, -1]))
     print(f"ConditionOp(tvg=True) against the old law at the last sample: {ratio_db:.2f} dB; alpha {alpha:.4f} dB/m")
-    assert ratio_db == pytest.approx(2 * alpha * 52.0, abs=0.3)
+    assert ratio_db == pytest.approx(2 * alpha * r_last, abs=0.1)
 
 
 # --- K-5: CFAR windows ------------------------------------------------------------------------

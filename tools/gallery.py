@@ -217,8 +217,9 @@ def run_fls(name, cfg, backend, quick):
 # --- stripmap SAS ----------------------------------------------------------------------------
 
 SAS = {
-    "wreck_sas": dict(x=(6.0, 13.0), y=(39.0, 46.5), pixel=0.025),
-    "minefield_sas": dict(x=(4.0, 16.0), y=(38.5, 47.0), pixel=0.025),
+    # 1 cm pixels since the scenes took the MINSAS 120 model (sonar-v6rn): half its 2.1 cm resolution (2.5 cm before)
+    "wreck_sas": dict(x=(6.0, 13.0), y=(39.0, 46.5), pixel=0.01),
+    "minefield_sas": dict(x=(4.0, 16.0), y=(38.5, 47.0), pixel=0.01),
 }
 
 

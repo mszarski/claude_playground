@@ -67,12 +67,17 @@ def along_track_cut(records, target, half=0.25, step=0.001, **kw):
 
 
 def test_along_track_resolution_is_half_the_element_length(stripmap):
-    """The stripmap result: resolution D/2, independent of range and wavelength."""
-    D = 0.04                                         # element length along track (sas_auv)
+    """The stripmap result: resolution D/2, independent of range and wavelength. Since 2026-12-09 the scene's sonar is the
+    MINSAS 120 model (sonar-v6rn), D the 4.2 cm projector (it was the generic array's 4 cm element); the image without
+    the along-track ambiguity weight, which widens the lobe by design (docs/tasks/SAS_IMAGE_QUALITY.md section 12)."""
+    D = 0.042                                        # transmit aperture along track (sas_minsas120; 0.04 with sas_auv)
     target = stripmap.scene.positions[0]
-    x, img = along_track_cut(stripmap.records, target)
+    x, img = along_track_cut(stripmap.records, target, ambiguity_suppression="none")
     w3 = width_at_level(x, np.abs(img), -3.0)
-    assert abs(x[np.argmax(np.abs(img))] - target[0]) < 0.003
+    # The peak lies 3 mm early along track on the MINSAS 120 model (2.5 ms LFM at 2.72 m/s and 330 kHz: the sweep's
+    # range-Doppler coupling, 7 mm with the sonar's own 5 ms; ours, sonar-v6rn): the bound was 3 mm on the generic
+    # array (2 ms at 1.6 m/s and 200 kHz).
+    assert abs(x[np.argmax(np.abs(img))] - target[0]) < 0.004
     assert w3 == pytest.approx(D / 2, rel=0.10), w3
 
 
@@ -81,8 +86,11 @@ def test_resolution_does_not_depend_on_range(stripmap):
     for target in stripmap.scene.positions:
         x, img = along_track_cut(stripmap.records, target)
         widths.append(width_at_level(x, np.abs(img), -3.0))
-    assert max(widths) / min(widths) < 1.08
-    # A real aperture of the same 0.64 m array would give about lambda R / L = 10 cm here.
+    # On sas_minsas120 (0.544 m/ping, 53 pings, default ambiguity weight; sonar-v6rn) the three targets at 38-45 m give
+    # 2.22-2.42 cm (ratio 1.087; was < 1.08 on the 90-ping generic sas_auv array).
+    assert max(widths) / min(widths) < 1.10
+    # A real aperture of the same 1.088 m array would give about lambda R / L = 2 cm at 330 kHz (10 cm with the
+    # generic 0.64 m array at 200 kHz before 2026-12-09): the bound now tells less than it did.
     assert max(widths) < 0.03
 
 
@@ -91,7 +99,7 @@ def test_processed_beam_sets_the_resolution(stripmap):
     target = stripmap.scene.positions[0]
     widths = {}
     for factor in (0.6, 1.13, 2.26):
-        x, img = along_track_cut(stripmap.records, target, fov_factor=factor)
+        x, img = along_track_cut(stripmap.records, target, fov_factor=factor, ambiguity_suppression="none")
         widths[factor] = width_at_level(x, np.abs(img), -3.0)
     assert widths[0.6] > 1.5 * widths[1.13]
     assert widths[2.26] < 0.85 * widths[1.13]

@@ -11,6 +11,7 @@
 # Tier: `refracted` (the base is `image_source`); the bounce order is the base's (none typed: the energy rule, which the
 # refracted tier applies as the image-source tier does).
 # Limits: a depth-only profile.
+# Sonar: since 2026-12-09 the MINSAS 120 model through its base (sonar-v6rn; the owner: "Model a kraken minsas120").
 base: sas_auv_mesh_multipath
 name: sas_auv_mesh_multipath_realenv
 fidelity: refracted

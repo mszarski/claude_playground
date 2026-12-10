@@ -193,7 +193,8 @@ def test_an_array_whose_lobe_sits_in_its_own_beam_is_left_as_it_was():
     up at the band's edge (a/s = 1 there); the weight would widen the main lobe from 2.0 to 3.4 cm (1.7 x D/2,
     predicted; ours) and lost the minefield's sphere in a quick gallery run (-28 dB, sonar-v6rn). The default leaves
     such an array's image as it was, bit for bit, and says why."""
-    cfg = load_scenario_config("stripmap_points")
+    # The generic array on stripmap_points' geometry (the scene itself took the MINSAS 120 model on 2026-12-09).
+    cfg = load_scenario_config("stripmap_points", {"sonar": "sas_auv", "platform": {"velocity": [1.6, 0, 0]}})
     cfg["pings"]["count"] = 20
     cfg["scene"] = [{"type": "points", "positions": [[2.0, 41.0, 40.0]], "target_strength_db": 0.0}]
     with warnings.catch_warnings():
@@ -223,3 +224,38 @@ def test_the_width_model_matches_the_measured_minsas_widths(point):
     assert w0 == pytest.approx(0.0184, abs=0.001)
     assert w1 == pytest.approx(0.0235, abs=0.001)
     assert w1 < 1.2 * half_d
+
+
+def test_adaptive_blend_removes_the_sas_auv_copy_without_widening_the_main_lobe():
+    """sas_auv (minefield_sas geometry, 80 pings, exact navigation): a point's copy 7.8 m up the track holds -16.3 dB of
+    its energy (peak -40.5 dB; ours, measured). The plain weight would cut it to -30.7 dB but widen the main lobe from
+    2.05 to 3.42 cm, so the guard refuses it. The opt-in `adaptive` method keeps the full image where the local
+    edge-look energy is a scatterer's own and the weighted image where a copy raises it: -32.2 dB measured, width
+    unchanged. Bounds: copy energy at least 12 dB lower and under -28 dB; width within 3 % of the image without."""
+    # The generic array on minefield_sas' geometry as it was measured (the scene took the MINSAS 120 model on 2026-12-09).
+    cfg = load_scenario_config("minefield_sas", {"sonar": "sas_auv", "platform": {"velocity": [1.2, 0, 0]},
+                                                 "pings": {"count": 80}})
+    cfg["platform"].pop("motion", None)
+    cfg["scene"] = [{"type": "points", "positions": [[5.0, 42.0, 40.0]], "target_strength_db": 0.0}]
+    cfg["receiver"] = {"adc": False, "noise_rms": 0.0}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        records = run_scenario(cfg, backend=HOST).records
+    recon.prepare(records, backend=HOST)
+    x, y = np.arange(3.0, 18.0, 0.02), np.arange(41.3, 42.7, 0.02)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    pts = np.stack([X, Y, np.full_like(X, 40.0)], axis=-1)
+    offset = np.hypot(42.0, 15.0) * np.tan(np.arcsin(recon.grating_spacing(records)))
+    energy, width = {}, {}
+    xw = 5.0 + np.arange(-60, 61) * 0.002
+    cut = np.stack([xw, np.full_like(xw, 42.0), np.full_like(xw, 40.0)], axis=-1)[None]
+    for mode in ("none", "adaptive"):
+        P = np.abs(recon.sas_image(records, pts, interp="linear", backend=HOST, ambiguity_suppression=mode)) ** 2
+        energy[mode] = 10 * np.log10(P[np.abs(X - 5.0 - offset) < 2.5].sum() / P[np.abs(X - 5.0) < 1.2].sum())
+        width[mode] = _half_power_width(recon.sas_image(records, cut, interp="linear", backend=HOST,
+                                                        ambiguity_suppression=mode)[0], 0.002)
+    print("sas_auv copy energy, dB:", {k: round(float(v), 1) for k, v in energy.items()},
+          "width, cm:", {k: round(float(v) * 100, 2) for k, v in width.items()})
+    assert -20.0 < energy["none"] < -12.0
+    assert energy["adaptive"] < min(energy["none"] - 12.0, -28.0)
+    assert width["adaptive"] == pytest.approx(width["none"], rel=0.03)
