@@ -476,6 +476,8 @@ TEST(MetalShaders, TextCheckBalancedDelimitersNoDoubleAndEntryPointParity) {
       {"libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", false},
       {"libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm", false},
       {"libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm", false},
+      {"libs/sim/src/passive_metal.metal", "libs/sim/src/passive_metal.mm", false},   // sonar-jc0k
+      {"libs/sim/src/mesh_metal.metal", "libs/sim/src/mesh_metal.mm", false},         // sonar-jc0k
   };
 
   // Check shared MSL core of ds_float.hpp has zero `double` tokens.
@@ -564,6 +566,8 @@ TEST(MetalShaders, AddressSpacesAndConstantBufferOffsets) {
       {"libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm"},
       {"libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm"},
       {"libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm"},
+      {"libs/sim/src/passive_metal.metal", "libs/sim/src/passive_metal.mm"},   // sonar-jc0k
+      {"libs/sim/src/mesh_metal.metal", "libs/sim/src/mesh_metal.mm"},         // sonar-jc0k
   };
 
   const std::string ds_raw = read_text_file(root / "libs/core/include/sonar/core/ds_float.hpp");
@@ -586,6 +590,11 @@ TEST(MetalShaders, AddressSpacesAndConstantBufferOffsets) {
 
   std::vector<std::pair<std::string, std::string>> sources;
   sources.emplace_back("libs/core/include/sonar/core/ds_float.hpp", ds_msl);
+  // sonar-jc0k: the headers whose arithmetic the Metal shaders and the host emulation share.
+  for (const char* h : {"libs/sim/include/sonar/sim/passive_float.hpp", "libs/sim/include/sonar/sim/mesh_float.hpp",
+                        "libs/sim/include/sonar/sim/conv_fft_float.hpp"}) {
+    sources.emplace_back(h, strip_comments(read_text_file(root / h)));
+  }
   for (const auto& pr : pairs) {
     sources.emplace_back(pr.first, strip_comments(read_text_file(root / pr.first)));
   }

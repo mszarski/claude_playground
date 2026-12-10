@@ -38,6 +38,8 @@ import numpy as np
 
 from . import engine as _engine
 from .propagation import EigenrayProvider
+from .bellhop import DEFAULT_MAX_ARRIVALS_CAP
+from .bellhop import _kernel_speed  # sonar-iiql
 
 
 class Bellhop3DError(RuntimeError):
@@ -462,7 +464,7 @@ class Bellhop3DProvider(EigenrayProvider):
                  depth_step: float | None = None, bearing_step: float = 0.5, min_range: float = 1.0,
                  n_alpha: int = 241, angles=(-30.0, 30.0), n_beta: int = 361, azimuth_span: float = 120.0,
                  grid_step: float = 12.5, max_arrivals: int | None = None, arrival_floor_db: float = 20.0,
-                 max_arrivals_cap: int = 64, wind_speed: float = 0.0, max_file_mb: float = 300.0,
+                 max_arrivals_cap: int = DEFAULT_MAX_ARRIVALS_CAP, wind_speed: float = 0.0, max_file_mb: float = 300.0,
                  track_tolerance: float = 1.0, timeout: float = 3600.0,
                  reflection_phase: str = "exp_plus_iwt", tl_run_type: str = "I"):
         from .bathymetry import make_bathymetry, Bathymetry
@@ -499,6 +501,8 @@ class Bellhop3DProvider(EigenrayProvider):
         self.grid_step, self.max_file_mb, self.track_tolerance, self.timeout = float(grid_step), float(max_file_mb), float(track_tolerance), float(timeout)
         self.max_arrivals = None if max_arrivals is None else int(max_arrivals)
         self.arrival_floor_db, self.max_arrivals_cap = float(arrival_floor_db), int(max_arrivals_cap)
+        self.selection_surface_intensity = None      # a wrapper's per-surface-bounce absorption the selection ranks by (sonar-emsw)
+        self.rank_after_loss = False                 # opt-in, as BellhopProvider.rank_after_loss (sonar-emsw, paused)
         self.wind_speed = float(wind_speed)
         self.sound_speed = env.speed_at(0.0)
         self.arrivals_used, self.truncation, self.dropped_energy = None, None, 0.0
@@ -658,6 +662,23 @@ class Bellhop3DProvider(EigenrayProvider):
                 queue.insert(0, sub[sub[:, ax] <= mid])
         return self.eigenrays(src, pts)
 
+    def _carried(self, m, c_src, c_surface):
+        """A node's arrivals as the run carries them: (amplitudes with the wind's coherent surface loss on each surface
+        bounce, the magnitudes the floor and the cap rank by, times `selection_surface_intensity` per surface bounce when a
+        wrapper absorbs at the bounces). The 2-D lookup's `BellhopProvider._carried` (sonar-emsw)."""
+        from .. import acoustics
+        amp = m.amplitude
+        extra = self.selection_surface_intensity if self.rank_after_loss else None
+        if len(amp) == 0 or (self.wind_speed <= 0.0 and extra is None):
+            return amp, np.abs(amp)
+        grazing = np.arccos(np.clip(np.cos(m.source_decl) * c_surface / c_src, -1.0, 1.0))
+        if self.wind_speed > 0.0:
+            amp = amp * acoustics.surface_coherent_reflection(grazing, self.wind_speed, self.frequency, c_surface) ** m.n_surface
+        mag = np.abs(amp)
+        if extra is not None:
+            mag = mag * np.sqrt(np.asarray(extra(grazing), dtype=float)) ** m.n_surface
+        return amp, mag
+
     # -- eigenrays -----------------------------------------------------------------------------------------------
     def _eigenray_label(self) -> str:
         """What the record names as this tier's eigenray maker (`own3d_numpy` in sim/own_rays3d.py's subclass)."""
@@ -677,11 +698,16 @@ class Bellhop3DProvider(EigenrayProvider):
             self._trace(key, it[missing], iz[missing], ir[missing])
             cache = self._cache[key]
         nodes = [cache[(int(a), int(b), int(c))] for a, b, c in zip(it, iz, ir)]
+        c_src = self.env.speed_at(source[2])
+        c_surface = self.env.speed_at(0.0)
+        # The floor and the cap rank by the amplitudes the run carries (the wind's surface loss on each surface bounce,
+        # and a wrapper's bubble absorption), as the 2-D lookup does (sonar-emsw).
+        carried = {id(m): self._carried(m, c_src, c_surface) for m in nodes}
         k = self.max_arrivals
         if k is None:
             floor, need, over = 10.0 ** (-self.arrival_floor_db / 20.0), 1, 0.0
             for m in {id(m): m for m in nodes}.values():
-                mag = np.sort(np.abs(m.amplitude))[::-1]
+                mag = np.sort(carried[id(m)][1] if self.rank_after_loss else np.abs(m.amplitude))[::-1]
                 if len(mag) == 0:
                     continue
                 n = int(np.sum(mag >= floor * mag[0]))
@@ -698,23 +724,18 @@ class Bellhop3DProvider(EigenrayProvider):
                 self.truncation = {"arrivals": self.max_arrivals_cap, "dropped_energy": max(over, (self.truncation or {}).get("dropped_energy", 0.0))}
         self.arrivals_used = k
         s = len(points)
-        c_src = self.env.speed_at(source[2])
-        c_surface = self.env.speed_at(0.0)
         out = EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex), launch=np.zeros((s, k, 3)),
                           arrival=np.zeros((s, k, 3)), n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-                          valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
+                          valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, c_src), source_sound_speed=c_src)
         unit = lambda decl, azim: np.stack([np.cos(decl) * np.cos(azim), np.cos(decl) * np.sin(azim), np.sin(decl)], axis=-1)  # noqa: E731
         for i, m in enumerate(nodes):
-            amp = m.amplitude
+            amp, mag = carried[id(m)]
             if len(amp) == 0:
                 continue
-            if self.wind_speed > 0.0:
-                cos_s = np.clip(np.cos(m.source_decl) * c_surface / c_src, -1.0, 1.0)
-                amp = amp * acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed, self.frequency, c_surface) ** m.n_surface
-            ranked = np.argsort(-np.abs(amp))
+            ranked = np.argsort(-mag)
             order = ranked[:k]
             if len(ranked) > k:
-                self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
+                self.dropped_energy = max(self.dropped_energy, float(np.sum(mag[ranked[k:]] ** 2) / max(np.sum(mag ** 2), 1e-300)))
             n = len(order)
             arrival = unit(m.receiver_decl[order], m.receiver_azim[order])
             # First-order delay correction from the node to the point, along the 3-D arrival direction.

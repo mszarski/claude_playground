@@ -633,7 +633,7 @@ void bind_live(py::module_& m) {
       "The two profiles a depth sigma is the half difference of: (knots, c + e, c - e) (environment.hpp).");
   m.def("live_profile_depth_sigma", &live::profile_depth_sigma, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
         py::arg("depth"), py::arg("speed"), py::arg("sigma"), py::arg("gradient_sigma"), py::arg("water_depth") = 0.0, py::arg("arcs") = false,
-        py::arg("nonlinear") = false,
+        py::arg("nonlinear") = false, py::arg("sound_speed") = 0.0,
         "One sigma of a depth traced through a profile with the given error at its knots (environment.hpp).");
   m.def("live_cast_correlation", &live::cast_correlation, py::arg("cast_distance"), py::arg("decorrelation"), py::arg("range"),
         "The path-weighted correlation of a measured cast's error along a path of `range` m (environment.hpp).");
@@ -1642,7 +1642,8 @@ void bind_live(py::module_& m) {
       "`map(r_flat)` -> (range, correction, sigma, status) with status 'off', 'profile', 'flat_shadow' or 'flat_outside_table'.")
       .def(py::init([](const std::string& mode, double water_depth, double target_depth, double depth_lo, double depth_hi, double step,
                        double max_angle_deg, std::int64_t rays, int max_bounces, double profile_sigma,
-                       const std::string& arrival, double bottom_speed, double bottom_density, double bottom_attenuation) {
+                       const std::string& arrival, double bottom_speed, double bottom_density, double bottom_attenuation,
+                       double arrival_margin_db) {
              live::RangeMappingOptions o;
              o.mode = mode;
              o.water_depth = water_depth;
@@ -1655,6 +1656,7 @@ void bind_live(py::module_& m) {
              o.max_bounces = max_bounces;
              o.profile_sigma = profile_sigma;
              o.arrival = arrival;
+             o.arrival_margin_db = arrival_margin_db;
              o.bottom_speed = bottom_speed;
              o.bottom_density = bottom_density;
              o.bottom_attenuation = bottom_attenuation;
@@ -1663,7 +1665,7 @@ void bind_live(py::module_& m) {
            py::arg("mode") = "auto", py::arg("water_depth") = kNaN, py::arg("target_depth") = kNaN, py::arg("depth_lo") = kNaN,
            py::arg("depth_hi") = kNaN, py::arg("step") = 10.0, py::arg("max_angle_deg") = 30.0, py::arg("rays") = 2001,
            py::arg("max_bounces") = 400, py::arg("profile_sigma") = 0.0,
-           py::arg("arrival") = "leading_edge", py::arg("bottom_speed") = 0.0, py::arg("bottom_density") = 0.0, py::arg("bottom_attenuation") = 0.0)
+           py::arg("arrival") = "leading_edge", py::arg("bottom_speed") = 0.0, py::arg("bottom_density") = 0.0, py::arg("bottom_attenuation") = 0.0, py::arg("arrival_margin_db") = 3.0)
       .def(
           "prepare",
           [](live::RangeMapper& r, const PingRecord& record, double receive_depth, double water_depth) {
@@ -1680,6 +1682,9 @@ void bind_live(py::module_& m) {
           py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity())
       .def_property_readonly("active", &live::RangeMapper::active)
       .def_property_readonly("bed_source", &live::RangeMapper::bed_source)
+      .def_property_readonly(
+          "depths", [](const live::RangeMapper& r) { return r.table() ? r.table()->depths : std::vector<double>{}; },
+          "The last table's depths below the surface: [nominal, interval low, interval high] (empty: no table)")
       .def_property_readonly("builds", &live::RangeMapper::builds)
       .def(
           "table",
@@ -1997,7 +2002,7 @@ void bind_live(py::module_& m) {
       py::arg("step_deg") = 0.5, py::arg("look") = "starboard",
       "Elevation (rad, array frame, up positive) and quality of a noise source at a cone bearing, from stacked rows.");
   m.def("live_ray_depth", &live::ray_depth, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
-        py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("water_depth") = 0.0,
+        py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("water_depth") = 0.0, py::arg("sound_speed") = 0.0,
         "Depth an arrival started at, back along the ray through a sound-speed profile (elevation.hpp).");
   m.def(
       "live_fold_depth",
@@ -2194,6 +2199,7 @@ void bind_live(py::module_& m) {
         get("imaging_profile_water_depth_m", o.imaging_profile.water_depth);
         if (kw.contains("imaging_profile_anchor_local")) o.imaging_profile.anchor_local = kw["imaging_profile_anchor_local"].cast<bool>();
         get("imaging_profile_anchor_decay_m", o.imaging_profile.anchor_decay_m);
+        if (kw.contains("imaging_profile_record_profile")) o.imaging_profile.record_profile = kw["imaging_profile_record_profile"].cast<bool>();
         // sonar-iiql: echo time to range through the record's profile (range_map.hpp); said only when not the default.
         if (kw.contains("range_mapping")) {
           const auto mode = kw["range_mapping"].cast<std::string>();
@@ -2207,6 +2213,7 @@ void bind_live(py::module_& m) {
           o.range_mapping.arrival = kw["range_mapping_arrival"].cast<std::string>();
           if (o.range_mapping.arrival != "leading_edge" && o.range_mapping.arrival != "first") throw py::value_error("range_mapping_arrival: leading_edge or first");
         }
+        get("range_mapping_arrival_margin_db", o.range_mapping.arrival_margin_db);
         get("range_mapping_bottom_speed", o.range_mapping.bottom_speed);
         get("range_mapping_bottom_density", o.range_mapping.bottom_density);
         get("range_mapping_bottom_attenuation", o.range_mapping.bottom_attenuation);

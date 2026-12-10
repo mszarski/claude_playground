@@ -20,6 +20,143 @@
  ],
  "scenarios": [
   {
+   "scenario": "flank_12km_woa_med_west_gulf_of_lion_summer",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    45,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     1.2159615410000697,
+     3.4479814409996834,
+     8.064032500999929
+    ],
+    "target_incoherent_db": [
+     -3000.0,
+     -3000.0,
+     -3000.0
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.09344189718369612,
+      "grid_p90_db": 1.526932678266978,
+      "target_db": 0.0
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 0.005125439648895828,
+      "grid_p90_db": 0.19194535425198142,
+      "target_db": 0.0
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 52804
+   },
+   "own": {
+    "pair": {
+     "seconds": 9.67691973699948,
+     "sections": [
+      {
+       "arrivals_compared": 35681,
+       "matched_share": 0.9973655446876489,
+       "gate_arrivals": 20625,
+       "gate_share": 0.9924848484848485,
+       "single_arrival_share": 0.9834666666666667,
+       "delay_s_p50": 1.8396530820918855e-06,
+       "delay_s_p95": 3.7054090241017687e-06,
+       "level_db_p50": 0.024832863607529895,
+       "level_db_p95": 0.46473446284925,
+       "phase_deg_p50": 0.016209113076193302,
+       "phase_deg_p95": 0.034284123774930744,
+       "tl_coherent_db_median": 0.02137354580967403,
+       "tl_coherent_db_p90_abs": 3.754707365807193,
+       "tl_incoherent_db_median": 0.03970327600784468,
+       "tl_incoherent_db_p90_abs": 1.0398690459190074,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9924848484848485,
+     "matched_share": 0.9973655446876489,
+     "tl_incoherent_db_p90_abs": 1.0398690459190074,
+     "level_db_p95": 0.46473446284925,
+     "delay_s_p95": 3.7054090241017687e-06,
+     "phase_deg_p95": 0.034284123774930744,
+     "level_db_p50": 0.024832863607529895,
+     "delay_s_p50": 1.8396530820918855e-06,
+     "tl_incoherent_db_median": 0.03970327600784468,
+     "target_incoherent_db_own_minus_bellhop": 2833.797302469081,
+     "target_incoherent_db_own_minus_shipped_bellhop": 2833.797302469081,
+     "gate": {
+      "target": false,
+      "grid": false,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 9.69071914899996,
+     "sections": [
+      {
+       "arrivals_compared": 35681,
+       "matched_share": 0.9994114514727727,
+       "gate_arrivals": 20625,
+       "gate_share": 0.9918060606060606,
+       "single_arrival_share": 0.9824,
+       "delay_s_p50": 1.8416384093278282e-06,
+       "delay_s_p95": 3.7077599090551364e-06,
+       "level_db_p50": 0.030802623150114165,
+       "level_db_p95": 0.7010469443538261,
+       "phase_deg_p50": 0.016299001125704586,
+       "phase_deg_p95": 0.03461644047519369,
+       "tl_coherent_db_median": 0.024915709470408415,
+       "tl_coherent_db_p90_abs": 3.7851233858536886,
+       "tl_incoherent_db_median": 0.0532056881378829,
+       "tl_incoherent_db_p90_abs": 1.0252343924495877,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9918060606060606,
+     "matched_share": 0.9994114514727727,
+     "tl_incoherent_db_p90_abs": 1.0252343924495877,
+     "level_db_p95": 0.7010469443538261,
+     "delay_s_p95": 3.7077599090551364e-06,
+     "phase_deg_p95": 0.03461644047519369,
+     "level_db_p50": 0.030802623150114165,
+     "delay_s_p50": 1.8416384093278282e-06,
+     "tl_incoherent_db_median": 0.0532056881378829,
+     "target_incoherent_db_own_minus_bellhop": 2833.6254083915037,
+     "target_incoherent_db_own_minus_shipped_bellhop": 2833.6254083915037,
+     "gate": {
+      "target": false,
+      "grid": false,
+      "arrivals": true
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
    "scenario": "flank_12km_summer_profile",
    "frequency_hz": 5000.0,
    "max_range_m": 13201.0,
@@ -154,6 +291,143 @@
     }
    },
    "bellhop_program": "/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/w9/build-main/bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_summer_profile_unmeasured",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     26402,
+     105608,
+     264020
+    ],
+    "seconds": [
+     8.731076812000538,
+     17.935989478999545,
+     37.15885639000044
+    ],
+    "target_incoherent_db": [
+     -68.74166237669944,
+     -68.67867817960438,
+     -68.44902953257622
+    ],
+    "step": [
+     {
+      "from": 26402,
+      "to": 105608,
+      "grid_median_db": 0.005424889109777028,
+      "grid_p90_db": 0.22925963869897356,
+      "target_db": 0.0629841970950622
+     },
+     {
+      "from": 105608,
+      "to": 264020,
+      "grid_median_db": 0.00016044894831916898,
+      "grid_p90_db": 0.1082637999317489,
+      "target_db": 0.22964864702815646
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": false,
+    "reference_beams": 26402
+   },
+   "own": {
+    "pair": {
+     "seconds": 7.902856601000167,
+     "sections": [
+      {
+       "arrivals_compared": 682125,
+       "matched_share": 0.9839545537841304,
+       "gate_arrivals": 463052,
+       "gate_share": 0.21483332325527155,
+       "single_arrival_share": 0.21705985504867703,
+       "delay_s_p50": 3.438551540568824e-05,
+       "delay_s_p95": 5.700401477586325e-05,
+       "level_db_p50": 0.04545983595425749,
+       "level_db_p95": 0.7391149175553855,
+       "phase_deg_p50": 0.7087369945763098,
+       "phase_deg_p95": 1.8556452363926206,
+       "tl_coherent_db_median": -0.02469349623144842,
+       "tl_coherent_db_p90_abs": 2.440183539088248,
+       "tl_incoherent_db_median": -0.007265280684794017,
+       "tl_incoherent_db_p90_abs": 0.18284045368643742,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.21483332325527155,
+     "matched_share": 0.9839545537841304,
+     "tl_incoherent_db_p90_abs": 0.18284045368643742,
+     "level_db_p95": 0.7391149175553855,
+     "delay_s_p95": 5.700401477586325e-05,
+     "phase_deg_p95": 1.8556452363926206,
+     "level_db_p50": 0.04545983595425749,
+     "delay_s_p50": 3.438551540568824e-05,
+     "tl_incoherent_db_median": -0.007265280684794017,
+     "target_incoherent_db_own_minus_bellhop": -0.2990411924403702,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.006408348317151535,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 8.571608013000514,
+     "sections": [
+      {
+       "arrivals_compared": 682125,
+       "matched_share": 0.9997024005864028,
+       "gate_arrivals": 463052,
+       "gate_share": 0.21474909945319315,
+       "single_arrival_share": 0.21694755664590587,
+       "delay_s_p50": 3.448711129960813e-05,
+       "delay_s_p95": 5.69107427871085e-05,
+       "level_db_p50": 0.04825343627150892,
+       "level_db_p95": 0.8500688466112669,
+       "phase_deg_p50": 0.7115203694297197,
+       "phase_deg_p95": 1.85481582432543,
+       "tl_coherent_db_median": -0.017521967855441547,
+       "tl_coherent_db_p90_abs": 2.198558511934115,
+       "tl_incoherent_db_median": -0.007480896173546913,
+       "tl_incoherent_db_p90_abs": 0.18377791465241405,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.21474909945319315,
+     "matched_share": 0.9997024005864028,
+     "tl_incoherent_db_p90_abs": 0.18377791465241405,
+     "level_db_p95": 0.8500688466112669,
+     "delay_s_p95": 5.69107427871085e-05,
+     "phase_deg_p95": 1.85481582432543,
+     "level_db_p50": 0.04825343627150892,
+     "delay_s_p50": 3.448711129960813e-05,
+     "tl_incoherent_db_median": -0.007480896173546913,
+     "target_incoherent_db_own_minus_bellhop": -0.22428439960278013,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.06834844452043853,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_ridge_nx2d",
@@ -566,6 +840,143 @@
     }
    },
    "bellhop_program": "/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/w9/build-main/bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_woa_giuk_denmark_strait_summer",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    150,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     10.975239305999821,
+     21.422303526999713,
+     42.10234879000018
+    ],
+    "target_incoherent_db": [
+     -70.76176733735471,
+     -70.3686472801329,
+     -70.40833191106772
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.00012961903292323234,
+      "grid_p90_db": 0.0471566089725362,
+      "target_db": 0.39312005722180743
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 7.304942143258826e-07,
+      "grid_p90_db": 0.012387530725317097,
+      "target_db": -0.03968463093481489
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 52804
+   },
+   "own": {
+    "pair": {
+     "seconds": 1620.3299061839998,
+     "sections": [
+      {
+       "arrivals_compared": 708889,
+       "matched_share": 0.9970460819676987,
+       "gate_arrivals": 571514,
+       "gate_share": 0.9573763722323513,
+       "single_arrival_share": 0.9614900072439171,
+       "delay_s_p50": 2.548837402471804e-06,
+       "delay_s_p95": 1.3256645511183768e-05,
+       "level_db_p50": 0.011835920136613769,
+       "level_db_p95": 0.14568602486615473,
+       "phase_deg_p50": 0.10017028425190909,
+       "phase_deg_p95": 0.5247454477793548,
+       "tl_coherent_db_median": -0.0012673905717731201,
+       "tl_coherent_db_p90_abs": 1.8721635633926812,
+       "tl_incoherent_db_median": -0.004418956980063308,
+       "tl_incoherent_db_p90_abs": 0.024160309504317648,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9573763722323513,
+     "matched_share": 0.9970460819676987,
+     "tl_incoherent_db_p90_abs": 0.024160309504317648,
+     "level_db_p95": 0.14568602486615473,
+     "delay_s_p95": 1.3256645511183768e-05,
+     "phase_deg_p95": 0.5247454477793548,
+     "level_db_p50": 0.011835920136613769,
+     "delay_s_p50": 2.548837402471804e-06,
+     "tl_incoherent_db_median": -0.004418956980063308,
+     "target_incoherent_db_own_minus_bellhop": -3.905356713687425,
+     "target_incoherent_db_own_minus_shipped_bellhop": -3.5519212874004324,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 1623.0103361860001,
+     "sections": [
+      {
+       "arrivals_compared": 708889,
+       "matched_share": 0.9999774294706223,
+       "gate_arrivals": 571514,
+       "gate_share": 0.9639868839608479,
+       "single_arrival_share": 0.9672256497653601,
+       "delay_s_p50": 2.5516467525577013e-06,
+       "delay_s_p95": 1.3257410058464815e-05,
+       "level_db_p50": 0.012778415624519156,
+       "level_db_p95": 0.17041837085104133,
+       "phase_deg_p50": 0.10413621934261211,
+       "phase_deg_p95": 0.5542330941007887,
+       "tl_coherent_db_median": -0.0029760670646616005,
+       "tl_coherent_db_p90_abs": 1.8245911174619138,
+       "tl_incoherent_db_median": -0.004328904492953141,
+       "tl_incoherent_db_p90_abs": 0.02625380334690533,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9639868839608479,
+     "matched_share": 0.9999774294706223,
+     "tl_incoherent_db_p90_abs": 0.02625380334690533,
+     "level_db_p95": 0.17041837085104133,
+     "delay_s_p95": 1.3257410058464815e-05,
+     "phase_deg_p95": 0.5542330941007887,
+     "level_db_p50": 0.012778415624519156,
+     "delay_s_p50": 2.5516467525577013e-06,
+     "tl_incoherent_db_median": -0.004328904492953141,
+     "target_incoherent_db_own_minus_bellhop": -0.02443820269331809,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.32899722359367445,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_seamount_3d_opening_nx2d",
@@ -1345,6 +1756,419 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
+   "scenario": "flank_env_deep_silt_1000m_wind",
+   "frequency_hz": 5000.0,
+   "max_range_m": 11201.0,
+   "grid": [
+    50,
+    281
+   ],
+   "source_depth_m": 50.0,
+   "target": [
+    800.0,
+    10000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     11201,
+     44804,
+     112010
+    ],
+    "seconds": [
+     2.1455087779995665,
+     4.231973510000898,
+     8.446262784000282
+    ],
+    "target_incoherent_db": [
+     -74.7180902912502,
+     -74.71834931186582,
+     -74.71825958577433
+    ],
+    "step": [
+     {
+      "from": 11201,
+      "to": 44804,
+      "grid_median_db": 7.086432835220941e-05,
+      "grid_p90_db": 0.118568977993395,
+      "target_db": -0.00025902061561566825
+     },
+     {
+      "from": 44804,
+      "to": 112010,
+      "grid_median_db": 1.691533043649429e-06,
+      "grid_p90_db": 0.010639923477841162,
+      "target_db": 8.97260914882736e-05
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 11201
+   },
+   "own": {
+    "pair": {
+     "seconds": 5.506648197999311,
+     "sections": [
+      {
+       "arrivals_compared": 103546,
+       "matched_share": 0.9999806849129855,
+       "gate_arrivals": 62700,
+       "gate_share": 0.7510685805422648,
+       "single_arrival_share": 0.7507336523125997,
+       "delay_s_p50": 1.1447590434698895e-05,
+       "delay_s_p95": 2.6230800670345994e-05,
+       "level_db_p50": 0.02687763287635858,
+       "level_db_p95": 0.09456367574105196,
+       "phase_deg_p50": 0.014179477595543753,
+       "phase_deg_p95": 0.26030109231827864,
+       "tl_coherent_db_median": 0.0004041845775719856,
+       "tl_coherent_db_p90_abs": 3.6072032540464605,
+       "tl_incoherent_db_median": -0.014641352209984556,
+       "tl_incoherent_db_p90_abs": 0.03883110494699135,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.7510685805422648,
+     "matched_share": 0.9999806849129855,
+     "tl_incoherent_db_p90_abs": 0.03883110494699135,
+     "level_db_p95": 0.09456367574105196,
+     "delay_s_p95": 2.6230800670345994e-05,
+     "phase_deg_p95": 0.26030109231827864,
+     "level_db_p50": 0.02687763287635858,
+     "delay_s_p50": 1.1447590434698895e-05,
+     "tl_incoherent_db_median": -0.014641352209984556,
+     "target_incoherent_db_own_minus_bellhop": -0.03260630525156216,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.03277559977568956,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 5.889293854001153,
+     "sections": [
+      {
+       "arrivals_compared": 103546,
+       "matched_share": 0.9999903424564928,
+       "gate_arrivals": 62700,
+       "gate_share": 0.7507655502392344,
+       "single_arrival_share": 0.7504306220095693,
+       "delay_s_p50": 1.1447648474494088e-05,
+       "delay_s_p95": 2.6230764668611065e-05,
+       "level_db_p50": 0.02773346354917569,
+       "level_db_p95": 0.09796554032272554,
+       "phase_deg_p50": 0.014201783826211388,
+       "phase_deg_p95": 0.26035899303520166,
+       "tl_coherent_db_median": 0.0031499809751068574,
+       "tl_coherent_db_p90_abs": 3.616735755057015,
+       "tl_incoherent_db_median": -0.013880230944136443,
+       "tl_incoherent_db_p90_abs": 0.04238300365220025,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.7507655502392344,
+     "matched_share": 0.9999903424564928,
+     "tl_incoherent_db_p90_abs": 0.04238300365220025,
+     "level_db_p95": 0.09796554032272554,
+     "delay_s_p95": 2.6230764668611065e-05,
+     "phase_deg_p95": 0.26035899303520166,
+     "level_db_p50": 0.02773346354917569,
+     "delay_s_p50": 1.1447648474494088e-05,
+     "tl_incoherent_db_median": -0.013880230944136443,
+     "target_incoherent_db_own_minus_bellhop": -0.007835788230622143,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.008005082754749537,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_deep_chen_millero",
+   "frequency_hz": 5000.0,
+   "max_range_m": 2501.0,
+   "grid": [
+    50,
+    201
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    0.0,
+    2000.0,
+    300.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     2501,
+     10004,
+     25010
+    ],
+    "seconds": [
+     1.179666246999659,
+     1.3419268500001635,
+     2.119651918999807
+    ],
+    "target_incoherent_db": [
+     -64.17803523268772,
+     -63.248243779301056,
+     -63.2557937520441
+    ],
+    "step": [
+     {
+      "from": 2501,
+      "to": 10004,
+      "grid_median_db": 0.00022355158961680737,
+      "grid_p90_db": 0.0558763789625472,
+      "target_db": 0.9297914533866631
+     },
+     {
+      "from": 10004,
+      "to": 25010,
+      "grid_median_db": 9.32079393802222e-07,
+      "grid_p90_db": 0.006972192153476067,
+      "target_db": -0.007549972743042588
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 10004
+   },
+   "own": {
+    "pair": {
+     "seconds": 3.770854275999227,
+     "sections": [
+      {
+       "arrivals_compared": 52850,
+       "matched_share": 0.9997350993377483,
+       "gate_arrivals": 29593,
+       "gate_share": 0.8172878721319231,
+       "single_arrival_share": 0.8171527050315953,
+       "delay_s_p50": 1.2010491878378105e-05,
+       "delay_s_p95": 4.551661394214257e-05,
+       "level_db_p50": 0.007407779181745233,
+       "level_db_p95": 0.05405765581474413,
+       "phase_deg_p50": 0.00029621326264070777,
+       "phase_deg_p95": 0.0024084890257546135,
+       "tl_coherent_db_median": -0.008944523973457408,
+       "tl_coherent_db_p90_abs": 5.276471968913517,
+       "tl_incoherent_db_median": -0.0007132268485710051,
+       "tl_incoherent_db_p90_abs": 0.04875105783706251,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.8172878721319231,
+     "matched_share": 0.9997350993377483,
+     "tl_incoherent_db_p90_abs": 0.04875105783706251,
+     "level_db_p95": 0.05405765581474413,
+     "delay_s_p95": 4.551661394214257e-05,
+     "phase_deg_p95": 0.0024084890257546135,
+     "level_db_p50": 0.007407779181745233,
+     "delay_s_p50": 1.2010491878378105e-05,
+     "tl_incoherent_db_median": -0.0007132268485710051,
+     "target_incoherent_db_own_minus_bellhop": 0.011977806884040376,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.9342192875276609,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 3.8724938470004417,
+     "sections": [
+      {
+       "arrivals_compared": 52850,
+       "matched_share": 1.0,
+       "gate_arrivals": 29593,
+       "gate_share": 0.8170851214814314,
+       "single_arrival_share": 0.8169161626060217,
+       "delay_s_p50": 1.2012776713254958e-05,
+       "delay_s_p95": 4.5521223285960244e-05,
+       "level_db_p50": 0.010858380835719444,
+       "level_db_p95": 0.060904456268482295,
+       "phase_deg_p50": 0.00028800026843167544,
+       "phase_deg_p95": 0.003111383394718644,
+       "tl_coherent_db_median": -0.007908091238114916,
+       "tl_coherent_db_p90_abs": 5.26018417545109,
+       "tl_incoherent_db_median": -0.0006785792295918617,
+       "tl_incoherent_db_p90_abs": 0.05099110467041028,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.8170851214814314,
+     "matched_share": 1.0,
+     "tl_incoherent_db_p90_abs": 0.05099110467041028,
+     "level_db_p95": 0.060904456268482295,
+     "delay_s_p95": 4.5521223285960244e-05,
+     "phase_deg_p95": 0.003111383394718644,
+     "level_db_p50": 0.010858380835719444,
+     "delay_s_p50": 1.2012776713254958e-05,
+     "tl_incoherent_db_median": -0.0006785792295918617,
+     "target_incoherent_db_own_minus_bellhop": 0.030504610437503743,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.9527460910811243,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_winter_sand_200m_woa",
+   "frequency_hz": 5000.0,
+   "max_range_m": 9201.0,
+   "grid": [
+    50,
+    231
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    8000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     18402,
+     73608,
+     184020
+    ],
+    "seconds": [
+     4.712440317000073,
+     12.347960660999888,
+     27.794369111999913
+    ],
+    "target_incoherent_db": [
+     -65.26610813316032,
+     -65.41882353172068,
+     -65.40786839458052
+    ],
+    "step": [
+     {
+      "from": 18402,
+      "to": 73608,
+      "grid_median_db": 0.00019502938452317133,
+      "grid_p90_db": 0.09822703968832139,
+      "target_db": -0.15271539856036043
+     },
+     {
+      "from": 73608,
+      "to": 184020,
+      "grid_median_db": 1.4684886812623601e-06,
+      "grid_p90_db": 0.026080540949471185,
+      "target_db": 0.010955137140157944
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 18402
+   },
+   "own": {
+    "pair": {
+     "seconds": 17.172998883999753,
+     "sections": [
+      {
+       "arrivals_compared": 259156,
+       "matched_share": 0.9944357838521971,
+       "gate_arrivals": 199243,
+       "gate_share": 0.9942432105519391,
+       "single_arrival_share": 0.9900523481377012,
+       "delay_s_p50": 7.703074049736358e-07,
+       "delay_s_p95": 5.464874860150451e-06,
+       "level_db_p50": 0.013153897233229513,
+       "level_db_p95": 0.10181307641580598,
+       "phase_deg_p50": 0.20513530030684074,
+       "phase_deg_p95": 0.9053544016146475,
+       "tl_coherent_db_median": -0.007070619409233754,
+       "tl_coherent_db_p90_abs": 0.6043403936060703,
+       "tl_incoherent_db_median": -0.006134343058838312,
+       "tl_incoherent_db_p90_abs": 0.022677580867668714,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9942432105519391,
+     "matched_share": 0.9944357838521971,
+     "tl_incoherent_db_p90_abs": 0.022677580867668714,
+     "level_db_p95": 0.10181307641580598,
+     "delay_s_p95": 5.464874860150451e-06,
+     "phase_deg_p95": 0.9053544016146475,
+     "level_db_p50": 0.013153897233229513,
+     "delay_s_p50": 7.703074049736358e-07,
+     "tl_incoherent_db_median": -0.006134343058838312,
+     "target_incoherent_db_own_minus_bellhop": -1.6889279719678285,
+     "target_incoherent_db_own_minus_shipped_bellhop": -1.830688233388031,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 17.61822598300023,
+     "sections": [
+      {
+       "arrivals_compared": 259156,
+       "matched_share": 0.9999382611245736,
+       "gate_arrivals": 199243,
+       "gate_share": 0.9982533890776589,
+       "single_arrival_share": 0.9933849620814784,
+       "delay_s_p50": 7.717403063267625e-07,
+       "delay_s_p95": 5.458921505541169e-06,
+       "level_db_p50": 0.014597040466565802,
+       "level_db_p95": 0.11192199523637851,
+       "phase_deg_p50": 0.20588695673667276,
+       "phase_deg_p95": 0.9051880348599072,
+       "tl_coherent_db_median": -0.005779798586180348,
+       "tl_coherent_db_p90_abs": 0.5777361553986133,
+       "tl_incoherent_db_median": -0.005649139688390056,
+       "tl_incoherent_db_p90_abs": 0.027823106981946268,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9982533890776589,
+     "matched_share": 0.9999382611245736,
+     "tl_incoherent_db_p90_abs": 0.027823106981946268,
+     "level_db_p95": 0.11192199523637851,
+     "delay_s_p95": 5.458921505541169e-06,
+     "phase_deg_p95": 0.9051880348599072,
+     "level_db_p50": 0.014597040466565802,
+     "delay_s_p50": 7.717403063267625e-07,
+     "tl_incoherent_db_median": -0.005649139688390056,
+     "target_incoherent_db_own_minus_bellhop": -0.054219639377308226,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.1959799007975107,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
    "scenario": "flank_env_winter_sand_200m",
    "frequency_hz": 5000.0,
    "max_range_m": 9201.0,
@@ -1479,6 +2303,969 @@
     }
    },
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_woa_giuk_iceland_faroe_winter",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    112,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     8.880050093999671,
+     17.376148080999883,
+     34.65147514399996
+    ],
+    "target_incoherent_db": [
+     -66.38311660994597,
+     -66.27379449410175,
+     -66.28446404291907
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0019322140755328747,
+      "grid_p90_db": 0.11388514788022941,
+      "target_db": 0.10932211584422191
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 3.785308042216937e-05,
+      "grid_p90_db": 0.013455619493148165,
+      "target_db": -0.010669548817318741
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 13201
+   },
+   "own": {
+    "pair": {
+     "seconds": 21.595142848999785,
+     "sections": [
+      {
+       "arrivals_compared": 635305,
+       "matched_share": 0.9965276520726265,
+       "gate_arrivals": 525448,
+       "gate_share": 0.9954990788812594,
+       "single_arrival_share": 0.9933675644402491,
+       "delay_s_p50": 3.4319517192571425e-06,
+       "delay_s_p95": 1.2821319978417733e-05,
+       "level_db_p50": 0.016073559769448704,
+       "level_db_p95": 0.10363524129715085,
+       "phase_deg_p50": 0.12606841175222097,
+       "phase_deg_p95": 0.5779568261945411,
+       "tl_coherent_db_median": -0.007110545029947834,
+       "tl_coherent_db_p90_abs": 1.8740035765181655,
+       "tl_incoherent_db_median": -0.004573779681654972,
+       "tl_incoherent_db_p90_abs": 0.022564543254463047,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9954990788812594,
+     "matched_share": 0.9965276520726265,
+     "tl_incoherent_db_p90_abs": 0.022564543254463047,
+     "level_db_p95": 0.10363524129715085,
+     "delay_s_p95": 1.2821319978417733e-05,
+     "phase_deg_p95": 0.5779568261945411,
+     "level_db_p50": 0.016073559769448704,
+     "delay_s_p50": 3.4319517192571425e-06,
+     "tl_incoherent_db_median": -0.004573779681654972,
+     "target_incoherent_db_own_minus_bellhop": -1.3044779018294435,
+     "target_incoherent_db_own_minus_shipped_bellhop": -1.2058253348025403,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 22.420050734000142,
+     "sections": [
+      {
+       "arrivals_compared": 635305,
+       "matched_share": 0.9999559266808855,
+       "gate_arrivals": 525448,
+       "gate_share": 0.9984927147881427,
+       "single_arrival_share": 0.9962260775566755,
+       "delay_s_p50": 3.4263428707603794e-06,
+       "delay_s_p95": 1.2769936223655519e-05,
+       "level_db_p50": 0.017243426484471372,
+       "level_db_p95": 0.11401915507303886,
+       "phase_deg_p50": 0.1261410324415984,
+       "phase_deg_p95": 0.5768921656250134,
+       "tl_coherent_db_median": -0.004920040417450154,
+       "tl_coherent_db_p90_abs": 1.844486329270631,
+       "tl_incoherent_db_median": -0.004050577493951267,
+       "tl_incoherent_db_p90_abs": 0.026089558296748805,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9984927147881427,
+     "matched_share": 0.9999559266808855,
+     "tl_incoherent_db_p90_abs": 0.026089558296748805,
+     "level_db_p95": 0.11401915507303886,
+     "delay_s_p95": 1.2769936223655519e-05,
+     "phase_deg_p95": 0.5768921656250134,
+     "level_db_p50": 0.017243426484471372,
+     "delay_s_p50": 3.4263428707603794e-06,
+     "tl_incoherent_db_median": -0.004050577493951267,
+     "target_incoherent_db_own_minus_bellhop": 0.04370366537757775,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.14235623240448092,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_deep_silt_1000m_woa",
+   "frequency_hz": 5000.0,
+   "max_range_m": 11201.0,
+   "grid": [
+    50,
+    281
+   ],
+   "source_depth_m": 50.0,
+   "target": [
+    800.0,
+    10000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     11201,
+     44804,
+     112010
+    ],
+    "seconds": [
+     3.1992780979999225,
+     8.280276430000413,
+     18.337168578000274
+    ],
+    "target_incoherent_db": [
+     -70.63899604920103,
+     -70.73500818790322,
+     -70.66822154167325
+    ],
+    "step": [
+     {
+      "from": 11201,
+      "to": 44804,
+      "grid_median_db": 0.0011318904458278841,
+      "grid_p90_db": 0.1404282876993583,
+      "target_db": -0.09601213870219283
+     },
+     {
+      "from": 44804,
+      "to": 112010,
+      "grid_median_db": 0.0003173105014917351,
+      "grid_p90_db": 0.06915709189530679,
+      "target_db": 0.06678664622997132
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 11201
+   },
+   "own": {
+    "pair": {
+     "seconds": 19.029845500000192,
+     "sections": [
+      {
+       "arrivals_compared": 97787,
+       "matched_share": 0.9997136633703867,
+       "gate_arrivals": 54241,
+       "gate_share": 0.8695820504784204,
+       "single_arrival_share": 0.8686233660883833,
+       "delay_s_p50": 6.9321896107865655e-06,
+       "delay_s_p95": 3.066251780374784e-05,
+       "level_db_p50": 0.03191160667440212,
+       "level_db_p95": 0.2200871267003637,
+       "phase_deg_p50": 0.012523410809542264,
+       "phase_deg_p95": 0.25229742344521255,
+       "tl_coherent_db_median": -0.007545355343934905,
+       "tl_coherent_db_p90_abs": 3.908781677587485,
+       "tl_incoherent_db_median": -0.015280630879724014,
+       "tl_incoherent_db_p90_abs": 0.06754006838836457,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.8695820504784204,
+     "matched_share": 0.9997136633703867,
+     "tl_incoherent_db_p90_abs": 0.06754006838836457,
+     "level_db_p95": 0.2200871267003637,
+     "delay_s_p95": 3.066251780374784e-05,
+     "phase_deg_p95": 0.25229742344521255,
+     "level_db_p50": 0.03191160667440212,
+     "delay_s_p50": 6.9321896107865655e-06,
+     "tl_incoherent_db_median": -0.015280630879724014,
+     "target_incoherent_db_own_minus_bellhop": -0.062452888329133316,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.09167838080135482,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 19.42549040400081,
+     "sections": [
+      {
+       "arrivals_compared": 97787,
+       "matched_share": 0.9998363790687924,
+       "gate_arrivals": 54241,
+       "gate_share": 0.8694161243339908,
+       "single_arrival_share": 0.8685311848970336,
+       "delay_s_p50": 6.927192696792872e-06,
+       "delay_s_p95": 3.0570188502831996e-05,
+       "level_db_p50": 0.03290875100022054,
+       "level_db_p95": 0.29434219589539934,
+       "phase_deg_p50": 0.012840551176112365,
+       "phase_deg_p95": 0.2523688408225006,
+       "tl_coherent_db_median": -0.008463978218547054,
+       "tl_coherent_db_p90_abs": 3.8815154528173883,
+       "tl_incoherent_db_median": -0.014819036541393982,
+       "tl_incoherent_db_p90_abs": 0.07041817385834345,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.8694161243339908,
+     "matched_share": 0.9998363790687924,
+     "tl_incoherent_db_p90_abs": 0.07041817385834345,
+     "level_db_p95": 0.29434219589539934,
+     "delay_s_p95": 3.0570188502831996e-05,
+     "phase_deg_p95": 0.2523688408225006,
+     "level_db_p50": 0.03290875100022054,
+     "delay_s_p50": 6.927192696792872e-06,
+     "tl_incoherent_db_median": -0.014819036541393982,
+     "target_incoherent_db_own_minus_bellhop": -0.08213313014543644,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.11135862261765794,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_12km_woa_giuk_iceland_faroe_summer",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    112,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     10.364248425999904,
+     19.42026947800059,
+     35.93773188900013
+    ],
+    "target_incoherent_db": [
+     -69.02653840911883,
+     -68.85567558084006,
+     -68.86503339003069
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0030504272817511837,
+      "grid_p90_db": 0.12798089885937788,
+      "target_db": 0.17086282827877142
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 3.721680906062356e-05,
+      "grid_p90_db": 0.010942407596033635,
+      "target_db": -0.009357809190632338
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 13201
+   },
+   "own": {
+    "pair": {
+     "seconds": 22.8990365439995,
+     "sections": [
+      {
+       "arrivals_compared": 573121,
+       "matched_share": 0.9975520003629251,
+       "gate_arrivals": 463288,
+       "gate_share": 0.9951693115297612,
+       "single_arrival_share": 0.992969815751757,
+       "delay_s_p50": 6.1278266172415385e-06,
+       "delay_s_p95": 1.6025251442919332e-05,
+       "level_db_p50": 0.019652378683014303,
+       "level_db_p95": 0.09562699033691328,
+       "phase_deg_p50": 0.15666824384740446,
+       "phase_deg_p95": 0.5771887326748789,
+       "tl_coherent_db_median": 0.004582887627842266,
+       "tl_coherent_db_p90_abs": 2.5013905711022497,
+       "tl_incoherent_db_median": -0.005378863410362439,
+       "tl_incoherent_db_p90_abs": 0.030482874424632444,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9951693115297612,
+     "matched_share": 0.9975520003629251,
+     "tl_incoherent_db_p90_abs": 0.030482874424632444,
+     "level_db_p95": 0.09562699033691328,
+     "delay_s_p95": 1.6025251442919332e-05,
+     "phase_deg_p95": 0.5771887326748789,
+     "level_db_p50": 0.019652378683014303,
+     "delay_s_p50": 6.1278266172415385e-06,
+     "tl_incoherent_db_median": -0.005378863410362439,
+     "target_incoherent_db_own_minus_bellhop": -1.2971438347449293,
+     "target_incoherent_db_own_minus_shipped_bellhop": -1.1356388156567903,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 23.50823992400001,
+     "sections": [
+      {
+       "arrivals_compared": 573121,
+       "matched_share": 0.9999808068453259,
+       "gate_arrivals": 463288,
+       "gate_share": 0.9970774118906598,
+       "single_arrival_share": 0.9948239539983769,
+       "delay_s_p50": 6.124247110772529e-06,
+       "delay_s_p95": 1.6022239107105203e-05,
+       "level_db_p50": 0.020648494188896055,
+       "level_db_p95": 0.10176180294473895,
+       "phase_deg_p50": 0.15763334924436734,
+       "phase_deg_p95": 0.5776781095779002,
+       "tl_coherent_db_median": 0.005009071948183126,
+       "tl_coherent_db_p90_abs": 2.464285472742963,
+       "tl_incoherent_db_median": -0.005208298039384058,
+       "tl_incoherent_db_p90_abs": 0.031183060837391,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9970774118906598,
+     "matched_share": 0.9999808068453259,
+     "tl_incoherent_db_p90_abs": 0.031183060837391,
+     "level_db_p95": 0.10176180294473895,
+     "delay_s_p95": 1.6022239107105203e-05,
+     "phase_deg_p95": 0.5776781095779002,
+     "level_db_p50": 0.020648494188896055,
+     "delay_s_p50": 6.124247110772529e-06,
+     "tl_incoherent_db_median": -0.005208298039384058,
+     "target_incoherent_db_own_minus_bellhop": -0.008390178064018983,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.1531148410241201,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_winter_sand_200m_wind",
+   "frequency_hz": 5000.0,
+   "max_range_m": 9201.0,
+   "grid": [
+    50,
+    231
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    8000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     18402,
+     73608,
+     184020
+    ],
+    "seconds": [
+     3.4381767169998056,
+     7.203884073000154,
+     14.663693700000294
+    ],
+    "target_incoherent_db": [
+     -66.04540819516318,
+     -66.04042597998223,
+     -66.03808691540932
+    ],
+    "step": [
+     {
+      "from": 18402,
+      "to": 73608,
+      "grid_median_db": 6.786540600092055e-05,
+      "grid_p90_db": 0.017670921404024518,
+      "target_db": 0.004982215180945104
+     },
+     {
+      "from": 73608,
+      "to": 184020,
+      "grid_median_db": 1.7239947009666007e-06,
+      "grid_p90_db": 0.0056079763520466095,
+      "target_db": 0.0023390645729080006
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 18402
+   },
+   "own": {
+    "pair": {
+     "seconds": 3.3136294380001345,
+     "sections": [
+      {
+       "arrivals_compared": 272039,
+       "matched_share": 0.9937913313899845,
+       "gate_arrivals": 218578,
+       "gate_share": 0.994015866189644,
+       "single_arrival_share": 0.9939746909570039,
+       "delay_s_p50": 9.534841152181173e-07,
+       "delay_s_p95": 6.413808962002498e-06,
+       "level_db_p50": 0.010944992147895755,
+       "level_db_p95": 0.09108120840286502,
+       "phase_deg_p50": 0.20159510582452067,
+       "phase_deg_p95": 0.8939091421445082,
+       "tl_coherent_db_median": -0.006502771766665879,
+       "tl_coherent_db_p90_abs": 0.6470862555218773,
+       "tl_incoherent_db_median": -0.005996641412346026,
+       "tl_incoherent_db_p90_abs": 0.012884496322644455,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.994015866189644,
+     "matched_share": 0.9937913313899845,
+     "tl_incoherent_db_p90_abs": 0.012884496322644455,
+     "level_db_p95": 0.09108120840286502,
+     "delay_s_p95": 6.413808962002498e-06,
+     "phase_deg_p95": 0.8939091421445082,
+     "level_db_p50": 0.010944992147895755,
+     "delay_s_p50": 9.534841152181173e-07,
+     "tl_incoherent_db_median": -0.005996641412346026,
+     "target_incoherent_db_own_minus_bellhop": -1.0054834368787198,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.9981621571248667,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 3.7574992749996454,
+     "sections": [
+      {
+       "arrivals_compared": 272039,
+       "matched_share": 0.999981620282386,
+       "gate_arrivals": 218578,
+       "gate_share": 0.9996248478803905,
+       "single_arrival_share": 0.9994464218722836,
+       "delay_s_p50": 9.515692571682166e-07,
+       "delay_s_p95": 6.399232078901916e-06,
+       "level_db_p50": 0.012064110739459816,
+       "level_db_p95": 0.09697422056057765,
+       "phase_deg_p50": 0.20205134760434598,
+       "phase_deg_p95": 0.8935158604582579,
+       "tl_coherent_db_median": -0.006998570297652749,
+       "tl_coherent_db_p90_abs": 0.6176738372993139,
+       "tl_incoherent_db_median": -0.005750755915404786,
+       "tl_incoherent_db_p90_abs": 0.01795288972097431,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9996248478803905,
+     "matched_share": 0.999981620282386,
+     "tl_incoherent_db_p90_abs": 0.01795288972097431,
+     "level_db_p95": 0.09697422056057765,
+     "delay_s_p95": 6.399232078901916e-06,
+     "phase_deg_p95": 0.8935158604582579,
+     "level_db_p50": 0.012064110739459816,
+     "delay_s_p50": 9.515692571682166e-07,
+     "tl_incoherent_db_median": -0.005750755915404786,
+     "target_incoherent_db_own_minus_bellhop": -0.0419188501444836,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.034597570390630494,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_12km_woa_giuk_denmark_strait_winter",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    150,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     11.089457746000335,
+     20.715779984999244,
+     40.01733040699946
+    ],
+    "target_incoherent_db": [
+     -64.90660457638297,
+     -64.3761171634848,
+     -64.08596434161234
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0004621603144514951,
+      "grid_p90_db": 0.1486447722707794,
+      "target_db": 0.530487412898168
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 9.002021336918126e-06,
+      "grid_p90_db": 0.033872931756589876,
+      "target_db": 0.2901528218724678
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": false,
+    "reference_beams": 132010
+   },
+   "own": {
+    "pair": {
+     "seconds": 23.624976752000293,
+     "sections": [
+      {
+       "arrivals_compared": 749730,
+       "matched_share": 0.996255985488109,
+       "gate_arrivals": 589333,
+       "gate_share": 0.9837714840336448,
+       "single_arrival_share": 0.9801131109237052,
+       "delay_s_p50": 3.3775089693932614e-06,
+       "delay_s_p95": 1.704068218932875e-05,
+       "level_db_p50": 0.013479969220126231,
+       "level_db_p95": 0.18910232594253257,
+       "phase_deg_p50": 0.07503859280804039,
+       "phase_deg_p95": 0.4610964600505844,
+       "tl_coherent_db_median": -0.011876280868162958,
+       "tl_coherent_db_p90_abs": 2.2361213722301896,
+       "tl_incoherent_db_median": -0.004415636334797108,
+       "tl_incoherent_db_p90_abs": 0.03619766235070048,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9837714840336448,
+     "matched_share": 0.996255985488109,
+     "tl_incoherent_db_p90_abs": 0.03619766235070048,
+     "level_db_p95": 0.18910232594253257,
+     "delay_s_p95": 1.704068218932875e-05,
+     "phase_deg_p95": 0.4610964600505844,
+     "level_db_p50": 0.013479969220126231,
+     "delay_s_p50": 3.3775089693932614e-06,
+     "tl_incoherent_db_median": -0.004415636334797108,
+     "target_incoherent_db_own_minus_bellhop": -0.9378366734838011,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.11719643871316521,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 25.041779903000133,
+     "sections": [
+      {
+       "arrivals_compared": 749730,
+       "matched_share": 0.9998972963600229,
+       "gate_arrivals": 589333,
+       "gate_share": 0.9855361909141351,
+       "single_arrival_share": 0.9810226137005733,
+       "delay_s_p50": 3.3759706079550256e-06,
+       "delay_s_p95": 1.6976815299862837e-05,
+       "level_db_p50": 0.014578193252631814,
+       "level_db_p95": 0.2530784339196869,
+       "phase_deg_p50": 0.07557077201286279,
+       "phase_deg_p95": 0.4627964463173998,
+       "tl_coherent_db_median": -0.012917730934066573,
+       "tl_coherent_db_p90_abs": 2.2120277685613776,
+       "tl_incoherent_db_median": -0.0038945008821707995,
+       "tl_incoherent_db_p90_abs": 0.04076840542362715,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9855361909141351,
+     "matched_share": 0.9998972963600229,
+     "tl_incoherent_db_p90_abs": 0.04076840542362715,
+     "level_db_p95": 0.2530784339196869,
+     "delay_s_p95": 1.6976815299862837e-05,
+     "phase_deg_p95": 0.4627964463173998,
+     "level_db_p50": 0.014578193252631814,
+     "delay_s_p50": 3.3759706079550256e-06,
+     "tl_incoherent_db_median": -0.0038945008821707995,
+     "target_incoherent_db_own_minus_bellhop": -0.7145261234419138,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.10611411132872206,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": false
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_gravel_30m_wind",
+   "frequency_hz": 5000.0,
+   "max_range_m": 4201.0,
+   "grid": [
+    30,
+    106
+   ],
+   "source_depth_m": 8.0,
+   "target": [
+    800.0,
+    3000.0,
+    3.0
+   ],
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     4399,
+     17596,
+     43990
+    ],
+    "seconds": [
+     2.8697729260002234,
+     3.9712021020004613,
+     7.233682513999156
+    ],
+    "target_incoherent_db": [
+     -58.09950789404486,
+     -58.099585832822896,
+     -58.0996068298017
+    ],
+    "step": [
+     {
+      "from": 4399,
+      "to": 17596,
+      "grid_median_db": 0.01833672181735318,
+      "grid_p90_db": 0.3263155445826246,
+      "target_db": -7.793877803408122e-05
+     },
+     {
+      "from": 17596,
+      "to": 43990,
+      "grid_median_db": 0.00027478113210004844,
+      "grid_p90_db": 0.007959311543672899,
+      "target_db": -2.0996978804532773e-05
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 4399
+   },
+   "own": {
+    "pair": {
+     "seconds": 1.2672366640017572,
+     "sections": [
+      {
+       "arrivals_compared": 265681,
+       "matched_share": 0.9289486263601838,
+       "gate_arrivals": 215031,
+       "gate_share": 0.9334468053443457,
+       "single_arrival_share": 0.9334561063288549,
+       "delay_s_p50": 6.477943637062111e-08,
+       "delay_s_p95": 3.252896730421278e-07,
+       "level_db_p50": 0.006646961395888168,
+       "level_db_p95": 0.0893588087381468,
+       "phase_deg_p50": 0.24404380359468802,
+       "phase_deg_p95": 1.055630871664343,
+       "tl_coherent_db_median": -0.0033767225947244567,
+       "tl_coherent_db_p90_abs": 0.8620615395787963,
+       "tl_incoherent_db_median": -0.0027794436607140004,
+       "tl_incoherent_db_p90_abs": 0.43531517057562286,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9334468053443457,
+     "matched_share": 0.9289486263601838,
+     "tl_incoherent_db_p90_abs": 0.43531517057562286,
+     "level_db_p95": 0.0893588087381468,
+     "delay_s_p95": 3.252896730421278e-07,
+     "phase_deg_p95": 1.055630871664343,
+     "level_db_p50": 0.006646961395888168,
+     "delay_s_p50": 6.477943637062111e-08,
+     "tl_incoherent_db_median": -0.0027794436607140004,
+     "target_incoherent_db_own_minus_bellhop": -0.8751867766386141,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.8752857123954527,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 1.397793375999754,
+     "sections": [
+      {
+       "arrivals_compared": 265681,
+       "matched_share": 1.0,
+       "gate_arrivals": 215031,
+       "gate_share": 0.9999906990154908,
+       "single_arrival_share": 1.0,
+       "delay_s_p50": 6.569926647159718e-08,
+       "delay_s_p95": 3.2336070754368507e-07,
+       "level_db_p50": 0.006822822830660767,
+       "level_db_p95": 0.08980601320616055,
+       "phase_deg_p50": 0.25018617000093674,
+       "phase_deg_p95": 1.0597138882943855,
+       "tl_coherent_db_median": -0.001727082240191529,
+       "tl_coherent_db_p90_abs": 0.1077183196188391,
+       "tl_incoherent_db_median": -0.0020896555153196196,
+       "tl_incoherent_db_p90_abs": 0.007381901487636842,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9999906990154908,
+     "matched_share": 1.0,
+     "tl_incoherent_db_p90_abs": 0.007381901487636842,
+     "level_db_p95": 0.08980601320616055,
+     "delay_s_p95": 3.2336070754368507e-07,
+     "phase_deg_p95": 1.0597138882943855,
+     "level_db_p50": 0.006822822830660767,
+     "delay_s_p50": 6.569926647159718e-08,
+     "tl_incoherent_db_median": -0.0020896555153196196,
+     "target_incoherent_db_own_minus_bellhop": -0.00024065406742579398,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.000339589824264408,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_gravel_30m_woa",
+   "frequency_hz": 5000.0,
+   "max_range_m": 4201.0,
+   "grid": [
+    30,
+    106
+   ],
+   "source_depth_m": 8.0,
+   "target": [
+    800.0,
+    3000.0,
+    3.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     4399,
+     17596,
+     43990
+    ],
+    "seconds": [
+     3.1801289089999045,
+     4.831149299999197,
+     9.446064823000597
+    ],
+    "target_incoherent_db": [
+     -53.73065615366477,
+     -53.680543475062386,
+     -53.688076918951694
+    ],
+    "step": [
+     {
+      "from": 4399,
+      "to": 17596,
+      "grid_median_db": 0.034956485290713726,
+      "grid_p90_db": 0.4325545100396406,
+      "target_db": 0.05011267860238178
+     },
+     {
+      "from": 17596,
+      "to": 43990,
+      "grid_median_db": 0.00023725120643394574,
+      "grid_p90_db": 0.03273543034909241,
+      "target_db": -0.007533443889307989
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 4399
+   },
+   "own": {
+    "pair": {
+     "seconds": 6.995518203000756,
+     "sections": [
+      {
+       "arrivals_compared": 260310,
+       "matched_share": 0.9279589719949292,
+       "gate_arrivals": 175057,
+       "gate_share": 0.924750224212685,
+       "single_arrival_share": 0.923996184100036,
+       "delay_s_p50": 7.819215448456873e-07,
+       "delay_s_p95": 5.231812802453105e-06,
+       "level_db_p50": 0.007848019209600867,
+       "level_db_p95": 0.04889974367649018,
+       "phase_deg_p50": 0.2102932903268037,
+       "phase_deg_p95": 0.9068297570461603,
+       "tl_coherent_db_median": -0.00969878828304427,
+       "tl_coherent_db_p90_abs": 1.6484451156870974,
+       "tl_incoherent_db_median": -0.0027183249276981117,
+       "tl_incoherent_db_p90_abs": 0.4903304174359388,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.924750224212685,
+     "matched_share": 0.9279589719949292,
+     "tl_incoherent_db_p90_abs": 0.4903304174359388,
+     "level_db_p95": 0.04889974367649018,
+     "delay_s_p95": 5.231812802453105e-06,
+     "phase_deg_p95": 0.9068297570461603,
+     "level_db_p50": 0.007848019209600867,
+     "delay_s_p50": 7.819215448456873e-07,
+     "tl_incoherent_db_median": -0.0027183249276981117,
+     "target_incoherent_db_own_minus_bellhop": -0.50381404763192,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.46123481291884616,
+     "gate": {
+      "target": false,
+      "grid": true,
+      "arrivals": false
+     },
+     "passes": false
+    },
+    "hat": {
+     "seconds": 7.100675456999852,
+     "sections": [
+      {
+       "arrivals_compared": 260310,
+       "matched_share": 0.9998732280742192,
+       "gate_arrivals": 175057,
+       "gate_share": 0.998194873669719,
+       "single_arrival_share": 0.9972523235289077,
+       "delay_s_p50": 8.164868534610292e-07,
+       "delay_s_p95": 5.335612447421312e-06,
+       "level_db_p50": 0.009117673254924914,
+       "level_db_p95": 0.06404871718058223,
+       "phase_deg_p50": 0.21777865292675697,
+       "phase_deg_p95": 0.9220715042281385,
+       "tl_coherent_db_median": -0.003623694423594723,
+       "tl_coherent_db_p90_abs": 0.5213508436784566,
+       "tl_incoherent_db_median": -0.0016975821554782232,
+       "tl_incoherent_db_p90_abs": 0.026806029257037612,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.998194873669719,
+     "matched_share": 0.9998732280742192,
+     "tl_incoherent_db_p90_abs": 0.026806029257037612,
+     "level_db_p95": 0.06404871718058223,
+     "delay_s_p95": 5.335612447421312e-06,
+     "phase_deg_p95": 0.9220715042281385,
+     "level_db_p50": 0.009117673254924914,
+     "delay_s_p50": 8.164868534610292e-07,
+     "tl_incoherent_db_median": -0.0016975821554782232,
+     "target_incoherent_db_own_minus_bellhop": 0.007671846202214283,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.05025108091528807,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "fjord_testauv_trial_1row",
@@ -3011,6 +4798,145 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
+   "scenario": "flank_env_summer_mud_60m_wind",
+   "frequency_hz": 5000.0,
+   "max_range_m": 5201.0,
+   "grid": [
+    40,
+    131
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    4000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     20804,
+     83216,
+     208040
+    ],
+    "seconds": [
+     1.171594995000305,
+     3.4641157030000613,
+     8.245759981999981
+    ],
+    "target_incoherent_db": [
+     -88.89870514030163,
+     -88.90773109528453,
+     -88.81891911494179
+    ],
+    "step": [
+     {
+      "from": 20804,
+      "to": 83216,
+      "grid_median_db": 0.01452347866981354,
+      "grid_p90_db": 0.3002405927975391,
+      "target_db": -0.009025954982902817
+     },
+     {
+      "from": 83216,
+      "to": 208040,
+      "grid_median_db": 9.687128633388135e-07,
+      "grid_p90_db": 0.09372869994788578,
+      "target_db": 0.08881198034274007
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 20804
+   },
+   "own": {
+    "pair": {
+     "seconds": 2.4988279419994797,
+     "sections": [
+      {
+       "arrivals_compared": 39284,
+       "matched_share": 0.9874249058140719,
+       "gate_arrivals": 18871,
+       "gate_share": 0.9623761326903715,
+       "single_arrival_share": 0.9837846431031742,
+       "delay_s_p50": 5.5199519156667876e-06,
+       "delay_s_p95": 1.0674206873506618e-05,
+       "level_db_p50": 0.04079676535910402,
+       "level_db_p95": 0.5424573822405893,
+       "phase_deg_p50": 0.0007313971468363008,
+       "phase_deg_p95": 0.002585669750955091,
+       "tl_coherent_db_median": -0.020635594812768544,
+       "tl_coherent_db_p90_abs": 1.0414464224265605,
+       "tl_incoherent_db_median": -0.004485825762156261,
+       "tl_incoherent_db_p90_abs": 0.18098937026158335,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9623761326903715,
+     "matched_share": 0.9874249058140719,
+     "tl_incoherent_db_p90_abs": 0.18098937026158335,
+     "level_db_p95": 0.5424573822405893,
+     "delay_s_p95": 1.0674206873506618e-05,
+     "phase_deg_p95": 0.002585669750955091,
+     "level_db_p50": 0.04079676535910402,
+     "delay_s_p50": 5.5199519156667876e-06,
+     "tl_incoherent_db_median": -0.004485825762156261,
+     "target_incoherent_db_own_minus_bellhop": -0.035814483166021205,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.04397154219381605,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 2.5442125540002962,
+     "sections": [
+      {
+       "arrivals_compared": 39284,
+       "matched_share": 0.9999236330312595,
+       "gate_arrivals": 18871,
+       "gate_share": 0.9630120290392666,
+       "single_arrival_share": 0.9829897726670552,
+       "delay_s_p50": 5.5806469934083225e-06,
+       "delay_s_p95": 1.0601428351186826e-05,
+       "level_db_p50": 0.05869841368547668,
+       "level_db_p95": 0.8046108982488119,
+       "phase_deg_p50": 0.0007533800675366755,
+       "phase_deg_p95": 0.011157032494688178,
+       "tl_coherent_db_median": -0.029655351633179998,
+       "tl_coherent_db_p90_abs": 0.8617750457938792,
+       "tl_incoherent_db_median": -0.006348216782200827,
+       "tl_incoherent_db_p90_abs": 0.1824211579787248,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9630120290392666,
+     "matched_share": 0.9999236330312595,
+     "tl_incoherent_db_p90_abs": 0.1824211579787248,
+     "level_db_p95": 0.8046108982488119,
+     "delay_s_p95": 1.0601428351186826e-05,
+     "phase_deg_p95": 0.011157032494688178,
+     "level_db_p50": 0.05869841368547668,
+     "delay_s_p50": 5.5806469934083225e-06,
+     "tl_incoherent_db_median": -0.006348216782200827,
+     "target_incoherent_db_own_minus_bellhop": -0.04841243300003839,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.03137359235979886,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
    "scenario": "flank_env_summer_mud_60m",
    "frequency_hz": 5000.0,
    "max_range_m": 5201.0,
@@ -3283,6 +5209,143 @@
     }
    },
    "bellhop_program": "/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/w9/build-main/bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_woa_med_east_levantine_summer",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    60,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     9.362990178000473,
+     16.41229270799886,
+     31.153849800999524
+    ],
+    "target_incoherent_db": [
+     -68.95478482981183,
+     -68.84360481188365,
+     -68.74866224722847
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.10973790578882422,
+      "grid_p90_db": 0.5735325914130841,
+      "target_db": 0.11118001792817722
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 0.008970201019825368,
+      "grid_p90_db": 0.10045066639234246,
+      "target_db": 0.09494256465518447
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 52804
+   },
+   "own": {
+    "pair": {
+     "seconds": 23.577137087000665,
+     "sections": [
+      {
+       "arrivals_compared": 791424,
+       "matched_share": 0.9752635755296781,
+       "gate_arrivals": 591923,
+       "gate_share": 0.9692443104930878,
+       "single_arrival_share": 0.9517166928806619,
+       "delay_s_p50": 6.071690113351735e-06,
+       "delay_s_p95": 1.2346806912777452e-05,
+       "level_db_p50": 0.048689225238129276,
+       "level_db_p95": 1.3300911857059676,
+       "phase_deg_p50": 0.586412936366254,
+       "phase_deg_p95": 1.9357970110127571,
+       "tl_coherent_db_median": -0.023046291738371763,
+       "tl_coherent_db_p90_abs": 1.5670728205244364,
+       "tl_incoherent_db_median": -0.01558346557522066,
+       "tl_incoherent_db_p90_abs": 0.09863752808455202,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9692443104930878,
+     "matched_share": 0.9752635755296781,
+     "tl_incoherent_db_p90_abs": 0.09863752808455202,
+     "level_db_p95": 1.3300911857059676,
+     "delay_s_p95": 1.2346806912777452e-05,
+     "phase_deg_p95": 1.9357970110127571,
+     "level_db_p50": 0.048689225238129276,
+     "delay_s_p50": 6.071690113351735e-06,
+     "tl_incoherent_db_median": -0.01558346557522066,
+     "target_incoherent_db_own_minus_bellhop": -0.11183459195838452,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.09428799062497717,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 24.34569044899945,
+     "sections": [
+      {
+       "arrivals_compared": 791424,
+       "matched_share": 0.9996386260714863,
+       "gate_arrivals": 591923,
+       "gate_share": 0.9801967485635801,
+       "single_arrival_share": 0.9606519766929145,
+       "delay_s_p50": 6.072569974868713e-06,
+       "delay_s_p95": 1.2236983749991376e-05,
+       "level_db_p50": 0.05751622044051439,
+       "level_db_p95": 1.4338969555145724,
+       "phase_deg_p50": 0.5777866773456559,
+       "phase_deg_p95": 1.9309521666065905,
+       "tl_coherent_db_median": -0.019983846372953456,
+       "tl_coherent_db_p90_abs": 1.1222349148823443,
+       "tl_incoherent_db_median": -0.018551683987815423,
+       "tl_incoherent_db_p90_abs": 0.08159560198628404,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9801967485635801,
+     "matched_share": 0.9996386260714863,
+     "tl_incoherent_db_p90_abs": 0.08159560198628404,
+     "level_db_p95": 1.4338969555145724,
+     "delay_s_p95": 1.2236983749991376e-05,
+     "phase_deg_p95": 1.9309521666065905,
+     "level_db_p50": 0.05751622044051439,
+     "delay_s_p50": 6.072569974868713e-06,
+     "tl_incoherent_db_median": -0.018551683987815423,
+     "target_incoherent_db_own_minus_bellhop": 0.10143406179740566,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.30755664438076735,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_elastic_layered_bottom",
@@ -3560,6 +5623,143 @@
     }
    },
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_woa_med_west_gulf_of_lion_winter",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    45,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     2.4277206350006963,
+     5.055630691999795,
+     10.492861374999848
+    ],
+    "target_incoherent_db": [
+     -69.03126290437696,
+     -68.69384725748989,
+     -68.69014764073816
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0799916678905278,
+      "grid_p90_db": 1.1055979469026518,
+      "target_db": 0.3374156468870666
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 0.0008242079240048055,
+      "grid_p90_db": 0.3144268777302149,
+      "target_db": 0.0036996167517315826
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 52804
+   },
+   "own": {
+    "pair": {
+     "seconds": 9.422625108999455,
+     "sections": [
+      {
+       "arrivals_compared": 123680,
+       "matched_share": 0.9934184993531695,
+       "gate_arrivals": 66253,
+       "gate_share": 0.9743105972559734,
+       "single_arrival_share": 0.9518512369251204,
+       "delay_s_p50": 1.4976157314272598e-07,
+       "delay_s_p95": 7.383681799554009e-07,
+       "level_db_p50": 0.02861597936272579,
+       "level_db_p95": 1.3353134518235246,
+       "phase_deg_p50": 2.806683719413951e-14,
+       "phase_deg_p95": 0.20977350714965393,
+       "tl_coherent_db_median": -0.004856995585216942,
+       "tl_coherent_db_p90_abs": 0.8473852021544233,
+       "tl_incoherent_db_median": -0.0005766994403800447,
+       "tl_incoherent_db_p90_abs": 0.1905700031900105,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9743105972559734,
+     "matched_share": 0.9934184993531695,
+     "tl_incoherent_db_p90_abs": 0.1905700031900105,
+     "level_db_p95": 1.3353134518235246,
+     "delay_s_p95": 7.383681799554009e-07,
+     "phase_deg_p95": 0.20977350714965393,
+     "level_db_p50": 0.02861597936272579,
+     "delay_s_p50": 1.4976157314272598e-07,
+     "tl_incoherent_db_median": -0.0005766994403800447,
+     "target_incoherent_db_own_minus_bellhop": -0.008503223146590244,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.33261204049220794,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 9.746894534000603,
+     "sections": [
+      {
+       "arrivals_compared": 123680,
+       "matched_share": 0.9989084734799483,
+       "gate_arrivals": 66253,
+       "gate_share": 0.968137291896216,
+       "single_arrival_share": 0.9420705477487812,
+       "delay_s_p50": 1.4984844298737698e-07,
+       "delay_s_p95": 7.30288817329948e-07,
+       "level_db_p50": 0.05000377698555378,
+       "level_db_p95": 1.5543670648617958,
+       "phase_deg_p50": 1.7796211464457607e-09,
+       "phase_deg_p95": 0.21375714954286612,
+       "tl_coherent_db_median": 0.0035275587511305875,
+       "tl_coherent_db_p90_abs": 0.8306526452074352,
+       "tl_incoherent_db_median": 0.004033776877064672,
+       "tl_incoherent_db_p90_abs": 0.24303711760178578,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.968137291896216,
+     "matched_share": 0.9989084734799483,
+     "tl_incoherent_db_p90_abs": 0.24303711760178578,
+     "level_db_p95": 1.5543670648617958,
+     "delay_s_p95": 7.30288817329948e-07,
+     "phase_deg_p95": 0.21375714954286612,
+     "level_db_p50": 0.05000377698555378,
+     "delay_s_p50": 1.4984844298737698e-07,
+     "tl_incoherent_db_median": 0.004033776877064672,
+     "target_incoherent_db_own_minus_bellhop": -0.014871671795930297,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.3262435918428679,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "ssp_front_static_trial_2row",
@@ -4108,6 +6308,280 @@
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
   },
   {
+   "scenario": "flank_12km_woa_sydney_shelf_winter",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    60,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     8.455155847999777,
+     15.675836553999943,
+     30.02443547599978
+    ],
+    "target_incoherent_db": [
+     -67.22533756185729,
+     -67.19101184392899,
+     -67.21581549735798
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0028751078807270547,
+      "grid_p90_db": 0.057901639556894396,
+      "target_db": 0.034325717928297195
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 1.8931209785996892e-07,
+      "grid_p90_db": 0.005478486729399227,
+      "target_db": -0.02480365342898949
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 13201
+   },
+   "own": {
+    "pair": {
+     "seconds": 20.331455921999805,
+     "sections": [
+      {
+       "arrivals_compared": 758805,
+       "matched_share": 0.9768886604595384,
+       "gate_arrivals": 536039,
+       "gate_share": 0.976815119795388,
+       "single_arrival_share": 0.9768412372980324,
+       "delay_s_p50": 6.651751713881993e-07,
+       "delay_s_p95": 3.902314375459072e-06,
+       "level_db_p50": 0.02528220900855517,
+       "level_db_p95": 0.09549568686175118,
+       "phase_deg_p50": 0.46805397994157605,
+       "phase_deg_p95": 1.489544249112309,
+       "tl_coherent_db_median": -0.009014864991951144,
+       "tl_coherent_db_p90_abs": 0.8624236168561734,
+       "tl_incoherent_db_median": -0.009298263555731396,
+       "tl_incoherent_db_p90_abs": 0.07548505955484047,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.976815119795388,
+     "matched_share": 0.9768886604595384,
+     "tl_incoherent_db_p90_abs": 0.07548505955484047,
+     "level_db_p95": 0.09549568686175118,
+     "delay_s_p95": 3.902314375459072e-06,
+     "phase_deg_p95": 1.489544249112309,
+     "level_db_p50": 0.02528220900855517,
+     "delay_s_p50": 6.651751713881993e-07,
+     "tl_incoherent_db_median": -0.009298263555731396,
+     "target_incoherent_db_own_minus_bellhop": -0.02727123716316271,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.017749172663855006,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 20.96892287299943,
+     "sections": [
+      {
+       "arrivals_compared": 758805,
+       "matched_share": 0.9998827103142441,
+       "gate_arrivals": 536039,
+       "gate_share": 0.9958771656539916,
+       "single_arrival_share": 0.9958808967257979,
+       "delay_s_p50": 6.678374471213999e-07,
+       "delay_s_p95": 3.898218095654826e-06,
+       "level_db_p50": 0.028968529307307027,
+       "level_db_p95": 0.12345956525220497,
+       "phase_deg_p50": 0.4682163213208451,
+       "phase_deg_p95": 1.4887508629751758,
+       "tl_coherent_db_median": -0.0030335729479225443,
+       "tl_coherent_db_p90_abs": 0.500941608757342,
+       "tl_incoherent_db_median": -0.008281210208738305,
+       "tl_incoherent_db_p90_abs": 0.04970310554284726,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9958771656539916,
+     "matched_share": 0.9998827103142441,
+     "tl_incoherent_db_p90_abs": 0.04970310554284726,
+     "level_db_p95": 0.12345956525220497,
+     "delay_s_p95": 3.898218095654826e-06,
+     "phase_deg_p95": 1.4887508629751758,
+     "level_db_p50": 0.028968529307307027,
+     "delay_s_p50": 6.678374471213999e-07,
+     "tl_incoherent_db_median": -0.008281210208738305,
+     "target_incoherent_db_own_minus_bellhop": -0.12450588084070091,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.11498381634139321,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_env_summer_mud_60m_woa",
+   "frequency_hz": 5000.0,
+   "max_range_m": 5201.0,
+   "grid": [
+    50,
+    131
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    4000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     20804,
+     83216,
+     208040
+    ],
+    "seconds": [
+     1.7582514779987832,
+     5.505011152999941,
+     13.006873886999529
+    ],
+    "target_incoherent_db": [
+     -92.82762632248105,
+     -92.74796042303173,
+     -92.7365039208407
+    ],
+    "step": [
+     {
+      "from": 20804,
+      "to": 83216,
+      "grid_median_db": 0.03369816387381859,
+      "grid_p90_db": 0.3599840177371626,
+      "target_db": 0.07966589944932423
+     },
+     {
+      "from": 83216,
+      "to": 208040,
+      "grid_median_db": 2.4978322842951946e-06,
+      "grid_p90_db": 0.053810779273603435,
+      "target_db": 0.011456502191023787
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 20804
+   },
+   "own": {
+    "pair": {
+     "seconds": 6.385149536999961,
+     "sections": [
+      {
+       "arrivals_compared": 57488,
+       "matched_share": 0.9934595045922627,
+       "gate_arrivals": 29101,
+       "gate_share": 0.98065358578743,
+       "single_arrival_share": 0.9667709013435964,
+       "delay_s_p50": 3.517045493284243e-06,
+       "delay_s_p95": 6.370455207327374e-06,
+       "level_db_p50": 0.03545068405871925,
+       "level_db_p95": 0.36988689705764227,
+       "phase_deg_p50": 0.0008208787019251373,
+       "phase_deg_p95": 0.0033071651198339235,
+       "tl_coherent_db_median": 0.0019612540381874384,
+       "tl_coherent_db_p90_abs": 1.0740011460079057,
+       "tl_incoherent_db_median": 0.0016364244675318774,
+       "tl_incoherent_db_p90_abs": 0.09175333645852274,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.98065358578743,
+     "matched_share": 0.9934595045922627,
+     "tl_incoherent_db_p90_abs": 0.09175333645852274,
+     "level_db_p95": 0.36988689705764227,
+     "delay_s_p95": 6.370455207327374e-06,
+     "phase_deg_p95": 0.0033071651198339235,
+     "level_db_p50": 0.03545068405871925,
+     "delay_s_p50": 3.517045493284243e-06,
+     "tl_incoherent_db_median": 0.0016364244675318774,
+     "target_incoherent_db_own_minus_bellhop": -0.0675837094153593,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.023538692224988722,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 6.3986003730005905,
+     "sections": [
+      {
+       "arrivals_compared": 57488,
+       "matched_share": 0.9999652101308099,
+       "gate_arrivals": 29101,
+       "gate_share": 0.9834713583725645,
+       "single_arrival_share": 0.9700353939727158,
+       "delay_s_p50": 3.530143734331581e-06,
+       "delay_s_p95": 6.36987038060699e-06,
+       "level_db_p50": 0.047820552988611924,
+       "level_db_p95": 0.551967375521313,
+       "phase_deg_p50": 0.0008461978868690536,
+       "phase_deg_p95": 0.0042527530075532035,
+       "tl_coherent_db_median": 0.0028047224675268466,
+       "tl_coherent_db_p90_abs": 0.9671503156216075,
+       "tl_incoherent_db_median": 0.0029984804947871327,
+       "tl_incoherent_db_p90_abs": 0.0978154381125634,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9834713583725645,
+     "matched_share": 0.9999652101308099,
+     "tl_incoherent_db_p90_abs": 0.0978154381125634,
+     "level_db_p95": 0.551967375521313,
+     "delay_s_p95": 6.36987038060699e-06,
+     "phase_deg_p95": 0.0042527530075532035,
+     "level_db_p50": 0.047820552988611924,
+     "delay_s_p50": 3.530143734331581e-06,
+     "tl_incoherent_db_median": 0.0029984804947871327,
+     "target_incoherent_db_own_minus_bellhop": 0.06189770730912869,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.1530201089494767,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
    "scenario": "flank_target_10km",
    "frequency_hz": 8000.0,
    "max_range_m": 10501.0,
@@ -4242,6 +6716,280 @@
     }
    },
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
+  },
+  {
+   "scenario": "flank_12km_woa_sydney_shelf_summer",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    60,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     9.265290598999854,
+     16.41278299900023,
+     31.40805380799975
+    ],
+    "target_incoherent_db": [
+     -68.28410513667662,
+     -68.29437880193366,
+     -68.29126934056654
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.059867935506928614,
+      "grid_p90_db": 0.3217108985189644,
+      "target_db": -0.01027366525704565
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 0.006640947317710229,
+      "grid_p90_db": 0.03659586300627875,
+      "target_db": 0.0031094613671172056
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 13201
+   },
+   "own": {
+    "pair": {
+     "seconds": 24.137742696000714,
+     "sections": [
+      {
+       "arrivals_compared": 771779,
+       "matched_share": 0.9826401081138513,
+       "gate_arrivals": 564775,
+       "gate_share": 0.9841246514098535,
+       "single_arrival_share": 0.9736567659687486,
+       "delay_s_p50": 1.6542724798895847e-06,
+       "delay_s_p95": 3.714896354090058e-06,
+       "level_db_p50": 0.036893810590341754,
+       "level_db_p95": 0.18375389710348927,
+       "phase_deg_p50": 0.5330469823289917,
+       "phase_deg_p95": 1.6932241808787687,
+       "tl_coherent_db_median": -0.016252732039116695,
+       "tl_coherent_db_p90_abs": 0.6708691809354068,
+       "tl_incoherent_db_median": -0.011276775277126155,
+       "tl_incoherent_db_p90_abs": 0.0367306346522621,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9841246514098535,
+     "matched_share": 0.9826401081138513,
+     "tl_incoherent_db_p90_abs": 0.0367306346522621,
+     "level_db_p95": 0.18375389710348927,
+     "delay_s_p95": 3.714896354090058e-06,
+     "phase_deg_p95": 1.6932241808787687,
+     "level_db_p50": 0.036893810590341754,
+     "delay_s_p50": 1.6542724798895847e-06,
+     "tl_incoherent_db_median": -0.011276775277126155,
+     "target_incoherent_db_own_minus_bellhop": -0.0262725340844554,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.033436737974383846,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 27.54029912399983,
+     "sections": [
+      {
+       "arrivals_compared": 771779,
+       "matched_share": 0.9999663115995642,
+       "gate_arrivals": 564775,
+       "gate_share": 0.9975016599530787,
+       "single_arrival_share": 0.9867274578371918,
+       "delay_s_p50": 1.6573300563038629e-06,
+       "delay_s_p95": 3.714611021976566e-06,
+       "level_db_p50": 0.043933653457336866,
+       "level_db_p95": 0.31364060772512214,
+       "phase_deg_p50": 0.5331448851405513,
+       "phase_deg_p95": 1.6866473349146314,
+       "tl_coherent_db_median": -0.012912689543147737,
+       "tl_coherent_db_p90_abs": 0.47582839782394953,
+       "tl_incoherent_db_median": -0.011304337434596069,
+       "tl_incoherent_db_p90_abs": 0.037450880265601186,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9975016599530787,
+     "matched_share": 0.9999663115995642,
+     "tl_incoherent_db_p90_abs": 0.037450880265601186,
+     "level_db_p95": 0.31364060772512214,
+     "delay_s_p95": 3.714611021976566e-06,
+     "phase_deg_p95": 1.6866473349146314,
+     "level_db_p50": 0.043933653457336866,
+     "delay_s_p50": 1.6573300563038629e-06,
+     "tl_incoherent_db_median": -0.011304337434596069,
+     "target_incoherent_db_own_minus_bellhop": -0.01837233400102889,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.025536537890957334,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
+  },
+  {
+   "scenario": "flank_12km_woa_med_east_levantine_winter",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    60,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "numpy",
+   "features": [],
+   "bellhop": {
+    "beams": [
+     13201,
+     52804,
+     132010
+    ],
+    "seconds": [
+     8.635605280998789,
+     15.616372503000093,
+     29.492092996000792
+    ],
+    "target_incoherent_db": [
+     -66.70422614684193,
+     -66.48907150407406,
+     -66.45143936322766
+    ],
+    "step": [
+     {
+      "from": 13201,
+      "to": 52804,
+      "grid_median_db": 0.0024608505615286874,
+      "grid_p90_db": 0.1706424717980785,
+      "target_db": 0.215154642767871
+     },
+     {
+      "from": 52804,
+      "to": 132010,
+      "grid_median_db": 0.00011531055348315742,
+      "grid_p90_db": 0.04594321624598115,
+      "target_db": 0.03763214084639799
+     }
+    ],
+    "shipped_converged": false,
+    "reference_converged": true,
+    "reference_beams": 52804
+   },
+   "own": {
+    "pair": {
+     "seconds": 19.568920469999284,
+     "sections": [
+      {
+       "arrivals_compared": 777323,
+       "matched_share": 0.98351007238947,
+       "gate_arrivals": 510608,
+       "gate_share": 0.9863966095321656,
+       "single_arrival_share": 0.984146351016827,
+       "delay_s_p50": 5.235614413123812e-07,
+       "delay_s_p95": 3.3870381672684853e-06,
+       "level_db_p50": 0.022115818628971103,
+       "level_db_p95": 0.10448456146430432,
+       "phase_deg_p50": 0.3939092882091059,
+       "phase_deg_p95": 1.4681525958314257,
+       "tl_coherent_db_median": -0.013229911458178992,
+       "tl_coherent_db_p90_abs": 0.5038889008063181,
+       "tl_incoherent_db_median": -0.008738876336839542,
+       "tl_incoherent_db_p90_abs": 0.04684137007417901,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9863966095321656,
+     "matched_share": 0.98351007238947,
+     "tl_incoherent_db_p90_abs": 0.04684137007417901,
+     "level_db_p95": 0.10448456146430432,
+     "delay_s_p95": 3.3870381672684853e-06,
+     "phase_deg_p95": 1.4681525958314257,
+     "level_db_p50": 0.022115818628971103,
+     "delay_s_p50": 5.235614413123812e-07,
+     "tl_incoherent_db_median": -0.008738876336839542,
+     "target_incoherent_db_own_minus_bellhop": -0.15633704456571706,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.09644973904855192,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 20.420813697000995,
+     "sections": [
+      {
+       "arrivals_compared": 777323,
+       "matched_share": 0.9996861021737424,
+       "gate_arrivals": 510608,
+       "gate_share": 0.995319305612133,
+       "single_arrival_share": 0.99225824898944,
+       "delay_s_p50": 5.213047282737193e-07,
+       "delay_s_p95": 3.3553658433493883e-06,
+       "level_db_p50": 0.02456728732477445,
+       "level_db_p95": 0.12317720691876576,
+       "phase_deg_p50": 0.39355520042687425,
+       "phase_deg_p95": 1.463815519566615,
+       "tl_coherent_db_median": -0.008561084922735666,
+       "tl_coherent_db_p90_abs": 0.42402414304635455,
+       "tl_incoherent_db_median": -0.007527420997770326,
+       "tl_incoherent_db_p90_abs": 0.04244174805323858,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.995319305612133,
+     "matched_share": 0.9996861021737424,
+     "tl_incoherent_db_p90_abs": 0.04244174805323858,
+     "level_db_p95": 0.12317720691876576,
+     "delay_s_p95": 3.3553658433493883e-06,
+     "phase_deg_p95": 1.463815519566615,
+     "level_db_p50": 0.02456728732477445,
+     "delay_s_p50": 5.213047282737193e-07,
+     "tl_incoherent_db_median": -0.007527420997770326,
+     "target_incoherent_db_own_minus_bellhop": -0.0009156130536069895,
+     "target_incoherent_db_own_minus_shipped_bellhop": 0.251871170560662,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_patrol",
@@ -4650,6 +7398,145 @@
     }
    },
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
+  },
+  {
+   "scenario": "flank_patrol_wind",
+   "frequency_hz": 8000.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    226
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    -596.0,
+    2900.0,
+    60.0
+   ],
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     7201,
+     28804,
+     72010
+    ],
+    "seconds": [
+     2.192690361000132,
+     3.441369419999319,
+     5.914949928999704
+    ],
+    "target_incoherent_db": [
+     -62.65129715285845,
+     -62.65172296423977,
+     -62.651295759701064
+    ],
+    "step": [
+     {
+      "from": 7201,
+      "to": 28804,
+      "grid_median_db": 3.938175597449661e-07,
+      "grid_p90_db": 0.006277545441493163,
+      "target_db": -0.00042581138131936314
+     },
+     {
+      "from": 28804,
+      "to": 72010,
+      "grid_median_db": 3.1607627718931827e-07,
+      "grid_p90_db": 0.012584807005906204,
+      "target_db": 0.0004272045387025969
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 7201
+   },
+   "own": {
+    "pair": {
+     "seconds": 1.5454960000006395,
+     "sections": [
+      {
+       "arrivals_compared": 210574,
+       "matched_share": 0.9866317779023052,
+       "gate_arrivals": 182186,
+       "gate_share": 0.9857508260788425,
+       "single_arrival_share": 0.9857618038707694,
+       "delay_s_p50": 6.30598613327038e-08,
+       "delay_s_p95": 2.956614186366828e-07,
+       "level_db_p50": 0.005154606448128175,
+       "level_db_p95": 0.08721293006119164,
+       "phase_deg_p50": 0.10117800022887974,
+       "phase_deg_p95": 0.48320430539593967,
+       "tl_coherent_db_median": -0.0029998251722886376,
+       "tl_coherent_db_p90_abs": 0.14091790587820757,
+       "tl_incoherent_db_median": -0.003139053839437533,
+       "tl_incoherent_db_p90_abs": 0.01472531481122697,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9857508260788425,
+     "matched_share": 0.9866317779023052,
+     "tl_incoherent_db_p90_abs": 0.01472531481122697,
+     "level_db_p95": 0.08721293006119164,
+     "delay_s_p95": 2.956614186366828e-07,
+     "phase_deg_p95": 0.48320430539593967,
+     "level_db_p50": 0.005154606448128175,
+     "delay_s_p50": 6.30598613327038e-08,
+     "tl_incoherent_db_median": -0.003139053839437533,
+     "target_incoherent_db_own_minus_bellhop": -0.0004980933744960225,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.0004967002171127888,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 1.7656618539986084,
+     "sections": [
+      {
+       "arrivals_compared": 210574,
+       "matched_share": 1.0,
+       "gate_arrivals": 182186,
+       "gate_share": 0.9997914219533883,
+       "single_arrival_share": 0.9998023997453153,
+       "delay_s_p50": 6.32939733957727e-08,
+       "delay_s_p95": 2.9587733800795465e-07,
+       "level_db_p50": 0.005125706384390943,
+       "level_db_p95": 0.08701601019699573,
+       "phase_deg_p50": 0.10176325458556373,
+       "phase_deg_p95": 0.4841177102144687,
+       "tl_coherent_db_median": -0.002897539702598525,
+       "tl_coherent_db_p90_abs": 0.1188320854927691,
+       "tl_incoherent_db_median": -0.0030680967520777826,
+       "tl_incoherent_db_p90_abs": 0.011900754955287281,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9997914219533883,
+     "matched_share": 1.0,
+     "tl_incoherent_db_p90_abs": 0.011900754955287281,
+     "level_db_p95": 0.08701601019699573,
+     "delay_s_p95": 2.9587733800795465e-07,
+     "phase_deg_p95": 0.4841177102144687,
+     "level_db_p50": 0.005125706384390943,
+     "delay_s_p50": 6.32939733957727e-08,
+     "tl_incoherent_db_median": -0.0030680967520777826,
+     "target_incoherent_db_own_minus_bellhop": -0.0004981019645953211,
+     "target_incoherent_db_own_minus_shipped_bellhop": -0.0004967088072120873,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_patrol_doppler_tone",
@@ -5466,6 +8353,141 @@
     }
    },
    "bellhop_program": "/opt/at/Bellhop/bellhop.exe"
+  },
+  {
+   "scenario": "flank_passive_moving_ships_realenv",
+   "frequency_hz": 5000.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    181
+   ],
+   "source_depth_m": 80.0,
+   "target": null,
+   "engine": "numpy",
+   "features": [
+    "wind"
+   ],
+   "bellhop": {
+    "beams": [
+     4501,
+     18004,
+     45010
+    ],
+    "seconds": [
+     1.6583838649994505,
+     2.514725315999385,
+     4.313118789999862
+    ],
+    "target_incoherent_db": [
+     null,
+     null,
+     null
+    ],
+    "step": [
+     {
+      "from": 4501,
+      "to": 18004,
+      "grid_median_db": 0.013756087427780554,
+      "grid_p90_db": 0.2771563919725318,
+      "target_db": null
+     },
+     {
+      "from": 18004,
+      "to": 45010,
+      "grid_median_db": 0.00011696331614328702,
+      "grid_p90_db": 0.044010821333331486,
+      "target_db": null
+     }
+    ],
+    "shipped_converged": true,
+    "reference_converged": true,
+    "reference_beams": 4501
+   },
+   "own": {
+    "pair": {
+     "seconds": 5.028300363999733,
+     "sections": [
+      {
+       "arrivals_compared": 131430,
+       "matched_share": 0.9937989804458647,
+       "gate_arrivals": 97067,
+       "gate_share": 0.9897390462258028,
+       "single_arrival_share": 0.984526152039313,
+       "delay_s_p50": 3.253272983338995e-06,
+       "delay_s_p95": 7.952921469112083e-06,
+       "level_db_p50": 0.012723774462827754,
+       "level_db_p95": 0.20278822047950876,
+       "phase_deg_p50": 0.06062324153399313,
+       "phase_deg_p95": 0.32849719840649716,
+       "tl_coherent_db_median": -0.0029638138958685235,
+       "tl_coherent_db_p90_abs": 1.4420526155097761,
+       "tl_incoherent_db_median": -0.0022277257058509665,
+       "tl_incoherent_db_p90_abs": 0.05280357340717746,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9897390462258028,
+     "matched_share": 0.9937989804458647,
+     "tl_incoherent_db_p90_abs": 0.05280357340717746,
+     "level_db_p95": 0.20278822047950876,
+     "delay_s_p95": 7.952921469112083e-06,
+     "phase_deg_p95": 0.32849719840649716,
+     "level_db_p50": 0.012723774462827754,
+     "delay_s_p50": 3.253272983338995e-06,
+     "tl_incoherent_db_median": -0.0022277257058509665,
+     "target_incoherent_db_own_minus_bellhop": null,
+     "target_incoherent_db_own_minus_shipped_bellhop": null,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    },
+    "hat": {
+     "seconds": 5.167697077000412,
+     "sections": [
+      {
+       "arrivals_compared": 131430,
+       "matched_share": 0.9998554363539527,
+       "gate_arrivals": 97067,
+       "gate_share": 0.9942513933674678,
+       "single_arrival_share": 0.9887088299834135,
+       "delay_s_p50": 3.2651608816713917e-06,
+       "delay_s_p95": 7.942513857939204e-06,
+       "level_db_p50": 0.016315965323591884,
+       "level_db_p95": 0.29897231474548935,
+       "phase_deg_p50": 0.060239850219637556,
+       "phase_deg_p95": 0.3289021504484613,
+       "tl_coherent_db_median": 0.002789852218757041,
+       "tl_coherent_db_p90_abs": 1.31253604086346,
+       "tl_incoherent_db_median": -0.0015219412138827784,
+       "tl_incoherent_db_p90_abs": 0.04970787421623076,
+       "bearing_deg": null
+      }
+     ],
+     "gate_share": 0.9942513933674678,
+     "matched_share": 0.9998554363539527,
+     "tl_incoherent_db_p90_abs": 0.04970787421623076,
+     "level_db_p95": 0.29897231474548935,
+     "delay_s_p95": 7.942513857939204e-06,
+     "phase_deg_p95": 0.3289021504484613,
+     "level_db_p50": 0.016315965323591884,
+     "delay_s_p50": 3.2651608816713917e-06,
+     "tl_incoherent_db_median": -0.0015219412138827784,
+     "target_incoherent_db_own_minus_bellhop": null,
+     "target_incoherent_db_own_minus_shipped_bellhop": null,
+     "gate": {
+      "target": true,
+      "grid": true,
+      "arrivals": true
+     },
+     "passes": true
+    }
+   },
+   "bellhop_program": "/opt/at/Bellhop/bellhop.exe",
+   "own_only_options_not_given_to_bellhop": []
   },
   {
    "scenario": "flank_trial_100m",

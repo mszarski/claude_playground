@@ -596,7 +596,7 @@ void MeshBvh::po_evaluate(const Vec3d& tx, const Vec3d& rx, double k, bool self_
 
 void MeshBvh::sbr_evaluate(const MeshFacetView& sm, const Vec3d& tx, const Vec3d& rx,
                            double k, int sbr_bounces, bool self_shadow, double* out_points,
-                           std::complex<double>* out_amp) const {
+                           std::complex<double>* out_amp, double rough_sigma) const {
   if (sm.n_faces <= 0) return;
   if (n_faces_ <= 0) {
     for (std::int64_t m = 0; m < sm.n_faces; ++m) {
@@ -641,6 +641,14 @@ void MeshBvh::sbr_evaluate(const MeshFacetView& sm, const Vec3d& tx, const Vec3d
       const double d1 = norm(d1_vec);
       const Vec3d k_in = d1_vec * (1.0 / std::max(d1, 1e-30));
       Vec3d k_dir = k_in - n1 * (2.0 * dot(k_in, n1));
+      // Opt-in per-bounce roughness (sonar-h5es): sum over the tube's bounces of (k n.(k_out - k_in))^2; the tube's
+      // coherent amplitude takes exp(-sigma^2 sum / 2), the single-bounce facet factor at each bounce's own geometry.
+      const bool rough = rough_sigma > 0.0;
+      double rough_q2 = 0.0;
+      if (rough) {
+        const double kc = -2.0 * k * dot(k_in, n1);
+        rough_q2 += kc * kc;
+      }
       std::complex<double> rho = sm.reflection[m];
       double internal_len = 0.0;
       std::int64_t cur_face = -1;
@@ -708,6 +716,10 @@ void MeshBvh::sbr_evaluate(const MeshFacetView& sm, const Vec3d& tx, const Vec3d
           have_cached_hit = true;
           exits = !cached_hit;
         }
+        if (rough && !exits) {
+          const double kc = -2.0 * k * kb_dot_n;
+          rough_q2 += kc * kc;
+        }
 
         if (exits) {
           const Vec3d r_vec = rx - pos;
@@ -730,7 +742,14 @@ void MeshBvh::sbr_evaluate(const MeshFacetView& sm, const Vec3d& tx, const Vec3d
             virtual_bounce_point(p_first, pos, tot_path, d1 + internal_len, d_rx, tx, rx,
                                  p_virt, sp_scale);
             store_vec3(out_points, m, p_virt);
-            out_amp[m] = flat_phase * rho * (k_over_2pi * obliq * sp_scale) * integ;
+            if (rough) {
+              const double kc = 2.0 * k * obliq;
+              rough_q2 += kc * kc;
+              const double chi = std::exp(-0.5 * rough_sigma * rough_sigma * rough_q2);
+              out_amp[m] = flat_phase * rho * (k_over_2pi * obliq * sp_scale * chi) * integ;
+            } else {
+              out_amp[m] = flat_phase * rho * (k_over_2pi * obliq * sp_scale) * integ;
+            }
           }
           break;
         }

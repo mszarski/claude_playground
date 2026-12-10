@@ -336,6 +336,7 @@ struct SbrKernel {
   bool self_shadow;
   double* pts;
   Cx* amp;
+  double rough_sigma;   // opt-in per-bounce roughness (sonar-h5es), as MeshBvh::sbr_evaluate; 0 = smooth
   SONAR_HD void operator()(std::int64_t m) const {
     const double inf = static_cast<double>(INFINITY);
     const Vec3d c1 = scentroids[m];
@@ -357,6 +358,12 @@ struct SbrKernel {
     const double d1 = ::sqrt(dot(d1_vec, d1_vec));
     const Vec3d k_in = d1_vec * (1.0 / dmax(d1, 1e-30));
     Vec3d k_dir = k_in - n1 * (2.0 * dot(k_in, n1));
+    const bool rough = rough_sigma > 0.0;
+    double rough_q2 = 0.0;
+    if (rough) {
+      const double kc = -2.0 * k * dot(k_in, n1);
+      rough_q2 += kc * kc;
+    }
     Cx rho = sreflection[m];
     double internal_len = 0.0;
     std::int64_t cur_face = -1;
@@ -410,6 +417,10 @@ struct SbrKernel {
         have_cached = true;
         exits = !cached_hit;
       }
+      if (rough && !exits) {
+        const double kc = -2.0 * k * kb_dot_n;
+        rough_q2 += kc * kc;
+      }
       if (exits) {
         const Vec3d r_vec = rx - pos;
         const double d_rx = ::sqrt(dot(r_vec, r_vec));
@@ -428,7 +439,14 @@ struct SbrKernel {
           pts[3 * m] = p_virt.x;
           pts[3 * m + 1] = p_virt.y;
           pts[3 * m + 2] = p_virt.z;
-          amp[m] = po_amplitude(rho, k_over_2pi * obliq * sp_scale, integ);
+          if (rough) {
+            const double kc = 2.0 * k * obliq;
+            rough_q2 += kc * kc;
+            amp[m] = po_amplitude(rho, k_over_2pi * obliq * sp_scale * ::exp(-0.5 * rough_sigma * rough_sigma * rough_q2),
+                                  integ);
+          } else {
+            amp[m] = po_amplitude(rho, k_over_2pi * obliq * sp_scale, integ);
+          }
         }
         break;
       }
@@ -497,7 +515,7 @@ void mesh_po_evaluate_cuda(const MeshBvh& bvh, const Vec3d& tx, const Vec3d& rx,
 
 void mesh_sbr_evaluate_cuda(const MeshBvh& bvh, const MeshFacetView& sm, const Vec3d& tx, const Vec3d& rx, double k,
                             int sbr_bounces, bool self_shadow, double* out_points, std::complex<double>* out_amp,
-                            int device) {
+                            int device, double rough_sigma) {
   if (sm.n_faces <= 0) return;
   const MeshBvhArrays a = bvh.arrays();
   if (a.n_faces <= 0) {
@@ -517,7 +535,7 @@ void mesh_sbr_evaluate_cuda(const MeshBvh& bvh, const MeshFacetView& sm, const V
   DeviceBuffer<Cx> amp(m);
   const double lift = std::max(1e-5, 1e-5 * a.max_edge_max);
   SbrKernel kern{up.view, sv0.data(), sv1.data(), sv2.data(), sn.data(), sc.data(), srefl.data(), sm.two_sided,
-                 tx, rx, k, k / (2.0 * kPiD), lift, sbr_bounces, self_shadow, pts.data(), amp.data()};
+                 tx, rx, k, k / (2.0 * kPiD), lift, sbr_bounces, self_shadow, pts.data(), amp.data(), rough_sigma};
   parallel_for_cuda(sm.n_faces, kern);
   pts.download(out_points);
   amp.download(reinterpret_cast<Cx*>(out_amp));

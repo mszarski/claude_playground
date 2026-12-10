@@ -52,5 +52,5 @@ def test_cuda_passive_kernels_are_refused_without_cuda_not_run_on_the_host():
     p = np.array([[1000.0, 2000.0, 30.0]])
     with pytest.raises(RuntimeError):
         core.synthesize_passive_tones(rec, p, np.array([1.0 + 0j]), None, [(500.0, 1.0, 0.0)], backend=core.Backend.Cuda)
-    with pytest.raises(RuntimeError, match="no Metal version"):
+    with pytest.raises(RuntimeError, match="without the Metal backend"):   # sonar-jc0k: a Metal version exists now
         core.synthesize_passive_tones(rec, p, np.array([1.0 + 0j]), None, [(500.0, 1.0, 0.0)], backend=core.Backend.Metal)

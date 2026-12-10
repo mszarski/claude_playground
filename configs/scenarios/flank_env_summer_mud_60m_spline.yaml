@@ -1,11 +1,16 @@
 # flank_env_summer_mud_60m with ONE new option on: the site's 4-point summer profile (1522, 1520, 1492, 1490 m/s at
 # 0, 15, 30, 60 m) interpolated by a not-a-knot cubic spline in our own tracer (propagation.environment.ssp_interpolation:
 # S, opt-in, sonar-pygu; Bellhop's 'S' option, matched to it as a black box) instead of c-linear: the thermocline's corners
-# at 15 and 30 m become a smooth curve, which on these four knots overshoots to 1526 m/s at 5 m and dips to 1471 m/s at
-# 50 m (below every knot: a spline's wiggle, the caution the Bellhop documentation gives about splines). Everything else
-# is flank_env_summer_mud_60m's. Expected: the deeper sound-speed minimum guides more energy below the thermocline and the
-# near-surface overshoot refracts the shallow paths down, so the shallow target's level moves; the test holds the
+# at 15 and 30 m become a smooth curve, which on these four knots overshoots to 1526.4 m/s at 6.3 m and dips to 1470.5 m/s
+# at 47.3 m (below every knot: a spline's wiggle, the caution the Bellhop documentation gives about splines). Everything
+# else is flank_env_summer_mud_60m's. Expected: the deeper sound-speed minimum guides more energy below the thermocline and
+# the near-surface overshoot refracts the shallow paths down, so the shallow target's level moves; the test holds the
 # direction measured (tests/python/test_own_rays_twins.py).
+# Since sonar-nye6 the tracer follows the cubic itself (c, c_z, c_zz of one curve; step at most 4.2 m here) instead of
+# 32 c-linear layers a knot interval, whose ray cycles were up to 1.4 m (20 m at the grazing ray) off the curve's own
+# and whose TL was not converged in the layer count (2.7 dB, 90th percentile). Against Bellhop 'S' run with STEP 0.5 m
+# (its automatic step is not converged here): target -0.17 dB, grid incoherent p90 0.76 dB, arrival share 0.80
+# (tools/own_rays_vs_bellhop.py; docs/tasks/OWN_TRACER_CAPABILITIES.md).
 name: flank_env_summer_mud_60m_spline
 sonar: flank_long_range
 fidelity: eigenray

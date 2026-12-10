@@ -67,6 +67,7 @@ def test_every_tool_is_listed():
     assert {"validate_real_sidecar.py", "ingest_trial_log.py", "nav_adapter.py", "run_box_calibration.py"} <= set(TOOLS)
     assert "sonar_sim_host.py" in TOOLS                      # the real-time tick host's runner (sonar-eau0)
     assert "woa_site_profile.py" in TOOLS                    # the WOA23 site-profile fetcher (sonar-pavk)
+    assert "hull_form_ts.py" in TOOLS                        # hull-form target strength against aspect (sonar-ba7d)
 
 
 @pytest.mark.parametrize("name", TOOLS)

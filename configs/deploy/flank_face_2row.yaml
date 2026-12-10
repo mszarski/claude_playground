@@ -54,7 +54,7 @@ chain:
     tail_span_m: 60.0, background: smallest_of}
   range_mapping:
     target_depth_m: 4.0
-    depth_interval_m: [2.0, 6.0]
+    depth_interval_m: [2.0, 300.0]
 output:
   recording: /data/sonar/flank_%Y%m%d_%H%M%S.h5
   report: /data/sonar/flank_%Y%m%d_%H%M%S.jsonl

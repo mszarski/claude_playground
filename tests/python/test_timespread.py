@@ -1174,3 +1174,39 @@ def test_avx2_4channel_synthesis_equals_scalar_channel_by_channel_bit_for_bit():
         assert np.abs(rec9.samples.array).max() > 0.0, (wf_type, baseband)
         assert np.array_equal(rec9.samples.array, single), f"AVX2 vs scalar mismatch on {(wf_type, reseed, baseband, ab is not None)}"
 
+
+
+class _Refracted:
+    """Stub provider: one ray that meets the BED twice and never the surface (it turns in the water between, as in a
+    refracting profile), plus a one-surface-bounce ray; `sound_speed` the kernel's speed, `source_sound_speed` the
+    source's (they differ since sonar-iiql)."""
+
+    def eigenrays(self, source, points):
+        from gpusonar.sim.propagation import EigenraySet
+        launch = np.array([[[0.9992, 0.0, -0.0404], [0.99, 0.0, -0.141]]])
+        launch /= np.linalg.norm(launch, axis=-1, keepdims=True)
+        return EigenraySet(delay=np.array([[2.696, 2.707]]), amplitude=np.array([[1e-4 + 0j, 1e-5 + 0j]]),
+                           launch=launch, arrival=launch.copy(), n_surface=np.array([[0, 1]]),
+                           n_bottom=np.array([[2, 0]]), valid=np.ones((1, 2), dtype=bool), sound_speed=1522.0,
+                           source_sound_speed=1520.67)
+
+
+def test_a_path_that_never_meets_the_surface_is_not_moved_by_a_rough_surface():
+    """sonar-nye6 (found on flank_env_summer_mud_60m_wind): the bounces of a path were assumed to alternate between
+    surface and bed, so a 0-surface, 2-bed path (refracted between its bed contacts) was given a surface bounce and the
+    site's wind lowered it by 0.22 dB. Its bounces now follow its own counts: with a rough surface only, the bed-only
+    path keeps its amplitude exactly and has no taps; the surface path is still spread."""
+    prov = TimeSpreadProvider(_Refracted(), frequency=5000.0, surface={"rms_height": 0.134, "mean_square_slope": 0.018,
+                                                                        "rms_vertical_speed": 0.32},
+                              surface_z=0.0, bottom_z=60.0, seed=3)
+    pts = np.array([[4079.0, 0.0, 4.0]])
+    base = _Refracted().eigenrays(SOURCE, pts)
+    frac, is_surface = prov._bounce_fractions(10.0, pts[:, 2][:, None], base.launch[..., 2] < 0.0, base.n_surface,
+                                              base.n_bottom)
+    assert not is_surface[0, 0].any() and is_surface[0, 1, 0]
+    out = prov.eigenrays(np.array([0.0, 0.0, 10.0]), pts)
+    assert out.amplitude[0, 0] == base.amplitude[0, 0]
+    k = base.delay.shape[1]
+    taps = out.valid[0, k:].reshape(k, -1)
+    assert not taps[0].any() and taps[1].any()
+    assert abs(out.amplitude[0, 1]) < abs(base.amplitude[0, 1])

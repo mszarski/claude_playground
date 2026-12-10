@@ -280,9 +280,10 @@ RayEnd RayStepper::to_geom(double r_end, int max_bounces, std::int64_t max_steps
 RayEnd ray_trace(const RayProfile& profile, double z0, double launch, double r_end) { return RayStepper(profile, z0, launch).to(r_end); }
 
 double ray_depth_arcs(double receiver_depth, double elevation, double slant_range, const std::vector<double>& ssp_depth,
-                      const std::vector<double>& ssp_speed, double water_depth) {
+                      const std::vector<double>& ssp_speed, double water_depth, double sound_speed) {
   const RayProfile prof(ssp_depth, ssp_speed, water_depth);
-  const double t_want = slant_range / prof.c(receiver_depth);
+  const double c_ref = (std::isfinite(sound_speed) && sound_speed > 0.0) ? sound_speed : prof.c(receiver_depth);
+  const double t_want = slant_range / c_ref;
   double lo = 0.0, hi = slant_range * 1.2 + 1.0;
   for (int it = 0; it < 60; ++it) {
     const double mid = 0.5 * (lo + hi);

@@ -1,4 +1,5 @@
 # Isovelocity twin of sas_auv_thermocline (sonar-xp9i): the same scene in water of the sonar's speed, 1505.1 m/s.
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the refracted tier (one log line says so).
 name: sas_auv_thermocline_iso
 sonar: sas_auv
 fidelity: refracted

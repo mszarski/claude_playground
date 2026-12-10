@@ -419,12 +419,13 @@ void bind_sim(py::module_& m) {
       "synthesize_passive_tones",
       [](const PingRecord& record, const ArrD& p, const ArrC& amplitude, const py::object& velocity,
          const py::sequence& tones_obj, double time_zero, bool spreading, const py::object& knot_interval,
-         double f_top, bool analytic_tones, Backend backend, int device) -> py::array {
+         double f_top, bool analytic_tones, Backend backend, int device, bool metal_arithmetic) -> py::array {
         const auto paths = make_passive_paths(p, amplitude, velocity);
         sim::PassiveStreamOptions opt = parse_passive_options(
             knot_interval, f_top, spreading, time_zero, analytic_tones, 16, py::float_(12.0));
         opt.backend = backend;
         opt.device = device;
+        opt.metal_arithmetic = metal_arithmetic;
         std::vector<sim::PassiveTone> tones;
         tones.reserve(tones_obj.size());
         for (const py::handle item : tones_obj) {
@@ -465,15 +466,17 @@ void bind_sim(py::module_& m) {
       py::arg("record"), py::arg("p"), py::arg("amplitude"), py::arg("velocity") = py::none(),
       py::arg("tones"), py::arg("time_zero") = 0.0, py::arg("spreading") = true,
       py::arg("knot_interval") = py::none(), py::arg("f_top") = 0.0, py::arg("analytic_tones") = false,
-      py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      py::arg("backend") = Backend::Host, py::arg("device") = 0, py::arg("metal_arithmetic") = false,
       "C++20/OpenMP one-way synthesis of narrowband passive tones across all (ray, channel) pairs; backend Cuda: the "
-      "per-sample sums on the device (sonar-7n1z).");
+      "per-sample sums on the device (sonar-7n1z); backend Metal: on the Apple GPU (sonar-jc0k); metal_arithmetic: "
+      "the Metal kernel's double-single/float arithmetic run on the host (test hook).");
   m.def(
       "synthesize_passive_stream",
       [](const PingRecord& record, const ArrD& p, const ArrC& amplitude, const py::object& velocity,
          const py::array& series_obj, double series_rate, double series_first, double series_carrier,
          const py::object& absorption_db_per_m, int interp_taps, const py::object& interp_beta,
-         bool spreading, const py::object& knot_interval, double f_top, Backend backend, int device) -> py::array {
+         bool spreading, const py::object& knot_interval, double f_top, Backend backend, int device,
+         bool metal_arithmetic) -> py::array {
         if (series_obj.ndim() != 1) throw std::invalid_argument("series must be a 1-D array");
         const bool series_is_complex = series_obj.dtype().kind() == 'c';
         const ArrC series = ArrC::ensure(series_obj);
@@ -493,6 +496,7 @@ void bind_sim(py::module_& m) {
             knot_interval, f_top, spreading, 0.0, false, interp_taps, interp_beta);
         opt.backend = backend;
         opt.device = device;
+        opt.metal_arithmetic = metal_arithmetic;
         const auto n_ch = static_cast<py::ssize_t>(record.samples.n_channels);
         const auto n_smp = static_cast<py::ssize_t>(record.samples.n_samples);
         const bool baseband = record.samples.kind == SampleKind::ComplexBaseband;
@@ -525,9 +529,10 @@ void bind_sim(py::module_& m) {
       py::arg("series_carrier") = 0.0, py::arg("absorption_db_per_m") = py::none(),
       py::arg("interp_taps") = 16, py::arg("interp_beta") = 12.0, py::arg("spreading") = true,
       py::arg("knot_interval") = py::none(), py::arg("f_top") = 0.0, py::arg("backend") = Backend::Host,
-      py::arg("device") = 0,
+      py::arg("device") = 0, py::arg("metal_arithmetic") = false,
       "C++20/OpenMP one-way synthesis of a continuous passive emission-time series across all (ray, channel) pairs; "
-      "backend Cuda: the per-sample interpolation on the device (sonar-7n1z).");
+      "backend Cuda: the per-sample interpolation on the device (sonar-7n1z); backend Metal: on the Apple GPU "
+      "(sonar-jc0k); metal_arithmetic: the Metal kernel's arithmetic run on the host (test hook).");
   m.attr("SYNTH_ARRIVAL_PASSES") = std::make_pair(sim::SynthParams{}.arrival_passes_out,
                                                   sim::SynthParams{}.arrival_passes_back);
   m.attr("SYNTH_SAMPLED_ARRIVAL_PASSES") = sim::kSampledArrivalPasses;

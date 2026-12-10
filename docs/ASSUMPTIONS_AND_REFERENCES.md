@@ -225,8 +225,10 @@ Anyone reading the reference books/papers alongside the code **must not "fix" th
   and ks copied but unused) and sets the facet rms to Rt50 x `roughness_rt50_to_rms` = 0.354 (a sinusoid's rms;
   `ours, unconfirmed`: the paper gives no rms and no relation; bracket 0.20-0.5). No shipped scene sets it. Coated or
   slimed hulls lose under 2.2 dB of glint below 750 kHz; medium or heavy calcareous fouling removes the coherent
-  return at 330 kHz and above. Roughness does not reach SBR multi-bounce returns, which carry the in-scene hull level
-  (`docs/tasks/SAS_IMAGE_QUALITY.md` section 13). The four other documents of 2026-12-09 (SERDP MR-2231, Urick and
+  return at 330 kHz and above. By default roughness does not reach SBR multi-bounce returns, which carry the in-scene
+  hull level; opt-in `roughness_bounces: all` applies the same factor at every bounce (the product over bounces is
+  `ours`; NumPy, C++, CUDA), and then heavy fouling leaves the hull to its unsourced diffuse layer
+  (`docs/tasks/SAS_IMAGE_QUALITY.md` sections 13 and 13.1). The four other documents of 2026-12-09 (SERDP MR-2231, Urick and
   Pryce 1956, Kim et al. 2010, the cover of Blondel 2009) give no roughness and no diffuse strength for a man-made
   surface: the diffuse placeholders stay `ours, unconfirmed` (`docs/references/`).
 - **Diffuse placeholders against rock at 100 kHz (sonar-v6ax, no value moved):** Olson, Lyons and Saebo (2016,
@@ -342,7 +344,7 @@ Bellhop's documentation in `docs/tasks/OWN_TRACER_CAPABILITIES.md`; sources in `
 | Paraxial (Cerveny) Gaussian beams | complex p-q with p(0) = 1, q(0) = i eps, space-filling eps, point-source weights | confirmed (Porter and Bucker 1987, Eqs. 2-19); eps per graded-fan ray: ours |
 | Surface options, rigid / vacuum bottom, attenuation units, range-dependent geoacoustics, line source | Bellhop's documented options; the undocumented choices (left point between 'LL' points, 'L' as delta, line source K = 16 pi) found against Bellhop as a black box | options: confirmed (documentation); the choices: ours (black box) |
 | Source beam pattern | `.sbp`-style angle-level table, linear in dB between rows | table form: confirmed (manual Sec. 5); interpolation: ours |
-| n2-linear, spline, PCHIP profiles | 32 c-linear layers a knot interval; not-a-knot spline; HLS-2021-01 PCHIP | n2-linear: via secondary; spline ends: ours (matched to Bellhop 'S'); PCHIP: confirmed |
+| n2-linear, spline, PCHIP profiles | n2-linear as 32 c-linear layers a knot interval; not-a-knot spline and HLS-2021-01 PCHIP traced as their cubics, step at most a 16th of sqrt(c_min / max abs(c_zz)) (sonar-nye6) | n2-linear: via secondary; spline ends: ours (matched to Bellhop 'S'; the manual names no end condition, HLS-2010-1, confirmed); PCHIP: confirmed; the step rule: ours |
 
 ---
 

@@ -12,6 +12,7 @@
 # 0.884 dB per wavelength (10.4 dB/m at 20 kHz at 1700 m/s) are that class's published values in
 # configs/sediments.yaml, not a site survey. Against the tier without the option the cylinder's echo
 # is about 6 dB lower (owner's decision 2026-11-26; docs/PHYSICS_NOTES.md section 31).
+# Seabed synthesis (sonar-lnnh): the point bed; the SAS default convolution bed does not take the sediment tier (one log line says so).
 name: buried_objects
 sonar: subbottom
 fidelity: sediment

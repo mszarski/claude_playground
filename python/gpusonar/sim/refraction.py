@@ -55,6 +55,8 @@ import warnings
 
 import numpy as np
 
+from .bellhop import _kernel_speed  # sonar-iiql: apparent positions at the record's speed
+
 from . import engine as _engine
 from .propagation import EigenrayProvider, EigenraySet, ImageSourceProvider, layered_reflection, rayleigh_reflection
 
@@ -873,6 +875,7 @@ class RefractedProvider(EigenrayProvider):
         for k, es, sol in self._recent:
             if k == key:
                 self.last = sol
+                es.sound_speed = _kernel_speed(self, self.sound_speed)    # sonar-iiql: this ping's record speed
                 return es
         es = self._eigenrays(source, points)
         self._recent = (self._recent + [(key, es, self.last)])[-4:]
@@ -908,7 +911,7 @@ class RefractedProvider(EigenrayProvider):
             return EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
                                launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
                                n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-                               valid=np.zeros((s, k), dtype=bool), sound_speed=self.sound_speed)
+                               valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, self.sound_speed))
         pt = sol["point"]
         counts = np.bincount(pt, minlength=s)
         k = int(counts.max())
@@ -939,7 +942,7 @@ class RefractedProvider(EigenrayProvider):
         out = EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
                           launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
                           n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-                          valid=np.zeros((s, k), dtype=bool), sound_speed=self.sound_speed)
+                          valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, self.sound_speed))
         out.delay[pt, slot] = sol["t"]
         out.amplitude[pt, slot] = amp
         out.launch[pt, slot, :2] = cos_a[:, None] * unit[pt]
@@ -1038,7 +1041,7 @@ class RefractedProvider(EigenrayProvider):
         empty = EigenraySet(delay=np.zeros((s, 1)), amplitude=np.zeros((s, 1), dtype=complex),
                             launch=np.zeros((s, 1, 3)), arrival=np.zeros((s, 1, 3)),
                             n_surface=np.zeros((s, 1), dtype=int), n_bottom=np.zeros((s, 1), dtype=int),
-                            valid=np.zeros((s, 1), dtype=bool), sound_speed=self.sound_speed)
+                            valid=np.zeros((s, 1), dtype=bool), sound_speed=_kernel_speed(self, self.sound_speed))
         if s == 0:
             self.last = None
             return empty
@@ -1087,7 +1090,7 @@ class RefractedProvider(EigenrayProvider):
         out = EigenraySet(delay=np.zeros((s, k)), amplitude=np.zeros((s, k), dtype=complex),
                           launch=np.zeros((s, k, 3)), arrival=np.zeros((s, k, 3)),
                           n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
-                          valid=np.zeros((s, k), dtype=bool), sound_speed=self.sound_speed)
+                          valid=np.zeros((s, k), dtype=bool), sound_speed=_kernel_speed(self, self.sound_speed))
         out.delay[pt, slot] = sol["t"]
         out.amplitude[pt, slot] = amp
         out.launch[pt, slot, :2] = cos_a[:, None] * unit[pt]
