@@ -70,3 +70,34 @@ integration branch's file: this branch's copy is the base commit's again.
 4. Consider also basing `arrivals_used` per call (not only growing): that is what would let the targets of the wind
    scenes drop the emptied arrivals. It is a separate default move; ask first.
 5. Measure what 128 costs the 14 scenes that state it, for the owner's decision on them.
+
+## Measured 2026-12-10 (measurement only; no default, test or library code changed)
+Method: one ping of each scene on a GPU job (L40S, cuda backend, own_rays, cap 64), `rank_after_loss` False -> True set on
+every `BellhopProvider` by a monkeypatch in a throwaway script (`tools/emsw_measure.py`, branch `diag/emsw`, deleted
+after). Per scene: the record's samples, total energy, provider `arrivals_used` / `truncation` / `dropped_energy`, wall time.
+Target echo level is not separated from the reverberation in a record, so record energy and the peak stand in for it.
+
+| Scene (worst first by wall) | arrivals_used off -> on | record bit for bit | energy dB off -> on | peak off -> on | wall s off -> on |
+| --- | --- | --- | --- | --- | --- |
+| `flank_env_gravel_30m_wind` | 64 -> 64 (cap binds, dropped 0.215 -> 0.215) | identical | 23.676 -> 23.676 | 0.1025 -> 0.1025 | 75.5 -> 75.1 |
+| `flank_12km_wind` | 64 -> 64 (cap binds, dropped 0.018 -> 0.018) | identical | -8.606 -> -8.606 | 1.385e-3 -> 1.385e-3 | 72.4 -> 72.1 |
+| `flank_env_winter_sand_200m_wind` | 51 -> 51 | identical | -5.090 -> -5.090 | 2.384e-3 -> 2.384e-3 | 39.4 -> 38.7 |
+| `flank_12km_ocean_front_wind` | 38 -> 38 | identical | -7.243 -> -7.243 | 1.375e-3 -> 1.375e-3 | 22.5 -> 22.5 |
+| `flank_env_deep_silt_1000m_wind` | 12 -> 12 | identical | -8.864 -> -8.864 | 1.400e-3 -> 1.400e-3 | 4.48 -> 4.46 |
+| `flank_env_summer_mud_60m_wind` | 10 -> 10 | identical | -8.974 -> -8.974 | 1.428e-3 -> 1.428e-3 | 1.54 -> 1.64 |
+
+- **Result: over a ping the switch moves nothing.** Records are bit for bit the same with it on, on all six scenes, and run
+  time does not drop. This is the handoff's step-4 mechanism: `arrivals_used` only grows over a ping, so the largest count any
+  call needs (the reverberation's) is what the targets keep; the per-ship drops (64 -> 29 etc., provider only) do not reach the
+  record. Only making `arrivals_used` per call would change records or time, and that is a separate default move (ask first).
+- **Engines with the switch on** (host, C++ vs NumPy, one ping): `flank_env_deep_silt_1000m_wind` max |diff| / peak 9.3e-8,
+  `flank_12km_ocean_front_wind` 2.5e-7: float32 rounding, not bit for bit, as without the switch. 243 s C++ vs 341 s NumPy on
+  the second.
+- **Found on the way:** the key table (`config_keys.py` `_propagation_keys`) reads the providers' `__init__` signatures, so
+  patching `BellhopProvider.__init__` before the first scenario load makes `propagation.n_beams` an unknown key. Not a defect of
+  the shipped scenes.
+- GPU jobs (HF, namespace mszarski): `6b1a6f6f27757469b9725c1c` (gravel, 12km; two later scenes of it failed on the patch above),
+  `6b1a780527757469b972692d` (the other four and the ocean-front engine check); the deep-silt engine check is in the first.
+  Failed attempts: `6b1a7334521aa6716e070497`, `6b1a763227757469b97266df`.
+- Not measured: `asiaex_dahl_2004_realenv`, `flank_passive_moving_ships_realenv`, the 14 scenes that state 128, the time-spread
+  twins (gravel's 259 s on an A10G was 75 s here on an L40S).
