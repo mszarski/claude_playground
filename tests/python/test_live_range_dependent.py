@@ -74,3 +74,85 @@ def test_simulator_record_environment_section_3d_bearing_plane():
     i_south = int(np.argmin(np.abs(az - np.pi)))
     assert bathy[i_north, -1] > bathy[i_north, 0]
     assert bathy[i_south, -1] < bathy[i_south, 0]
+
+
+def test_section_raytracer_cpp_python_and_1d_limit_parity():
+    from gpusonar import _gpusonar as core
+    from gpusonar import raytrace
+
+    # 1. Exact 1-D limit: uniform across range agrees with closed-form ray_depth / ray_arrives.
+    depths = [0.0, 20.0, 50.0, 100.0]
+    speeds_1d = [1500.0, 1495.0, 1485.0, 1486.0]
+    sec_1d = raytrace.Section2D([0.0, 1500.0], depths, [speeds_1d, speeds_1d], water_depth=100.0)
+    z_1d = raytrace.ray_depth(30.0, 0.08, 2200.0, depths, speeds_1d, water_depth=100.0, sound_speed=1491.0)
+    z_2d_cpp = raytrace.section_ray_depth(30.0, 0.08, 2200.0, sec_1d, sound_speed=1491.0)
+    z_2d_py = raytrace.section_ray_depth_reference(30.0, 0.08, 2200.0, sec_1d, sound_speed=1491.0)
+    assert abs(z_2d_cpp - z_1d) < 1e-12
+    assert abs(z_2d_py - z_1d) < 1e-10
+
+    # Force 2-D RK4 path (tiny 1e-11 speed perturbation) and check against exact 1-D closed form.
+    spd_rk4 = [speeds_1d, [v + 1e-11 for v in speeds_1d]]
+    sec_rk4 = raytrace.Section2D([0.0, 1500.0], depths, spd_rk4, water_depth=100.0)
+    z_rk4_cpp = raytrace.section_ray_depth(30.0, 0.08, 2200.0, sec_rk4, sound_speed=1491.0)
+    z_rk4_py = raytrace.section_ray_depth_reference(30.0, 0.08, 2200.0, sec_rk4, sound_speed=1491.0)
+    assert abs(z_rk4_cpp - z_1d) < 1e-4
+    assert abs(z_rk4_cpp - z_rk4_py) < 1e-11
+
+    # 2. Range-dependent front + terraced sloping FLS bed: C++ == Python to ~1e-11.
+    r_grid = [0.0, 90.0, 130.0, 210.0, 240.0, 400.0]
+    z_grid = [0.0, 15.0, 35.0, 60.0]
+    # Mixed cold/warm front + thermocline across range
+    c_grid = [
+        [1505.0, 1504.0, 1488.0, 1489.0],
+        [1505.0, 1504.0, 1488.0, 1489.0],
+        [1495.0, 1492.0, 1484.0, 1485.0],
+        [1482.0, 1482.0, 1481.0, 1482.0],
+        [1480.0, 1480.0, 1480.0, 1481.0],
+        [1480.0, 1480.0, 1480.0, 1481.0],
+    ]
+    bathy = [60.0, 60.0, 46.0, 46.0, 52.0, 52.0]
+    sec_rd = raytrace.Section2D(r_grid, z_grid, c_grid, bathymetry_m=bathy)
+
+    for launch in (-0.30, -0.10, 0.05, 0.25, 0.40):
+        q_py = raytrace.section_trace(sec_rd, 10.0, launch, 320.0, max_bounces=4)
+        q_cpp = core.ray_trace_section(
+            r_grid, z_grid, np.asarray(c_grid).ravel().tolist(), bathy, 0.0, 10.0, launch, 320.0, max_bounces=4
+        )
+        assert q_cpp["ok"] == q_py.ok
+        assert q_cpp["n_surface"] == q_py.n_surface
+        assert q_cpp["n_bottom"] == q_py.n_bottom
+        assert abs(q_cpp["z"] - q_py.z) < 1e-11
+        if q_py.ok:
+            assert abs(q_cpp["time"] - q_py.time) < 1e-12
+        else:
+            assert np.isnan(q_cpp["time"]) and np.isnan(q_py.time)
+        assert abs(q_cpp["s"] - q_py.s) < 1e-11
+
+    for el in (-0.25, -0.05, 0.12):
+        zd_cpp = raytrace.section_ray_depth(10.0, el, 260.0, sec_rd, sound_speed=1500.0)
+        zd_py = raytrace.section_ray_depth_reference(10.0, el, 260.0, sec_rd, sound_speed=1500.0)
+        assert abs(zd_cpp - zd_py) < 1e-11
+
+    # 3. SectionRayFan with range-dependent bottom geoacoustics evaluates bounce range's R.
+    # Iso-speed 1500 m/s over flat 50 m bed: 30 deg downward ray bounces at r ~ 30 / tan(30 deg) ~ 52 m (soft mud vs hard sand).
+    r_geo = [0.0, 80.0, 120.0, 200.0]
+    z_geo = [0.0, 50.0]
+    c_iso = [[1500.0, 1500.0]] * 4
+    # Near bed vs far bed: mud (weak R) at r<=80 vs hard basalt (strong R) at r>=120.
+    arr_mud_near = core.section_ray_fan_arrivals(
+        r_geo, z_geo, np.asarray(c_iso).ravel().tolist(), [50.0] * 4, 50.0, 20.0,
+        [100.0], [20.0], 0.9, 181, 1, 10.0,
+        [1450.0, 1450.0, 2200.0, 2200.0], [1.4, 1.4, 2.3, 2.3], [0.2, 0.2, 0.1, 0.1],
+    )[0][0]
+    arr_sand_near = core.section_ray_fan_arrivals(
+        r_geo, z_geo, np.asarray(c_iso).ravel().tolist(), [50.0] * 4, 50.0, 20.0,
+        [100.0], [20.0], 0.9, 181, 1, 10.0,
+        [2200.0, 2200.0, 1450.0, 1450.0], [2.3, 2.3, 1.4, 1.4], [0.1, 0.1, 0.2, 0.2],
+    )[0][0]
+    b_mud = [a for a in arr_mud_near if a["n_bottom"] == 1]
+    b_sand = [a for a in arr_sand_near if a["n_bottom"] == 1]
+    assert len(b_mud) == 1 and len(b_sand) == 1
+    assert b_mud[0]["has_bottom_refl"] and b_sand[0]["has_bottom_refl"]
+    # Bounce happens at r = 50 m (inside r <= 80 m region), so hard near bed gives higher |bottom_refl|.
+    assert abs(b_sand[0]["bottom_refl"]) > abs(b_mud[0]["bottom_refl"]) + 0.25
+

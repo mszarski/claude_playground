@@ -149,6 +149,8 @@ struct RayArrival {
   double grazing_surface = 0.0, grazing_bottom = 0.0;   ///< rad, at the boundaries (Snell)
   int n_surface = 0, n_bottom = 0;
   bool caustic = false;
+  bool has_bottom_refl = false;          ///< true when bottom_refl holds the per-bounce product over range-dependent geoacoustics
+  std::complex<double> bottom_refl{1.0, 0.0};
 };
 
 class RayFan {
@@ -190,6 +192,129 @@ class RayFan {
   std::int64_t n_;
   std::vector<double> ranges_, launch_;
   std::vector<RayEnd> ends_;             ///< [range][ray]
+};
+
+/// 2-D vertical slice (r, z) of sound speed, piecewise-linear seabed D(r), and optional bottom geoacoustics vs range.
+/// Row-major speed: speed[ir * depth.size() + iz]. range[0] == 0.0.
+struct RaySection2D {
+  std::vector<double> range;
+  std::vector<double> depth;
+  std::vector<double> speed;             ///< [R * Z], m/s
+  std::vector<double> bathymetry;        ///< [R], m (empty if uniform/absent)
+  std::vector<double> bottom_speed;      ///< [R], m/s (empty if uniform/absent)
+  std::vector<double> bottom_density;    ///< [R], re water
+  std::vector<double> bottom_attenuation; ///< [R], dB/lambda
+  std::vector<double> bottom_shear_speed; ///< [R], m/s
+  std::vector<double> bottom_shear_attenuation; ///< [R], dB/lambda
+  bool has_bottom = false;
+  bool has_bottom_geo = false;
+  double default_water_depth = 0.0;
+  double max_bottom = 0.0;
+
+  RaySection2D() = default;
+  RaySection2D(std::vector<double> range_m, std::vector<double> depth_m, std::vector<double> speed_mps,
+               std::vector<double> bathymetry_m = {}, double default_water_depth_m = 0.0,
+               std::vector<double> bottom_speed_mps = {}, std::vector<double> bottom_density_rel = {},
+               std::vector<double> bottom_attenuation_db_wl = {}, std::vector<double> bottom_shear_speed_mps = {},
+               std::vector<double> bottom_shear_attenuation_db_wl = {});
+
+  bool empty() const { return range.empty() || depth.size() < 2 || speed.size() != range.size() * depth.size(); }
+  bool is_geometry_range_independent(double tol = 1e-12) const;
+  bool is_range_independent(double tol = 1e-12) const;
+  RayProfile to_ray_profile(std::size_t ir = 0) const;
+  void eval(double r, double z, double& c, double& dcdr, double& dcdz) const;
+  double c(double r, double z) const;
+  void eval_bottom(double r, double& depth_b, double& slope) const;
+  double bottom_at(double r) const;
+  RayBottom bottom_geo_at(double r, const RayBottom& fallback) const;
+};
+
+struct BottomHit {
+  double range = 0.0;
+  double grazing = 0.0;
+};
+
+struct SectionRayEnd {
+  RayEnd end;
+  double grazing_surface = 0.0;
+  double grazing_bottom = 0.0;
+  std::vector<BottomHit> bottom_hits;
+};
+
+/// Single ray followed in horizontal range through a 2-D (r, z) section (exact 1-D RayStepper when range-independent).
+class SectionRayStepper {
+ public:
+  SectionRayStepper(const RaySection2D& sec, double z0, double launch, double max_step_m = 20.0);
+  SectionRayEnd to(double r_end, int max_bounces = 1 << 30, std::int64_t max_steps = 200000);
+  SectionRayEnd to_time(double t_end, int max_bounces = 1 << 30, std::int64_t max_steps = 200000);
+  double r() const { return r_; }
+
+ private:
+  const RaySection2D* sec_ = nullptr;
+  double max_step_m_ = 20.0;
+  double r_ = 0.0, z_ = 0.0, theta_ = 0.0, t_ = 0.0;
+  int ns_ = 0, nb_ = 0, turns_ = 0;
+  double grazing_surf_ = 0.0, grazing_bot_ = 0.0;
+  std::vector<BottomHit> bottom_hits_;
+  bool dead_ = false;
+  bool use_1d_ = false;
+  RayProfile prof_1d_;
+  std::vector<RayStepper> stepper_1d_;  ///< 0 or 1 element
+  double c_1d_bot_ = 1500.0, p_1d_ = 0.0;
+
+  SectionRayEnd step_range(double r_end, double t_limit, bool stop_at_time, int max_bounces, std::int64_t max_steps);
+};
+
+SectionRayEnd ray_trace_section(const RaySection2D& sec, double z0, double launch, double r_end,
+                                int max_bounces = 1 << 30, double max_step_m = 20.0);
+RayEnd ray_depth_arcs_section_end(double receiver_depth, double elevation, double slant_range,
+                                  const RaySection2D& sec, double sound_speed = 0.0, double max_step_m = 20.0);
+double ray_depth_arcs_section(double receiver_depth, double elevation, double slant_range,
+                              const RaySection2D& sec, double sound_speed = 0.0, double max_step_m = 20.0);
+bool ray_arrives_section(const RaySection2D& sec, double receiver_depth, double elevation, double slant_range,
+                         int max_bounces, double max_depth, double max_step_m = 20.0);
+
+/// Fan of rays through a 2-D range-dependent section (speed, bathymetry, bottom geoacoustics).
+class SectionRayFan {
+ public:
+  SectionRayFan(const RaySection2D& sec, double z_source, const std::vector<double>& ranges, double max_angle,
+                std::int64_t n, int max_bounces, double caustic_clip = 10.0, const RayBottom& fallback_bottom = {},
+                double max_step_m = 20.0);
+  SectionRayFan(const RaySection2D& sec, double z_source, const std::vector<double>& ranges,
+                const std::vector<double>& launches, int max_bounces, double caustic_clip = 10.0,
+                const RayBottom& fallback_bottom = {}, double max_step_m = 20.0);
+  SectionRayFan(const RaySection2D& sec, double z_source, const std::vector<double>& ranges,
+                const std::vector<double>& launches, int max_bounces, const std::vector<double>& query_depths,
+                double caustic_clip = 10.0, const RayBottom& fallback_bottom = {}, double max_step_m = 20.0);
+
+  void arrivals(std::size_t i_range, double z, std::vector<RayArrival>& out) const;
+  const std::vector<double>& ranges() const { return ranges_; }
+  double source_depth() const { return z_source_; }
+  std::int64_t rays() const { return n_; }
+
+ private:
+  RaySection2D sec_;
+  RayBottom fallback_bottom_;
+  double max_step_m_ = 20.0;
+  bool use_1d_ = false;
+  std::vector<RayFan> fan_1d_;
+
+  struct Segment {
+    double launch_a, launch_b;
+    SectionRayEnd a, b;
+  };
+  void shoot(int max_bounces);
+  bool straddles_query_depth(double za, double zb) const;
+  void arrival(const Segment& seg, double r, double z, double cap, std::vector<RayArrival>& out) const;
+
+  double z_source_ = 0.0, c_source_ = 1500.0, clip_ = 10.0;
+  bool has_query_filter_ = false;
+  double z_query_min_ = 0.0, z_query_max_ = 0.0;
+  std::vector<double> query_depths_;
+  std::vector<std::vector<Segment>> edges_;
+  std::int64_t n_ = 0;
+  std::vector<double> ranges_, launch_;
+  std::vector<SectionRayEnd> ends_;
 };
 
 }  // namespace sonar::live

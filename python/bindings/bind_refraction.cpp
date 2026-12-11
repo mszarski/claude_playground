@@ -263,6 +263,100 @@ void bind_refraction(py::module_& m) {
   m.def("ray_depth_arcs", &live::ray_depth_arcs, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"), py::arg("ssp_depth"),
         py::arg("ssp_speed"), py::arg("water_depth") = 0.0, py::arg("sound_speed") = 0.0, "Depth an arrival started at, back along the ray in closed-form arcs (raytrace.hpp).");
   m.def(
+      "ray_trace_section",
+      [](const std::vector<double>& range, const std::vector<double>& depth, const std::vector<double>& speed,
+         const std::vector<double>& bathymetry, double water_depth, double z0, double launch, double r_end,
+         int max_bounces, double max_step_m) {
+        const live::RaySection2D sec(range, depth, speed, bathymetry, water_depth);
+        const live::SectionRayEnd q = live::ray_trace_section(sec, z0, launch, r_end, max_bounces, max_step_m);
+        py::dict d;
+        d["z"] = q.end.z;
+        d["time"] = q.end.time;
+        d["s"] = q.end.s;
+        d["n_surface"] = q.end.n_surface;
+        d["n_bottom"] = q.end.n_bottom;
+        d["turns"] = q.end.turns;
+        d["ok"] = q.end.ok;
+        d["grazing_surface"] = q.grazing_surface;
+        d["grazing_bottom"] = q.grazing_bottom;
+        return d;
+      },
+      py::arg("range"), py::arg("depth"), py::arg("speed"), py::arg("bathymetry") = std::vector<double>{},
+      py::arg("water_depth") = 0.0, py::arg("z0"), py::arg("launch"), py::arg("r_end"),
+      py::arg("max_bounces") = 1 << 30, py::arg("max_step_m") = 20.0);
+  m.def(
+      "ray_depth_arcs_section",
+      [](double receiver_depth, double elevation, double slant_range, const std::vector<double>& range,
+         const std::vector<double>& depth, const std::vector<double>& speed, const std::vector<double>& bathymetry,
+         double water_depth, double sound_speed, double max_step_m) {
+        const live::RaySection2D sec(range, depth, speed, bathymetry, water_depth);
+        return live::ray_depth_arcs_section(receiver_depth, elevation, slant_range, sec, sound_speed, max_step_m);
+      },
+      py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
+      py::arg("range"), py::arg("depth"), py::arg("speed"),
+      py::arg("bathymetry") = std::vector<double>{}, py::arg("water_depth") = 0.0,
+      py::arg("sound_speed") = 0.0, py::arg("max_step_m") = 20.0);
+  m.def(
+      "ray_arrives_section",
+      [](const std::vector<double>& range, const std::vector<double>& depth, const std::vector<double>& speed,
+         const std::vector<double>& bathymetry, double water_depth, double receiver_depth, double elevation,
+         double slant_range, int max_bounces, double max_depth, double max_step_m) {
+        const live::RaySection2D sec(range, depth, speed, bathymetry, water_depth);
+        return live::ray_arrives_section(sec, receiver_depth, elevation, slant_range, max_bounces, max_depth, max_step_m);
+      },
+      py::arg("range"), py::arg("depth"), py::arg("speed"), py::arg("bathymetry") = std::vector<double>{},
+      py::arg("water_depth") = 0.0, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
+      py::arg("max_bounces"), py::arg("max_depth"), py::arg("max_step_m") = 20.0);
+  m.def(
+      "section_ray_fan_arrivals",
+      [](const std::vector<double>& range, const std::vector<double>& depth, const std::vector<double>& speed,
+         const std::vector<double>& bathymetry, double water_depth, double z_source,
+         const std::vector<double>& query_ranges, const std::vector<double>& query_depths,
+         double max_angle_rad, std::int64_t n_fan, int max_bounces, double caustic_clip,
+         const std::vector<double>& bottom_speed, const std::vector<double>& bottom_density,
+         const std::vector<double>& bottom_attenuation, const py::object& fallback_bottom, double max_step_m) {
+        const live::RaySection2D sec(range, depth, speed, bathymetry, water_depth, bottom_speed, bottom_density,
+                                     bottom_attenuation);
+        const live::RayBottom fb = ray_bottom(fallback_bottom);
+        const live::SectionRayFan fan(sec, z_source, query_ranges, max_angle_rad, n_fan, max_bounces,
+                                      caustic_clip, fb, max_step_m);
+        py::list rows;
+        std::vector<live::RayArrival> buf;
+        for (std::size_t ir = 0; ir < query_ranges.size(); ++ir) {
+          py::list per_z;
+          for (double zq : query_depths) {
+            buf.clear();
+            fan.arrivals(ir, zq, buf);
+            py::list arrs;
+            for (const auto& a : buf) {
+              py::dict d;
+              d["time"] = a.time;
+              d["p"] = a.p;
+              d["launch"] = a.launch;
+              d["s_end"] = a.s_end;
+              d["amplitude"] = a.amplitude;
+              d["grazing_surface"] = a.grazing_surface;
+              d["grazing_bottom"] = a.grazing_bottom;
+              d["n_surface"] = a.n_surface;
+              d["n_bottom"] = a.n_bottom;
+              d["caustic"] = a.caustic;
+              d["has_bottom_refl"] = a.has_bottom_refl;
+              d["bottom_refl"] = a.bottom_refl;
+              arrs.append(std::move(d));
+            }
+            per_z.append(std::move(arrs));
+          }
+          rows.append(std::move(per_z));
+        }
+        return rows;
+      },
+      py::arg("range"), py::arg("depth"), py::arg("speed"), py::arg("bathymetry") = std::vector<double>{},
+      py::arg("water_depth") = 0.0, py::arg("z_source"), py::arg("query_ranges"), py::arg("query_depths"),
+      py::arg("max_angle_rad"), py::arg("n_fan") = 401, py::arg("max_bounces") = 4, py::arg("caustic_clip") = 10.0,
+      py::arg("bottom_speed") = std::vector<double>{}, py::arg("bottom_density") = std::vector<double>{},
+      py::arg("bottom_attenuation") = std::vector<double>{}, py::arg("fallback_bottom") = py::none(),
+      py::arg("max_step_m") = 20.0);
+  m.def(
       "ray_eigenrays",
       [](const std::vector<double>& depth, const std::vector<double>& speed, double water_depth, double z_source, double z_receiver, double range,
          double max_angle_deg, std::int64_t n_fan, int max_bounces, double surface_coefficient, const py::object& bottom, double caustic_clip) {
