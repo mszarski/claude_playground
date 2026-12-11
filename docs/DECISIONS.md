@@ -8459,6 +8459,16 @@ put to the owner before); it was reported to the owner the same day.
 - **Test.** `tests/python/test_own_rays_vs_bellhop.py` on an L40S with `GPUSONAR_ORACLES=1` and `GPUSONAR_REQUIRE_ORACLES=1` (job `6b1aa5cba2c5a64bfd8bfe24`, commit `800d7df`): 78 passed, 1 skipped (the opt-in whole harness, `GPUSONAR_OWN_RAYS_ALL`), 4 xfailed (the three relief scenes and Gulf of Lion), no oracle skip. Source: ours.
 - Row order in the JSON (worst first by gate ratio) was not re-sorted.
 
+### D-417 Hull roughness in the formed image, measured on the GPU (`pkg/w11-hullrough`, `sonar-h5es` follow-up; 2026-12-11)
+
+- **Worse / limits first.**
+  1. Medium and heavy calcareous fouling (roughness on every bounce) take 18 to 41 dB off the formed-image hull peak in 14 of 20 peak cells; worst `fls_330k_mesh_shipwreck` close, 76.82 -> 36.06 dB (heavy), `sas_uhf_mesh_shipwreck` 73.25 -> 36.49 dB (medium and heavy), `sas_minsas_mesh_shipwreck` 67.39 -> 32.71 dB (heavy). Inferred from `docs/tasks/SAS_IMAGE_QUALITY.md` section 13.1, not measured in the image: the level left is set by the unsourced -20 dB diffuse placeholder.
+  2. `fls_400k_mesh_shipwreck` confirms more tracks as the hull loses 20 dB (91 -> 97 / 101 / 98 for light / medium / heavy); not traced, one run each.
+  3. The first single job (`6b19f6c927757469b970f8a1`) hit the L4's 3 h limit on the third condition; the run was split into one job per condition (1 h 10 to 1 h 11 min each).
+  4. Light slime moves every peak by -0.05 to -1.94 dB (worst `fls_750k_mesh_harbour_hull` mid).
+- **Change (data only).** `docs/tasks/SAS_IMAGE_QUALITY.md` section 13.2: the measured table, from `tools/mesh_scenarios_showcase.py --backend cuda --hull-roughness <condition> --roughness-bounces all` on six mesh scenes, HF L4 jobs at commit `09b3a883`: smooth `6b1b3ae27e960a4a633550a7`, light slime `6b1b3ae31d2c2e31c0b348ac`, medium calcareous `6b1b3ae41d2c2e31c0b348b3`, heavy calcareous `6b1b3ae57e960a4a633550b5`. Pointers added in sections 13 and 13.1. No default, scene, material or code changed. Source: ours.
+- **Test.** `tests/python/test_mesh_roughness_bounces.py` passed in each of the four jobs before the run (`bash tools/gpu_job.sh`, Bellhop off); locally `tests/python/test_overview_docs.py`.
+
 ### D-418 CUDA gallery and 46-scene page redraw after D-411/D-412, plus `point_grid_sas_auv` and `sas_auv_multipath` measurements (2026-12-10; source: ours)
 
 - **Worse / limits first.**
