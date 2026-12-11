@@ -461,9 +461,7 @@ Rendered via `tools/mesh_scenarios_showcase.py --backend cuda` on NVIDIA A10G (`
 ## Synthetic aperture sonar
 
 **Every SAS scene in this section except `sas_auv_multipath` is free field: no surface or bed
-multipath** (D-201). With bed multipath the bed-bounce copy of a target above the bed is its
-brightest echo and the sharpness measure falls to about a third (178,767 -> 63,747, its section
-below; issue `sonar-ya2c`), so the SAS images and numbers here are the easy case.
+multipath** (D-201). With bed multipath on `sas_minsas120` (`53` pings, `D-411`), the `bed, mixed` copy of a target `1–3 m` above the bed is `+3.2 to +4.4 dB` brighter than the direct echo and the sharpness measure falls from `83,564` to `45,994` at `1.0 cm` (`90,922` to `39,274` at `2.5 cm`; before `D-411` on `sas_auv`: `178,767 -> 63,747`, its section below; issue `sonar-ya2c`), so the SAS images and numbers here are the easy case.
 
 ### `wreck_sas` and `minefield_sas`
 
@@ -616,36 +614,28 @@ the same density on their surfaces.
 
 ### Surface and bottom multipath: `sas_auv_multipath` and `sas_auv_multipath_free` (`sonar-0nsi`)
 
-Not in the gallery; no figure. CPU, host backend, full scene, 90 pings, known navigation, image on the bed plane
-at 2.5 cm, 2026-11-26 (simulation 70 s with multipath, 17 s without). The `sas_auv` sonar 10 m deep and 15 m
-above a flat bed of medium sand in 25 m of water, under a flat surface; `image_source` with the energy rule (3
-bounces). **What got worse with multipath: the image's contrast.** The seabed median rises 2.9 dB (its
-scatterers' surface-reflected paths), and the gallery's sharpness measure falls from 178,767 to 63,747.
+Not in the gallery; no figure (2-D/3-D scene pages in [`figures/scenes/sas_auv_multipath.png`](figures/scenes/sas_auv_multipath.png)). Measured on NVIDIA L4 (`cuda` backend, HF job `6b1b3ef01d2c2e31c0b35f00`), full scene, 53 pings (`0.544 m/ping`, `sas_minsas120` since D-411), known navigation, image on the bed plane (`x in [5, 25] m`, `y in [36, 50] m`) at `1.0 cm` (simulation `9.68 s` with multipath, `5.85 s` without; `sas_image` `0.30 s`). The `sas_minsas120` sonar (`330 kHz`, `48` channels, `40 kHz` LFM, `2.5 ms` pulse, Wenz + `36 dB` self-noise) sits 10 m deep and 15 m above a flat bed of medium sand in 25 m of water, under a flat surface; `image_source` with the energy rule (3 bounces). **What got worse with multipath: the image's contrast.** The seabed median rises `4.87 dB` (its scatterers' surface-reflected paths), and the gallery's sharpness measure falls from `83,564` to `45,994` at `1.0 cm` (`90,922` to `39,274` at `2.5 cm`; before D-411 on 90-ping `sas_auv` at `2.5 cm`: `+2.9 dB` median rise, `178,767 -> 63,747`).
 
-| Point target | Copy | Ground range: geometry, image | dB over the median: multipath (free field) |
+| Point target | Copy | Ground range: geometry, image (`1.0 cm`) | dB over the median: multipath (free field) |
 | --- | --- | --- | --- |
-| 1 m above the bed | direct (laid over) | 37.62, 37.625 m | 80.2 (83.2) |
-| | via the bed, mixed | 38.01, 38.000 m | 82.9 (none: 45.3) |
-| | via the bed, both legs | 38.41, 38.400 m | 79.1 (none) |
-| | via the surface, mixed | 43.21, 43.225 m | 56.2 (none) |
-| 3 m above | direct | 43.07, 43.075 m | 77.5 (80.5) |
-| | bed, mixed | 44.09, 44.100 m | 82.4 (none) |
-| | bed, both | 45.11, 45.100 m | 75.2 (none) |
-| | surface, mixed | 47.70, 47.700 m | 57.6 (none) |
-| 8 m above (moored) | direct | 37.74, 37.725 m | 62.0 (65.0) |
-| | bed, mixed | 40.70, 40.700 m | 68.6 (none) |
-| | bed, both | 43.63, 43.625 m | 60.0 (none) |
-| | surface, mixed | 41.83, 41.825 m | 50.0 (42.6, the direct echo's defocused smear) |
+| 1 m above the bed | direct (laid over) | 37.62, 37.620 m | 88.7 (93.6) |
+| | via the bed, mixed | 38.01, 38.010 m | 93.1 (none: 56.3) |
+| | via the bed, both legs | 38.41, 38.410 m | 84.8 (none: 28.2) |
+| | via the surface, mixed | 43.21, 43.210 m | 67.1 (none: 22.0) |
+| 3 m above | direct | 43.07, 43.070 m | 89.7 (94.5) |
+| | bed, mixed | 44.09, 44.090 m | 92.8 (none: 42.7) |
+| | bed, both | 45.11, 45.110 m | 84.7 (none: 19.5) |
+| | surface, mixed | 47.70, 47.710 m | 58.9 (none: 4.3) |
+| 8 m above (moored) | direct | 37.74, 37.740 m | 88.7 (93.6) |
+| | bed, mixed | 40.70, 40.700 m | 83.7 (none: 15.2) |
+| | bed, both | 43.63, 43.630 m | 70.8 (none: 40.6, the direct echo's defocused smear) |
+| | surface, mixed | 41.83, 41.810 m | 58.9 (none: 23.8) |
 
 All at the target's own along-track position. "None": the free-field value is the background or a sidelobe there.
 
 - The bed's copies land further out in ground range, one at half and one at the whole of the extra bed path.
-  The mixed copy (two pairs, out and back exchanged, adding in phase) is the BRIGHTEST echo of every target
-  above the bed: 2.7 to 6.6 dB over the direct echo. Its range history is the mean of the target's and its
-  image's, about that of the target's foot on the bed, so it focuses on the bed plane, where the direct echo of
-  a target above the bed is laid over towards the sonar and defocused. A SAS image of objects above a reflecting
-  bed shows the object where its foot is, with a fainter copy closer in and another further out.
-- The surface copies are 12 to 24 dB below the direct echo: the path arrives far above the elevation beam.
+  For the `1 m` and `3 m` targets above the bed, the mixed copy (two pairs, out and back exchanged, adding in phase) is the BRIGHTEST echo: `+4.4` and `+3.2 dB` over the direct echo (`+2.7 to +6.6 dB` before D-411 on `sas_auv`). For the `8 m` moored target, `sas_minsas120`'s narrower `19 deg` elevation beam centred at `15 deg` attenuates the steeper `bed, mixed` path (`-5.0 dB` below direct at `1.0 cm`, `-1.5 dB` at `2.5 cm`; before D-411 it was `+6.6 dB` above direct). Its range history is the mean of the target's and its image's, about that of the target's foot on the bed, so it focuses on the bed plane, where the direct echo of a target above the bed is laid over towards the sonar and defocused.
+- The surface copies are `21.6 to 30.8 dB` below the direct echo (`12 to 24 dB` before D-411): the path arrives far above the elevation beam.
 - Seabed scatterers carry the bed's normal (`slope: [0, 0]`), so their coincident bed image adds nothing; the
   sphere on the bed is a Lambert surface for the same reason.
 
@@ -1163,7 +1153,7 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `point_grid_p4_2v` | Point grid for the P4-2v phased array (2.7 MHz), pool water. | [Geometry](scenarios/point_grid_p4_2v.png) · [3-D](figures/scenes/point_grid_p4_2v_3d.png) · [Page](figures/scenes/point_grid_p4_2v.png) · [WebGL](figures/scenes/point_grid_p4_2v.html) |
 | `point_grid_fls_300k` | Point grid for the 300 kHz, 128-element forward-looking sonar. | [Geometry](scenarios/point_grid_fls_300k.png) · [3-D](figures/scenes/point_grid_fls_300k_3d.png) · [Page](figures/scenes/point_grid_fls_300k.png) · [WebGL](figures/scenes/point_grid_fls_300k.html) |
 | `point_grid_fls_750k` | Point grid for the 750 kHz sonar (the plan's Phase 3; every value a placeholder), 5 to 45 m. | [Geometry](scenarios/point_grid_fls_750k.png) · [3-D](figures/scenes/point_grid_fls_750k_3d.png) · [Page](figures/scenes/point_grid_fls_750k.png) · [WebGL](figures/scenes/point_grid_fls_750k.html) |
-| `point_grid_sas_auv` | Point grid for the MINSAS 120 model (the generic 200 kHz array before 2026-12-09; the name stays). | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
+| `point_grid_sas_auv` | Point grid for the MINSAS 120 model (the generic 200 kHz array before 2026-12-09; the name stays). L4 CUDA (`6b1b3ef01d2c2e31c0b35f00`): all 12 targets (`30, 60, 100, 140 m` × `−3, 0, +3 deg`) peak within `2 mm` / `0.0 deg`; two-way `330 kHz` absorption loss at `140 m` is `23.4 dB` (`+6.97 dB` over `200 kHz`), leaving `53.2–57.7 dB` SNR over noise median at `140 m` (`98.3–102.7 dB` at `30 m`). | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
 | `point_grid_sas_rail` | Point grid for the P4-2v on the rail, pool water. | [Geometry](scenarios/point_grid_sas_rail.png) · [3-D](figures/scenes/point_grid_sas_rail_3d.png) · [Page](figures/scenes/point_grid_sas_rail.png) · [WebGL](figures/scenes/point_grid_sas_rail.html) |
 | `point_grid_flank_32` | Point grid for the 32-hydrophone flank array. | [Geometry](scenarios/point_grid_flank_32.png) · [3-D](figures/scenes/point_grid_flank_32_3d.png) · [Page](figures/scenes/point_grid_flank_32.png) · [WebGL](figures/scenes/point_grid_flank_32.html) |
 | `point_grid_flank_8` | Point grid for eight Flank hydrophones at 27.5 kHz. | [Geometry](scenarios/point_grid_flank_8.png) · [3-D](figures/scenes/point_grid_flank_8_3d.png) · [Page](figures/scenes/point_grid_flank_8.png) · [WebGL](figures/scenes/point_grid_flank_8.html) |
@@ -1234,7 +1224,7 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `sas_auv_multipath` | Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image sources, energy rule; `sonar-0nsi`): point targets 1, 3 and 8 m above the bed, a sphere on it, a Lambert seabed; truth entries for the multipath copies. | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
 | `sas_auv_multipath_realenv` | Realistic-environment twin of `sas_auv_multipath` (sonar-umqd; a new file, the base unchanged): late-summer thermocline between the sonar and the bed (ours), the scatterer seabed on a 1 degree across-track slope; `refracted`. | [Geometry](scenarios/sas_auv_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_multipath_realenv.html) |
 | `sas_auv_multipath_free` | The same in free field (`base: sas_auv_multipath`), for the difference. | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
-| `sas_auv_mesh_multipath` | A mesh mine on the bed under the multipath SAS of `sas_auv_multipath` (`sonar-kvjc`): its bed- and surface-bounce echoes take their own aspect and shadow; sea state 3 on the surface paths. 12 pings. | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
+| `sas_auv_mesh_multipath` | A mesh mine on the bed under the multipath SAS of `sas_auv_multipath` (`sonar-kvjc`): its bed- and surface-bounce echoes take their own aspect and shadow; sea state 3 on the surface paths. 7 pings (`sas_minsas120` since D-411; 12 before). | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
 | `sas_auv_mesh_multipath_realenv` | Realistic-environment twin of `sas_auv_mesh_multipath` (sonar-umqd; a new file, the base unchanged): winter mixed water (ours, 1488.0 to 1488.4 m/s), bed flat (nothing in the scene for relief to act on); `refracted`. | [Geometry](scenarios/sas_auv_mesh_multipath_realenv.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_realenv_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath_realenv.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath_realenv.html) |
 | `sas_minsas_mesh_shipwreck` | 3-D triangle-mesh showcase (D-303; `ours`). Stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz BW, ~2.1 × 1.9 cm resolution, 64 pings) past an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` corner (`sbr_bounces: 3`) on a 300 pt/m² seabed. CUDA (`a10g-large`, job `6b10aaf52568543f63de1ad7`, 1.50 cm px): wreck peak +83.7 dB, shadow median −17.2 dB re sunlit seabed (0.66 s CUDA backprojection). | [Geometry](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_minsas_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_minsas_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) |
 | `sas_uhf_mesh_shipwreck` | 3-D triangle-mesh showcase (D-303; `ours`). Sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz BW, 1.0 × 0.75 cm resolution, 64 pings; unconfirmed design values) over the identical shipwreck, proud `manta_mine`s, and 3-bounce `trihedral` corner on a 420 pt/m² seabed for 1-to-1 comparison with `sas_minsas_mesh_shipwreck`. CUDA (0.75 cm px, 14.8M pixels): wreck peak +100.9 dB, shadow median −5.8 dB re sunlit seabed (3.91 s CUDA backprojection). | [Geometry](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_uhf_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_uhf_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) |
