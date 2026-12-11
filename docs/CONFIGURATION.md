@@ -268,6 +268,7 @@ spec: not known). Example: `configs/scenarios/flank_short_range_mode.yaml`.
 | `absorption` | `francois_garrison` (default), `ainslie_mccolm`, `thorp` (the two-term expression SST uses, TR 0702 eq. (42); no temperature, salinity or depth dependence; for like-for-like comparisons at low frequency: it warns above 100 kHz, where it lacks the pure-water term) or `none` |
 | `seed` | random seed of the scene, noise and reverberation (0); also the default `time_spread.seed`, and seeds `basin_reverberation` and the one-way `sources` |
 | `compression_level` | gzip level 0 to 9 of the samples dataset when the run is written to a file (`run_scenario(..., output=)`): default 1 (the C++ writer's own default, 0, is for live logging) |
+| `record.environment_section` | opt-in (`false` by default; `1.2.0`): when `true` and the scenario has range-dependent sound speed (`profiles_by_range`, `ocean_3d`, or `environment_feeds`), bathymetry (`bathymetry`), or range-dependent seabed (`geoacoustics_by_range`), writes `/pings/<i>/environment/section` (along-bearing range sections about the vehicle for the live chain) |
 
 ### `platform` and `pings`
 

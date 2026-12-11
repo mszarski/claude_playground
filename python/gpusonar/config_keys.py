@@ -288,6 +288,7 @@ def scenario_schema() -> dict:
                       raster=keys("x", "y"), pose_ticks=tick),
         target_pose_ticks=MapOf(tick),
         pings=keys(*PINGS, cross_ping=Delegated("sonar.py check_cross_ping: CROSS_PING_KEYS")),
+        record=keys("environment_section"),
         receiver=keys(*RECEIVER, self_noise=keys(*SELF_NOISE), ambient_noise=keys(*AMBIENT_NOISE, statistics=keys(*AMBIENT_STATISTICS))),
         synthesis=keys(*SYNTHESIS),
         truth=FREE,

@@ -327,6 +327,175 @@ def _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit
     return q, p, vq, vp, aq, ap
 
 
+def _populate_record_environment_section(record: "core.PingRecord", provider, env: dict,
+                                         sonar: SonarModel, scenario_time: float) -> None:
+    """Populate `record.environment.section` (schema 1.2.0) when opt-in `record.environment_section` is active."""
+    base_prov = getattr(provider, "reverberation_provider", provider)
+    profile_known = env.get("profile_known", True) is not False
+    water_depth_known = env.get("water_depth") is not None
+    ocean_3d = getattr(base_prov, "ocean_3d", None) if profile_known else None
+    has_o3d = ocean_3d is not None and ocean_3d.is_active
+    pbr = env.get("profile_by_range") if profile_known else None
+    prov_env = getattr(base_prov, "env", None)
+    has_ssp_range = profile_known and (pbr is not None or (prov_env is not None and getattr(prov_env, "ssp_range", None) is not None))
+
+    bed_3d = (getattr(base_prov, "bathymetry", None) or getattr(base_prov, "bed", None)) if water_depth_known else None
+    bty_2d = getattr(prov_env, "bathymetry", None) if (water_depth_known and prov_env is not None) else None
+    bottom_slope = getattr(base_prov, "bottom_slope", None) if water_depth_known else None
+    has_slope = bottom_slope is not None and any(abs(float(v)) > 0.0 for v in bottom_slope)
+    has_bed_3d = bed_3d is not None and getattr(bed_3d, "flat_depth", None) is None
+    has_bty_2d = bty_2d is not None and len(bty_2d) >= 2
+    has_nonflat_bed = has_bed_3d or has_bty_2d or has_slope
+    geo_2d = getattr(prov_env, "geoacoustics_by_range", None) if (water_depth_known and prov_env is not None) else None
+    has_geo = geo_2d is not None and len(geo_2d) > 0
+
+    if not (has_o3d or has_ssp_range or has_nonflat_bed or has_geo):
+        return
+
+    c_rec = float(record.environment.sound_speed)
+    r_end = max(float(window_end_s(sonar, c_rec)) * 0.5 * c_rec,
+                float(getattr(base_prov, "max_range", 0.0) or 0.0), 100.0)
+    rx_pos = np.asarray(record.rx_positions(), dtype=float).mean(axis=0)
+    ox, oy = float(rx_pos[0]), float(rx_pos[1])
+
+    bed_form = getattr(bed_3d, "form", None) if has_bed_3d else None
+    bed_isotropic = (bed_form is not None and bed_form[0] == "polar" and len(bed_form) >= 2 and bed_form[1] is None)
+    need_azimuths = has_o3d or has_slope or (has_bed_3d and not bed_isotropic)
+    if need_azimuths:
+        az_step_deg = float(getattr(ocean_3d, "azimuth_step_deg", getattr(base_prov, "azimuth_step_deg", 15.0)) or 15.0)
+        n_sec = max(1, int(round(360.0 / az_step_deg)))
+        azimuth = np.linspace(0.0, 2.0 * np.pi, n_sec, endpoint=False)
+    else:
+        azimuth = np.zeros(0, dtype=float)
+    b_count = max(1, len(azimuth))
+    az_eval = azimuth if len(azimuth) > 0 else np.array([0.0], dtype=float)
+
+    r_parts = [np.array([0.0, r_end], dtype=float)]
+    if has_o3d:
+        r_parts.append(np.asarray(ocean_3d._range_grid(r_end), dtype=float))
+    if pbr is not None:
+        r_parts.append(np.asarray(pbr["range"], dtype=float))
+    elif prov_env is not None and getattr(prov_env, "ssp_range", None) is not None:
+        r_parts.append(np.asarray(prov_env.ssp_range, dtype=float))
+    if has_bty_2d:
+        bty_arr = np.asarray(bty_2d, dtype=float)
+        r_parts.append(np.clip(bty_arr[:, 0], 0.0, r_end))
+    if has_bed_3d or has_slope:
+        step = float(getattr(base_prov, "bathymetry_step", 25.0) or 25.0)
+        step = min(step, max(r_end / 40.0, 2.0))
+        r_parts.append(np.arange(0.0, r_end + 0.5 * step, step, dtype=float))
+    r_grid = np.unique(np.round(np.clip(np.concatenate(r_parts), 0.0, max(r_end, 100.0)), 6))
+    r_grid[0] = 0.0
+    if len(r_grid) < 2:
+        r_grid = np.array([0.0, r_end], dtype=float)
+
+    bathy_out = None
+    if water_depth_known and (has_nonflat_bed or has_geo):
+        bathy_out = np.zeros((b_count, len(r_grid)), dtype=float)
+        if has_bed_3d:
+            for bi, az in enumerate(az_eval):
+                bathy_out[bi] = np.asarray(bed_3d.depth(ox + r_grid * np.cos(az), oy + r_grid * np.sin(az)), dtype=float)
+        elif has_slope:
+            z_base = float(getattr(base_prov, "bottom_z", env.get("water_depth")))
+            sx, sy = float(bottom_slope[0]), float(bottom_slope[1])
+            for bi, az in enumerate(az_eval):
+                bathy_out[bi] = z_base + sx * (ox + r_grid * np.cos(az)) + sy * (oy + r_grid * np.sin(az))
+        elif bty_2d is not None:
+            bty_arr = np.asarray(bty_2d, dtype=float)
+            row_b = np.interp(r_grid, bty_arr[:, 0], bty_arr[:, 1])
+            bathy_out[:] = row_b[None, :]
+        else:
+            bathy_out[:] = float(env["water_depth"])
+        bathy_out = np.maximum(bathy_out, 0.5)
+
+    deepest = max(float(env.get("water_depth") or 0.0),
+                  float(np.nanmax(bathy_out)) if bathy_out is not None else 0.0,
+                  float(rx_pos[2]) + 10.0, 1.0)
+
+    if has_o3d:
+        z_grid, _ = ocean_3d._depth_grid_and_base_speed(deepest)
+        if z_grid[0] > 0.0:
+            z_grid = np.r_[0.0, z_grid]
+        speed_out = np.zeros((b_count, len(r_grid), len(z_grid)), dtype=float)
+        for bi, az in enumerate(az_eval):
+            z_s, r_s, c_s = ocean_3d.section_for_bearing((ox, oy), float(az), max_range=float(r_grid[-1]),
+                                                         max_depth=float(z_grid[-1]), t=scenario_time)
+            c_on_z = np.array([np.interp(z_grid, z_s, row) for row in c_s])
+            speed_out[bi] = np.column_stack([np.interp(r_grid, r_s, c_on_z[:, iz]) for iz in range(len(z_grid))])
+    elif profile_known and pbr is not None:
+        prof = env["profile"]
+        z_src = np.asarray(prof["depth"], dtype=float)
+        r_src = np.asarray(pbr["range"], dtype=float)
+        c_src = np.asarray(pbr["speed"], dtype=float)
+        if z_src[0] > 0.0:
+            z_src = np.r_[0.0, z_src]
+            c_src = np.column_stack([c_src[:, 0], c_src])
+        if z_src[-1] < deepest - 1e-9:
+            g = (c_src[:, -1] - c_src[:, -2]) / (z_src[-1] - z_src[-2])
+            c_src = np.column_stack([c_src, c_src[:, -1] + g * (deepest - z_src[-1])])
+            z_src = np.r_[z_src, deepest]
+        z_grid = z_src
+        c_interp_r = np.column_stack([np.interp(r_grid, r_src, c_src[:, iz]) for iz in range(len(z_grid))])
+        speed_out = np.broadcast_to(c_interp_r[None, :, :], (b_count, len(r_grid), len(z_grid))).copy()
+    elif profile_known and prov_env is not None and getattr(prov_env, "ssp_range", None) is not None:
+        r_src, z_src, c_src = prov_env.section()
+        if z_src[-1] < deepest - 1e-9:
+            g = (c_src[:, -1] - c_src[:, -2]) / (z_src[-1] - z_src[-2])
+            c_src = np.column_stack([c_src, c_src[:, -1] + g * (deepest - z_src[-1])])
+            z_src = np.r_[z_src, deepest]
+        z_grid = z_src
+        c_interp_r = np.column_stack([np.interp(r_grid, r_src, c_src[:, iz]) for iz in range(len(z_grid))])
+        speed_out = np.broadcast_to(c_interp_r[None, :, :], (b_count, len(r_grid), len(z_grid))).copy()
+    elif profile_known and env.get("profile") is not None:
+        z_src = np.asarray(env["profile"]["depth"], dtype=float)
+        c_src = np.asarray(env["profile"]["speed"], dtype=float)
+        if z_src[0] > 0.0:
+            z_src, c_src = np.r_[0.0, z_src], np.r_[c_src[0], c_src]
+        if z_src[-1] < deepest - 1e-9:
+            g = (c_src[-1] - c_src[-2]) / (z_src[-1] - z_src[-2])
+            z_src, c_src = np.r_[z_src, deepest], np.r_[c_src, c_src[-1] + g * (deepest - z_src[-1])]
+        z_grid = z_src
+        speed_out = np.broadcast_to(c_src[None, None, :], (b_count, len(r_grid), len(z_grid))).copy()
+    else:
+        z_grid = np.array([0.0, deepest], dtype=float)
+        speed_out = np.full((b_count, len(r_grid), 2), c_rec, dtype=float)
+
+    sec = record.environment.section
+    sec.azimuth = [float(v) for v in azimuth]
+    sec.range = [float(v) for v in r_grid]
+    sec.depth = [float(v) for v in z_grid]
+    sec.speed = [float(v) for v in speed_out.ravel()]
+    if bathy_out is not None:
+        sec.bathymetry = [float(v) for v in bathy_out.ravel()]
+    if has_geo and bty_2d is not None:
+        bty_arr = np.asarray(bty_2d, dtype=float)
+        br = bty_arr[:, 0]
+        rule = getattr(prov_env, "geoacoustics_rule", "left")
+        idx = np.clip(np.searchsorted(br, r_grid, side="right") - 1, 0, len(br) - 1)
+        for key, field in (("speed", "bottom_speed"), ("density", "bottom_density"),
+                           ("attenuation", "bottom_attenuation"), ("shear_speed", "bottom_shear_speed"),
+                           ("shear_attenuation", "bottom_shear_attenuation")):
+            vals = np.array([float(g[key]) for g in geo_2d], dtype=float)
+            if rule == "linear":
+                row_g = np.interp(r_grid, br, vals)
+            else:
+                row_g = vals[idx]
+            arr_g = np.broadcast_to(row_g[None, :], (b_count, len(r_grid))).ravel()
+            setattr(sec, field, [float(v) for v in arr_g])
+    sec.bundle_id = "simulator"
+    prov_parts = []
+    if has_o3d:
+        prov_parts.append("ocean_3d")
+    if has_ssp_range:
+        prov_parts.append("profiles_by_range")
+    if has_nonflat_bed:
+        prov_parts.append("bathymetry")
+    if has_geo:
+        prov_parts.append("geoacoustics_by_range")
+    sec.provenance = json.dumps({"source": "simulator", "components": prov_parts})
+    record.environment.section = sec
+
+
 def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   environment: dict | None = None, provider: EigenrayProvider | None = None,
                   sequence: int = 0, sub_sequence: int = 0, time_ns: int = 0,
@@ -347,7 +516,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   ownship_pose_buffer: "core.PoseRingBuffer | None" = None,
                   target_pose_buffers=None, self_noise: dict | None = None,
                   self_noise_rng: np.random.Generator | None = None,
-                  static_scatterers: str = "points") -> "core.PingRecord":
+                  static_scatterers: str = "points",
+                  record_environment_section: bool = False) -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
@@ -417,6 +587,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         _base_prov = getattr(provider, "reverberation_provider", provider)
         if getattr(_base_prov, "ocean_3d", None) is not None:
             _base_prov.ocean_3d.scenario_time = float(scenario_time)
+        if record_environment_section:
+            _populate_record_environment_section(record, provider, env, sonar, scenario_time)
         # The true board clock errors drive synthesis, then are cleared: the record a
         # processor receives does not know them (the sync stage estimates them).
         clocks = _set_board_clocks(record, sonar, truth=True, rng=rng)
@@ -1454,6 +1626,8 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed
+    if bool((cfg.get("record") or {}).get("environment_section", False)):
+        ping_kwargs["record_environment_section"] = True
     # The short-range mode (sonar.short_range, opt-in): a second kind of ping on a schedule. Its pings are made by a sonar model
     # of their own (the sweep cut short, its own window) and draw their noise from a generator of their own, so that the long
     # pings of a run with the mode are those of a run without it at the same transmit times.
