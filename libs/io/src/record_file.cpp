@@ -437,6 +437,44 @@ std::int64_t RecordWriter::write(const PingRecord& rec) {
     write_attr(env, "water_depth", rec.environment.water_depth);
     write_array(env, "profile_depth", rec.environment.profile_depth);
     write_array(env, "profile_speed", rec.environment.profile_speed);
+    const EnvironmentSection& es = rec.environment.section;
+    if (es.has_any_data()) {
+      Hid sec = make_group(env, "section");
+      const auto B = static_cast<hsize_t>(es.n_bearings());
+      const auto R = static_cast<hsize_t>(es.range.size());
+      const auto Z = static_cast<hsize_t>(es.depth.size());
+      const std::size_t n_br = static_cast<std::size_t>(B) * static_cast<std::size_t>(R);
+      const std::size_t n_brz = n_br * static_cast<std::size_t>(Z);
+      auto write_3d_or_1d = [&](const std::string& name, const std::vector<double>& v) {
+        if (v.empty()) return;
+        if (n_brz > 0 && v.size() == n_brz) {
+          write_array(sec, name, v.data(), {B, R, Z});
+        } else {
+          write_array(sec, name, v);
+        }
+      };
+      auto write_2d_or_1d = [&](const std::string& name, const std::vector<double>& v) {
+        if (v.empty()) return;
+        if (n_br > 0 && v.size() == n_br) {
+          write_array(sec, name, v.data(), {B, R});
+        } else {
+          write_array(sec, name, v);
+        }
+      };
+      if (!es.azimuth.empty()) write_array(sec, "azimuth", es.azimuth);
+      if (!es.range.empty()) write_array(sec, "range", es.range);
+      if (!es.depth.empty()) write_array(sec, "depth", es.depth);
+      write_3d_or_1d("speed", es.speed);
+      write_3d_or_1d("sigma", es.sigma);
+      write_2d_or_1d("bathymetry", es.bathymetry);
+      write_2d_or_1d("bottom_speed", es.bottom_speed);
+      write_2d_or_1d("bottom_density", es.bottom_density);
+      write_2d_or_1d("bottom_attenuation", es.bottom_attenuation);
+      write_2d_or_1d("bottom_shear_speed", es.bottom_shear_speed);
+      write_2d_or_1d("bottom_shear_attenuation", es.bottom_shear_attenuation);
+      write_attr(sec, "bundle_id", es.bundle_id);
+      write_attr(sec, "provenance", es.provenance);
+    }
   }
 
   // metadata
@@ -660,6 +698,23 @@ PingRecord RecordReader::read(std::int64_t index, bool load_samples) const {
     rec.environment.water_depth = read_attr<double>(env, "water_depth");
     rec.environment.profile_depth = read_array<double>(env, "profile_depth");
     rec.environment.profile_speed = read_array<double>(env, "profile_speed");
+    if (exists(env, "section")) {
+      Hid sec = open_group(env, "section");
+      EnvironmentSection& es = rec.environment.section;
+      es.azimuth = read_array<double>(sec, "azimuth");
+      es.range = read_array<double>(sec, "range");
+      es.depth = read_array<double>(sec, "depth");
+      es.speed = read_array<double>(sec, "speed");
+      es.sigma = read_array<double>(sec, "sigma");
+      es.bathymetry = read_array<double>(sec, "bathymetry");
+      es.bottom_speed = read_array<double>(sec, "bottom_speed");
+      es.bottom_density = read_array<double>(sec, "bottom_density");
+      es.bottom_attenuation = read_array<double>(sec, "bottom_attenuation");
+      es.bottom_shear_speed = read_array<double>(sec, "bottom_shear_speed");
+      es.bottom_shear_attenuation = read_array<double>(sec, "bottom_shear_attenuation");
+      es.bundle_id = read_attr_string(sec, "bundle_id", "");
+      es.provenance = read_attr_string(sec, "provenance", "");
+    }
   }
 
   {
