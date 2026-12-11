@@ -681,7 +681,8 @@ What does not work or is not sourced, worst first:
    -5.6 dB here), so that placeholder would set it.
 5. **The image peak is a proxy.** "Peak" below is the strongest 10 cm ground cell of the hull's footprint, incoherent
    energy at the track's middle position, in dB above the bare seabed's mean cell; a focused SAS or FLS image peak is
-   owed to a GPU render of scene copies carrying `roughness:` on the hull (not run; no shipped scene changes).
+   owed to a GPU render of scene copies carrying `roughness:` on the hull (not run; no shipped scene changes; measured
+   since in section 13.2, D-417).
 
 What was built (opt-in; no shipped scene, material or default changes):
 
@@ -790,7 +791,8 @@ What got worse or is not done, first:
   the flat-sided procedural hull, not roughness, sets it.
 - **No single condition fits Urick across bands** at the scenes' own frequency (medium calcareous: +5.6 / +6.2 dB at
   330 kHz, -4.8 at 400, +30.1 at 120, -52 to -57 at 600-750 kHz).
-- **The image part is not measured here**: the formed-image object level over the bed needs the GPU (job line below).
+- **The image part is not measured here**: the formed-image object level over the bed needs the GPU (job line below;
+  measured in section 13.2, D-417).
 - Light slime (Schultz "deteriorated coating or light slime", 106 um rms) moves every scene by 0.0 to -1.4 dB.
 
 Measured (`ours`; one CPU core; each hull item alone, monostatic, 9 positions on the scene's own track as in section
@@ -830,12 +832,68 @@ nothing). Beam: exact horizontal beam aspect, far field, coherent, the item's ow
 The measured medium and heavy rows equal section 12's 90-degree-corner estimate to 0.1 dB: the hulls' SBR returns are
 two-bounce corners close to 90 degrees.
 
-**GPU job (owed; the formed-image object level over the bed).** `tools/mesh_scenarios_showcase.py` now takes
+**GPU job (the formed-image object level over the bed; run, section 13.2).** `tools/mesh_scenarios_showcase.py` now takes
 `--hull-roughness CONDITION --roughness-bounces all` (opt-in, scene copies in memory; nothing shipped changes); its
 JSON gives `wreck_peak_db` / `wreck_p995_db` (SAS, over the sunlit seabed's mean) and `peak_db_mid` / `peak_db_close`
 (FLS, over the sunlit seabed's median). Run four times on the device, once without the two flags and once with each of
 `deteriorated_coating_or_light_slime`, `medium_calcareous_fouling`, `heavy_calcareous_fouling`:
 `python3 tools/mesh_scenarios_showcase.py --backend cuda --only sas_minsas_mesh_shipwreck,sas_uhf_mesh_shipwreck,fls_120k_mesh_shipwreck,fls_330k_mesh_shipwreck,fls_400k_mesh_shipwreck,fls_750k_mesh_harbour_hull --hull-roughness <condition> --roughness-bounces all --out-dir /work/hullrough/<condition> --json /work/hullrough/<condition>.json`.
+
+### 13.2 The formed-image object level, measured on the GPU (D-417)
+
+Run (`ours`): the four commands above, one HF L4 job (`l4x1`) per condition at commit `09b3a883`, each after
+`tests/python/test_mesh_roughness_bounces.py` passed in the same job (`bash tools/gpu_job.sh`, Bellhop off). A first
+single job running all four in turn (`6b19f6c927757469b970f8a1`) hit the 3 h limit on the third condition and gave
+nothing; the four split jobs took 1 h 10 to 1 h 11 min each. Jobs: smooth (today) `6b1b3ae27e960a4a633550a7`, light
+slime `6b1b3ae31d2c2e31c0b348ac`, medium calcareous `6b1b3ae41d2c2e31c0b348b3`, heavy calcareous
+`6b1b3ae57e960a4a633550b5`. JSONs and figures: dataset `hullrough-w11/<condition>/`.
+
+What got worse or is unexplained, first:
+
+- **Medium and heavy fouling take 18 to 41 dB off the formed-image hull peak in 14 of 20 peak cells**; the worst is
+  the 330 kHz FLS close cell, 76.8 -> 36.1 dB (-40.8). The six smaller drops: 120 kHz at medium fouling (-5.0 dB mid
+  and close), the 750 kHz close cell (-4.2 dB) and the 400 kHz mid cell (-7.4 dB), the last two at both medium and
+  heavy. Inferred, not measured in the image: with the glints gone the level left is set by the unsourced -20 dB
+  diffuse placeholder (section 13.1, first bullet), so these rows are numbers on the placeholder.
+- **Medium and heavy give the same image to 0.01 dB in 7 of the 12 level cells** (both `sas_uhf` levels, the
+  330 kHz FLS mid cell and all four 400 kHz and 750 kHz FLS cells): the glints are already gone at medium fouling there, matching
+  section 13.1's "diffuse 100 %" rows.
+- **The 400 kHz FLS chain confirms more tracks, not fewer, as the hull loses 20 dB** (91 -> 97 / 101 / 98 confirmed
+  tracks; last-ping detections 71 -> 74 / 83 / 84). Not traced; one run each, no seeds varied.
+- The 120 kHz FLS loses 2 of 10 confirmed tracks at medium and heavy fouling; 750 kHz 2 to 4 of 32.
+- Light slime moves every peak by -0.05 to -1.94 dB (worst `fls_750k_mesh_harbour_hull` mid, 74.67 -> 72.73 dB).
+- The SAS shadow median (the shadow's level over the bed) moves by at most 0.02 dB in any condition: the bed and
+  the shadow are not the hull, so roughness leaves them alone, as expected.
+- Simulation time does not change with the condition (within 0.4 % on SAS, 2.7 % on FLS); `sas_uhf_mesh_shipwreck`
+  alone takes 3326 to 3339 s a run on the L4.
+
+Measured (`ours`, CUDA, `quick: false`). SAS: `wreck_peak_db` / `wreck_p995_db`, dB over the sunlit seabed's mean;
+FLS: `peak_db_mid` / `peak_db_close`, dB over the sunlit seabed's median, then confirmed tracks / last-ping detections.
+Change from smooth in brackets. Worst first by the largest heavy-fouling drop.
+
+| scene | metric | smooth (today) `6b1b3ae2` | light slime `6b1b3ae3` | medium calcareous `6b1b3ae4` | heavy calcareous `6b1b3ae5` |
+| --- | --- | --- | --- | --- | --- |
+| `fls_330k_mesh_shipwreck` | peak close | 76.82 | 76.45 (-0.37) | 36.70 (-40.12) | 36.06 (-40.76) |
+|  | peak mid | 69.63 | 69.25 (-0.38) | 51.64 (-17.99) | 51.64 (-17.99) |
+|  | tracks / detections | 9 / 6 | 8 / 6 | 9 / 7 | 9 / 7 |
+| `sas_uhf_mesh_shipwreck` | wreck peak | 73.25 | 71.99 (-1.26) | 36.49 (-36.76) | 36.49 (-36.76) |
+|  | wreck p99.5 | 27.98 | 27.63 (-0.35) | 25.16 (-2.82) | 25.16 (-2.82) |
+| `sas_minsas_mesh_shipwreck` | wreck peak | 67.39 | 67.01 (-0.38) | 35.01 (-32.38) | 32.71 (-34.68) |
+|  | wreck p99.5 | 26.32 | 26.09 (-0.23) | 22.36 (-3.96) | 22.23 (-4.09) |
+| `fls_120k_mesh_shipwreck` | peak mid | 69.48 | 69.43 (-0.05) | 64.48 (-5.00) | 35.78 (-33.70) |
+|  | peak close | 71.24 | 71.19 (-0.05) | 66.28 (-4.96) | 38.02 (-33.22) |
+|  | tracks / detections | 10 / 14 | 10 / 13 | 8 / 16 | 8 / 8 |
+| `fls_750k_mesh_harbour_hull` | peak mid | 74.67 | 72.73 (-1.94) | 51.24 (-23.43) | 51.24 (-23.43) |
+|  | peak close | 57.26 | 55.37 (-1.89) | 53.10 (-4.16) | 53.10 (-4.16) |
+|  | tracks / detections | 32 / 25 | 30 / 25 | 28 / 26 | 28 / 26 |
+| `fls_400k_mesh_shipwreck` | peak close | 83.27 | 82.71 (-0.56) | 62.95 (-20.32) | 62.95 (-20.32) |
+|  | peak mid | 74.40 | 73.84 (-0.56) | 67.01 (-7.39) | 67.01 (-7.39) |
+|  | tracks / detections | 91 / 71 | 97 / 74 | 101 / 83 | 98 / 84 |
+
+The image follows section 13.1's in-scene ranking (120 kHz keeps its glints at medium fouling, the others do not).
+Most peak drops are larger than the in-scene level drops of section 13.1 (-4.8 to -21.0 dB); a likely reason (`ours`,
+not tested) is that a peak is set by the strongest glint, which roughness removes first, while the in-scene level is
+an energy mean. No default moved; nothing shipped changed.
 
 ## 14. Receiver self-noise and diffuse strength against four more documents (sonar-v6ax)
 
