@@ -3,7 +3,24 @@
 State: `origin/claude/gpu-sonar-suite-u289p5` at `b56f9e36` (D-417, D-418, D-421 merged; full 6-shard GPU suite
 6,616 passed, 0 failed on `2b9751e5`). Open packages below, each on its own branch and worktree under
 `.claude/worktrees/`. Every prompt is self-contained: hand it to one subagent as written. Run at most two at once
-(the VM has 2 cores). Order: D-416, then D-420a..d one after another, with D-422 alongside; D-419 last.
+(the VM has 2 cores). Order: D-416, then D-420a..d one after another; D-419 last.
+
+## STATUS 2026-12-10 23:55 (everything paused; no subagents, jobs or processes running)
+
+Pushed or merged locally: D-422 (docs only, merged locally as `b10f1a49`, not yet pushed). Done earlier: D-417, D-418, D-421.
+
+| Package | State | Next action |
+|---|---|---|
+| **D-416** `pkg/w11-decide` @ `92458b1e` (pushed) | Two parts. **A** SAS `static_scatterers: convolution` default (`fast_seabed.static_default`): GPU job `6b1b86041d2c2e31c0b4c1de` passed everything it covers (test_fls_receiver_noise, test_static_scatterers_conv, test_scene_objects, test_fls_deploy, test_surface_frame reframe, sas_multipath, sas, sas_scene_realism); speed up to 2x, record error vs points -67 to -105 dB (7 of 15 SAS scenes measured; worst `sas_uhf_mesh_shipwreck` 860 -> 436 s, -66.9 dB). **B** `fls_170k_traffic` mesh hulls + self-noise: FAILS 4 tests in test_realistic_scenes.py (closing boat lost from seed 63; same on the pre-merge commit; before: 4 of 5 held with Lambert hulls and no self-noise). | **Owner decision pending: ship A only** (recommended): back out B (traffic yaml, `NO_SELF_NOISE` set, the xfail removal; keep the `static_default` change and its test), measure the 8 SAS scenes not yet measured, write D-416 worse-first, merge. B waits for a closing-boat diagnosis (likely the margin problem of D-422: a mesh hull is dimmer than the Lambert hull; candidate fixes: hull reflection/sagitta, or the detector opt-in below). |
+| **D-420** `pkg/w11-liverange` @ `82358dee` (pushed) | About 35-40% done. Done: design (`docs/tasks/LIVE_RANGE_DEPENDENT.md`), schema 1.2.0, simulator emission, 2-D ray tracer C++ + Python, the WIP builds (all 43 targets; one 46-line stale body deleted), ctest 274/274, test_live_cpp.py 197 passed, test_live_range_dependent.py 4 passed (section tracer C++ == Python to 1e-11, RangeMapper per sector, depth sigma, coverage), ~150 ray/refraction/elevation/coverage tests pass. Not verified: test_range_map.py and test_record.py (timeout), two flank_face_2row elevation tests (too slow on this VM; run them on an L4 or the base branch). Not started: no-range-data invariant test, ladder-refresh and guard parity tests through LiveChain, imaging with the bearing axis, CUDA/Metal. Unknown: whether the `chain.environment.*` config path (mode switch, file input, guard) is wired in chain.cpp / live.py; D-420a's first job must check. | D-420a remainder (about 1.5-2 h: run the unverified files on an L4, steps 3 and 4 of its prompt), then b (2-3 h), c (3-4 h, highest risk; use the strongest model), d (3-4 h, mostly GPU jobs and the full suite). Total about 10-13 h wall clock. |
+| **D-422** `pkg/w11-anchor` @ `718f97b5` (merged locally) | Done, docs only. Diagnosis: physical margin loss, not a mistuned chain. In `fls_170k_transit` the anchored boat's echo is ~8 dB over the new 36 dB floor; the shipped CFAR (pfa 1e-7, guard 12, train 62, min_snr_db 13) needs ~12.6 dB, so the detector drops it before the tracker (flagged cells near it 15-28 per ping -> 0-3; six of ten pings without a hit). Single realisation, local CPU, no job id. No fix made. | Optional, owner's call: opt-in per-sonar pfa 1e-6 / `min_snr_db` 12 in both engines, then the before/after table on 7 self-noise FLS scenes (fls_170k_transit, fls_120k_transit, fls_330k_transit, fls_120k_cluttered_seabed, fls_120k_rough_surface, seafloor_objects_fls, harbour_fls_750k) before any default moves. It would also help the D-416 B closing boat. |
+| **D-419** `pkg/w11-wreck` @ `deb38633` (pushed) | Paused. See `docs/tasks/HANDOFF_sonar-yyr9.md`. The mesh diffuse layer makes the navigation image sharper than the true-motion image (69 vs 59) and fails two tests. | After D-416 and D-420. Diffuse-only diagnostic first; the owner decides if `wreck_sas` loses its diffuse layer. |
+
+Other open items: `sonar-549q` (`fls_400k` confirmed tracks rise under hull fouling, D-417); owner decisions listed at the end
+of this file; Bellhop gaps and `sonar-0aby` (three.js and page redraw) from `WAVE10_CONTINUE.md` are not started.
+
+Merge discipline: one batch, one 6-shard suite on the merged head, one push. D-422 is docs only and can ride with the next batch.
+
 
 ## Common rules for every subagent (prepend to each prompt)
 
