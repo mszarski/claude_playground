@@ -138,60 +138,6 @@ SONAR_INLINE double profile_time(const BpProfileTable& p, const Vec3d& sensor, c
   dsin = d;
   return slant / p.c_ref + e;
 }
-  const double hx = x.x - sensor.x, hy = x.y - sensor.y;
-  const double range = std::sqrt(hx * hx + hy * hy);
-  const double slant = norm(x - sensor);
-  const double nan = kNaN;
-  dsin = nan;
-  const double ur = (range - p.r0) / p.dr;
-  const double uz = (x.z - p.z0) / p.dz;
-  // Listed sensor depths (zs_exact): the sensor must be within 1e-4 m of one (the excess changes by under 3e-9 s
-  // there; PHYSICS_NOTES 47.9). Else nodes zs0 + i dzs, linear between.
-  double us = nan;
-  if (p.zs_exact != 0) {
-    for (int i = 0; i < p.n_zs; ++i) {
-      if (std::abs(sensor.z - p.zs_nodes[i]) <= 1e-4) {
-        us = static_cast<double>(i);
-        break;
-      }
-    }
-  } else {
-    us = p.n_zs > 1 ? (sensor.z - p.zs0) / p.dzs : (std::abs(sensor.z - p.zs0) <= 1e-4 ? 0.0 : nan);
-  }
-  if (!(ur >= 0.0 && ur <= static_cast<double>(p.nr - 1)) || !(uz >= 0.0 && uz <= static_cast<double>(p.nz - 1)) ||
-      !(us >= 0.0 && us <= static_cast<double>(p.n_zs - 1))) {
-    return nan;
-  }
-  auto ir = static_cast<std::int64_t>(ur);
-  auto iz = static_cast<std::int64_t>(uz);
-  auto is = static_cast<std::int64_t>(us);
-  if (ir > p.nr - 2) ir = p.nr > 1 ? p.nr - 2 : 0;
-  if (iz > p.nz - 2) iz = p.nz > 1 ? p.nz - 2 : 0;
-  if (p.zs_exact == 0 && is > p.n_zs - 2) is = p.n_zs > 1 ? p.n_zs - 2 : 0;
-  const double fr = p.nr > 1 ? ur - static_cast<double>(ir) : 0.0;
-  const double fz = p.nz > 1 ? uz - static_cast<double>(iz) : 0.0;
-  const double fs = (p.n_zs > 1 && p.zs_exact == 0) ? us - static_cast<double>(is) : 0.0;
-  const std::int64_t sr = p.nr > 1 ? 1 : 0, sz = p.nz > 1 ? p.nr : 0;
-  const std::int64_t ss = (p.n_zs > 1 && p.zs_exact == 0) ? static_cast<std::int64_t>(p.nz) * p.nr : 0;
-  double e = 0.0, d = 0.0;
-  for (int cs = 0; cs < 2; ++cs) {
-    const double ws = cs == 0 ? 1.0 - fs : fs;
-    for (int cz = 0; cz < 2; ++cz) {
-      const double wz = cz == 0 ? 1.0 - fz : fz;
-      for (int cr = 0; cr < 2; ++cr) {
-        const double wr = cr == 0 ? 1.0 - fr : fr;
-        const std::int64_t k = (is * p.nz + iz) * static_cast<std::int64_t>(p.nr) + ir + cs * ss + cz * sz + cr * sr;
-        const double w = ws * wz * wr;
-        const double ek = static_cast<double>(p.excess[k]), dk = static_cast<double>(p.dsin[k]);
-        if (!(ek == ek) || !(dk == dk)) return nan;  // a corner without a path: no contribution near a shadow edge
-        e += w * ek;
-        d += w * dk;
-      }
-    }
-  }
-  dsin = d;
-  return slant / p.c_ref + e;
-}
 
 /// The vector from a sensor to x as the curved path sees it: the straight vector's azimuth, the curved launch
 /// elevation (straight sine + dsin), length `length` (the speed at the sensor times the travel time).
