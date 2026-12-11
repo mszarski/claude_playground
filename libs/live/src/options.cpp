@@ -12,6 +12,7 @@
 
 #include "sonar/core/platform.hpp"
 #include "sonar/live/option_value.hpp"
+#include "sonar/live/environment_section.hpp"
 
 namespace sonar::live {
 namespace {
@@ -462,6 +463,8 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("imaging_profile_anchor_decay_m")) c.imaging_profile.anchor_decay_m = v();
   else if (is("imaging_profile_record_profile")) c.imaging_profile.record_profile = on();
   // sonar-iiql: echo time to horizontal range through the record's profile (range_map.hpp RangeMappingOptions).
+  else if (key.rfind("environment", 0) == 0 && set_environment_option(c.environment, key, value)) {   // D-420: environment_section.hpp
+  }
   else if (is("range_mapping")) c.range_mapping.mode = option_choice(key, value, {"auto", "flat"});
   else if (is("range_mapping_water_depth_m")) c.range_mapping.water_depth = v();
   else if (is("range_mapping_arrival")) c.range_mapping.arrival = option_choice(key, value, {"leading_edge", "first"});
@@ -893,6 +896,21 @@ std::string options_json(const ChainOptions& c) {
         .num("range_mapping_bottom_speed", rm.bottom_speed).num("range_mapping_bottom_density", rm.bottom_density)
         .num("range_mapping_bottom_attenuation", rm.bottom_attenuation);
     if (!std::isnan(rm.depth_lo)) j.list("range_mapping_depth_interval_m", std::vector<double>{rm.depth_lo, rm.depth_hi});
+  }
+  // D-420: said only when not the default; a configured section or grid by its size, not its values.
+  {
+    const EnvironmentOptions& eo = c.environment;
+    const EnvironmentOptions ed{};
+    if (eo.mode != ed.mode || eo.azimuth_step_deg != ed.azimuth_step_deg || eo.range_step_m != ed.range_step_m ||
+        eo.svs_check != ed.svs_check || eo.svs_flag_sigmas != ed.svs_flag_sigmas || eo.svs_fallback_sigmas != ed.svs_fallback_sigmas ||
+        eo.svs_sigma != ed.svs_sigma || eo.svs_sample_sigma != ed.svs_sample_sigma || !eo.section.empty() || !eo.grid.empty()) {
+      j.text("environment", eo.mode).num("environment_azimuth_step_deg", eo.azimuth_step_deg).num("environment_range_step_m", eo.range_step_m)
+          .flag("environment_svs_check", eo.svs_check).num("environment_svs_flag_sigmas", eo.svs_flag_sigmas)
+          .num("environment_svs_fallback_sigmas", eo.svs_fallback_sigmas).num("environment_svs_sigma_m_s", eo.svs_sigma)
+          .num("environment_svs_sample_sigma_m_s", eo.svs_sample_sigma)
+          .num("environment_section_values", static_cast<double>(eo.section.speed.size()))
+          .num("environment_grid_values", static_cast<double>(eo.grid.speed.size()));
+    }
   }
   return j.str();
 }

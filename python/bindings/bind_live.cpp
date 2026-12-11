@@ -17,6 +17,7 @@
 #include "sonar/live/decimate.hpp"
 #include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/environment.hpp"
+#include "sonar/live/environment_section.hpp"
 #include "sonar/live/imaging_profile.hpp"
 #include "sonar/live/live_metal.hpp"
 #include "sonar/live/elevation.hpp"
@@ -1674,12 +1675,29 @@ void bind_live(py::module_& m) {
           },
           py::arg("record"), py::arg("receive_depth"), py::arg("water_depth") = kNaN)
       .def(
+          "prepare_section",
+          [](live::RangeMapper& r, const PingRecord& record, double receive_depth, double water_depth,
+             const EnvironmentSection& section, double min_sigma_floor) {
+            py::gil_scoped_release release;
+            return r.prepare_section(record, receive_depth, water_depth, section, min_sigma_floor);
+          },
+          py::arg("record"), py::arg("receive_depth"), py::arg("water_depth") = kNaN,
+          py::arg("section") = EnvironmentSection{}, py::arg("min_sigma_floor") = 0.0)
+      .def(
           "map",
           [](const live::RangeMapper& r, double r_flat, double margin_db) {
             const live::RangeMapResult x = r.map(r_flat, margin_db);
             return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
           },
           py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity())
+      .def(
+          "map_at_bearing",
+          [](const live::RangeMapper& r, double r_flat, double margin_db, double world_bearing_rad) {
+            const live::RangeMapResult x = r.map_at_bearing(r_flat, margin_db, world_bearing_rad);
+            return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
+          },
+          py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity(),
+          py::arg("world_bearing_rad") = 0.0)
       .def_property_readonly("active", &live::RangeMapper::active)
       .def_property_readonly("bed_source", &live::RangeMapper::bed_source)
       .def_property_readonly(
@@ -1701,6 +1719,63 @@ void bind_live(py::module_& m) {
             return d;
           },
           "The last prepared table (None when off): depths (nominal first), ranges, one-way first-arrival times [depth][range].");
+  // D-420: the live chain's range-dependent environment; the Python engine's LiveChain and the C++ chain resolve with it.
+  py::class_<live::EnvironmentSectionState>(
+      m, "LiveEnvironmentSection",
+      "The live chain's range-dependent section this ping (D-420; libs/live environment_section.hpp). Built from the flat\n"
+      "`environment*` options (a dict of key -> text, as live.environment_options makes them); `update(record, x, y,\n"
+      "own_depth, max_range)` once a ping (True: a section is in use), then `ray_depth` / `depth_sigma` along world bearings.")
+      .def(py::init([](const py::dict& options) {
+             live::EnvironmentOptions o;
+             for (const auto& kv : options) {
+               const std::string k = py::str(kv.first), v = py::str(kv.second);
+               if (!live::set_environment_option(o, k, v)) throw std::invalid_argument("LiveEnvironmentSection: unknown option '" + k + "'");
+             }
+             return live::EnvironmentSectionState(o);
+           }),
+           py::arg("options") = py::dict())
+      .def("update", &live::EnvironmentSectionState::update, py::arg("record"), py::arg("x"), py::arg("y"), py::arg("own_depth"),
+           py::arg("max_range"))
+      .def_property_readonly("active", &live::EnvironmentSectionState::active)
+      .def_property_readonly("source", &live::EnvironmentSectionState::source)
+      .def_property_readonly("check", &live::EnvironmentSectionState::check)
+      .def_property_readonly("misfit", &live::EnvironmentSectionState::misfit)
+      .def_property_readonly("misfit_sigma", &live::EnvironmentSectionState::misfit_sigma)
+      .def_property_readonly("sigma_floor", &live::EnvironmentSectionState::sigma_floor)
+      .def_property_readonly("section", &live::EnvironmentSectionState::section)
+      .def("ray_depth", &live::EnvironmentSectionState::ray_depth, py::arg("own_depth"), py::arg("level"), py::arg("slant"),
+           py::arg("world_bearing"), py::arg("sound_speed"))
+      .def("depth_sigma", &live::EnvironmentSectionState::depth_sigma, py::arg("own_depth"), py::arg("level"), py::arg("slant"),
+           py::arg("world_bearing"), py::arg("gradient_sigma"), py::arg("nonlinear"), py::arg("sound_speed"))
+      .def("report_json", &live::EnvironmentSectionState::report_json);
+  m.def(
+      "live_environment_option_pairs",
+      [](const py::dict& options) {
+        live::EnvironmentOptions o;
+        for (const auto& kv : options) {
+          const std::string k = py::str(kv.first), v = py::str(kv.second);
+          if (!live::set_environment_option(o, k, v)) throw std::invalid_argument("environment: unknown option '" + k + "'");
+        }
+        live::check_environment_options(o);
+        return live::environment_option_pairs(o);
+      },
+      py::arg("options"), "Check flat environment* options (environment_section.hpp) and give them back as (key, value) pairs.");
+  m.def("live_slice_environment_grid",
+        [](const std::vector<double>& north, const std::vector<double>& east, const std::vector<double>& depth,
+           const std::vector<double>& speed, const std::vector<double>& sigma, const std::vector<double>& bathymetry, double x,
+           double y, double max_range, double azimuth_step_deg, double range_step) {
+          live::EnvironmentGrid g;
+          g.north = north;
+          g.east = east;
+          g.depth = depth;
+          g.speed = speed;
+          g.sigma = sigma;
+          g.bathymetry = bathymetry;
+          return live::slice_environment_grid(g, x, y, max_range, azimuth_step_deg, range_step);
+        },
+        py::arg("north"), py::arg("east"), py::arg("depth"), py::arg("speed"), py::arg("sigma") = std::vector<double>{},
+        py::arg("bathymetry") = std::vector<double>{}, py::arg("x") = 0.0, py::arg("y") = 0.0, py::arg("max_range") = 1000.0,
+        py::arg("azimuth_step_deg") = 15.0, py::arg("range_step") = 0.0);
   py::class_<live::ImagingProfile, std::shared_ptr<live::ImagingProfile>>(
       m, "LiveImagingProfile",
       "The live chain's sound-speed profile for its map (D-353; libs/live imaging_profile.hpp): `table(record, points)` gives the\n"
@@ -2222,6 +2297,15 @@ void bind_live(py::module_& m) {
           if (q.size() != 2 || !(q[0] >= 0.0) || !(q[1] >= q[0])) throw py::value_error("range_mapping_depth_interval_m: [lo, hi] with 0 <= lo <= hi");
           o.range_mapping.depth_lo = q[0];
           o.range_mapping.depth_hi = q[1];
+        }
+        // D-420: the flat environment_* keys of gpusonar.live.environment_options, read by environment_section.hpp's parser.
+        for (const auto& item : given) {
+          const std::string key = py::str(item.first).cast<std::string>();
+          if (key.rfind("environment", 0) != 0) continue;
+          (void)kw.contains(key.c_str());
+          if (!live::set_environment_option(o.environment, key, py::str(item.second).cast<std::string>())) {
+            throw py::value_error(key + ": unknown key");
+          }
         }
         if (kw.contains("dead_channels")) o.dead_channels = kw["dead_channels"].cast<std::vector<std::int64_t>>();
         if (kw.contains("elevation")) {

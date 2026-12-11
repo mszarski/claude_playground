@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "sonar/core/record.hpp"
+#include "sonar/live/raytrace.hpp"
 
 namespace sonar::live {
 
@@ -185,6 +186,12 @@ struct LadderProfile {
   std::string check;                        ///< "" off; "consistent", "widened", "fallback" (the supplied rung not used), "unmeasured"
   double misfit = kNaN;                     ///< m/s: measured minus profile at the vehicle's depth
   double misfit_sigma = kNaN;               ///< m/s: its sigma (the profile's claim there and the sensor's, in quadrature)
+  // Range-dependent 2-D slice along bearing (when record or config carries environment/section):
+  bool has_section = false;
+  RaySection2D section;
+  std::vector<double> section_sigma;
+  std::string section_bundle_id;
+  std::uint64_t section_hash = 0;
 };
 
 /// Check `options` (and `supplied_sigma_profile` length against `ssp_depth` when non-empty); throws std::invalid_argument.
@@ -207,6 +214,15 @@ class SoundSpeedLadder {
   LadderProfile evaluate(std::int64_t time_ns, double x, double y, double own_depth, double sound_speed, bool measured,
                          double water_depth, const std::vector<double>& supplied_depth, const std::vector<double>& supplied_speed,
                          double gradient, double gradient_sigma) const;
+  /// Per-ping range-dependent evaluation: slices `section` along `world_bearing_rad` with consistency guard at own depth.
+  /// When `section` is empty or fails the 6-sigma guard, falls back to `evaluate(...)`.
+  LadderProfile evaluate_section(std::int64_t time_ns, double x, double y, double own_depth, double sound_speed, bool measured,
+                                 double water_depth, const std::vector<double>& supplied_depth,
+                                 const std::vector<double>& supplied_speed, double gradient, double gradient_sigma,
+                                 const EnvironmentSection& section, double world_bearing_rad,
+                                 bool svs_check = true, double svs_sigma_floor = 1.0,
+                                 double svs_flag_sigmas = 3.0, double svs_fallback_sigmas = 6.0,
+                                 double svs_sample_sigma = 0.05) const;
   std::int64_t bins() const { return static_cast<std::int64_t>(bins_.size()); }
   void save(const std::string& path) const;
   void load(const std::string& path, bool cast);
@@ -226,6 +242,20 @@ class SoundSpeedLadder {
   std::vector<Bin> cast_bins_;  ///< unmodified cast bins from `opt_.cast`, for `cast_anchor_local`
   std::int64_t unsaved_ = 0;
 };
+
+/// Stable digest of an EnvironmentSection + fallback water depth / sigma floor for per-ping cache checks.
+std::uint64_t environment_section_hash(const EnvironmentSection& sec, double water_depth = 0.0, double min_sigma_floor = 0.0);
+
+/// Slice an EnvironmentSection along `world_bearing_rad` (interpolating between wrapped NED azimuth sectors if B > 1).
+RaySection2D slice_environment_section(const EnvironmentSection& sec, double world_bearing_rad, double default_water_depth,
+                                       double min_sigma_floor = 0.0, std::vector<double>* sigma_out = nullptr,
+                                       std::vector<double>* r0_speed_out = nullptr, std::vector<double>* r0_sigma_out = nullptr,
+                                       double* representative_water_depth = nullptr);
+
+/// One sigma of a depth traced through a 2-D range-dependent section whose error is `sigma` [R * Z].
+double profile_depth_sigma_section(double receiver_depth, double elevation, double slant_range,
+                                   const RaySection2D& sec, const std::vector<double>& sigma, double gradient_sigma,
+                                   bool arcs = true, bool nonlinear = false, double sound_speed = 0.0);
 
 /// One sigma of a depth traced through a profile whose error is `sigma` at its knots (see the
 /// top of this file): half the difference between the two tilted profiles' depths.

@@ -156,3 +156,77 @@ def test_section_raytracer_cpp_python_and_1d_limit_parity():
     # Bounce happens at r = 50 m (inside r <= 80 m region), so hard near bed gives higher |bottom_refl|.
     assert abs(b_sand[0]["bottom_refl"]) > abs(b_mud[0]["bottom_refl"]) + 0.25
 
+
+def test_range_mapper_profile_depth_sigma_and_coverage_sections():
+    from gpusonar import _gpusonar as core
+    from gpusonar import elevation, raytrace
+
+    # 1. profile_depth_sigma_section: C++ == Python to ~1e-11
+    r_grid = [0.0, 400.0, 800.0, 1500.0]
+    z_grid = [0.0, 20.0, 50.0, 100.0]
+    spd = [
+        [1505.0, 1500.0, 1485.0, 1486.0],
+        [1505.0, 1500.0, 1485.0, 1486.0],
+        [1482.0, 1481.0, 1480.0, 1481.0],
+        [1482.0, 1481.0, 1480.0, 1481.0],
+    ]
+    sig = [[0.6, 0.8, 1.2, 0.9]] * 4
+    bathy = [100.0, 100.0, 85.0, 85.0]
+    sec2d = raytrace.Section2D(r_grid, z_grid, spd, bathymetry_m=bathy)
+    for nl in (False, True):
+        s_cpp = core.profile_depth_sigma_section(
+            30.0, 0.05, 1100.0, r_grid, z_grid, np.asarray(spd).ravel().tolist(),
+            np.asarray(sig).ravel().tolist(), bathy, 100.0, 0.2, nl, 1495.0,
+        )
+        s_py = elevation.profile_depth_sigma_section(
+            30.0, 0.05, 1100.0, sec2d, sig, 0.2, nonlinear=nl, sound_speed=1495.0,
+        )
+        assert abs(s_cpp - s_py) < 1e-10
+        assert s_cpp > 0.0
+
+    # 2. RangeMapper prepare_section / map_at_bearing: multi-sector bathymetry & speed section.
+    rec = core.PingRecord()
+    s = core.Samples()
+    s.sample_rate = 10000.0
+    s.center_frequency = 120000.0
+    s.start_time = 0.05
+    s.array = np.zeros((4, 6000), dtype=np.complex64)
+    rec.samples = s
+    env = core.Environment()
+    env.sound_speed = 1500.0
+    env.water_depth = 80.0
+    env.profile_depth = z_grid
+    env.profile_speed = spd[0]
+
+    sec = core.EnvironmentSection()
+    sec.azimuth = [0.0, float(np.pi)]  # north: front + shoaling bed; south: flat fast water + deep bed
+    sec.range = r_grid
+    sec.depth = z_grid
+    spd_slow_b = [[1470.0, 1468.0, 1465.0, 1466.0]] * 4
+    spd_fast_b = [[1520.0, 1518.0, 1515.0, 1516.0]] * 4
+    sec.speed = np.asarray([spd_slow_b, spd_fast_b]).ravel().tolist()
+    sec.sigma = [0.5] * (2 * 4 * 4)
+    sec.bathymetry = [80.0, 75.0, 55.0, 55.0, 80.0, 80.0, 100.0, 100.0]
+    env.section = sec
+    rec.environment = env
+
+    rm = core.LiveRangeMapper()
+    assert rm.prepare_section(rec, 20.0, 80.0, sec, min_sigma_floor=0.5)
+    r_n, corr_n, sig_n, st_n = rm.map_at_bearing(300.0, float("inf"), 0.0)
+    r_s, corr_s, sig_s, st_s = rm.map_at_bearing(300.0, float("inf"), float(np.pi))
+    assert st_n == "profile" and st_s == "profile"
+    # Slower water along north places equal delay at shorter horizontal range than faster water along south.
+    assert r_n < r_s
+    assert corr_n < 0.0 and corr_s > 0.0
+    assert sig_n > 0.0 and sig_s > 0.0
+
+    # 3. Coverage field on section: shoaling sloping bed vs deep bed changes coverage factor / shadow.
+    ranges = [100.0, 250.0, 500.0]
+    depths = [10.0, 30.0, 70.0]
+    cf_n = core.coverage_field_section(sec, 0.0, 80.0, 15.0, 15.0, ranges, depths, 30000.0, 2000.0, 0.05, True, 1650.0, 1.9, 0.8, 4, 301)
+    cf_s = core.coverage_field_section(sec, float(np.pi), 80.0, 15.0, 15.0, ranges, depths, 30000.0, 2000.0, 0.05, True, 1650.0, 1.9, 0.8, 4, 301)
+    # Depth 70 m at range 500 m (idx = 2*3 + 2 = 8): North bed shoals to 55 m -> -inf (shadow/below bed); South bed deepens -> finite!
+    assert cf_n["factor_db"][8] == float("-inf")
+    assert np.isfinite(cf_s["factor_db"][8])
+
+

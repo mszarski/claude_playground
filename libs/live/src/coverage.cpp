@@ -68,7 +68,8 @@ struct LegPrecomp {
 };
 
 // The arrivals of one leg at a point, strongest first, at most `most`.
-void leg(const RayFan& fan, std::size_t i_range, double z, const CoverageOptions& o, const LegPrecomp& pre,
+template <typename FanType>
+void leg(const FanType& fan, std::size_t i_range, double z, const CoverageOptions& o, const LegPrecomp& pre,
          double c_top, double c_bot, std::vector<RayArrival>& raw, std::vector<Leg>& out) {
   raw.clear();
   out.clear();
@@ -89,7 +90,10 @@ void leg(const RayFan& fan, std::size_t i_range, double z, const CoverageOptions
       if (flat_sq != 1.0) power *= std::pow(flat_sq, q.n_surface);
     }
     if (q.n_bottom > 0) {
-      if (pre.fast_fluid_bottom) {
+      if (q.has_bottom_refl) {
+        coh *= q.bottom_refl;
+        power *= std::norm(q.bottom_refl);
+      } else if (pre.fast_fluid_bottom) {
         const double cos_gb = std::min(q.p * c_bot, 1.0);
         const double cos_sq = cos_gb * cos_gb;
         const double sin_gb = std::sqrt(std::max(0.0, 1.0 - cos_sq));
@@ -330,7 +334,8 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
                                               const std::vector<double>& delays, const CoverageOptions& o, const CoverageSonar& sonar, double psi) {
   std::vector<double> out(delays.size(), -kInf);
   const std::size_t ng = o.reverb_grazing.size();
-  const bool bottom = ng >= 2 && o.reverb_bottom_strength.size() == ng * ng && water_depth > 0.0;
+  const double wd_eff = (water.has_section && water.section.has_bottom && !(water_depth > 0.0)) ? water.section.max_bottom : water_depth;
+  const bool bottom = ng >= 2 && o.reverb_bottom_strength.size() == ng * ng && wd_eff > 0.0;
   const bool surface = ng >= 2 && o.reverb_surface_strength.size() == ng * ng;
   const bool vol_layers = !o.reverb_volume_z.empty() && o.reverb_volume_z.size() == o.reverb_volume_strength.size();
   const bool vol_col = std::isfinite(o.reverb_volume_db);
@@ -339,9 +344,11 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     if (std::isfinite(t)) t_max = std::max(t_max, t);
   }
   if (!(bottom || surface || vol_layers || vol_col) || !(psi > 0.0) || !(sonar.bandwidth > 0.0) || !(t_max > 0.0)) return out;
-  const RayProfile prof(water.depth, water.speed, water_depth);
+  const RayProfile prof = water.has_section ? water.section.to_ray_profile(0) : RayProfile(water.depth, water.speed, water_depth);
   const double c_bot = prof.speed.back();
-  const double c_min = *std::min_element(prof.speed.begin(), prof.speed.end()), c_max = *std::max_element(prof.speed.begin(), prof.speed.end());
+  const auto& spd_bounds = water.has_section ? water.section.speed : prof.speed;
+  const double c_min = *std::min_element(spd_bounds.begin(), spd_bounds.end());
+  const double c_max = *std::max_element(spd_bounds.begin(), spd_bounds.end());
   const double tail = 8.0 / sonar.bandwidth;       // the compressed pulse's power beyond this is 2.5 % of it (0.1 dB)
   const std::int64_t n_rings = std::max<std::int64_t>(o.reverb_rings, 16);
   const double rho_max = 0.5 * c_max * (t_max + tail), d_rho = rho_max / static_cast<double>(n_rings);
@@ -429,6 +436,7 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     fluid_n_sq = n_c * n_c;
   }
   auto bottom_power_factor = [&](const RayArrival& q) -> double {
+    if (q.has_bottom_refl) return std::norm(q.bottom_refl);
     if (fast_fluid_bottom) {
       const double cos_g = std::min(q.p * c_bot, 1.0);
       const double cos_sq = cos_g * cos_g;
@@ -497,21 +505,26 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
       std::sort(got.begin(), got.end(), [](const Path& x, const Path& y) { return x.t < y.t; });
     }
   };
-  auto paths = [&](const RayFan& fan, std::size_t k, bool on_bottom,
+  auto paths = [&](const auto& fan, std::size_t k, bool on_bottom,
                    std::vector<RayArrival>& raw_buf, std::vector<Path>& got) {
     raw_buf.clear();
-    const double z = on_bottom ? z_q_bot : z_q_surf;
+    double z = on_bottom ? z_q_bot : z_q_surf;
+    if (on_bottom && water.has_section && water.section.has_bottom) {
+      const double dk = water.section.bottom_at(rings[k]);
+      z = dk - 1e-3 * std::max(dk, 1.0);
+    }
     fan.arrivals(k, z, raw_buf);
     paths_from_raw(raw_buf, on_bottom, got);
   };
-  auto vol_paths = [&](const RayFan& fan, std::size_t k, double z_in, bool one_sided, std::vector<Path>& got) {
+  auto vol_paths = [&](const auto& fan, std::size_t k, double z_in, bool one_sided, std::vector<Path>& got) {
     got.clear();
     raw.clear();
     const double src_z = fan.source_depth();
     const double side = z_in >= src_z ? 1.0 : -1.0;
     double z = z_in;
+    const double wd_k = (water.has_section && water.section.has_bottom) ? water.section.bottom_at(rings[k]) : water_depth;
     if (std::abs(z - src_z) < 1e-4) z = src_z + 1e-3;
-    if (water_depth > 0.0) z = std::clamp(z, 1e-3, water_depth - 1e-3 * std::max(water_depth, 1.0));
+    if (wd_k > 0.0) z = std::clamp(z, 1e-3, wd_k - 1e-3 * std::max(wd_k, 1.0));
     else z = std::max(z, 1e-3);
     fan.arrivals(k, z, raw);
     for (const RayArrival& q : raw) {
@@ -541,84 +554,95 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
     if (bottom || surface || !vol_sheets.empty()) {
       const double rise = own + (water_depth > 0.0 ? 2.0 * water_depth * cap + water_depth : 2.0 * own);
       const std::vector<double> fan_angles = launches(rise, rings.front(), rings.back(), o.ray_fan);
-      const RayFan rx(prof, array_depth, rings, fan_angles, cap, rx_queries);
-      const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0)
-                                : RayFan(prof, projector_depth, rings, fan_angles, cap, tx_queries);
-      const RayFan& tx = one ? rx : tx_own;
-      if (bottom || surface) {
-        static constexpr std::int64_t kChunks = 8;
-        const std::size_t n_ring_total = rings.size();
-        std::vector<std::vector<double>> chunk_low(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
-        std::vector<std::vector<double>> chunk_high(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
-        parallel_for_host(kChunks, [&](std::int64_t c_idx) {
-          const auto uc = static_cast<std::size_t>(c_idx);
-          const std::size_t k0 = (uc * n_ring_total) / static_cast<std::size_t>(kChunks);
-          const std::size_t k1 = ((uc + 1) * n_ring_total) / static_cast<std::size_t>(kChunks);
-          std::vector<double>& c_low = chunk_low[uc];
-          std::vector<double>& c_high = chunk_high[uc];
-          std::vector<RayArrival> loc_raw;
-          std::vector<Path> loc_a, loc_b;
-          std::vector<double> row_p(n_grid);
-          for (int side = 0; side < 2; ++side) {
-            const bool on_bottom = side == 0;
-            if (on_bottom ? !bottom : !surface) continue;
-            const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
-            for (std::size_t k = k0; k < k1; ++k) {
-              paths(rx, k, on_bottom, loc_raw, loc_b);
-              if (loc_b.empty()) continue;
-              const std::vector<Path>* a_ptr = &loc_b;
-              if (!one) {
-                paths(tx, k, on_bottom, loc_raw, loc_a);
-                if (loc_a.empty()) continue;
-                a_ptr = &loc_a;
-              }
-              const double area = rings[k] * d_rho;  // per radian of azimuth
-              for (const Path& p : *a_ptr) {
-                const double t_rem = t_cut - p.t;
-                if (loc_b.front().t >= t_rem) break;  // both *a_ptr and loc_b are sorted by ascending .t
-                const double* r0 = table.data() + p.cell * n_grid;
-                const double* r1 = r0 + n_grid;
-                const double pf1 = 1.0 - p.frac, pf = p.frac;
-                for (std::size_t g_i = 0; g_i < n_grid; ++g_i) {
-                  row_p[g_i] = pf1 * r0[g_i] + pf * r1[g_i];
+      auto eval_fans = [&](const auto& rx, const auto& tx) {
+        if (bottom || surface) {
+          static constexpr std::int64_t kChunks = 8;
+          const std::size_t n_ring_total = rings.size();
+          std::vector<std::vector<double>> chunk_low(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
+          std::vector<std::vector<double>> chunk_high(static_cast<std::size_t>(kChunks), std::vector<double>(n_bins, 0.0));
+          parallel_for_host(kChunks, [&](std::int64_t c_idx) {
+            const auto uc = static_cast<std::size_t>(c_idx);
+            const std::size_t k0 = (uc * n_ring_total) / static_cast<std::size_t>(kChunks);
+            const std::size_t k1 = ((uc + 1) * n_ring_total) / static_cast<std::size_t>(kChunks);
+            std::vector<double>& c_low = chunk_low[uc];
+            std::vector<double>& c_high = chunk_high[uc];
+            std::vector<RayArrival> loc_raw;
+            std::vector<Path> loc_a, loc_b;
+            std::vector<double> row_p(n_grid);
+            for (int side = 0; side < 2; ++side) {
+              const bool on_bottom = side == 0;
+              if (on_bottom ? !bottom : !surface) continue;
+              const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
+              for (std::size_t k = k0; k < k1; ++k) {
+                paths(rx, k, on_bottom, loc_raw, loc_b);
+                if (loc_b.empty()) continue;
+                const std::vector<Path>* a_ptr = &loc_b;
+                if (!one) {
+                  paths(tx, k, on_bottom, loc_raw, loc_a);
+                  if (loc_a.empty()) continue;
+                  a_ptr = &loc_a;
                 }
-                const double pw = p.power * area;
-                for (const Path& q : loc_b) {
-                  if (q.t >= t_rem) break;
-                  const double t = p.t + q.t;
-                  const auto at = static_cast<std::size_t>(t / bin);
-                  if (at >= n_bins) continue;
-                  const std::size_t j = q.cell;
-                  const double strength = row_p[j] + q.frac * (row_p[j + 1] - row_p[j]);
-                  (std::max(p.n, q.n) > split ? c_high : c_low)[at] += pw * q.power * strength;
+                const double area = rings[k] * d_rho;  // per radian of azimuth
+                for (const Path& p : *a_ptr) {
+                  const double t_rem = t_cut - p.t;
+                  if (loc_b.front().t >= t_rem) break;  // both *a_ptr and loc_b are sorted by ascending .t
+                  const double* r0 = table.data() + p.cell * n_grid;
+                  const double* r1 = r0 + n_grid;
+                  const double pf1 = 1.0 - p.frac, pf = p.frac;
+                  for (std::size_t g_i = 0; g_i < n_grid; ++g_i) {
+                    row_p[g_i] = pf1 * r0[g_i] + pf * r1[g_i];
+                  }
+                  const double pw = p.power * area;
+                  for (const Path& q : loc_b) {
+                    if (q.t >= t_rem) break;
+                    const double t = p.t + q.t;
+                    const auto at = static_cast<std::size_t>(t / bin);
+                    if (at >= n_bins) continue;
+                    const std::size_t j = q.cell;
+                    const double strength = row_p[j] + q.frac * (row_p[j + 1] - row_p[j]);
+                    (std::max(p.n, q.n) > split ? c_high : c_low)[at] += pw * q.power * strength;
+                  }
                 }
               }
             }
-          }
-        });
-        for (std::size_t uc = 0; uc < static_cast<std::size_t>(kChunks); ++uc) {
-          for (std::size_t bi = 0; bi < n_bins; ++bi) {
-            low[bi] += chunk_low[uc][bi];
-            high[bi] += chunk_high[uc][bi];
-          }
-        }
-      }
-      for (const VolSheet& vs : vol_sheets) {
-        for (std::size_t k = 0; k < rings.size(); ++k) {
-          vol_paths(rx, k, vs.z, vs.one_sided, b);
-          if (b.empty()) continue;
-          if (one) a = b; else vol_paths(tx, k, vs.z, vs.one_sided, a);
-          const double area = rings[k] * d_rho * vs.areal;
-          for (const Path& p : a) {
-            const double pw = p.power * area;
-            for (const Path& q : b) {
-              const double t = p.t + q.t;
-              const auto at = static_cast<std::size_t>(t / bin);
-              if (at >= n_bins) continue;
-              (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power;
+          });
+          for (std::size_t uc = 0; uc < static_cast<std::size_t>(kChunks); ++uc) {
+            for (std::size_t bi = 0; bi < n_bins; ++bi) {
+              low[bi] += chunk_low[uc][bi];
+              high[bi] += chunk_high[uc][bi];
             }
           }
         }
+        for (const VolSheet& vs : vol_sheets) {
+          for (std::size_t k = 0; k < rings.size(); ++k) {
+            vol_paths(rx, k, vs.z, vs.one_sided, b);
+            if (b.empty()) continue;
+            if (one) a = b; else vol_paths(tx, k, vs.z, vs.one_sided, a);
+            const double area = rings[k] * d_rho * vs.areal;
+            for (const Path& p : a) {
+              const double pw = p.power * area;
+              for (const Path& q : b) {
+                const double t = p.t + q.t;
+                const auto at = static_cast<std::size_t>(t / bin);
+                if (at >= n_bins) continue;
+                (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power;
+              }
+            }
+          }
+        }
+      };
+      if (water.has_section) {
+        const RayBottom fb{o.bottom, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
+                           o.bottom_shear_attenuation};
+        const SectionRayFan rx(water.section, array_depth, rings, fan_angles, cap, 10.0, fb);
+        const SectionRayFan tx_own = one ? SectionRayFan(water.section, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0, 10.0, fb)
+                                         : SectionRayFan(water.section, projector_depth, rings, fan_angles, cap, 10.0, fb);
+        eval_fans(rx, one ? rx : tx_own);
+      } else {
+        const RayFan rx(prof, array_depth, rings, fan_angles, cap, rx_queries);
+        const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0)
+                                  : RayFan(prof, projector_depth, rings, fan_angles, cap, tx_queries);
+        eval_fans(rx, one ? rx : tx_own);
       }
     }
     if (vol_col && !(water_depth > 0.0)) {
@@ -899,20 +923,18 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
   f.delay.assign(n_d * n_r, kNaN);
   f.reverb_db.assign(n_d * n_r, -kInf);
   if (n_r == 0 || n_d == 0) return f;
-  const RayProfile prof(water.depth, water.speed, water_depth);
+  const RayProfile prof = water.has_section ? water.section.to_ray_profile(0) : RayProfile(water.depth, water.speed, water_depth);
   const double c_top = prof.speed.front(), c_bot = prof.speed.back();
   const double deepest = *std::max_element(depths.begin(), depths.end());
   const double own = std::max(array_depth, projector_depth);
   const auto bounces = static_cast<int>(std::max<std::int64_t>(o.max_bounces, 1));
-  const double rise = own + deepest + (o.bottom && water_depth > 0.0 ? 2.0 * water_depth * bounces : 2.0 * std::max(own, deepest));
+  const double wd_rise = (water.has_section && water.section.has_bottom) ? water.section.max_bottom : water_depth;
+  const double rise = own + deepest + (o.bottom && wd_rise > 0.0 ? 2.0 * wd_rise * bounces : 2.0 * std::max(own, deepest));
   const std::vector<double> fan_angles = launches(rise, ranges.front(), ranges.back(), o.ray_fan);
-  const RayFan rx(prof, array_depth, ranges, fan_angles, bounces, depths);
   const bool one = std::abs(projector_depth - array_depth) < 1e-6;
-  const RayFan tx_own = one ? RayFan(prof, array_depth, {ranges.front()}, std::vector<double>{-0.1, 0.1}, 0)
-                            : RayFan(prof, projector_depth, ranges, fan_angles, bounces, depths);
-  const RayFan& tx = one ? rx : tx_own;
   const LegPrecomp leg_pre(o, sonar.f_centre, c_top, c_bot);
-  parallel_for_host(static_cast<std::int64_t>(n_d), [&](std::int64_t d_idx) {
+  auto eval_grid = [&](const auto& rx, const auto& tx) {
+    parallel_for_host(static_cast<std::int64_t>(n_d), [&](std::int64_t d_idx) {
     const auto d = static_cast<std::size_t>(d_idx);
     std::vector<RayArrival> raw;
     std::vector<Leg> a, b;
@@ -1006,7 +1028,21 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
       f.delay[at] = t_best;
       f.factor_db[at] = 10.0 * std::log10(std::max(best * (r_rx * r_tx) * (r_rx * r_tx), 1e-300));
     }
-  });
+    });
+  };
+  if (water.has_section) {
+    const RayBottom fb{o.bottom, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
+                       o.bottom_shear_attenuation};
+    const SectionRayFan rx_s(water.section, array_depth, ranges, fan_angles, bounces, 10.0, fb);
+    const SectionRayFan tx_s_own = one ? SectionRayFan(water.section, array_depth, {ranges.front()}, std::vector<double>{-0.1, 0.1}, 0, 10.0, fb)
+                                       : SectionRayFan(water.section, projector_depth, ranges, fan_angles, bounces, 10.0, fb);
+    eval_grid(rx_s, one ? rx_s : tx_s_own);
+  } else {
+    const RayFan rx(prof, array_depth, ranges, fan_angles, bounces, depths);
+    const RayFan tx_own = one ? RayFan(prof, array_depth, {ranges.front()}, std::vector<double>{-0.1, 0.1}, 0)
+                              : RayFan(prof, projector_depth, ranges, fan_angles, bounces, depths);
+    eval_grid(rx, one ? rx : tx_own);
+  }
   if (o.reverb == 1) {
     const double psi = o.reverb_beam_integral > 0.0 ? o.reverb_beam_integral : sonar.beam_integral;
     f.reverb_db = coverage_reverberation_db(water, water_depth, array_depth, projector_depth, f.delay, o, sonar, psi);
@@ -1109,11 +1145,14 @@ const std::string& Coverage::update(const PingRecord& record, const Vec3d& origi
 
 const std::string& Coverage::update(const CoverageSonar& sonar, double range_first, double range_last, double array_depth, double projector_depth,
                                     double water_depth, const MultipathProfile& water) {
-  // The water depth of this ping (elevation.water_depth, navigation), else the site's (`water_depth`), else unknown.
-  const bool from_site = !(std::isfinite(water_depth) && water_depth > 0.0) && std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0;
-  const double water_now = from_site ? opt_.water_depth : std::isfinite(water_depth) && water_depth > 0.0 ? water_depth : 0.0;
+  // The water depth of this ping (elevation.water_depth, navigation), else section bathymetry at r=0, else site (`water_depth`), else unknown.
+  const double sec_wd = (water.has_section && water.section.has_bottom) ? water.section.bottom_at(0.0) : 0.0;
+  const double wd_in = (std::isfinite(water_depth) && water_depth > 0.0) ? water_depth : sec_wd;
+  const bool from_site = !(std::isfinite(wd_in) && wd_in > 0.0) && std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0;
+  const double water_now = from_site ? opt_.water_depth : (std::isfinite(wd_in) && wd_in > 0.0 ? wd_in : 0.0);
   const double r0 = opt_.range_first > 0.0 ? opt_.range_first : std::max(range_first, 50.0), r1 = opt_.range_last > 0.0 ? opt_.range_last : range_last;
-  bool same = have_ && water.rung == rung_ && std::abs(array_depth - own_) < opt_.refresh_depth && std::abs(water_now - water_) < opt_.refresh_water_depth &&
+  bool same = have_ && have_section_ == water.has_section && (!water.has_section || section_hash_ == water.section_hash) &&
+              water.rung == rung_ && std::abs(array_depth - own_) < opt_.refresh_depth && std::abs(water_now - water_) < opt_.refresh_water_depth &&
               (water_now > 0.0) == (water_ > 0.0) && sonar.cw == cw_ && std::abs(sonar.f_centre - f_centre_) <= 1e-6 &&
               std::abs(sonar.bandwidth - bandwidth_) <= 1e-6 && std::abs(sonar.pulse - pulse_) <= 1e-6 &&
               std::abs(r0 - r0_) <= 1e-3 && std::abs(r1 - r1_) <= 1e-3;
@@ -1139,6 +1178,8 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   const auto t_start = std::chrono::steady_clock::now();
   refreshed_ = true;
   have_ = true;
+  have_section_ = water.has_section;
+  section_hash_ = water.section_hash;
   own_ = array_depth;
   water_ = water_now;
   cw_ = sonar.cw;

@@ -342,7 +342,7 @@ RangeDoppler chain_range_doppler(const ChainOptions& c) {
 
 LiveChain::LiveChain(const ChainOptions& options)
     : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage),
-      range_map_(options.range_mapping) {
+      range_map_(options.range_mapping), env_(options.environment) {
   bearings = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.bearing_step_deg);
   if (opt_.elevation.ssp_depth.size() != opt_.elevation.ssp_speed.size()) {
     throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
@@ -1468,6 +1468,13 @@ Report LiveChain::process(PingRecord& record) {
   LadderProfile ladder;
   bool laddered = false;
   const double sound = record.environment.sound_speed;
+  // D-420: this ping's range-dependent section (environment_section.hpp), resolved at the array's position: none without
+  // one in the record or the configuration (the chain below then runs as before, bit for bit). live.py the same.
+  const double env_reach = record.samples.sample_rate > 0.0
+                               ? 0.5 * sound * (record.samples.start_time + static_cast<double>(record.samples.n_samples) / record.samples.sample_rate)
+                               : 0.0;
+  const bool env_on = env_.update(record, f.origin.x, f.origin.y, f.origin.z - eo.surface_z, env_reach);
+  const std::string env_extra = env_.report_json();
   std::vector<double> profile_depth = eo.ssp_depth, profile_speed = eo.ssp_speed;   // depth along a ray instead of the straight line
   std::vector<double> limit_depth, limit_speed;   // the water the multipath term of the depth sigma is worked out in (elevation.multipath_sigma)
   double limit_range_resolution = 0.0, limit_aperture = 0.0;
@@ -1616,8 +1623,10 @@ Report LiveChain::process(PingRecord& record) {
                                f.origin.z - eo.surface_z, sound, water);
   }
   // The stacked rows' depth back along a ray: the stepped ray as before, or (elevation.ray_arcs) the chain's one ray calculation.
-  auto back_trace = [&](double level, double range) {
+  // D-420: with a range-dependent section this ping, along the detection's world bearing through it.
+  auto back_trace = [&](double level, double range, double world_bearing) {
     const double own = f.origin.z - eo.surface_z;
+    if (env_on) return env_.ray_depth(own, level, range, world_bearing, sound);
     return eo.ray_arcs ? ray_depth_arcs(own, level, range, profile_depth, profile_speed, water, sound) : ray_depth(own, level, range, profile_depth, profile_speed, water, sound);
   };
   // The same arrival through every member of the profile ensemble: where the depth may lie.
@@ -1638,6 +1647,10 @@ Report LiveChain::process(PingRecord& record) {
   const Vec3d axis = normalized(Vec3d{span.x, span.y, 0.0});
   const double side = starboard ? 1.0 : -1.0;
   const Vec3d broadside{-side * axis.y, side * axis.x, 0.0};
+  // D-420: a detection's world NED bearing (rad from north towards east) from its bearing off broadside.
+  const auto world_bearing = [&](double b) {
+    return std::atan2(std::sin(b) * axis.y + std::cos(b) * broadside.y, std::sin(b) * axis.x + std::cos(b) * broadside.x);
+  };
   if (!have_origin_) {
     origin_ = f.origin;
     t0_ns_ = record.transmit.time_ns;
@@ -1660,7 +1673,12 @@ Report LiveChain::process(PingRecord& record) {
   // What the angle cannot know: how the ray bent on the way. The prior alone, or what the profile's rung claims.
   // With a provenance (elevation.profile.supplied.source) the rung also says how far its cast holds, the cap its error
   // obeys and that the full tilt counts (environment.hpp).
-  auto bend = [&](double level, double range) {
+  auto bend = [&](double level, double range, double world_bearing) {
+    if (env_on) {   // D-420: the section's sigma tilted along the bearing, capped by the rung's (or the prior's) gradient sigma
+      const bool rung = laddered && !ladder.depth.empty();
+      const double g_cap = rung && std::isfinite(ladder.gradient_sigma) ? ladder.gradient_sigma : eo.gradient_sigma;
+      return env_.depth_sigma(f.origin.z - eo.surface_z, level, range, world_bearing, g_cap, rung && ladder.nonlinear, sound);
+    }
     if (!(laddered && !ladder.depth.empty())) return refraction_sigma(range, sound, eo.gradient_sigma);
     return profile_depth_sigma(f.origin.z - eo.surface_z, level, range, ladder.depth, ladder.speed,
                                sigma_at_range(ladder.sigma, ladder.sigma_far, ladder.cast_distance, ladder.decorrelation, range),
@@ -1705,7 +1723,7 @@ Report LiveChain::process(PingRecord& record) {
       if (!ej.valid || ej.ambiguous) continue;
       const double level_j = std::asin(std::clamp(-ej.world.z, -1.0, 1.0));
       const double image_j = f.origin.z + ej.range * ej.world.z;
-      const double sig_j = std::hypot(ej.range * std::cos(level_j) * ej.sigma, bend(level_j, ej.range));
+      const double sig_j = std::hypot(ej.range * std::cos(level_j) * ej.sigma, bend(level_j, ej.range, world_bearing(hits[j].bearing)));
       hit_outside_water[j] = outside_water(image_j, sig_j, water, eo.surface_z, eo.classify_sigma, eo.water_depth_sigma) ? 1 : 0;
     }
   }
@@ -1755,7 +1773,10 @@ Report LiveChain::process(PingRecord& record) {
   // flat, keeps the record's one speed, bit for bit. live.py the same.
   // The bed: range_mapping.water_depth_m (an explicit override) inside the mapper, else the record's; none: no table.
   const double rm_water = record.environment.water_depth;
-  const bool rm_on = !hits.empty() && range_map_.prepare(record, f.origin.z - eo.surface_z, rm_water);
+  // D-420: with a range-dependent section this ping, one table per azimuth sector through it, read along each
+  // detection's world bearing (range_map.hpp prepare_section / map_at_bearing).
+  const bool rm_on = !hits.empty() && (env_on ? range_map_.prepare_section(record, f.origin.z - eo.surface_z, rm_water, env_.section(), env_.sigma_floor())
+                                              : range_map_.prepare(record, f.origin.z - eo.surface_z, rm_water));
   for (std::size_t i = 0; i < hits.size(); ++i) {
     const Detection& h = hits[i];
     const double sb = std::sin(h.bearing), cb = std::cos(h.bearing);
@@ -1767,7 +1788,10 @@ Report LiveChain::process(PingRecord& record) {
     const double r_time = (rm_on && imaging_) ? imaging_->sample_range(sample_ref_rec, h.range, h.bearing) : h.range;
     rm.range = h.range;
     // The leading edge sees what lies within the detection's SNR over the reporting floor of its strongest (ours, stated).
-    if (rm_on) rm = range_map_.map(r_time, std::isfinite(h.snr_db) ? h.snr_db - opt_.min_snr_db : std::numeric_limits<double>::infinity());
+    if (rm_on) {
+      const double rm_margin = std::isfinite(h.snr_db) ? h.snr_db - opt_.min_snr_db : std::numeric_limits<double>::infinity();
+      rm = env_on ? range_map_.map_at_bearing(r_time, rm_margin, world_bearing(h.bearing)) : range_map_.map(r_time, rm_margin);
+    }
     const bool rm_mapped = rm.status == RangeMapStatus::Profile;
     const double rm_shift = rm_mapped ? rm.range - h.range : 0.0;   // what the detection's other ranges move by
     const double h_base = rm_mapped ? rm.range : h.range;
@@ -1870,10 +1894,10 @@ Report LiveChain::process(PingRecord& record) {
           d.path = "direct";
         }
         // Back along the ray through the profile, not the straight line.
-        if (!profile_depth.empty()) d.depth_m = eo.surface_z + back_trace(level, e.range);
+        if (env_on || !profile_depth.empty()) d.depth_m = eo.surface_z + back_trace(level, e.range, world_bearing(h.bearing));
         d.extra = ensemble_span(level, e.range, d.depth_m);
         // What the angle cannot know: the gradient along the path, and the water depth a bottom bounce is folded about.
-        d.depth_refraction_sigma_m = bend(level, e.range);
+        d.depth_refraction_sigma_m = bend(level, e.range, world_bearing(h.bearing));
         if (laddered) d.profile_source = ladder.rung;
         const double fold_sigma = (d.path == "bottom" || d.path == "multiple") ? 2.0 * eo.water_depth_sigma : 0.0;
         // What the rows cannot know: which of the echoes sharing the range cell they read (opt-in). It is the same
@@ -1892,7 +1916,7 @@ Report LiveChain::process(PingRecord& record) {
     }
     if (rm.status != RangeMapStatus::Off) {             // sonar-iiql: said only where the record's profile was used or failed
       std::ostringstream ms;
-      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"record\", \"range_flat_m\": " << r_time;
+      ms << std::setprecision(10) << "\"range_mapping\": \"" << range_map_status_name(rm.status) << "\", \"range_mapping_source\": \"" << (env_on ? "section" : "record") << "\", \"range_flat_m\": " << r_time;
       if (!range_map_.bed_source().empty()) ms << ", \"range_mapping_bed\": \"" << range_map_.bed_source() << "\"";
       if (range_map_.table() != nullptr) {                // the depth it assumed (a line array measures none) and its interval
         const auto& dz = range_map_.table()->depths;
@@ -1901,6 +1925,7 @@ Report LiveChain::process(PingRecord& record) {
       if (rm_mapped) ms << ", \"range_mapping_sigma_m\": " << rm.sigma;
       d.extra = d.extra.empty() ? ms.str() : d.extra + ", " + ms.str();
     }
+    if (!env_extra.empty()) d.extra = d.extra.empty() ? env_extra : d.extra + ", " + env_extra;   // D-420: said only with a section
     // The tracker measures (range, bearing) about the frame origin; its state is (east, north).
     m.range = std::hypot(px, py);
     m.bearing = std::atan2(py, px);
@@ -1965,7 +1990,8 @@ Report LiveChain::process(PingRecord& record) {
         if (tr->id != tc.id || !std::isfinite(tr->depth)) continue;
         rt.has_depth = true;
         const double slant = std::hypot(rt.range_m, tr->depth - f.origin.z);
-        const double bent = bend(std::asin(std::clamp((f.origin.z - tr->depth) / slant, -1.0, 1.0)), slant);
+        const double wb_track = std::atan2(tc.x - co2.origin_x, tc.y - co2.origin_y);   // D-420: the track's world bearing
+        const double bent = bend(std::asin(std::clamp((f.origin.z - tr->depth) / slant, -1.0, 1.0)), slant, wb_track);
         if (laddered) rt.profile_source = ladder.rung;
         if (eo.fold) {
           const auto folded = fold_depth(tr->depth, water, eo.surface_z);
@@ -1978,9 +2004,9 @@ Report LiveChain::process(PingRecord& record) {
         const double fold_sigma = (rt.path == "bottom" || rt.path == "multiple") ? 2.0 * eo.water_depth_sigma : 0.0;
         // The filter averages what differs from ping to ping; the bending of the ray does not.
         rt.depth_sigma_m = std::sqrt(tr->depth_var + bent * bent + fold_sigma * fold_sigma);
-        if (!profile_depth.empty()) {
+        if (env_on || !profile_depth.empty()) {
           // The track's straight-line depth as an arrival angle at its range, then along the ray.
-          rt.depth_m = eo.surface_z + back_trace(std::asin((f.origin.z - tr->depth) / slant), slant);
+          rt.depth_m = eo.surface_z + back_trace(std::asin((f.origin.z - tr->depth) / slant), slant, wb_track);
         }
         rt.extra = ensemble_span(std::asin(std::clamp((f.origin.z - tr->depth) / slant, -1.0, 1.0)), slant, rt.depth_m);
         {
@@ -2048,7 +2074,15 @@ Report LiveChain::process(PingRecord& record) {
   }
   // --- end hook ---
   // --- hook: the coverage picture (coverage.hpp), opt-in; one member of the report line, refreshed when something changed ---
-  if (opt_.coverage.enabled) rep.extra = coverage_.update(record, f.origin, water, rays_water);
+  if (opt_.coverage.enabled) {
+    if (env_on) {   // D-420: the coverage picture through the section along the look direction
+      MultipathProfile cov_water = rays_water;
+      env_.fill_multipath(cov_water, std::atan2(broadside.y, broadside.x));
+      rep.extra = coverage_.update(record, f.origin, water, cov_water);
+    } else {
+      rep.extra = coverage_.update(record, f.origin, water, rays_water);
+    }
+  }
   // --- end hook ---
   rep.ownship = f.origin;
   rep.report_cuda_graph = opt_.cuda_graph;

@@ -38,6 +38,7 @@
 #include "sonar/live/doa.hpp"
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/elevation.hpp"
+#include "sonar/live/environment_section.hpp"
 #include "sonar/live/imaging_profile.hpp"
 #include "sonar/live/sync.hpp"
 #include "sonar/live/tonal.hpp"
@@ -239,6 +240,9 @@ struct ChainOptions {
   /// sonar-iiql: echo time to horizontal range through the record's profile (range_map.hpp): auto (default; a record
   /// without a profile, or with one of one speed, maps flat, bit for bit) or flat.
   RangeMappingOptions range_mapping;
+  /// D-420 (pkg/w11-liverange): the range-dependent environment (environment_section.hpp): mode auto (default; a record
+  /// without environment/section and no configured section or grid is today's chain, bit for bit) or off.
+  EnvironmentOptions environment;
 };
 
 /// The profile the map is imaged through with these options (depth, speed), or empty vectors for the record's one speed
@@ -498,6 +502,7 @@ class LiveChain {
   std::list<std::pair<DynamicImagingKey, std::shared_ptr<ImagingProfile>>> dynamic_imaging_cache_;
   std::int64_t evicted_imaging_builds_ = 0;
   RangeMapper range_map_;                     ///< sonar-iiql: the record's profile's time-to-range table (range_map.hpp)
+  EnvironmentSectionState env_;               ///< D-420: this ping's range-dependent section, if any (environment_section.hpp)
   std::shared_ptr<PlainCudaGraphCache> plain_cuda_cache_;
   std::shared_ptr<SweepBankDeviceMaps> last_device_maps_;
   std::shared_ptr<std::vector<float>> last_fine_host_;

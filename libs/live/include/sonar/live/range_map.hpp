@@ -115,6 +115,13 @@ std::shared_ptr<const RangeMapTable> build_range_map(const std::vector<double>& 
                                                      double water_depth, double receive_depth, double c_rec, double r_lo, double r_hi,
                                                      const RangeMappingOptions& options);
 
+/// Forward declaration for 2-D section range mapping.
+struct RaySection2D;
+
+/// The table for a 2-D range-dependent slice (no cache).
+std::shared_ptr<const RangeMapTable> build_section_range_map(const RaySection2D& sec, double receive_depth, double c_rec,
+                                                             double r_lo, double r_hi, const RangeMappingOptions& options);
+
 /// The chain's mapper: `prepare` once a ping (the table is reused while the profile, the bed, the rounded receive depth,
 /// the record's speed and the window's grid stay the same; the last kCacheSize kept), then `map` per detection.
 class RangeMapper {
@@ -124,15 +131,23 @@ class RangeMapper {
   /// Whether this ping is mapped: mode auto and the record carries a profile (>= 2 samples, equal lengths) whose speeds
   /// are not all one value. `receive_depth` below the surface; `water_depth` as resolved by the caller (NaN: none).
   bool prepare(const PingRecord& record, double receive_depth, double water_depth);
+  /// Same, with an active 2-D/3-D EnvironmentSection (falls back cleanly to `prepare` when `section` is empty).
+  bool prepare_section(const PingRecord& record, double receive_depth, double water_depth,
+                       const EnvironmentSection& section, double min_sigma_floor = 0.0);
   /// Off when the last prepare said no; FlatNoBed when it said yes without a bed. `margin_db`: see `arrival` (ignored
   /// with arrival "first").
   RangeMapResult map(double r_flat, double margin_db = std::numeric_limits<double>::infinity()) const;
-  bool active() const { return static_cast<bool>(table_); }
+  /// Bearing-aware lookup when `prepare_section` cached multi-sector tables; delegates to `map` otherwise.
+  RangeMapResult map_at_bearing(double r_flat, double margin_db = std::numeric_limits<double>::infinity(),
+                                double world_bearing_rad = 0.0) const;
+  bool active() const { return static_cast<bool>(table_) || static_cast<bool>(section_tables_); }
   /// Where the last prepared table's bed came from: "config" (the override), "record", or "" (none).
   const std::string& bed_source() const { return bed_source_; }
   std::int64_t builds() const { return builds_; }
   const RangeMappingOptions& options() const { return opt_; }
-  const RangeMapTable* table() const { return table_.get(); }
+  const RangeMapTable* table() const {
+    return table_ ? table_.get() : ((section_tables_ && !section_tables_->tables.empty()) ? section_tables_->tables.front().get() : nullptr);
+  }
 
  private:
   struct Key {
@@ -140,9 +155,22 @@ class RangeMapper {
     double water = 0.0, z_r = 0.0, c = 0.0, lo = 0.0, hi = 0.0;
     bool operator==(const Key& o) const;
   };
+  struct SectionTables {
+    std::vector<double> azimuth;
+    std::vector<std::shared_ptr<const RangeMapTable>> tables;
+    std::vector<double> sigma;
+  };
+  struct SectionKey {
+    std::vector<double> azimuth, range, depth, speed, bathymetry;
+    std::vector<double> b_spd, b_den, b_att, b_ss, b_sa;
+    double water = 0.0, z_r = 0.0, c = 0.0, lo = 0.0, hi = 0.0, sigma_floor = 0.0;
+    bool operator==(const SectionKey& o) const;
+  };
   RangeMappingOptions opt_;
   std::list<std::pair<Key, std::shared_ptr<const RangeMapTable>>> cache_;
+  std::list<std::pair<SectionKey, std::shared_ptr<const SectionTables>>> section_cache_;
   std::shared_ptr<const RangeMapTable> table_;
+  std::shared_ptr<const SectionTables> section_tables_;
   bool no_bed_ = false;
   std::string bed_source_;
   std::int64_t builds_ = 0;

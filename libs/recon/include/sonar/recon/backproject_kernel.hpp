@@ -40,10 +40,104 @@ SONAR_INLINE double profile_speed(const BpProfileTable& p, double z) {
   return p.knot_c[p.n_knots - 1];
 }
 
+/// D-420: the azimuth blocks a lookup reads (BpProfileTable::n_az), from the horizontal vector (hx north, hy east):
+/// block offsets `off0`, `off1` (floats) and the weight `fa` of the second. n_az 1: one block, off0 = 0, `n` 1.
+SONAR_INLINE int profile_azimuth_blocks(const BpProfileTable& p, double hx, double hy, std::int64_t& off0, std::int64_t& off1,
+                                        double& fa) {
+  off0 = 0;
+  off1 = 0;
+  fa = 0.0;
+  if (p.n_az <= 1) return 1;
+  const std::int64_t block = static_cast<std::int64_t>(p.n_zs) * p.nz * static_cast<std::int64_t>(p.nr);
+  const double n = static_cast<double>(p.n_az);
+  double ua = (std::atan2(hy, hx) - p.az0) / p.daz;
+  std::int64_t i0 = 0, i1 = 0;
+  if (p.az_periodic != 0) {
+    ua = ua - n * std::floor(ua / n);
+    if (!(ua >= 0.0 && ua < n)) ua = 0.0;
+    i0 = static_cast<std::int64_t>(ua);
+    if (i0 > p.n_az - 1) i0 = p.n_az - 1;
+    fa = ua - static_cast<double>(i0);
+    i1 = (i0 + 1) % p.n_az;
+  } else {
+    if (!(ua > 0.0)) ua = 0.0;
+    if (ua > n - 1.0) ua = n - 1.0;
+    i0 = static_cast<std::int64_t>(ua);
+    if (i0 > p.n_az - 2) i0 = p.n_az - 2;
+    fa = ua - static_cast<double>(i0);
+    i1 = i0 + 1;
+  }
+  off0 = i0 * block;
+  off1 = i1 * block;
+  return 2;
+}
+
 /// One leg through the profile (BpProfileTable): the travel time from `sensor` to `x`, hypot / c_ref in double plus
-/// the tabulated excess (trilinear: sensor depth, point depth, horizontal range), and the curved launch sine minus the
-/// straight one in `dsin`. NaN outside the tables or where a corner has no path (a shadow zone).
+/// the tabulated excess (trilinear: sensor depth, point depth, horizontal range; with an azimuth axis, linear between
+/// the two neighbouring azimuth blocks too), and the curved launch sine minus the straight one in `dsin`. NaN outside
+/// the tables or where a corner has no path (a shadow zone).
 SONAR_INLINE double profile_time(const BpProfileTable& p, const Vec3d& sensor, const Vec3d& x, double& dsin) {
+  const double hx = x.x - sensor.x, hy = x.y - sensor.y;
+  const double range = std::sqrt(hx * hx + hy * hy);
+  const double slant = norm(x - sensor);
+  const double nan = kNaN;
+  dsin = nan;
+  const double ur = (range - p.r0) / p.dr;
+  const double uz = (x.z - p.z0) / p.dz;
+  // Listed sensor depths (zs_exact): the sensor must be within 1e-4 m of one (the excess changes by under 3e-9 s
+  // there; PHYSICS_NOTES 47.9). Else nodes zs0 + i dzs, linear between.
+  double us = nan;
+  if (p.zs_exact != 0) {
+    for (int i = 0; i < p.n_zs; ++i) {
+      if (std::abs(sensor.z - p.zs_nodes[i]) <= 1e-4) {
+        us = static_cast<double>(i);
+        break;
+      }
+    }
+  } else {
+    us = p.n_zs > 1 ? (sensor.z - p.zs0) / p.dzs : (std::abs(sensor.z - p.zs0) <= 1e-4 ? 0.0 : nan);
+  }
+  if (!(ur >= 0.0 && ur <= static_cast<double>(p.nr - 1)) || !(uz >= 0.0 && uz <= static_cast<double>(p.nz - 1)) ||
+      !(us >= 0.0 && us <= static_cast<double>(p.n_zs - 1))) {
+    return nan;
+  }
+  auto ir = static_cast<std::int64_t>(ur);
+  auto iz = static_cast<std::int64_t>(uz);
+  auto is = static_cast<std::int64_t>(us);
+  if (ir > p.nr - 2) ir = p.nr > 1 ? p.nr - 2 : 0;
+  if (iz > p.nz - 2) iz = p.nz > 1 ? p.nz - 2 : 0;
+  if (p.zs_exact == 0 && is > p.n_zs - 2) is = p.n_zs > 1 ? p.n_zs - 2 : 0;
+  const double fr = p.nr > 1 ? ur - static_cast<double>(ir) : 0.0;
+  const double fz = p.nz > 1 ? uz - static_cast<double>(iz) : 0.0;
+  const double fs = (p.n_zs > 1 && p.zs_exact == 0) ? us - static_cast<double>(is) : 0.0;
+  const std::int64_t sr = p.nr > 1 ? 1 : 0, sz = p.nz > 1 ? p.nr : 0;
+  const std::int64_t ss = (p.n_zs > 1 && p.zs_exact == 0) ? static_cast<std::int64_t>(p.nz) * p.nr : 0;
+  std::int64_t off_a[2] = {0, 0};
+  double fa = 0.0;
+  const int ca_n = profile_azimuth_blocks(p, hx, hy, off_a[0], off_a[1], fa);
+  double e = 0.0, d = 0.0;
+  for (int ca = 0; ca < ca_n; ++ca) {
+    const double wa = ca == 0 ? 1.0 - fa : fa;
+    for (int cs = 0; cs < 2; ++cs) {
+      const double ws = cs == 0 ? 1.0 - fs : fs;
+      for (int cz = 0; cz < 2; ++cz) {
+        const double wz = cz == 0 ? 1.0 - fz : fz;
+        for (int cr = 0; cr < 2; ++cr) {
+          const double wr = cr == 0 ? 1.0 - fr : fr;
+          const std::int64_t k = off_a[ca] + (is * p.nz + iz) * static_cast<std::int64_t>(p.nr) + ir + cs * ss + cz * sz + cr * sr;
+          double w = ws * wz * wr;
+          if (ca_n > 1) w *= wa;   // n_az 1: the weight exactly as before
+          const double ek = static_cast<double>(p.excess[k]), dk = static_cast<double>(p.dsin[k]);
+          if (!(ek == ek) || !(dk == dk)) return nan;  // a corner without a path: no contribution near a shadow edge
+          e += w * ek;
+          d += w * dk;
+        }
+      }
+    }
+  }
+  dsin = d;
+  return slant / p.c_ref + e;
+}
   const double hx = x.x - sensor.x, hy = x.y - sensor.y;
   const double range = std::sqrt(hx * hx + hy * hy);
   const double slant = norm(x - sensor);

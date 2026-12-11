@@ -7,6 +7,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include "sonar/live/environment_section.hpp"
 #include "sonar/live/coverage.hpp"
 #include "sonar/live/elevation.hpp"
 #include "sonar/live/multipath_depth.hpp"
@@ -357,6 +358,59 @@ void bind_refraction(py::module_& m) {
       py::arg("bottom_attenuation") = std::vector<double>{}, py::arg("fallback_bottom") = py::none(),
       py::arg("max_step_m") = 20.0);
   m.def(
+      "profile_depth_sigma_section",
+      [](double receiver_depth, double elevation, double slant_range, const std::vector<double>& range,
+         const std::vector<double>& depth, const std::vector<double>& speed, const std::vector<double>& sigma,
+         const std::vector<double>& bathymetry, double water_depth, double gradient_sigma, bool nonlinear,
+         double sound_speed) {
+        const live::RaySection2D sec(range, depth, speed, bathymetry, water_depth);
+        return live::profile_depth_sigma_section(receiver_depth, elevation, slant_range, sec, sigma, gradient_sigma,
+                                                 true, nonlinear, sound_speed);
+      },
+      py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"), py::arg("range"), py::arg("depth"),
+      py::arg("speed"), py::arg("sigma") = std::vector<double>{}, py::arg("bathymetry") = std::vector<double>{},
+      py::arg("water_depth") = 0.0, py::arg("gradient_sigma") = 0.0, py::arg("nonlinear") = false,
+      py::arg("sound_speed") = 0.0);
+  m.def(
+      "coverage_field_section",
+      [](const EnvironmentSection& sec, double world_bearing_rad, double water_depth, double array_depth,
+         double projector_depth, const std::vector<double>& ranges, const std::vector<double>& depths,
+         double f_centre, double bandwidth, double pulse, bool bottom, double bottom_speed, double bottom_density,
+         double bottom_attenuation, int max_bounces, std::int64_t ray_fan) {
+        live::MultipathProfile mp;
+        if (!sec.empty()) {
+          mp.has_section = true;
+          mp.section = live::slice_environment_section(sec, world_bearing_rad, water_depth, 0.0, &mp.section_sigma,
+                                                       &mp.speed, &mp.sigma);
+          mp.depth = sec.depth;
+        }
+        live::CoverageOptions co;
+        co.water_depth = water_depth;
+        co.bottom = bottom;
+        co.bottom_speed = bottom_speed;
+        co.bottom_density = bottom_density;
+        co.bottom_attenuation = bottom_attenuation;
+        co.max_bounces = max_bounces;
+        co.ray_fan = ray_fan;
+        live::CoverageSonar cs;
+        cs.f_centre = f_centre;
+        cs.bandwidth = bandwidth;
+        cs.pulse = pulse;
+        const live::CoverageField cf =
+            live::coverage_field(mp, water_depth, array_depth, projector_depth, ranges, depths, co, cs);
+        py::dict d;
+        d["factor_db"] = cf.factor_db;
+        d["coherent_db"] = cf.coherent_db;
+        d["incoherent_db"] = cf.incoherent_db;
+        d["delay"] = cf.delay;
+        return d;
+      },
+      py::arg("section"), py::arg("world_bearing_rad") = 0.0, py::arg("water_depth") = 0.0,
+      py::arg("array_depth") = 10.0, py::arg("projector_depth") = 10.0, py::arg("ranges"), py::arg("depths"),
+      py::arg("f_centre") = 30000.0, py::arg("bandwidth") = 2000.0, py::arg("pulse") = 0.05,
+      py::arg("bottom") = true, py::arg("bottom_speed") = 1650.0, py::arg("bottom_density") = 1.9,
+      py::arg("bottom_attenuation") = 0.8, py::arg("max_bounces") = 4, py::arg("ray_fan") = 401);
+  m.def(
       "ray_eigenrays",
       [](const std::vector<double>& depth, const std::vector<double>& speed, double water_depth, double z_source, double z_receiver, double range,
          double max_angle_deg, std::int64_t n_fan, int max_bounces, double surface_coefficient, const py::object& bottom, double caustic_clip) {
@@ -508,9 +562,18 @@ void bind_refraction(py::module_& m) {
       .def("set_pd_table", &live::Coverage::set_pd_table)
       .def(
           "update",
-          [](live::Coverage& c, const PingRecord& record, const Vec3d& origin, double water_depth, const py::dict& water) {
-            return c.update(record, origin, water_depth, multipath_profile(water));
+          [](live::Coverage& c, const PingRecord& record, const Vec3d& origin, double water_depth, const py::dict& water,
+             const py::object& environment, double world_bearing) {
+            live::MultipathProfile mp = multipath_profile(water);
+            // D-420: through this ping's range-dependent section along the look direction, when one is in use.
+            if (!environment.is_none()) {
+              const auto& env = environment.cast<const live::EnvironmentSectionState&>();
+              if (env.active()) env.fill_multipath(mp, world_bearing);
+            }
+            return c.update(record, origin, water_depth, mp);
           },
+          py::arg("record"), py::arg("origin"), py::arg("water_depth"), py::arg("water"), py::arg("environment") = py::none(),
+          py::arg("world_bearing") = 0.0,
           "The report member for this ping (a JSON member without braces): recomputed when something changed materially, else repeated.")
       .def(
           "update_numbers",

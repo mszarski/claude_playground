@@ -114,7 +114,22 @@ struct BpProfileTable {
   /// 1e-4 m of one (else no contribution), no interpolation in sensor depth; 0: nodes zs0 + i dzs, linear between.
   std::int32_t zs_exact = 0;
   double zs_nodes[kMaxProfileKnots] = {};
+  /// D-420 (range-dependent water, docs/tasks/LIVE_RANGE_DEPENDENT.md): an optional outer azimuth axis, the tables then
+  /// [n_az, n_zs, nz, nr], one [n_zs, nz, nr] block per world NED azimuth az0 + i daz (rad from north towards east, of
+  /// the horizontal vector from the sensor to the point), linear between neighbouring blocks; `az_periodic` 1: the
+  /// blocks go once round (the last's neighbour is the first), 0: azimuths beyond the ends take the end block.
+  /// n_az 1 (the default): one block for every azimuth, the layout and the arithmetic exactly as before.
+  std::int32_t n_az = 1;
+  std::int32_t az_periodic = 0;
+  double az0 = 0.0, daz = 1.0;
 };
+
+/// The number of floats in each of a profile table's two tables (n_az * n_zs * nz * nr).
+inline std::size_t profile_table_values(const BpProfileTable& p) {
+  const std::size_t n_az = p.n_az > 1 ? static_cast<std::size_t>(p.n_az) : 1;
+  return n_az * static_cast<std::size_t>(p.n_zs > 0 ? p.n_zs : 0) * static_cast<std::size_t>(p.nz > 0 ? p.nz : 0) *
+         static_cast<std::size_t>(p.nr > 0 ? p.nr : 0);
+}
 
 struct BpOptions {
   Interp interp = Interp::Sinc;
