@@ -996,6 +996,25 @@ class TriangleMesh:
                           deckhouse_position=deckhouse_position, waterline_cut=waterline_cut, reference=reference,
                           n_stations=n_stations, n_girth=n_girth, reflection=reflection, max_sagitta_m=max_sagitta_m)
 
+    @classmethod
+    def broken_wreck_hull(cls, length_m: float = 22.0, beam_m: float = 5.6, depth_m: float = 3.2, *,
+                          draft_m: float | None = None, burial_depth_m: float | None = None,
+                          debris_count: int | None = None, seed: int = 1,
+                          form: str = "broken_wreck", form_overrides: dict | None = None,
+                          reference: str = "keel", n_stations: int = 24, n_girth: int = 12,
+                          reflection: complex = 1.0, max_sagitta_m: float | None = None) -> "TriangleMesh":
+        """A broken upright steel wreck from the `broken_wreck` form table (`sim/hull_forms.py`, `ours, unconfirmed`):
+        displacement hull lines with open collapsed deck, continuous port/starboard gunwale L-rails, seeded random
+        side-plating gaps for comb-like shadows, transverse frames & broken deck beams, collapsed interior clutter,
+        partial burial clipped at z <= 0, and a seeded debris field around the hull."""
+        from .hull_forms import build_broken_wreck
+        return build_broken_wreck(cls, length_m=length_m, beam_m=beam_m, depth_m=depth_m, draft_m=draft_m,
+                                  burial_depth_m=burial_depth_m, debris_count=debris_count, seed=seed,
+                                  form=form, form_overrides=form_overrides, reference=reference,
+                                  n_stations=n_stations, n_girth=n_girth, reflection=reflection,
+                                  max_sagitta_m=max_sagitta_m)
+
+
 
 # --- vectorized Morton-sorted linear bounding volume hierarchy (LBVH) ------------------------
 
@@ -2001,6 +2020,27 @@ def mesh_from_config(item: dict) -> TriangleMesh:
                                                       mast=bool(item.get("mast", True)),
                                                       deckhouse_position=str(item.get("deckhouse_position", "aft")),
                                                       **kw)
+        elif kind == "broken_wreck_hull":
+            draft = item.get("draft_m", item.get("draft"))
+            depth = item.get("depth_m", item.get("depth"))
+            burial = item.get("burial_depth_m")
+            deb_cnt = item.get("debris_count")
+            mesh = TriangleMesh.broken_wreck_hull(
+                length_m=float(item.get("length_m", item.get("length", 22.0))),
+                beam_m=float(item.get("beam_m", item.get("beam", 5.6))),
+                depth_m=float(depth if depth is not None else 3.2),
+                draft_m=None if draft is None else float(draft),
+                burial_depth_m=None if burial is None else float(burial),
+                debris_count=None if deb_cnt is None else int(deb_cnt),
+                seed=int(item.get("seed", 1)),
+                form=str(item.get("form", "broken_wreck")),
+                form_overrides=item.get("hull_form"),
+                reference=str(item.get("reference", "keel")),
+                n_stations=int(item.get("n_stations", 24)),
+                n_girth=int(item.get("n_girth", 12)),
+                reflection=refl,
+                max_sagitta_m=sag,
+            )
         else:
             raise ValueError(f"mesh_from_config: unknown or missing mesh specification in {sorted(item)}")
 

@@ -76,3 +76,32 @@ forms:
       propeller: {diameter: 0.6, blades: 3, pitch_deg: 25.0, hub: 0.22, chord: 0.30, thickness_m: 0.012}
       rudder: {x: 0.015, chord: 0.045, height: 0.95, thickness: 0.12}
     cabin: {x0: 0.35, x1: 0.70, width: 0.70, height: 0.55}
+  broken_wreck:         # upright broken steel wreck on the bed (ours, unconfirmed); hull lines based on displacement
+    section: round_bilge
+    half_beam: {model: wigley, parallel_fwd: 0.18, parallel_aft: 0.35, transom: 0.55}
+    keel: [[0.0, 1.0], [1.0, 1.0]]
+    sheer: [[0.0, 1.12], [0.5, 1.0], [1.0, 1.38]]
+    deadrise_deg: [[0.0, 4.0], [1.0, 4.0]]
+    bilge_radius: [[0.0, 0.50], [0.5, 0.32], [1.0, 0.60]]
+    flare_deg: [[0.0, 4.0], [0.5, 5.0], [0.85, 14.0], [1.0, 24.0]]
+    stem_rake_deg: 25.0
+    stem_extent: 0.12
+    depth_over_draft: 1.6
+    wreck:              # broken steel wreck structural & debris parameters (all ours, unconfirmed)
+      burial_fraction: 0.25         # default burial depth as fraction of depth_m when burial_depth_m is omitted
+      plate_thickness_m: 0.05       # wall thickness of side plating and collapsed plates (m)
+      gunwale_height: 0.14          # continuous sheer-strake / gunwale height over depth_m
+      gunwale_width_m: 0.24         # inward gunwale flange width (m)
+      n_frames: 22                  # number of transverse frames / ribs along the hull
+      frame_web_m: 0.20             # inward radial depth of transverse frames (m)
+      frame_thickness_m: 0.09       # along-ship thickness of transverse frames (m)
+      side_gap_fraction: 0.45       # fraction of side bays completely open below the gunwale
+      side_partial_fraction: 0.25   # fraction of side bays partially collapsed (ragged lower plating)
+      broken_beam_fraction: 0.55    # fraction of transverse deck beams broken into stubs
+      missing_beam_fraction: 0.25   # fraction of stations with no deck beam
+      interior_clutter_count: 18    # collapsed deck plates, frames and machinery blocks inside the hold
+      debris_count: 42              # scattered small mesh pieces around the hull on the seabed
+      debris_min_dist_m: 0.35       # minimum horizontal distance outside the hull beam (m)
+      debris_max_dist_m: 4.5        # maximum horizontal distance outside the hull beam (m)
+      debris_size_range_m: [0.25, 0.95]   # debris piece length range (m)
+

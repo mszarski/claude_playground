@@ -134,8 +134,9 @@ MESH = (                             # a mesh item or a target's mesh shape (sim
     "material", "max_sagitta_m", "roughness_rms_m", "deckhouse_position",   # sonar-r6hk
     "edge_diffraction", "edge_element_m", "edge_min_dihedral_deg",           # opt-in edge diffraction (sonar-r6hk)
     "roughness", "roughness_bounces",  # named hull roughness (Schultz 2007 Table I); first | all bounces (sonar-h5es)
-    # small_craft_hull / displacement_hull (sim/hull_forms.py, sonar-ba7d)
-    "form", "keel", "rudder", "shaft", "propeller", "cabin", "waterline_cut", "draft_m", "n_girth")
+    # small_craft_hull / displacement_hull / broken_wreck_hull (sim/hull_forms.py, sonar-ba7d)
+    "form", "keel", "rudder", "shaft", "propeller", "cabin", "waterline_cut", "draft_m", "n_girth",
+    "burial_depth_m", "debris_count")
 HULL_FORM = Delegated("sim/hull_forms.py hull_form: FORM_KEYS (configs/meshes/hull_forms.yaml)")
 SCENE_DIFFUSE = ("density", "lift_m", "mu_db", "max_down_cos")
 SCENE_BOAT_WAKE = ("count", "length", "spread", "depth", "strength_db_per_m")

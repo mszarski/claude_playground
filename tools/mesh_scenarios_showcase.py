@@ -211,15 +211,15 @@ SAS_SPECS = {
         "quick_pixel": 0.075,
         "x": (6.5, 34.2),
         "y": (35.8, 65.8),
-        "sunlit_box": (13.0, 26.0, 36.2, 40.5),
+        "sunlit_box": (13.0, 26.0, 36.0, 37.4),
         # Shadow metric region: behind the hull (y 47.5-55 m) beside the lit deck/hold column (x ~16-23.5 m), which
         # the earlier box (16.5, 22.5, 47.0, 56.0) covered and so measured deck returns, not shadow (audit 2026-12-03).
         "shadow_box": (24.6, 26.4, 47.5, 55.0),
         "wreck_box": (11.0, 29.0, 41.2, 46.6),
         "zoom_box": (12.5, 27.5, 41.0, 62.5),
         "crops": [
-            ("Wheelhouse 90° SBR Corner Seam & Cargo Coaming", (12.6, 23.2, 40.9, 47.8)),
-            ("Multi-Tier Shadow (Bridge, Mast & Recessed Hold)", (12.8, 28.0, 46.8, 62.8)),
+            ("Broken Steel Wreck: Gunwales, Ribs & Interior Clutter", (9.5, 30.5, 39.8, 48.0)),
+            ("Comb-Like Broken Shadow & Scattered Debris Field", (11.0, 29.0, 45.8, 59.0)),
             ("Proud Fore Manta Mine & 3-Bounce Trihedral", (27.6, 33.5, 38.0, 43.2)),
         ],
     },
@@ -635,7 +635,7 @@ def render_sas_comparison(d_legacy: dict, d_minsas: dict, d_uhf: dict, out_path:
             ACCENT_GOLD,
         ),
         (
-            "B) Faceted Mesh + SBR (`sas_minsas_mesh_shipwreck`)",
+            "B) Broken Steel Wreck + SBR (`sas_minsas_mesh_shipwreck`)",
             f"330 kHz (`sas_minsas120`, 40 kHz BW, {d_minsas['pixel_m']*100:.2f} cm px)",
             d_minsas,
             ACCENT_CYAN,

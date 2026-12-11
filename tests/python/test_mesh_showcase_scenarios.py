@@ -144,7 +144,7 @@ def test_mesh_scenarios_proud_geometry_sbr_and_lbvh_shadows(scenario_name: str):
     sonar = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
     mesh_items = [it for it in cfg["scene"] if it.get("type") == "mesh"]
     assert len(mesh_items) >= 2
-    assert any(it.get("shape") == "ship_hull" and int(it.get("sbr_bounces", 1)) >= 2 for it in mesh_items)
+    assert any(it.get("shape") in ("ship_hull", "broken_wreck_hull") and int(it.get("sbr_bounces", 1)) >= 2 for it in mesh_items)
     assert all(bool(it.get("cast_shadow", False)) for it in mesh_items)
 
     # Build a thinned seabed copy so LBVH shadow & SBR evaluation run in < 1 s per scenario
@@ -161,10 +161,11 @@ def test_mesh_scenarios_proud_geometry_sbr_and_lbvh_shadows(scenario_name: str):
     bed_slice = slice(offsets[0], offsets[1])
     non_bed_pts = sc.positions[offsets[1] :]
     # The seabed is at the water depth (+z down in NED, z = 0 at the surface since D-352): every proud target
-    # vertex/centroid must sit at z <= bed (above the seabed), and the hull rises more than 4.5 m above it
+    # vertex/centroid must sit at z <= bed (above the seabed), and the hull rises clearly above it
     bed = float(cfg["environment"]["water_depth"])
+    min_rise = 2.0 if any(it.get("shape") == "broken_wreck_hull" for it in mesh_items) else 4.5
     assert float(sc.positions[bed_slice][:, 2].max()) == pytest.approx(bed)
-    assert float(non_bed_pts[:, 2].min()) < bed - 4.5
+    assert float(non_bed_pts[:, 2].min()) < bed - min_rise
     assert float(non_bed_pts[:, 2].max()) <= bed + 1e-6
 
     plat = cfg["platform"]

@@ -171,9 +171,11 @@ def test_scenarios_with_motion_raster_and_sediment_run():
     # Wreck with large motion: a short stretch, to check it runs and the wreck is in the scene.
     cfg = load_scenario_config("wreck_sas", {"pings": {"count": 2}})
     cfg["scene"][0]["density"] = 2.0
-    cfg["scene"][1]["density"] = 4.0
+    cfg["scene"][1]["max_edge_m"] = 1.5
+    cfg["scene"][1]["sbr_max_edge_m"] = 1.0
+    cfg["scene"][1]["diffuse"] = {"density": 20.0}
     result = run_scenario(cfg)
-    assert len(result.records) == 2 and result.scene.occluders[0][0] == "box"
+    assert len(result.records) == 2 and result.scene.occluders[0][0] == "mesh"
     assert np.abs(result.records[0].samples.array).max() > 0
     # Buried cylinder: the raster and the sediment tier.
     cfg = load_scenario_config("buried_cylinder")
@@ -213,7 +215,7 @@ def test_wreck_scenario_through_motion_estimation_and_imaging():
     assert np.sqrt(np.mean((estimate.y - truth[:, 1]) ** 2)) < wavelength / 5
     assert np.sqrt(np.mean((estimate.z - truth[:, 2]) ** 2)) < wavelength / 4
 
-    x, y = np.arange(6.0, 13.0, 0.025), np.arange(39.0, 46.5, 0.025)
+    x, y = np.arange(1.0, 18.0, 0.025), np.arange(36.0, 48.0, 0.025)
     X, Y = np.meshgrid(x, y, indexing="ij")
     points = np.stack([X, Y, np.full_like(X, 40.0)], axis=-1)          # on the bed
 
@@ -241,11 +243,11 @@ def test_wreck_scenario_through_motion_estimation_and_imaging():
     # true-motion image and still clearly beats navigation.
     assert sharpness(est) >= 0.95 * sharpness(true)
     assert sharpness(est) > 1.5 * sharpness(nav)
-    shadow = (X > 8.4) & (X < 10.6) & (Y > 42.3) & (Y < 44.0)        # behind the 1 m high box
-    floor = (X > 8.4) & (X < 10.6) & (Y > 39.3) & (Y < 40.6)
-    face = (X > 8.2) & (X < 10.8) & (Y > 40.7) & (Y < 41.3)
-    assert 10 * np.log10(est[floor].mean() / est[shadow].mean()) > 10.0
-    assert 10 * np.log10(est[face].mean() / est[floor].mean()) > 12.0
+    shadow = (X > 4.0) & (X < 15.0) & (Y > 44.5) & (Y < 47.0)        # behind the broken wreck (comb-like shadow)
+    floor = (X > 4.0) & (X < 15.0) & (Y > 36.2) & (Y < 37.5)         # clean sunlit bed ahead of debris
+    hull = (X > 4.0) & (X < 15.0) & (Y > 39.8) & (Y < 44.2)          # across the broken wreck hull
+    assert 10 * np.log10(est[floor].mean() / np.median(est[shadow])) > 8.0
+    assert 10 * np.log10(est[hull].mean() / est[floor].mean()) > 6.0
 
 
 # --- cylinders, volume clutter, per-object bookkeeping ---------------------------------------

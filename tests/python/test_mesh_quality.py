@@ -19,7 +19,7 @@ from gpusonar.sim.scene import build_scene
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 CLOSED = {"manta_mine", "box", "cylinder_hull", "small_craft_hull"}   # solids: must be watertight
-OPEN = {"ship_hull", "dihedral", "trihedral", "plate", "displacement_hull"}   # open by design (thin walls, plates, hold)
+OPEN = {"ship_hull", "dihedral", "trihedral", "plate", "displacement_hull", "broken_wreck_hull"}   # open by design (thin walls, plates, hold)
 
 # The scenes whose wreck and mine meshes carry a material since sonar-r6hk (the owner's decision of 2026-12-08).
 MATERIAL_SCENES = ["fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
@@ -116,11 +116,11 @@ def test_midship_deckhouse_and_hull_variety():
     hulls = {}
     for scene in MATERIAL_SCENES:
         for item in load_scenario_config(scene)["scene"]:
-            if item.get("shape") == "ship_hull":
-                hulls[scene] = (item["length_m"], item["beam_m"], item["depth_m"],
+            if item.get("shape") in ("ship_hull", "broken_wreck_hull"):
+                hulls[scene] = (item["shape"], item["length_m"], item["beam_m"], item["depth_m"],
                                 item.get("deckhouse_position", "aft"), item.get("cargo_hold", True))
-    assert len(set(hulls.values())) >= 3, hulls
-    assert hulls["sas_minsas_mesh_shipwreck"] == hulls["sas_uhf_mesh_shipwreck"]   # the SAS pair compares bands
+    assert len(set(hulls.values())) >= 4, hulls
+    assert hulls["sas_minsas_mesh_shipwreck"][1:3] == hulls["sas_uhf_mesh_shipwreck"][1:3]   # same L x B, broken_wreck vs ship_hull
     assert hulls["sas_minsas_mesh_shipwreck"] != hulls["fls_120k_mesh_shipwreck"]
 
 
@@ -149,10 +149,10 @@ def test_material_table_and_settings():
 @pytest.mark.parametrize("scene", MATERIAL_SCENES)
 def test_shipped_wrecks_and_mines_carry_a_material_and_get_the_diffuse_layer(scene):
     cfg = load_scenario_config(scene)
-    items = [it for it in cfg["scene"] if it.get("shape") in ("ship_hull", "manta_mine")]
+    items = [it for it in cfg["scene"] if it.get("shape") in ("ship_hull", "broken_wreck_hull", "manta_mine")]
     assert items
     for it in items:
-        want = "corroded_steel" if it["shape"] == "ship_hull" else "smooth_casing"
+        want = "corroded_steel" if it["shape"] in ("ship_hull", "broken_wreck_hull") else "smooth_casing"
         assert it.get("material") == want, f"{scene}/{it['label']}"
         assert float(it["max_sagitta_m"]) > 0.0
     mine = next((it for it in items if it["shape"] == "manta_mine"), items[0])

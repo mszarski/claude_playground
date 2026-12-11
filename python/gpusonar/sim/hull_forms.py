@@ -26,7 +26,7 @@ import numpy as np
 
 HULL_FORMS_FILE = "meshes/hull_forms.yaml"
 _TABLE_KEYS = ("half_beam", "keel", "sheer", "deadrise_deg", "bilge_radius", "flare_deg")
-FORM_KEYS = _TABLE_KEYS + ("section", "stem_rake_deg", "stem_extent", "depth_over_draft", "appendages", "cabin")
+FORM_KEYS = _TABLE_KEYS + ("section", "stem_rake_deg", "stem_extent", "depth_over_draft", "appendages", "cabin", "wreck")
 
 
 def hull_forms() -> dict:
@@ -40,8 +40,8 @@ def hull_forms() -> dict:
 
 
 def hull_form(name: str, overrides: dict | None = None) -> dict:
-    """The named form with an item's overrides applied (a key of FORM_KEYS replaces the form's; `appendages` and
-    `cabin` mappings merge one level down)."""
+    """The named form with an item's overrides applied (a key of FORM_KEYS replaces the form's; `appendages`,
+    `cabin` and `wreck` mappings merge one level down)."""
     forms = hull_forms().get("forms", {})
     if name not in forms:
         raise ValueError(f"hull form {name!r} is not in {HULL_FORMS_FILE} (known: {sorted(forms)})")
@@ -49,7 +49,7 @@ def hull_form(name: str, overrides: dict | None = None) -> dict:
     for k, v in (overrides or {}).items():
         if k not in FORM_KEYS:
             raise ValueError(f"hull form: unknown key {k!r}; known {list(FORM_KEYS)}")
-        if k in ("appendages", "cabin") and isinstance(v, dict) and isinstance(p.get(k), dict):
+        if k in ("appendages", "cabin", "wreck") and isinstance(v, dict) and isinstance(p.get(k), dict):
             for kk, vv in v.items():
                 if isinstance(vv, dict) and isinstance(p[k].get(kk), dict):
                     p[k][kk].update(vv)
@@ -670,3 +670,421 @@ def build_hull(cls, kind: str, *, length_m: float, beam_m: float, draft_m: float
     elif reference == "deck":
         merged = merged.transformed(origin=(0.0, 0.0, -zd))
     return merged
+
+
+def clip_above_bed(verts: np.ndarray, faces: np.ndarray, refl: np.ndarray, *, z_bed: float = 0.0, eps: float = 1e-9):
+    """Keep the part of a mesh at z <= z_bed (NED: above the seabed) and clip triangles crossing z = z_bed.
+    Unlike `clip_below_waterline`, no lid is added (the open wreck sits on the seabed `seafloor` item). `ours`."""
+    v = np.asarray(verts, dtype=float).copy()
+    zb = float(z_bed)
+    v[np.abs(v[:, 2] - zb) < eps, 2] = zb
+    z = v[:, 2] - zb
+    new_v = [v]
+    n_v = len(v)
+    cache: dict = {}
+
+    def cut(a: int, b: int) -> int:
+        key = (min(a, b), max(a, b))
+        if key not in cache:
+            pa, pb = v[a], v[b]
+            s = (pa[2] - zb) / (pa[2] - pb[2])
+            p = pa + s * (pb - pa)
+            p[2] = zb
+            nonlocal n_v
+            new_v.append(p[None, :])
+            cache[key] = n_v
+            n_v += 1
+        return cache[key]
+
+    out_f, out_r = [], []
+    for f, r in zip(faces, refl):
+        zf = z[f]
+        if np.all(zf <= 0.0):
+            out_f.append([int(f[0]), int(f[1]), int(f[2])])
+            out_r.append(r)
+            continue
+        if np.all(zf >= 0.0):
+            continue
+        poly = []
+        for j in range(3):
+            a, b = int(f[j]), int(f[(j + 1) % 3])
+            if z[a] <= 0.0:
+                poly.append(a)
+            if (z[a] < 0.0 and z[b] > 0.0) or (z[a] > 0.0 and z[b] < 0.0):
+                poly.append(cut(a, b))
+        for j in range(1, len(poly) - 1):
+            out_f.append([poly[0], poly[j], poly[j + 1]])
+            out_r.append(r)
+
+    if not out_f:
+        return np.zeros((0, 3), dtype=float), np.zeros((0, 3), dtype=np.int64), np.zeros(0, dtype=np.complex128)
+    V = np.vstack(new_v)
+    F = np.asarray(out_f, dtype=np.int64)
+    used = np.unique(F)
+    remap = np.full(len(V), -1, dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    V, F = V[used], remap[F]
+    R = np.asarray(out_r, dtype=np.complex128)
+    a2 = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
+    keep = (a2 > 1e-14) & (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
+    return V, F[keep], R[keep]
+
+
+def _closed_grid_strip(cls, p_out: np.ndarray, p_in: np.ndarray, refl: complex):
+    """Closed outward-oriented 3-D shell strip between `p_out` [nu, nw, 3] and `p_in` [nu, nw, 3]. `ours`."""
+    nu, nw, _ = p_out.shape
+    verts = np.vstack([p_out.reshape(-1, 3), p_in.reshape(-1, 3)])
+    n_p = nu * nw
+
+    def pid(i: int, k: int) -> int:
+        return i * nw + k
+
+    # Opposite main faces
+    f_out, w_out = [], []
+    f_in, w_in = [], []
+    diff = p_out - p_in
+    for i in range(nu - 1):
+        for k in range(nw - 1):
+            a0, a1, a2, a3 = pid(i, k), pid(i + 1, k), pid(i + 1, k + 1), pid(i, k + 1)
+            b0, b1, b2, b3 = n_p + a0, n_p + a1, n_p + a2, n_p + a3
+            d = 0.25 * (diff[i, k] + diff[i + 1, k] + diff[i + 1, k + 1] + diff[i, k + 1])
+            f_out += [[a0, a1, a2], [a0, a2, a3]]
+            w_out += [d, d]
+            f_in += [[b0, b2, b1], [b0, b3, b2]]
+            w_in += [-d, -d]
+
+    # Boundary skirts
+    f_u0, w_u0, f_u1, w_u1 = [], [], [], []
+    du0 = 0.5 * (p_out[0] + p_in[0]) - 0.5 * (p_out[1] + p_in[1])
+    du1 = 0.5 * (p_out[-1] + p_in[-1]) - 0.5 * (p_out[-2] + p_in[-2])
+    for k in range(nw - 1):
+        a0, a1 = pid(0, k), pid(0, k + 1)
+        b0, b1 = n_p + a0, n_p + a1
+        f_u0 += [[a0, a1, b1], [a0, b1, b0]]
+        d0 = 0.5 * (du0[k] + du0[k + 1])
+        w_u0 += [d0, d0]
+        c0, c1 = pid(nu - 1, k), pid(nu - 1, k + 1)
+        d0_, d1_ = n_p + c0, n_p + c1
+        f_u1 += [[c0, d0_, d1_], [c0, d1_, c1]]
+        d1 = 0.5 * (du1[k] + du1[k + 1])
+        w_u1 += [d1, d1]
+
+    f_w0, w_w0, f_w1, w_w1 = [], [], [], []
+    dw0 = 0.5 * (p_out[:, 0] + p_in[:, 0]) - 0.5 * (p_out[:, 1] + p_in[:, 1])
+    dw1 = 0.5 * (p_out[:, -1] + p_in[:, -1]) - 0.5 * (p_out[:, -2] + p_in[:, -2])
+    for i in range(nu - 1):
+        a0, a1 = pid(i, 0), pid(i + 1, 0)
+        b0, b1 = n_p + a0, n_p + a1
+        f_w0 += [[a0, b0, b1], [a0, b1, a1]]
+        d0 = 0.5 * (dw0[i] + dw0[i + 1])
+        w_w0 += [d0, d0]
+        c0, c1 = pid(i, nw - 1), pid(i + 1, nw - 1)
+        d0_, d1_ = n_p + c0, n_p + c1
+        f_w1 += [[c0, c1, d1_], [c0, d1_, d0_]]
+        d1 = 0.5 * (dw1[i] + dw1[i + 1])
+        w_w1 += [d1, d1]
+
+    parts = [
+        _orient(f_out, verts, np.asarray(w_out)),
+        _orient(f_in, verts, np.asarray(w_in)),
+        _orient(f_u0, verts, np.asarray(w_u0)),
+        _orient(f_u1, verts, np.asarray(w_u1)),
+        _orient(f_w0, verts, np.asarray(w_w0)),
+        _orient(f_w1, verts, np.asarray(w_w1)),
+    ]
+    faces = np.vstack([p for p in parts if len(p)])
+    m = cls(verts, faces, reflection=refl)
+    keep = m.areas > 1e-12
+    if not np.all(keep):
+        m = cls(m.vertices, m.faces[keep], reflection=m.reflection[keep])
+    return m
+
+
+def _rot_rpy(roll: float, pitch: float, yaw: float) -> np.ndarray:
+    """NED ZYX rotation matrix from (roll, pitch, yaw) in radians."""
+    cr, sr = np.cos(roll), np.sin(roll)
+    cp, sp = np.cos(pitch), np.sin(pitch)
+    cy, sy = np.cos(yaw), np.sin(yaw)
+    rz = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
+    ry = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]])
+    rx = np.array([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]])
+    return rz @ ry @ rx
+
+
+def build_broken_wreck(cls, *, length_m: float = 22.0, beam_m: float = 5.6, depth_m: float = 3.2,
+                       draft_m: float | None = None, burial_depth_m: float | None = None,
+                       debris_count: int | None = None, seed: int = 1,
+                       form: str = "broken_wreck", form_overrides: dict | None = None,
+                       reference: str = "keel", n_stations: int = 24, n_girth: int = 12,
+                       reflection: complex = 1.0, max_sagitta_m: float | None = None):
+    """Build a broken upright steel wreck mesh (`broken_wreck` in `configs/meshes/hull_forms.yaml`, `ours, unconfirmed`):
+    based on the displacement hull lines with deck plating removed, continuous port & starboard gunwale L-rails,
+    side plating cut in seeded random gaps (leaving open and half-collapsed bays for a comb-like shadow), transverse
+    frames and broken deck beams as ribs, collapsed interior clutter, partial burial clipped at z <= 0, and a seeded
+    debris field around the hull."""
+    if reference not in ("keel", "waterline", "deck"):
+        raise ValueError("broken_wreck: reference must be 'keel', 'waterline' or 'deck'")
+    p = hull_form(form, form_overrides)
+    w_cfg = dict(p.get("wreck") or {})
+    L, B, D = float(length_m), float(beam_m), float(depth_m)
+    ratio = float(p.get("depth_over_draft", 1.6))
+    T = float(draft_m) if draft_m is not None else D / ratio
+
+    burial = float(burial_depth_m) if burial_depth_m is not None else float(w_cfg.get("burial_fraction", 0.25)) * D
+    if burial < 0.0 or burial >= 0.9 * D:
+        raise ValueError(f"broken_wreck: burial_depth_m ({burial}) must be in [0, 0.9 * depth_m)")
+
+    t_plate = float(w_cfg.get("plate_thickness_m", 0.05))
+    gw_h = float(w_cfg.get("gunwale_height", 0.14)) * D
+    gw_w = float(w_cfg.get("gunwale_width_m", 0.24))
+    n_frames = max(int(w_cfg.get("n_frames", 22)), 6)
+    frame_web = float(w_cfg.get("frame_web_m", 0.20))
+    frame_t = float(w_cfg.get("frame_thickness_m", 0.09))
+    gap_frac = float(w_cfg.get("side_gap_fraction", 0.45))
+    part_frac = float(w_cfg.get("side_partial_fraction", 0.25))
+    broken_beam_frac = float(w_cfg.get("broken_beam_fraction", 0.55))
+    missing_beam_frac = float(w_cfg.get("missing_beam_fraction", 0.25))
+    clutter_n = max(int(w_cfg.get("interior_clutter_count", 18)), 0)
+    n_debris = int(debris_count) if debris_count is not None else int(w_cfg.get("debris_count", 42))
+    deb_min = float(w_cfg.get("debris_min_dist_m", 0.35))
+    deb_max = float(w_cfg.get("debris_max_dist_m", 4.5))
+    deb_sz = w_cfg.get("debris_size_range_m", [0.25, 0.95])
+    deb_lo, deb_hi = float(deb_sz[0]), float(deb_sz[1])
+
+    rng = np.random.default_rng(int(seed))
+    refl = complex(reflection)
+    sh = _Shell(L, B, T, D, p)
+    # Shift unburied keel (z_shell = T) to 0, then sink by `burial` so mudline is at z = 0.
+    z_shift = -T + burial
+
+    def eval_shell(u_arr, w_arr, side: float = 1.0):
+        P = sh(u_arr, w_arr)
+        P[..., 1] = side * np.maximum(P[..., 1], 0.004)
+        P[..., 2] = P[..., 2] + z_shift
+        return P
+
+    # Estimate w where z sits at sheer + gw_h (for gunwale bottom)
+    u_gun_n = max(int(n_stations), 48)
+    if max_sagitta_m is not None:
+        # Refine longitudinally within reasonable bounds for curved gunwales
+        u_gun_n = min(max(u_gun_n, int(np.ceil(L / max(0.35, 12.0 * float(max_sagitta_m))))), 80)
+    u_gun = np.linspace(0.0, 1.0, u_gun_n + 1)
+
+    def gunwale_w_lo(u_vals):
+        # Solve approximately for w where z(u, w) = z_sheer(u) + gw_h
+        ws = np.linspace(0.4, 1.0, 25)
+        UU, WW = np.meshgrid(u_vals, ws, indexing="ij")
+        ZZ = eval_shell(UU, WW)[..., 2]
+        z_target = ZZ[:, -1] + gw_h
+        out = np.empty(len(u_vals))
+        for i in range(len(u_vals)):
+            out[i] = float(np.interp(z_target[i], ZZ[i][::-1], ws[::-1]))
+        return np.clip(out, 0.45, 0.94)
+
+    hull_parts = []
+
+    # 1. Continuous port & starboard gunwales (vertical sheer strake + inward top flange)
+    w_lo_gun = gunwale_w_lo(u_gun)
+    # Subtle weathered rail undulation along u (zero at ends so stem/transom stay aligned)
+    dz_jitter = rng.normal(0.0, 0.025 * gw_h, size=len(u_gun))
+    dz_jitter[0] = dz_jitter[-1] = 0.0
+    for side in (-1.0, 1.0):
+        # Vertical sheer strake from w_lo_gun to 1.0
+        ws_v = np.linspace(0.0, 1.0, 4)
+        UU = np.broadcast_to(u_gun[:, None], (len(u_gun), len(ws_v)))
+        WW = w_lo_gun[:, None] + (1.0 - w_lo_gun[:, None]) * ws_v[None, :]
+        P_out = eval_shell(UU, WW, side=side)
+        P_out[:, -1, 2] += dz_jitter
+        P_in = P_out.copy()
+        P_in[..., 1] = side * np.maximum(np.abs(P_out[..., 1]) - t_plate, 0.002)
+        hull_parts.append(_closed_grid_strip(cls, P_out, P_in, refl))
+
+        # Inward horizontal top flange at sheer (overlaps top 5 mm of sheer strake, slight 1 cm outer rub-rail lip)
+        P_top_edge = P_out[:, -1, :]  # [nu, 3]
+        y_abs = np.abs(P_top_edge[:, 1])
+        w_eff = np.minimum(gw_w, 0.55 * y_abs)
+        y_lip = side * (y_abs + 0.01)
+        y_in = side * np.maximum(y_abs - w_eff, 0.002)
+        P_flange_top = np.stack([
+            np.stack([P_top_edge[:, 0], y_lip, P_top_edge[:, 2] - 0.5 * t_plate], axis=-1),
+            np.stack([P_top_edge[:, 0], y_in, P_top_edge[:, 2] - 0.5 * t_plate], axis=-1),
+        ], axis=1)
+        P_flange_bot = P_flange_top.copy()
+        P_flange_bot[..., 2] += t_plate
+        hull_parts.append(_closed_grid_strip(cls, P_flange_top, P_flange_bot, refl))
+
+    # Stern transom gunwale bar connecting port to starboard at u = 0
+    P0_top = eval_shell(np.array([0.0]), np.array([1.0]))[0]
+    y0_abs = abs(float(P0_top[1]))
+    if y0_abs > 0.1:
+        z0_top = float(P0_top[2])
+        hull_parts.append(_box(cls, P0_top[0] - 0.005, P0_top[0] + t_plate * 1.4, -y0_abs + 0.005, y0_abs - 0.005,
+                               z0_top + 0.005, z0_top + gw_h, refl))
+
+    # 2. Side plating in seeded random bays (intact, partial lower collapsed, or open gap)
+    u_frames = np.linspace(0.0, 1.0, n_frames)
+    w_lo_frames = gunwale_w_lo(u_frames)
+    n_bays = n_frames - 1
+    nw_bay = max(int(n_girth), 8)
+    nu_bay = 4
+    for j in range(n_bays):
+        u0, u1 = float(u_frames[j]), float(u_frames[j + 1])
+        wl0, wl1 = float(w_lo_frames[j]), float(w_lo_frames[j + 1])
+        for side in (-1.0, 1.0):
+            # Keep the bow stem bay intact so the bow profile holds together
+            if j == n_bays - 1:
+                state = "intact"
+            else:
+                r = float(rng.random())
+                if r < gap_frac:
+                    state = "open"
+                elif r < gap_frac + part_frac:
+                    state = "partial"
+                else:
+                    state = "intact"
+            if state == "open":
+                continue
+            ub = np.linspace(u0 + 0.002, u1 - 0.002, nu_bay + 1)
+            if state == "intact":
+                w_hi = np.linspace(wl0, wl1, len(ub))
+            else:
+                wh0 = float(rng.uniform(0.38, 0.70)) * wl0
+                wh1 = float(np.clip(wh0 + rng.uniform(-0.12, 0.12), 0.30, 0.76)) * wl1
+                w_hi = np.linspace(wh0, wh1, len(ub))
+            ws = np.linspace(0.0, 1.0, nw_bay + 1)
+            UU = np.broadcast_to(ub[:, None], (len(ub), len(ws)))
+            WW = w_hi[:, None] * ws[None, :]
+            P_out = eval_shell(UU, WW, side=side)
+            # Subtle per-bay plate buckling / seam offset
+            buckle = float(rng.uniform(-0.025, 0.025))
+            P_out[..., 1] += side * buckle * np.sin(np.pi * ws[None, :])
+            P_out[..., 1] = side * np.maximum(np.abs(P_out[..., 1]), 0.004)
+            P_in = P_out.copy()
+            P_in[..., 1] = side * np.maximum(np.abs(P_out[..., 1]) - t_plate, 0.002)
+            hull_parts.append(_closed_grid_strip(cls, P_out, P_in, refl))
+
+    # 3. Transverse frames (ribs) + broken/intact deck beams
+    du_rib = 0.5 * frame_t / max(L, 1e-6)
+    nw_rib = max(int(n_girth), 10)
+    ws_rib = np.linspace(0.0, 1.0, nw_rib + 1)
+    for j in range(n_frames):
+        uj = float(u_frames[j])
+        ua, ub = max(0.0, uj - du_rib), min(1.0, uj + du_rib)
+        if ub - ua <= 1e-6:
+            continue
+        ur = np.array([ua, ub])
+        for side in (-1.0, 1.0):
+            # Side rib (occasionally broken slightly short below gunwale)
+            w_rib_max = 0.99 if (j in (0, n_frames - 1) or rng.random() > 0.15) else float(rng.uniform(0.78, 0.92))
+            UU, WW = np.meshgrid(ur, ws_rib * w_rib_max, indexing="ij")
+            P_r_out = eval_shell(UU, WW, side=side)
+            P_r_out[..., 1] = side * np.maximum(np.abs(P_r_out[..., 1]) - t_plate - 0.005, 0.004)
+            P_r_in = P_r_out.copy()
+            P_r_in[..., 1] = side * np.maximum(np.abs(P_r_out[..., 1]) - frame_web, 0.002)
+            hull_parts.append(_closed_grid_strip(cls, P_r_out, P_r_in, refl))
+
+        # Transverse deck beams across the open deck at interior stations
+        if 0 < j < n_frames - 1:
+            P_top = eval_shell(np.array([uj]), np.array([1.0]))[0]
+            y_rib = max(abs(float(P_top[1])) - t_plate, 0.0)
+            if y_rib < 0.25:
+                continue
+            z_beam = float(P_top[2]) + 0.06 * D
+            x_beam = float(P_top[0])
+            rb = float(rng.random())
+            beam_h = max(0.10, 0.045 * D)
+            beam_w = max(0.08, frame_t)
+            if rb < missing_beam_frac:
+                pass
+            elif rb < missing_beam_frac + broken_beam_frac:
+                # Broken drooping stubs on port & starboard
+                for side in (-1.0, 1.0):
+                    if rng.random() < 0.20:
+                        continue
+                    stub_len = float(rng.uniform(0.20, 0.55)) * y_rib
+                    droop = float(np.radians(rng.uniform(8.0, 36.0)))
+                    yaw = float(np.radians(rng.uniform(-12.0, 12.0)))
+                    stub = cls.box(beam_w, stub_len, beam_h, reflection=refl)
+                    # Pivot at the gunwale end (y = -side * stub_len/2 in local coords)
+                    stub = stub.transformed(origin=(0.0, -side * 0.5 * stub_len, 0.0))
+                    rot = _rot_rpy(side * droop, 0.0, yaw)
+                    stub = stub.transformed(origin=(x_beam, side * y_rib, z_beam), rotation=rot)
+                    hull_parts.append(stub)
+            else:
+                # Intact sagging transverse deck beam (two slightly sagged halves)
+                sag_z = float(rng.uniform(0.04, 0.14)) * D
+                half_len = float(np.hypot(y_rib, sag_z))
+                droop = float(np.arctan2(sag_z, y_rib))
+                for side in (-1.0, 1.0):
+                    bm = cls.box(beam_w, half_len, beam_h, reflection=refl)
+                    bm = bm.transformed(origin=(0.0, -side * 0.5 * half_len, 0.0))
+                    bm = bm.transformed(origin=(x_beam, side * y_rib, z_beam), rotation=_rot_rpy(side * droop, 0.0, 0.0))
+                    hull_parts.append(bm)
+
+    # 4. Collapsed interior clutter (fallen deck/bulkhead plates, girders, machinery blocks inside the hold)
+    for k in range(clutter_n):
+        uc = float(rng.uniform(0.12, 0.85))
+        bc = float(0.5 * B * max(station_curve(p["half_beam"], np.array([uc]))[0], 0.0))
+        if bc < 0.4:
+            continue
+        yc = float(rng.uniform(-0.60, 0.60)) * bc
+        xc = (uc - 0.5) * L
+        kind_c = k % 5
+        if kind_c == 0:
+            # Machinery / boiler block resting in the hold
+            lx, ly, lz = float(rng.uniform(0.7, 1.4)), float(rng.uniform(0.5, 1.0)), float(rng.uniform(0.45, 0.85))
+        elif kind_c == 1:
+            # Broken longitudinal girder
+            lx, ly, lz = float(rng.uniform(1.2, 2.4)), float(rng.uniform(0.10, 0.20)), float(rng.uniform(0.14, 0.28))
+        else:
+            # Collapsed deck / bulkhead plate
+            lx, ly, lz = float(rng.uniform(0.6, 1.6)), float(rng.uniform(0.4, 1.0)), t_plate * 1.3
+        zc = -float(rng.uniform(0.05, max(0.25, 0.35 * (D - burial)))) - 0.5 * lz
+        rot = _rot_rpy(float(rng.uniform(-0.48, 0.48)), float(rng.uniform(-0.48, 0.48)), float(rng.uniform(0.0, 2.0 * np.pi)))
+        hull_parts.append(cls.box(lx, ly, lz, reflection=refl).transformed(origin=(xc, yc, zc), rotation=rot))
+
+    # Low broken midship bulkhead / coaming remnant inside the hold
+    if D - burial > 0.8:
+        xm = float(rng.uniform(-0.10, 0.10)) * L
+        bh_w = 0.55 * B
+        bh_h = min(0.75, 0.42 * (D - burial))
+        hull_parts.append(cls.box(t_plate * 1.8, bh_w, bh_h, centre=(xm, 0.0, -0.5 * bh_h), reflection=refl))
+
+    hull_merged = cls.merge(hull_parts, deduplicate=False)
+    V_h, F_h, R_h = clip_above_bed(hull_merged.vertices, hull_merged.faces, hull_merged.reflection, z_bed=0.0)
+    parts = [cls(V_h, F_h, reflection=R_h)]
+
+    # 5. Seeded debris field around the hull (small tilted 3-D pieces resting proud on z = 0)
+    for _ in range(n_debris):
+        ud = float(rng.uniform(-0.08, 1.08))
+        b_u = float(0.5 * B * max(station_curve(p["half_beam"], np.array([np.clip(ud, 0.0, 1.0)]))[0], 0.0))
+        xd = (ud - 0.5) * L
+        if ud < 0.0 or ud > 1.0 or rng.random() < 0.14:
+            # Off bow or stern
+            if 0.0 <= ud <= 1.0:
+                xd = (1.0 if rng.random() < 0.5 else -1.0) * (0.5 * L + float(rng.uniform(deb_min, deb_max)))
+            yd = float(rng.uniform(-0.65 * B, 0.65 * B))
+        else:
+            side = -1.0 if rng.random() < 0.5 else 1.0
+            dist = deb_min + (deb_max - deb_min) * (float(rng.random()) ** 1.5)
+            yd = side * (b_u + dist)
+        lx = float(rng.uniform(deb_lo, deb_hi))
+        ly = lx * float(rng.uniform(0.35, 0.80))
+        lz = float(rng.uniform(0.06, 0.22))
+        rot = _rot_rpy(float(rng.uniform(-0.35, 0.35)), float(rng.uniform(-0.35, 0.35)), float(rng.uniform(0.0, 2.0 * np.pi)))
+        piece = cls.box(lx, ly, lz, reflection=refl).transformed(rotation=rot)
+        # Seat lowest corner on the bed z = 0 so piece lies proud at z <= 0 with exact 12 faces
+        z_max_local = float(piece.vertices[:, 2].max())
+        parts.append(piece.transformed(origin=(xd, yd, -z_max_local)))
+
+    merged = cls.merge(parts, deduplicate=False)
+    keep = merged.areas > 1e-12
+    if not np.all(keep):
+        merged = cls(merged.vertices, merged.faces[keep], reflection=merged.reflection[keep])
+    if reference == "waterline":
+        merged = merged.transformed(origin=(0.0, 0.0, T - burial))
+    elif reference == "deck":
+        zd_bed = float(sh.stations(np.array([0.5]))[2][0]) + z_shift
+        merged = merged.transformed(origin=(0.0, 0.0, -zd_bed))
+    return merged
+

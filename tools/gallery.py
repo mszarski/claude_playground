@@ -218,7 +218,7 @@ def run_fls(name, cfg, backend, quick):
 
 SAS = {
     # 1 cm pixels since the scenes took the MINSAS 120 model (sonar-v6rn): half its 2.1 cm resolution (2.5 cm before)
-    "wreck_sas": dict(x=(6.0, 13.0), y=(39.0, 46.5), pixel=0.01),
+    "wreck_sas": dict(x=(1.0, 18.0), y=(36.0, 48.5), pixel=0.015),
     "minefield_sas": dict(x=(4.0, 16.0), y=(38.5, 47.0), pixel=0.01),
 }
 
@@ -1554,7 +1554,7 @@ QUICK = {
     "pool_fls_l12_5d": lambda c: _scale_density(c, 0.1),
     "pool_fls_p4_2v": lambda c: _scale_density(c, 0.1),
     "harbour_fls_750k": lambda c: _scale_density(c, 0.25),
-    "wreck_sas": lambda c: (_scale_density(c, 0.3), _cap_seabed(c, 7.5), c["pings"].update(count=40)),
+    "wreck_sas": lambda c: (_scale_density(c, 0.3), _cap_seabed(c, 7.5), _thin_mesh(c), c["pings"].update(count=40)),
     "minefield_sas": lambda c: (_scale_density(c, 0.3), _cap_seabed(c, 9.0), c["pings"].update(count=40)),
     "rail_objects": lambda c: (_scale_density(c, 0.1), _cap_seabed(c, 4000.0), c["pings"].update(count=51)),
     "buried_objects": lambda c: (_cap_seabed(c, 400.0),
@@ -1602,6 +1602,15 @@ def _scale_density(cfg, factor):
     for item in cfg["scene"]:
         if "density" in item:
             item["density"] = float(item["density"]) * factor
+
+
+def _thin_mesh(cfg):
+    for item in cfg["scene"]:
+        if item.get("type") == "mesh":
+            item["max_edge_m"] = max(float(item.get("max_edge_m", 0.75)), 1.2)
+            item["sbr_max_edge_m"] = max(float(item.get("sbr_max_edge_m", 0.25)), 0.8)
+            if isinstance(item.get("diffuse"), dict) and "density" in item["diffuse"]:
+                item["diffuse"]["density"] = min(float(item["diffuse"]["density"]), 80.0)
 
 
 QUICK_OUT = Path(__file__).resolve().parents[1] / "build" / "gallery_quick"
