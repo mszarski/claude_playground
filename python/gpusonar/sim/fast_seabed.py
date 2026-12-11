@@ -170,6 +170,10 @@ def unsupported_reason(item: dict, cfg: dict, sonar, provider) -> str | None:
     for b in getattr(sonar, "boards", []) or []:
         if any(float(b.get(k, 0.0)) != 0.0 for k in ("clock_offset", "clock_drift_ppm", "jitter_rms")):
             return "board clock errors"
+    from . import receiver as _rx
+    el_cfg = _rx.element_errors_config(sonar)
+    if el_cfg is not None and np.any(el_cfg["position_m_rms"] > 0.0):
+        return "element position errors"
     pings = cfg.get("pings") or {}
     if pings.get("cross_ping") or (pings.get("short_range") or {}).get("cross_ping"):
         return "cross-ping echoes (not modelled for the convolution bed)"
