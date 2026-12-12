@@ -1807,11 +1807,8 @@ def load_environment_bundle(path: str) -> dict:
     import os
     ext = os.path.splitext(str(path))[1].lower()
     if ext in (".yaml", ".yml", ".json"):
-        import yaml
-        with open(path, encoding="utf-8") as fh:
-            got = yaml.safe_load(fh)
-        if not isinstance(got, dict):
-            raise ValueError(f"chain.environment.file: {path!r} holds no mapping")
+        from .config import load_yaml
+        got = load_yaml(path)
         return got.get("section", got) if isinstance(got.get("section"), dict) else got
     if ext == ".npz":
         with np.load(path, allow_pickle=False) as z:
@@ -2273,8 +2270,8 @@ class LiveChain:
             dead = {int(v) for v in cfg["dead_channels"]}
             record = sync.select_channels(record, [r for r in range(record.samples.n_channels) if r not in dead])
         if self._env is not None:
-            from .recon import fls as _fls
-            origin = _fls.array_frame(record)[0]
+            # Section lookup only needs the centre. Validate the look direction after resolving rows.
+            origin = record.rx_positions().mean(axis=0)
             from .elevation import DEFAULTS as _EL_D
             env_surface = float((self._elevation or _EL_D)["surface_z"])
             s_ = record.samples

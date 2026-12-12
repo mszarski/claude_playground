@@ -804,7 +804,7 @@ Report LiveChain::process(PingRecord& record) {
   }
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
   // Resolve once, before imaging, so every stage sees the same guarded section.
-  const auto origin = array_axes(record).origin;
+  const auto origin = array_origin(record);
   const auto& samples = record.samples;
   const double reach = samples.sample_rate > 0 ? 0.5 * record.environment.sound_speed *
       (samples.start_time + static_cast<double>(samples.n_samples) / samples.sample_rate) : 0.;

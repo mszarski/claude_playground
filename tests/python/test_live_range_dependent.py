@@ -641,3 +641,15 @@ def test_section_crossing_matches_full_bisection(angle):
     assert (got["n_surface"], got["n_bottom"]) == (ref.n_surface, ref.n_bottom)
     np.testing.assert_allclose([got["time"], got["z"], got["s"]],
                                [ref.time, ref.z, ref.s], rtol=0., atol=1e-11)
+
+
+@pytest.mark.parametrize("suffix", [".yaml", ".yml", ".json"])
+def test_environment_file_reads_exponents_as_numbers(tmp_path, suffix):
+    from gpusonar.live import load_environment_bundle
+
+    path = tmp_path / ("profile" + suffix)
+    path.write_text('{"section":{"speed":[1.5e3,1501],"sigma":[1e-3,1e-3]}}', encoding="utf-8")
+    assert load_environment_bundle(path) == {"speed": [1500.0, 1501], "sigma": [0.001, 0.001]}
+    path.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping"):
+        load_environment_bundle(path)

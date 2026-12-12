@@ -8545,3 +8545,11 @@ put to the owner before); it was reported to the owner the same day.
 
 - Coarser grids move uncertainty, so keep the original grid defaults. See D420_VALIDATION.md for timings and observed numerical differences.
 - For a transverse depth crossing, use the estimated slope to predict the interval after 21 bisections. Check both ends by Runge–Kutta evaluation and keep the same last midpoint. Retain the full 22-step search at low angle, close to the stopping tolerance or when the bracket cannot be verified. Surface and bed crossings retain their existing search.
+
+### D-420 integration corrections (2026-12-12)
+
+The first integration run exposed five failing cases in four areas. The NumPy MVDR reference now stores block covariance in complex128, which can double the storage for those matrices on NumPy 2. It follows the double accumulation in MvdrOuterKernel. Both response checks failed on the L4 runner and locally with NumPy 2.5.5, x86-64-v3 and Haswell OpenBLAS. Both passed after the change with the same thresholds.
+
+The C++ and Python section lookups need only the calibrated receive centre. Computing orientation early intercepted the FLS boresight error in C++ and triggered invalid division in Python. Compute the centre independently and leave the existing orientation check after row resolution. Environment files now use config.load_yaml so exponent literals stay numeric. The documentation conflict tool now handles help before opening files.
+
+Local checks included the existing FLS refusal case, the two MVDR comparisons under the runner's CPU feature set, the YAML reader audit, three file extensions with exponent literals, and tool help. No changes to grid spacing or integration thresholds.
