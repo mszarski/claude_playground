@@ -3,6 +3,7 @@
 #include "sonar/live/range_map.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -182,6 +183,28 @@ bool RangeMapper::SectionKey::operator==(const SectionKey& o) const {
          lo == o.lo && hi == o.hi && sigma_floor == o.sigma_floor;
 }
 
+static void set_section_depths(RangeMapTable& tab, const RaySection2D& sec, double receive_depth,
+                               const RangeMappingOptions& o) {
+  const bool bed = sec.has_bottom;
+  const double floor0 = bed ? sec.bottom_at(0.0) : std::numeric_limits<double>::infinity();
+  const double deepest0 = std::isfinite(floor0) ? floor0 : sec.depth.back();
+  auto clampz = [&](double z) {
+    return std::clamp(z, 0.5, std::max(0.5, (std::isfinite(floor0) ? floor0 : std::max(deepest0, z + 1.0)) - 0.5));
+  };
+  tab.z_r = clampz(receive_depth);
+  const double nominal = std::isnan(o.target_depth) ? receive_depth : o.target_depth;
+  const double lo = std::isnan(o.depth_lo) ? 0.0 : o.depth_lo;
+  const double hi = std::isnan(o.depth_hi) ? deepest0 : o.depth_hi;
+  tab.depths = {clampz(nominal), clampz(lo), clampz(hi)};
+}
+
+std::size_t RangeMapper::ready_bearings() const {
+  if (!section_tables_) return 0;
+  return std::count_if(section_tables_->tables.begin(), section_tables_->tables.end(), [](const auto& t) {
+    return t.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  });
+}
+
 std::shared_ptr<const RangeMapTable> build_section_range_map(const RaySection2D& sec, double receive_depth, double c_rec,
                                                              double r_lo, double r_hi, const RangeMappingOptions& o) {
   if (!(c_rec > 0.0) || !(r_hi > r_lo) || !(o.step > 0.0)) {
@@ -191,16 +214,7 @@ std::shared_ptr<const RangeMapTable> build_section_range_map(const RaySection2D&
   auto tab = std::make_shared<RangeMapTable>();
   tab->c_rec = c_rec;
   const bool bed = sec.has_bottom;
-  const double floor0 = bed ? sec.bottom_at(0.0) : std::numeric_limits<double>::infinity();
-  const double deepest0 = std::isfinite(floor0) ? floor0 : sec.depth.back();
-  auto clampz = [&](double z) {
-    return std::clamp(z, 0.5, std::max(0.5, (std::isfinite(floor0) ? floor0 : std::max(deepest0, z + 1.0)) - 0.5));
-  };
-  tab->z_r = clampz(receive_depth);
-  const double nominal = std::isnan(o.target_depth) ? receive_depth : o.target_depth;
-  const double lo = std::isnan(o.depth_lo) ? 0.0 : o.depth_lo;
-  const double hi = std::isnan(o.depth_hi) ? deepest0 : o.depth_hi;
-  tab->depths = {clampz(nominal), clampz(lo), clampz(hi)};
+  set_section_depths(*tab, sec, receive_depth, o);
   for (double r = r_lo; r <= r_hi + 1e-9; r += o.step) tab->ranges.push_back(r);
   const std::size_t n_r = tab->ranges.size();
   tab->t1.assign(tab->depths.size(), std::vector<double>(n_r, std::numeric_limits<double>::quiet_NaN()));
@@ -441,7 +455,19 @@ bool RangeMapper::prepare_section(const PingRecord& record, double receive_depth
         break;
       }
     }
-    if (!built->tables[b]) built->tables[b] = build_section_range_map(slice, z_q, c, r_lo, r_hi, o);
+    if (slice.empty()) throw std::invalid_argument("range_map: empty section");
+    if (b == 0) {
+      RangeMapTable metadata;
+      set_section_depths(metadata, slice, z_q, o);
+      built->depths = std::move(metadata.depths);
+    }
+    if (!built->tables[b].valid()) {
+      // First lookup traces only its bracketing sectors, once even for concurrent readers.
+      // Own the slice beyond the ping. Deferred launch creates no additional worker threads.
+      built->tables[b] = std::async(std::launch::deferred, [slice = std::move(slice), z_q, c, r_lo, r_hi, o] {
+        return build_section_range_map(slice, z_q, c, r_lo, r_hi, o);
+      }).share();
+    }
     double s_max = min_sigma_floor;
     if (sig_rz.size() == R * Z) {
       for (double sv : sig_rz) s_max = std::max(s_max, sv);
@@ -490,7 +516,7 @@ RangeMapResult RangeMapper::map_at_bearing(double r_flat, double margin_db, doub
   const double margin =
       std::isfinite(margin_db) ? std::max(0.0, std::min(margin_db, opt_.arrival_margin_db)) : opt_.arrival_margin_db;
   auto eval_table = [&](std::size_t b) -> RangeMapResult {
-    const auto& tab = section_tables_->tables[b];
+    const auto& tab = section_tables_->tables[b].get();
     RangeMapResult res = tab->map(r_flat, lead ? margin : std::numeric_limits<double>::infinity());
     if (lead && res.status == RangeMapStatus::Profile) {
       const RangeMapResult first = tab->map(r_flat);

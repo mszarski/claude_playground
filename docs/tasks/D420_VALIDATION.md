@@ -66,3 +66,23 @@ The new default test failed on 5ffde59 and passed with the change. The host suit
 The A10G service reported a timeout after 96 minutes despite the shell exit marker. Only 19 of 24 study rows arrived. Seven scenes returned measurements (29 paired pings), six lacked Bellhop3D, and six withheld depth with no usable range section. The two FLS real-environment scenes and three SSP trials did not return full-study rows. The full terrace case with reverberation matched all nine labelled centres per mode across three pings. The worst horizontal increase was 0.104 m. This is separate from the reduced terrace trial.
 
 The original control's first ping preserved the samples and all 24 sectors across copying and HDF5. Both live engines reported `consistent` and `flat_no_bed` together. The study now lists range-mapping states and flags affected pings. The updated wind and no-wind fixtures test the 400 m depth, 24 bearings, speed variation, HDF5, in-memory copying, and the live resolver. They keep the scene's wind treatment but use one ping, 1,005 beams and no diffuse reverberation. They test data transfer, not the full scene's scientific accuracy.
+
+## Corrected records on 6299d6ec
+
+The A10G job 6b1cebd4cc12545d65648208 ended with a failure. Both 12 km comparisons exceeded the internal 78-minute limit in auto. Their simulations completed and the records had 400 m depth and 24 bearings. The selected tests passed 15/15, including both handoff cases and the CUDA bearing check.
+
+All three FLS scenes below finished. These are first pings with reverberation, host simulation and C++ CUDA processing. Both modes matched all ten labelled centres in total. Neither reported a missing bed. The times come from the job's stage logs.
+
+| FLS scene | Matched per mode | Largest increase in horizontal error (m) | Simulation (s) | Live auto (s) |
+|---|---:|---:|---:|---:|
+| 120 kHz thermocline terrace | 3/3 | 0.1044 | 174.77 | 27.78 |
+| 170 kHz real-environment traffic | 3/3 | <0.000001 | 279.79 | 78.24 |
+| 120 kHz real-environment transit | 4/4 | 0.00130 | 294.16 | 13.67 |
+
+## Demand-driven range mapping (local CPU comparison)
+
+Asking for every bearing saved no work. On this shared four-core VM the exhaustive run used 1,894 CPU seconds versus 1,760 before. The saved FLS terrace ping (one ping, no diffuse reverberation) also showed no gain. C++ took 116 versus 111 CPU seconds, Python 119 versus 114. Each engine's six detection dictionaries were byte-identical to its own baseline after JSON key sorting.
+
+On the saved 12 km control handoff record, two neighbouring queries used 156 versus 1,760 CPU seconds including preparation. Adding two queries across north brought the total to 316 seconds. All 28 answers, depth metadata and the exported first table matched 6299d6ec byte for byte as JSON. This is a mapper microbenchmark using the 24 original sectors, 41 rays, 100 m steps and 20 m receiver depth. Queries were at 12,000 m with 10 dB margin, first at 0.81 and 0.83 radians, then −0.04 and 2π − 0.04, then all 24 stored bearings. These times measure process CPU time, including both OpenMP threads. The measurements are single trials under concurrent load.
+
+The host build passed 54 C++ live tests and eight Metal host tests. Native Metal remains unverified.

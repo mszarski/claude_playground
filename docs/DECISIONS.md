@@ -8523,3 +8523,9 @@ put to the owner before); it was reported to the owner the same day.
 - The simulator now writes available range sections by default. Explicit `record.environment_section: false` omits them. The schema and the live reader's `auto` default are unchanged. Missing or withheld data still permits an empty section.
 - The primary Flank study radius stays at 60 m. An optional wider comparison reports its radius separately. Changing that radius changes scoring only.
 - The original 12 km front trials supplied 24 sound-speed sectors but withheld water depth. A host replay of the first control ping confirmed `flat_no_bed` and inactive profile imaging in both engines even though the section passed consistency checks. At the owner's request, 14 affected Flank study scenes and the level and canyon comparison twins now supply their configured depths. Explicit withholding still works. This changes which site information the simulated processor receives.
+
+### D-420 range mapping performance experiment (2026-12-12, ours)
+
+- Requesting every bearing saved no work and took longer in the local trial. The largest gain was for detections clustered in a few bearings. See [measurements](tasks/D420_VALIDATION.md).
+- Both engines now defer each section table until the first lookup that needs it. Identical slices still share one table and retain separate uncertainty. Preparation owns each slice and computes the original first-bearing depth metadata without tracing. Explicit table inspection still evaluates the first bearing. A first lookup can now incur the tracing cost.
+- The existing build count tracks prepared sets. The new ready_bearings count includes duplicate bearings that share a finished table. The ray count, depth and range grids and interpolation rules are unchanged.

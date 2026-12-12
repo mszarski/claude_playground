@@ -1,6 +1,6 @@
 # Status
 
-**D-420 package branch, 2026-12-12.** The range-dependent live chain is under validation. The first front trial still has a large depth error. See [the D-420 measurements and remaining gates](tasks/D420_VALIDATION.md). GPU runtime parity and the six-shard suite remain open.
+**D-420 package branch, 2026-12-12.** Available sections are recorded by default. The depth handoff and on-demand range tables are under validation. The first front trial still has a large depth error. See [the D-420 measurements and remaining gates](tasks/D420_VALIDATION.md). GPU runtime parity and the six-shard suite remain open.
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <future>
 #include <limits>
 #include <list>
 #include <memory>
@@ -145,8 +146,16 @@ class RangeMapper {
   const std::string& bed_source() const { return bed_source_; }
   std::int64_t builds() const { return builds_; }
   const RangeMappingOptions& options() const { return opt_; }
+  /// Depth metadata is available before tracing any bearing.
+  const std::vector<double>& depths() const {
+    static const std::vector<double> empty;
+    return table_ ? table_->depths : (section_tables_ ? section_tables_->depths : empty);
+  }
+  /// Count bearings whose tables are available, including identical slices sharing one table.
+  std::size_t ready_bearings() const;
+  /// Explicit table inspection traces the first bearing if necessary.
   const RangeMapTable* table() const {
-    return table_ ? table_.get() : ((section_tables_ && !section_tables_->tables.empty()) ? section_tables_->tables.front().get() : nullptr);
+    return table_ ? table_.get() : ((section_tables_ && !section_tables_->tables.empty()) ? section_tables_->tables.front().get().get() : nullptr);
   }
 
  private:
@@ -157,7 +166,8 @@ class RangeMapper {
   };
   struct SectionTables {
     std::vector<double> azimuth;
-    std::vector<std::shared_ptr<const RangeMapTable>> tables;
+    std::vector<double> depths;
+    std::vector<std::shared_future<std::shared_ptr<const RangeMapTable>>> tables;
     std::vector<double> sigma;
   };
   struct SectionKey {

@@ -504,3 +504,45 @@ def test_ocean_front_record_reaches_live_engines(ocean_front_record, engine, bac
             assert d["range_mapping_source"] == "section"
             assert d["range_mapping_bed"] == "record"
             assert d["range_mapping"] != "flat_no_bed"
+
+
+def test_section_tables_follow_demand():
+    from gpusonar import core
+
+    rec = core.PingRecord()
+    samples = core.Samples()
+    samples.sample_rate = 10000.
+    samples.start_time = .05
+    samples.array = np.zeros((4, 6000), dtype=np.complex64)
+    rec.samples = samples
+    env = core.Environment()
+    env.sound_speed = 1500.
+    rec.environment = env
+    sec = core.EnvironmentSection()
+    sec.azimuth = [0., 1., 2., 3.]
+    sec.range = [0., 400., 800., 1500.]
+    sec.depth = [0., 20., 50., 100.]
+    sec.speed = np.repeat([1500., 1470., 1520., 1520.], 16).tolist()
+    sec.sigma = np.repeat([1., 1., 1., 3.], 16).tolist()
+    mapper = core.LiveRangeMapper()
+    assert mapper.prepare_section(rec, 20., 80., sec)
+    assert mapper.depths == [20., .5, 79.5]
+    assert mapper.ready_bearings == 0
+    speeds = sec.speed
+    sec.speed = [1500.] * 64  # deferred tracing must own the prepared water
+
+    def lookup(angle):
+        return mapper.map_at_bearing(300., np.inf, angle)
+
+    mid = lookup(1.5)
+    assert mapper.ready_bearings == 3  # bearing 3 shares bearing 2's table
+    slow, fast = lookup(1.), lookup(2.)
+    assert slow[0] < 300. < fast[0]
+    assert mid[0] == pytest.approx((slow[0] + fast[0]) / 2)
+    assert lookup(3.)[2] > fast[2]
+    sec.speed = speeds
+    assert mapper.prepare_section(rec, 20., 80., sec)
+    assert mapper.builds == 1 and mapper.ready_bearings == 3
+    assert lookup(-.1) == pytest.approx(lookup(2 * np.pi - .1))
+    assert mapper.ready_bearings == 4
+    assert mapper.table()["depths"] == mapper.depths

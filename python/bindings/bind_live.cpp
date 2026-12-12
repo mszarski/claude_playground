@@ -1692,14 +1692,22 @@ void bind_live(py::module_& m) {
       .def(
           "map",
           [](const live::RangeMapper& r, double r_flat, double margin_db) {
-            const live::RangeMapResult x = r.map(r_flat, margin_db);
+            live::RangeMapResult x;
+            {
+              py::gil_scoped_release release;
+              x = r.map(r_flat, margin_db);
+            }
             return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
           },
           py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity())
       .def(
           "map_at_bearing",
           [](const live::RangeMapper& r, double r_flat, double margin_db, double world_bearing_rad) {
-            const live::RangeMapResult x = r.map_at_bearing(r_flat, margin_db, world_bearing_rad);
+            live::RangeMapResult x;
+            {
+              py::gil_scoped_release release;
+              x = r.map_at_bearing(r_flat, margin_db, world_bearing_rad);
+            }
             return py::make_tuple(x.range, x.correction, x.sigma, std::string(live::range_map_status_name(x.status)));
           },
           py::arg("r_flat"), py::arg("margin_db") = std::numeric_limits<double>::infinity(),
@@ -1707,8 +1715,9 @@ void bind_live(py::module_& m) {
       .def_property_readonly("active", &live::RangeMapper::active)
       .def_property_readonly("bed_source", &live::RangeMapper::bed_source)
       .def_property_readonly(
-          "depths", [](const live::RangeMapper& r) { return r.table() ? r.table()->depths : std::vector<double>{}; },
+          "depths", &live::RangeMapper::depths,
           "The last table's depths below the surface: [nominal, interval low, interval high] (empty: no table)")
+      .def_property_readonly("ready_bearings", &live::RangeMapper::ready_bearings)
       .def_property_readonly("builds", &live::RangeMapper::builds)
       .def(
           "table",
