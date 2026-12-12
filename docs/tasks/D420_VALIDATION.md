@@ -129,3 +129,33 @@ The uncertainty moved even when the nominal range barely changed. Keep the exist
 The original 6299d6ec solver took 62.68 CPU seconds on the same 400 m band and 10 m grids. The derivative-reuse version took 45.10 s. The bracket predictor plus derivative reuse took 19.31 s, or 3.25 times faster than the original. All 81 outputs including uncertainty and mapping status agreed to 14 significant digits at fixed spacing. With both steps set to 20 m, the combined version took 6.87 s (9.12 times faster), with the 0.064 m range and 2.83 m sigma changes above. These are single trials on a shared VM, not whole-ping gains.
 
 On the 192-range fan the combined prototype took 93.05 CPU seconds versus 306.31 before either change. The 17,834 arrivals matched exactly. A separate C++ stress test (mt19937 seed 142012, 300 random sections with 10 range nodes and 17 depth nodes, sloped beds, 40 launches per section, half limited by time) matched all 12,000 endpoints against the derivative-reuse version. It checked horizontal range, depth, time, sine, validity, surface and bottom counts and grazing angles as hexadecimal floats or integers. The host build also passed the six new Python-reference cases, 54 C++ live and eight Metal host checks.
+
+## What carries over to uniform water
+
+With a flat 400 m bottom and the first speed column repeated over all 65 range knots, the section selects the 1D solver. In the same 11,600–12,000 m band at 10 m spacing, median CPU time over 20 builds per version was 0.368 s on 6299d6ec and 0.373 s on 651f59e4. All 81 probes agreed to 14 significant digits in all trials. There was no measurable speedup here. A changing bottom can still select the 2D solver even if the water profile stays the same. Building tables on demand helps when there are distinct tables that go unused.
+
+## Full-resolution first ping with on-demand tables
+
+On 32-vCPU hosts, the study timed simulation, then off and auto processing of the same ping, with reverberation. Each job measured one ping. The study JSON matched the corresponding 6299d6ec baseline exactly in both cases. These timings include no grid change.
+
+| Scene | Baseline (s) | On demand (s) | Tables built out of 24 | Table time (s) | Coverage (s) |
+|---|---:|---:|---:|---:|---:|
+| No wind | 2235.92 | 1637.19 | 4 | 117.44 | 1384.11 |
+| Wind | 2369.44 | 1720.92 | 2 | 58.24 | 1395.20 |
+
+Jobs 6b1d0f52cc12545d6564f501 and 6b1d0f52cc12545d6564f502 both completed with exit code zero.
+
+## Combined changes at the original resolution
+
+The 32-vCPU jobs applied the 651f59e4 code changes and phase timers. Both passed 11 preliminary checks and completed with exit code zero. Comparing the parsed study rows after excluding only the new nearest_error field gave exact equality with each original CPU row. These ratios cover one simulation plus off and auto processing of the first ping. They do not predict steady-state throughput with cached tables.
+
+| Scene | Job | Imaging (s) | Tables (s) | Coverage (s) | Total (s) | Baseline / total |
+|---|---|---:|---:|---:|---:|---:|
+| No wind | 6b1d1826cc12545d65650f54 | 64.54 | 33.14 | 186.82 | 306.84 | 7.29× |
+| Wind | 6b1d1826cc12545d65650f56 | 68.05 | 18.27 | 215.38 | 463.95 | 5.11× |
+
+No-wind range biases changed from +194.85 to −27.65 m and +105.23 to +64.94 m when enabling sections. Bearing offsets stayed at +1.426° and −0.872°, leaving lateral errors of 286.64 and −180.19 m. Both misses remain at both gates. With wind the cold-sector return still moves from 101.88 to 42.97 m, giving one match at 60 m with sections enabled.
+
+The original 6299d6ec CUDA comparison on A10G (6b1d0ca6cc12545d6564edf5) completed with exit code zero in 2984.48 and 3151.73 s per case, with one GPU and 24 CPU threads each. Both cases agreed with host match decisions at both gates. All reported distances differed by less than 0.0001 m. The different host hardware and thread counts prevent isolating GPU speedup. This job did not run the combined changes.
+
+The local terraced FLS replay with six detections gave byte-identical detection JSON per engine. The C++ and Python host runs took 98.49 and 91.24 CPU seconds with the combined changes compared with 111.44 and 113.51 initially. Each timing is a single observation on a shared machine.
