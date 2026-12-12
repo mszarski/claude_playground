@@ -1,0 +1,122 @@
+"""D-420. Compare identical recorded pings with chain.environment off and auto.
+
+One synthetic ping per scene unless --all-pings is set. Errors are distances
+to scene centres, not outline errors. A miss is never counted as zero error.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "python"))
+from gpusonar.config import load_scenario_config, load_yaml  # noqa: E402
+from gpusonar.live import LiveChain  # noqa: E402
+from gpusonar.recon.fls import array_frame  # noqa: E402
+from gpusonar.sim import run_scenario  # noqa: E402
+from gallery import scene_truth  # noqa: E402
+
+
+def deployments():
+    return {cfg["source"]["sonar"]: path.stem
+            for path in sorted((ROOT / "configs/deploy").glob("*.yaml"))
+            if (cfg := load_yaml(path)).get("source", {}).get("sonar") and "chain" in cfg}
+
+
+def candidates():
+    keys = {"profile_by_range", "ocean_3d", "front", "internal_waves", "bathymetry",
+            "bottom_slope", "geoacoustics_by_range", "ssp_range"}
+    for path in sorted((ROOT / "configs/scenarios").glob("*.yaml")):
+        cfg = load_scenario_config(path.stem)
+        if not cfg["sonar"].startswith(("flank", "fls")) or "passive" in path.stem:
+            continue
+        prop = cfg.get("propagation") or {}
+        if any(keys.intersection(obj) for obj in (cfg, cfg["environment"], prop, prop.get("environment") or {})):
+            yield path.stem
+
+
+def score(report, record, truth, time, gate):
+    """Use the recorded fan axes, with at most one detection per scene item."""
+    origin, forward, across, _ = array_frame(record)
+    det = report["detections"]
+    centres = np.array([pos + time * vel for pos, vel in truth.values()])
+    matches = {}
+    if det and truth:
+        theta = np.radians([d["bearing_deg"] for d in det])[:, None]
+        dirs = np.cos(theta) * forward + np.sin(theta) * across
+        dirs = dirs[:, :2] / np.maximum(1.e-12, np.linalg.norm(dirs[:, :2], axis=1)[:, None])
+        xy = origin[:2] + np.array([d["range_m"] for d in det])[:, None] * dirs
+        errors = np.linalg.norm(xy[:, None, :] - centres[None, :, :2], axis=2)
+        for i, j in zip(*linear_sum_assignment(np.where(errors <= gate, errors, gate * (1 + len(det))))):
+            if errors[i, j] <= gate:
+                z = det[i].get("depth_m")
+                matches[list(truth)[j]] = dict(xy_m=float(errors[i, j]),
+                                               depth_m=None if z is None else abs(float(z - centres[j, 2])))
+    return dict(detections=len(det), missed=sorted(set(truth) - matches.keys()), matches=matches,
+                checks=sorted({d.get("environment_check", "none") for d in det}))
+
+
+def compare(name, args, deploys):
+    cfg = load_scenario_config(name)
+    sonar = cfg["sonar"]
+    deploy = deploys.get(sonar, sonar.removesuffix("_cross").removesuffix("_clocks"))
+    if not (ROOT / f"configs/deploy/{deploy}.yaml").is_file():
+        if not sonar.startswith("flank"):
+            raise ValueError(f"no deployment for {sonar}")
+        deploy = "flank_vehicle"
+    chain = load_yaml(ROOT / f"configs/deploy/{deploy}.yaml")["chain"]
+    overrides = {"record": {"environment_section": True}}
+    if not args.all_pings:
+        overrides["pings"] = {"count": 1}
+    if args.no_reverb:
+        overrides["reverberation"] = []
+    sim = run_scenario(name, overrides=overrides)
+    if not any(not rec.environment.section.empty() for rec in sim.records):
+        return dict(scene=name, status="no section")
+    truth = scene_truth(sim.config)
+    if not truth:
+        raise ValueError("no labelled centres")
+    gate = 60. if sonar.startswith("flank") else 10.
+    row = dict(scene=name, deployment=deploy, gate_m=gate, status="measured")
+    for mode in ("off", "auto"):
+        with LiveChain(dict(chain, engine=args.engine, backend=args.backend, environment={"mode": mode})) as live:
+            reports = live.run([rec.copy() for rec in sim.records])
+        row[mode] = [score(rep, rec, truth, float(t), gate)
+                     for rep, rec, t in zip(reports, sim.records, sim.times, strict=True)]
+    diffs = [a["matches"][k]["xy_m"] - b["matches"][k]["xy_m"]
+             for b, a in zip(row["off"], row["auto"]) for k in a["matches"].keys() & b["matches"].keys()]
+    row["worst_xy_change_m"] = max(diffs, default=None)
+    row["lost"] = sum(len(set(a["missed"]) - set(b["missed"])) for b, a in zip(row["off"], row["auto"]))
+    return row
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("scenes", nargs="*")
+    ap.add_argument("--backend", choices=["host", "cuda"], default="host")
+    ap.add_argument("--engine", choices=["cpp", "python"], default="cpp")
+    ap.add_argument("--all-pings", action="store_true")
+    ap.add_argument("--no-reverb", action="store_true")
+    ap.add_argument("--out", type=Path, required=True)
+    args = ap.parse_args()
+    rows = []
+    deploys = deployments()
+    for name in args.scenes or candidates():
+        try:
+            row = compare(name, args, deploys)
+        except Exception as exc:
+            row = dict(scene=name, status="error", reason=str(exc))
+        print(json.dumps(row), flush=True)
+        rows.append(row)
+        rows.sort(key=lambda r: (r["status"] == "error", r.get("lost", 0),
+                                 r.get("worst_xy_change_m") if r.get("worst_xy_change_m") is not None else -np.inf),
+                  reverse=True)
+        args.out.write_text(json.dumps({"options": vars(args), "results": rows}, default=str, indent=2, allow_nan=False) + "\n")
+    return int(any(r["status"] == "error" for r in rows))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -8459,3 +8459,8 @@ put to the owner before); it was reported to the owner the same day.
 - **Test.** `tests/python/test_own_rays_vs_bellhop.py` on an L40S with `GPUSONAR_ORACLES=1` and `GPUSONAR_REQUIRE_ORACLES=1` (job `6b1aa5cba2c5a64bfd8bfe24`, commit `800d7df`): 78 passed, 1 skipped (the opt-in whole harness, `GPUSONAR_OWN_RAYS_ALL`), 4 xfailed (the three relief scenes and Gulf of Lion), no oracle skip. Source: ours.
 - Row order in the JSON (worst first by gate ratio) was not re-sorted.
 
+### D-420 Range-dependent live environment (2026-12-12, package under validation)
+
+- **Open.** The terraced-bed trial has up to 0.15 m more horizontal error. The front trial still has 29.97 m absolute depth error. No default was changed in this continuation. GPU runtime validation is outstanding.
+- **Choice (ours).** Schema 1.2.0 adds an optional environment section. Resolve and check it once before the map. Reuse that result for scene imaging, range, the sound-speed ladder and coverage. Cache identity includes uncertainty. Direct rays use the existing 2-D section propagator. A tilted fan can extend outside the water even for an in-water echo, so those projected points retain their straight delay and count as fallbacks.
+- **Evidence.** [Validation and remaining work](tasks/D420_VALIDATION.md), tests/python/test_live_range_dependent.py and tests/cpp/test_metal.cpp. The schema and simulator emission were approved in the original design. The live switch is unchanged from the package handoff.

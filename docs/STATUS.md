@@ -1,5 +1,7 @@
 # Status
 
+**D-420 package branch, 2026-12-12.** The range-dependent live chain is under validation. The first front trial still has a large depth error. See [the D-420 measurements and remaining gates](tasks/D420_VALIDATION.md). GPU runtime parity and the six-shard suite remain open.
+
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
 (now to D-387); derivations in `PHYSICS_NOTES.md` (Secs. 1 to 57), ground-up animated sonar physics course in [`docs/SONAR_FUNDAMENTALS.md`](SONAR_FUNDAMENTALS.md), and interactive 3-D/time-domain modality explainers in [`docs/SONAR_PHYSICS_EXPLAINERS.md`](SONAR_PHYSICS_EXPLAINERS.md); Flank physics primer in [`docs/FLANK_PHYSICS_PRIMER.md`](FLANK_PHYSICS_PRIMER.md) and ray-vs-wave engineering architecture in [`docs/RAYS_VS_WAVES_ENGINEERING.md`](RAYS_VS_WAVES_ENGINEERING.md); real-data & sparse-hydrophone calibration playbook in [`docs/REAL_DATA_CALIBRATION_PLAYBOOK.md`](REAL_DATA_CALIBRATION_PLAYBOOK.md) and open calibration datasets & executed benchmarks in [`docs/OPEN_DATASETS_FOR_CALIBRATION.md`](OPEN_DATASETS_FOR_CALIBRATION.md); opt-in airborne linear `imSAR` & `ISAR` note in [`docs/AIRBORNE_SAR_ISAR.md`](AIRBORNE_SAR_ISAR.md); keys in

@@ -14,7 +14,7 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 
 The sound-speed profile of the imaging correction (`sonar-xp9i` phase 2, 2026-12-04) is not in the record: it is carried
 in the reconstruction options (`BpOptions::profile`, as the sediment interface of D-23 is) and given by the caller or the
-chain step. The schema did not change (still 1.1.0).
+chain step. That change kept schema 1.1.0. Since D-420, a reader may also derive imaging tables from the optional 1.2.0 section. The tables themselves are never stored.
 
 **The sound-speed profile in the record (`sonar-iiql`, the owner 2026-12-08: "use the record and have a default that is
 flat", then "flat only when no profile is present, otherwise use it").** The optional datasets
