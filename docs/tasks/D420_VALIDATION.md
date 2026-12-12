@@ -159,3 +159,30 @@ No-wind range biases changed from +194.85 to −27.65 m and +105.23 to +64.94 m 
 The original 6299d6ec CUDA comparison on A10G (6b1d0ca6cc12545d6564edf5) completed with exit code zero in 2984.48 and 3151.73 s per case, with one GPU and 24 CPU threads each. Both cases agreed with host match decisions at both gates. All reported distances differed by less than 0.0001 m. The different host hardware and thread counts prevent isolating GPU speedup. This job did not run the combined changes.
 
 The local terraced FLS replay with six detections gave byte-identical detection JSON per engine. The C++ and Python host runs took 98.49 and 91.24 CPU seconds with the combined changes compared with 111.44 and 113.51 initially. Each timing is a single observation on a shared machine.
+
+## Coarser grids across 24 bearings
+
+The 24 speed fields, depth and range knots in the wind and no-wind records were identical. The local test used these fields once, independently building each sector over 11,600–12,000 m with the earlier 2,001-ray settings. Each sector had 81 probes between 11,800 and 12,000 m. All variants mapped the same 1,630 inputs and reported the same 314 outside the table. The columns below compare absolute differences from the 10 m baseline on mapped inputs. Range step here means table spacing. The ray integrator's maximum step stayed at 10 m.
+
+| Table step | Depth grid | CPU seconds | Median range shift | 95th percentile | Maximum | Shifts >10 m | Max sigma shift |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 10 m | 10 m | 480.48 | 0 | 0 | 0 | 0 | 0 |
+| 20 m | 10 m | 248.62 | <0.001 m | 2.89 m | 94.13 m | 4 | 38.02 m |
+| 10 m | 20 m plus knots | 302.96 | 0.028 m | 27.14 m | 94.27 m | 118 | 24.05 m |
+| 20 m | 20 m plus knots | 166.73 | 0.028 m | 23.19 m | 94.27 m | 117 | 24.05 m |
+| 10 m | 10 m through 100 m, then 20 m | 336.14 | 0.003 m | 0.10 m | 94.13 m | 56 | 26.53 m |
+
+The 20 m depth grid retained 30, 50 and 100 m. CPU totals are single observations on a shared VM with four threads on baseline, combined and mixed-depth tests and two on the isolated changes. Two bearings with large differences (225° and 285°) also ran at 5 m table spacing with original depths. Two of 162 probes differed from 10 m by over 10 m, with a maximum of 92.45 m. The reference itself is sensitive to spacing. These differences do not measure error against physical truth.
+
+## Coarse first-ping replays
+
+Each 32-vCPU job simulated one full first ping at original resolution, retained 23 of 41 recorded section depths for live processing, then replayed the same samples with two table spacings. Timers confirmed 10 and 20 m table steps. The 65 horizontal water samples and 24 bearings stayed unchanged. Times below cover only auto live processing with coverage, excluding simulation and the off comparison. Baselines come from the earlier combined jobs. Each cell is a single run.
+
+| Scene | Original (s) | Coarse depth only (s) | Coarse depth and table (s) | Time saved vs original |
+|---|---:|---:|---:|---:|
+| No wind | 285.09 | 203.06 | 191.51 | 32.8% |
+| Wind | 302.44 | 196.44 | 189.38 | 37.4% |
+
+Both coarse variants kept all four reported bearings and the same match decisions at 60 and 120 m. No wind still missed both centres and wind matched one at 60 m. Against the original, the largest reported range shift was under 0.064 m and the largest sigma shift was 5.35 m. The off comparison reproduced the original detections exactly. The wider probe results argue against making either grid change the default.
+
+The first two jobs stopped before compilation when a test edit matched both range-map paths. The corrected experiment targeted the section path only. Jobs 6b1d1ee1cc12545d6565207a and 6b1d1ee1cc12545d65652079 each passed 11 preliminary tests and completed with exit code zero. No GPU or integration runs were part of this comparison.
