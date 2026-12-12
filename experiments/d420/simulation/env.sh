@@ -1,0 +1,4 @@
+set -euo pipefail
+cd "$(dirname "$0")"
+export OMP_NUM_THREADS=2 OMP_THREAD_LIMIT=2 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MKL_NUM_THREADS=1 GPUSONAR_SIM_TIMINGS=1 PYTHONPATH=../../d420-perf/python MPLCONFIGDIR="$PWD"/mpl PYTHONDONTWRITEBYTECODE=1
+exec taskset -c 2,3 ../host/bin/python -u "$@"

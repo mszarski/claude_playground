@@ -1,0 +1,13 @@
+HF job 6b1d2310cc12545d65652930
+input 64066 f325c4ff8f14a600dd6c1e4697af8e31ec87f5fb5ca559f075f8a18579b52cb2
+threads 24 smoke 0 tolerance 0.0001
+pass 0 mode original wall_s 16.284571666 cpu_s 341.737812 mean_knots 41 max_speed_delta 0
+pass 1 mode adaptive wall_s 12.129773933 cpu_s 248.024057 mean_knots 26.7083333333 max_speed_delta 9.99066062377e-05
+pass 2 mode adaptive wall_s 12.082797994 cpu_s 246.243847 mean_knots 26.7083333333 max_speed_delta 9.99066062377e-05
+pass 3 mode original wall_s 15.870253577 cpu_s 338.135804 mean_knots 41 max_speed_delta 0
+mapped 1630 status_changes 0 median_wall_speedup 1.32802187805
+quantile 0.5 range_delta_m 9.75886723609e-06 sigma_delta_m 6.79390450387e-06
+quantile 0.95 range_delta_m 4.03650471526e-05 sigma_delta_m 2.06510665066e-05
+quantile 1 range_delta_m 4.07405932492e-05 sigma_delta_m 3.53096768617
+BENCH_OK
+JOB_EXIT 0
