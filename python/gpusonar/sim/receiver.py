@@ -29,6 +29,9 @@ def apply_hardware_tvg(record: "core.PingRecord", samples: np.ndarray) -> np.nda
     return (samples * gain).astype(samples.dtype)
 
 
+_ADC_BLOCK = 1 << 16  # 256 KiB per float32 temporary (ours).
+
+
 def quantise(samples: np.ndarray, bits: int, full_scale: float) -> tuple[np.ndarray, float]:
     """Mid-tread ADC: round to 2^bits levels over [-full_scale, +full_scale) and clip.
 
@@ -42,6 +45,15 @@ def quantise(samples: np.ndarray, bits: int, full_scale: float) -> tuple[np.ndar
 
     if np.iscomplexobj(samples):
         return (q(samples.real) + 1j * q(samples.imag)).astype(np.complex64), step
+    if samples.dtype == np.float32 and samples.flags.c_contiguous and samples.size > _ADC_BLOCK:
+        # Keep q's scalar promotion, clipping and rounding unchanged. Only the result
+        # spans the frame. The temporary arrays fit in a single block.
+        src = samples.ravel()
+        out = np.empty_like(src)
+        for start in range(0, src.size, _ADC_BLOCK):
+            section = slice(start, start + _ADC_BLOCK)
+            out[section] = q(src[section])
+        return out.reshape(samples.shape), step
     return q(samples).astype(np.float32), step
 
 
