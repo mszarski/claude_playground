@@ -220,6 +220,13 @@ def test_range_mapper_profile_depth_sigma_and_coverage_sections():
     assert corr_n < 0.0 and corr_s > 0.0
     assert sig_n > 0.0 and sig_s > 0.0
 
+    # A new uncertainty field must not reuse the previous ping's cached sigma.
+    sec.sigma = [3.] * len(sec.sigma)
+    assert rm.prepare_section(rec, 20., 80., sec, min_sigma_floor=.5)
+    r_next, _, sigma_next, _ = rm.map_at_bearing(300., float("inf"), 0.)
+    assert r_next == r_n
+    assert sigma_next > sig_n
+
     # 3. Coverage field on section: shoaling sloping bed vs deep bed changes coverage factor / shadow.
     ranges = [100.0, 250.0, 500.0]
     depths = [10.0, 30.0, 70.0]
@@ -230,3 +237,185 @@ def test_range_mapper_profile_depth_sigma_and_coverage_sections():
     assert np.isfinite(cf_s["factor_db"][8])
 
 
+
+
+def _deploy(name):
+    from pathlib import Path
+    from gpusonar.config import load_yaml
+
+    cfg = load_yaml(Path(__file__).resolve().parents[2] / "configs" / "deploy" / f"{name}.yaml")["chain"]
+    return dict(cfg, backend="host")
+
+
+@pytest.fixture(scope="module")
+def fls_ping():
+    from pathlib import Path
+
+    scene = Path(__file__).parent / "data/scenes/fls_120k_live_thermocline.yaml"
+    return run_scenario(str(scene)).records[0]
+
+
+@pytest.mark.parametrize("deploy,scene", [
+    ("flank_vehicle", "flank_12km"),
+    ("fls_120k", None),
+    ("fls_330k_3d", "fls_330k_3d_thermocline"),
+])
+def test_absent_section_preserves_deploy_reports(deploy, scene, fls_ping):
+    from gpusonar.live import LiveChain
+
+    rec = run_scenario(scene, overrides={"pings": {"count": 1}}).records[0] if scene else fls_ping
+    assert rec.environment.section.empty()
+    cfg = _deploy(deploy)
+    for engine in ("python", "cpp"):
+        reports = []
+        for mode in ("off", "auto"):
+            with LiveChain(dict(cfg, engine=engine, environment={"mode": mode})) as chain:
+                report = chain.run([rec.copy()])[0]
+                report.pop("processing_seconds", None)
+                reports.append(report)
+        assert reports[0] == reports[1]
+
+
+def _section_ping(rec, delta, front=0.0):
+    from gpusonar import _gpusonar as core
+
+    ping = rec.copy()
+    env = ping.environment
+    sec = core.EnvironmentSection()
+    sec.range = [0., 200.]
+    sec.depth = [0., 60.]
+    c = env.sound_speed + delta
+    sec.speed = [c, c, c + front, c + front]
+    sec.sigma = [1.] * 4
+    sec.bathymetry = [60., 55.]
+    env.section = sec
+    ping.environment = env
+    return ping
+
+
+def test_live_guard_refresh_and_file_priority(fls_ping, tmp_path):
+    import json
+    from gpusonar.live import LiveChain
+
+    c = fls_ping.environment.sound_speed
+    path = tmp_path / "water.json"
+    path.write_text(json.dumps(dict(range_m=[0, 200], depth_m=[0, 60], speed_m_s=[[c, c], [c, c]])))
+    cfg = dict(_deploy("fls_120k"), environment={"mode": "auto", "file": str(path)},
+               bearings_deg=[-10., 40., 0.4])
+    outputs = []
+    for engine in ("python", "cpp"):
+        pings = [_section_ping(fls_ping, d) for d in (0., 4., 7.)] + [fls_ping.copy()]
+        for i, ping in enumerate(pings):
+            ping.metadata.sequence = i
+            ping.transmit.time_ns += i * 10**9
+        with LiveChain(dict(cfg, engine=engine)) as chain:
+            reports = chain.run(pings)
+        rows = []
+        for report, check, source in zip(reports, ["consistent", "widened", "fallback", "consistent"],
+                                         ["record"] * 3 + ["config"], strict=True):
+            assert report["detections"]
+            d = max(report["detections"], key=lambda det: det["snr_db"])
+            assert d["environment_section"] == source
+            assert d["environment_check"] == check
+            rows.append([d["environment_misfit_m_s"], d["environment_misfit_sigma_m_s"], d["range_m"]])
+        outputs.append(rows)
+    a, b = map(np.asarray, outputs)
+    np.testing.assert_allclose(a[:, :2], b[:, :2], atol=1e-9, rtol=0)
+    # Full detection centroids use the end-to-end 5 cm tolerance in test_live_cpp.
+    for output in (a, b):
+        assert output[1, 2] - output[0, 2] > 0.3
+        np.testing.assert_allclose(output[2:, 2], output[0, 2], atol=1e-6, rtol=0)
+    np.testing.assert_allclose(a[:, 2], b[:, 2], atol=0.05, rtol=0)
+
+
+def test_section_imaging_delays_match_horizontal_integral(fls_ping):
+    """In vertically uniform water the direct horizontal delay is integral dr/c(r)."""
+    from gpusonar import _gpusonar as core
+    from gpusonar.recon.fls import array_frame
+
+    c = fls_ping.environment.sound_speed
+    origin = array_frame(fls_ping)[0]
+    points = np.asarray([origin + [150., 0., 0.], origin - [150., 0., 0.]])
+    sec = _section_ping(fls_ping, 0., 20.).environment.section
+    single = core.LiveImagingProfile(sec, 60., 0.).table(fls_ping, points)
+    assert single["excess"].ndim == 3
+    sec.azimuth = [0., np.pi]
+    sec.speed = list(sec.speed) + [c, c, c - 20., c - 20.]
+    sec.sigma = list(sec.sigma) * 2
+    sec.bathymetry = list(sec.bathymetry) * 2
+    multi = core.LiveImagingProfile(sec, 60., 0.).table(fls_ping, points)
+    assert multi["excess"].shape == (2,) + single["excess"].shape
+    np.testing.assert_array_equal(multi["excess"][0], single["excess"])
+    np.testing.assert_array_equal(multi["dsin"][0], single["dsin"])
+    i = round((origin[2] - multi["z0"]) / multi["dz"])
+    k = round(150 / multi["dr"])
+    for a, slope in enumerate([.1, -.1]):
+        expected = np.log1p(slope * 150 / c) / slope - 150 / c
+        assert multi["excess"][a, 0, i, k] == pytest.approx(expected, abs=1e-8)
+
+
+def test_guard_sigma_and_reset(fls_ping):
+    from gpusonar import _gpusonar as core
+
+    state = core.LiveEnvironmentSection({})
+    for delta, active, floor in [(0., True, 0.), (4., True, 4.), (7., False, 0.), (0., True, 0.)]:
+        assert state.update(_section_ping(fls_ping, delta), 0., 0., 24., 200.) == active
+        assert state.sigma_floor == pytest.approx(floor, abs=1e-9)
+    assert not state.update(fls_ping, 0., 0., 24., 200.)
+    assert state.report_json() == ""
+
+
+@pytest.mark.parametrize("backend", ["host", "cuda"])
+def test_bearing_section_through_both_engines(fls_ping, backend):
+    from gpusonar import _gpusonar as core
+    from gpusonar.live import LiveChain
+
+    if backend == "cuda" and not core.cuda_available():
+        pytest.skip("CUDA device required")
+    cfg = dict(_deploy("fls_120k"), bearings_deg=[-10., 40., .4], range_mapping={"mode": "flat"})
+    ping = _section_ping(fls_ping, 0., 20.)
+    sec = ping.environment.section
+    sec.azimuth = [0., np.pi]
+    sec.speed = list(sec.speed) + list(_section_ping(fls_ping, 0., -20.).environment.section.speed)
+    sec.sigma = list(sec.sigma) * 2
+    sec.bathymetry = list(sec.bathymetry) * 2
+    ping.environment.section = sec
+    results = []
+    for engine, device in [("python", "host"), ("cpp", backend)]:
+        with LiveChain(dict(cfg, engine=engine, backend=device)) as chain:
+            r = chain.run([ping.copy()])[0]
+            assert chain.imaging_profile
+            d = max(r["detections"], key=lambda det: det["snr_db"])
+            assert d["environment_check"] == "consistent"
+            results.append([d["range_m"], d["bearing_deg"], d["snr_db"]])
+    np.testing.assert_allclose(*results, atol=.05, rtol=0)
+
+
+def test_ladder_uses_current_section_and_guard_floor(fls_ping):
+    from gpusonar import _gpusonar as core
+
+    state = core.LiveEnvironmentSection({})
+    ladder = core.SoundSpeedLadder({})
+    c = fls_ping.environment.sound_speed
+    for delta in [0., 4., 0.]:
+        assert state.update(_section_ping(fls_ping, delta), 0., 0., 24., 200.)
+        profile = state.ladder_profile(ladder, 0., 24., c, 60., .05)
+        assert profile["rung"] == "section"
+        assert profile["check"] == ("widened" if delta else "consistent")
+        np.testing.assert_allclose(profile["speed"], c + delta, rtol=0, atol=1e-9)
+        np.testing.assert_allclose(profile["sigma"], max(1., delta), rtol=0, atol=1e-9)
+
+
+def test_rolled_fan_keeps_out_of_water_pixels(fls_ping):
+    """A tilted map plane can cross the bed while a real echo remains in the beam."""
+    from gpusonar import _gpusonar as core
+    from gpusonar.recon.fls import array_frame
+
+    sec = _section_ping(fls_ping, 0., 5.).environment.section
+    origin = array_frame(fls_ping)[0]
+    pts = np.asarray([origin + [150., 0., 45.]])
+    prof = core.LiveImagingProfile(sec, 60., 0.)
+    table = prof.table(fls_ping, pts)
+    assert table["z0"] <= pts[0, 2] <= table["z0"] + (table["excess"].shape[1] - 1) * table["dz"]
+    assert prof.fallbacks(fls_ping, pts) == 1
+    assert not np.any(table["excess"]) and not np.any(table["dsin"])

@@ -450,6 +450,7 @@ class LiveChain {
     std::vector<double> depth;
     std::vector<double> speed;
     double water_depth = kNaN;
+    std::uint64_t section_hash = 0;
     bool same(const std::vector<double>& d, const std::vector<double>& s, double wd) const {
       const bool wd_eq = (std::isnan(water_depth) && std::isnan(wd)) || water_depth == wd;
       return wd_eq && depth == d && speed == s;

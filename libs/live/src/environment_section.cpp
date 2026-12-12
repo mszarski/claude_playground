@@ -414,6 +414,20 @@ void EnvironmentSectionState::fill_multipath(MultipathProfile& mp, double world_
   mp.section_hash = hash_ ^ (bits * 1099511628211ULL);
 }
 
+LadderProfile EnvironmentSectionState::ladder_profile(const SoundSpeedLadder& ladder, double bearing, double own_depth,
+                                                        double sound, double water, double gradient_sigma) const {
+  if (!active_) throw std::logic_error("no active environment section");
+  // update() already checked both the local sample and cast. Do not run a
+  // second, different guard on a single bearing. Only the active branch of
+  // evaluate_section is used, so no 1-D fallback inputs are needed here.
+  auto p = ladder.evaluate_section(0, 0., 0., own_depth, sound, true, water, {}, {}, 0., gradient_sigma,
+                                   section_, bearing, false, sigma_floor_);
+  p.check = check_;
+  p.misfit = misfit_;
+  p.misfit_sigma = misfit_sigma_;
+  return p;
+}
+
 std::string EnvironmentSectionState::report_json() const {
   if (source_.empty()) return "";
   std::ostringstream s;

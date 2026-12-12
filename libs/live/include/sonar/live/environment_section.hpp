@@ -31,6 +31,8 @@
 #include "sonar/live/raytrace.hpp"
 
 namespace sonar::live {
+class SoundSpeedLadder;
+struct LadderProfile;
 
 struct MultipathProfile;
 
@@ -80,6 +82,9 @@ class EnvironmentSectionState {
   /// Resolve this ping's section (see the file's comment). `x`, `y`: the array's world position; `own_depth` below the
   /// surface; `max_range` the receive window's reach (m, for slicing a configured grid). True when a section is in use.
   bool update(const PingRecord& record, double x, double y, double own_depth, double max_range);
+  /// Project the already guarded section onto the look direction for this ping.
+  LadderProfile ladder_profile(const SoundSpeedLadder& ladder, double bearing, double own_depth,
+                               double sound, double water, double gradient_sigma) const;
   bool active() const { return active_; }
   const EnvironmentOptions& options() const { return opt_; }
   const EnvironmentSection& section() const { return section_; }

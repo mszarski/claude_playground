@@ -1594,11 +1594,17 @@ void bind_live(py::module_& m) {
   // `refraction=` (recon/profile.py profile_table's form).
   const auto table_dict = [](const live::ImagingTable& t) {
     const recon::BpProfileTable& v = t.view;
-    const std::vector<py::ssize_t> shape{v.n_zs, v.nz, v.nr};
+    std::vector<py::ssize_t> shape{v.n_zs, v.nz, v.nr};
+    if (v.n_az > 1) shape.insert(shape.begin(), v.n_az);
     py::array_t<float> excess(shape), dsin(shape);
     std::memcpy(excess.mutable_data(), t.excess.data(), t.excess.size() * sizeof(float));
     std::memcpy(dsin.mutable_data(), t.dsin.data(), t.dsin.size() * sizeof(float));
     py::dict d;
+    if (v.n_az > 1) {
+      d["az0"] = v.az0;
+      d["daz"] = v.daz;
+      d["az_periodic"] = v.az_periodic;
+    }
     d["excess"] = excess;
     d["dsin"] = dsin;
     d["zs0"] = v.zs0;
@@ -1736,6 +1742,11 @@ void bind_live(py::module_& m) {
            py::arg("options") = py::dict())
       .def("update", &live::EnvironmentSectionState::update, py::arg("record"), py::arg("x"), py::arg("y"), py::arg("own_depth"),
            py::arg("max_range"))
+      .def("ladder_profile", [](const live::EnvironmentSectionState& e, const live::SoundSpeedLadder& l,
+                                double bearing, double own, double sound, double water, double gradient_sigma) {
+        return ladder_dict(e.ladder_profile(l, bearing, own, sound, water, gradient_sigma));
+      })
+      .def_property_readonly("digest", &live::EnvironmentSectionState::hash)
       .def_property_readonly("active", &live::EnvironmentSectionState::active)
       .def_property_readonly("source", &live::EnvironmentSectionState::source)
       .def_property_readonly("check", &live::EnvironmentSectionState::check)
@@ -1781,6 +1792,7 @@ void bind_live(py::module_& m) {
       "The live chain's sound-speed profile for its map (D-353; libs/live imaging_profile.hpp): `table(record, points)` gives the\n"
       "kernel's tables for a record and its map's points [n, 3] (cached by what they need), as the dict core.backproject takes\n"
       "for `refraction=`. The Python engine's LiveChain and the C++ chain build their tables with this one class.")
+      .def(py::init<const EnvironmentSection&, double, double>(), py::arg("section"), py::arg("water_depth"), py::arg("surface_z"))
       .def(py::init<std::vector<double>, std::vector<double>, double, double, bool, double>(), py::arg("depth"), py::arg("speed"),
            py::arg("water_depth") = kNaN, py::arg("surface_z") = 0.0, py::arg("anchor_local") = true, py::arg("anchor_decay_m") = 0.0)
       .def(

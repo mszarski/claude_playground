@@ -928,3 +928,34 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
 
 }  // namespace
 }  // namespace sonar
+
+namespace sonar {
+TEST(MetalProfile, WrappedBearingAndSingleSectorMatchHost) {
+  recon::BpProfileTable p{};
+  p.n_zs = p.nz = 1;
+  p.nr = 2;
+  p.dzs = p.dz = 1;
+  p.dr = 10;
+  p.c_ref = 1500;
+  p.az_periodic = 1;
+  p.daz = std::acos(-1.) / 2.;
+  float excess[] = {0, 0, .001f, .001f, .002f, .002f, .003f, .003f};
+  float dsin[] = {0, 0, .01f, .01f, .02f, .02f, .03f, .03f};
+  p.excess = excess;
+  p.dsin = dsin;
+  const Vec3d sensor{};
+  for (int count : {1, 4}) {
+    p.n_az = count;
+    const auto hdr = recon::pack_profile_header(p);
+    for (const Vec3d x : {Vec3d{4, -4, 0}, Vec3d{0, 5, 0}, Vec3d{-4, -4, 0}}) {
+      double launch = 0;
+      const double t = recon::profile_time(p, sensor, x, launch);
+      ds_float angle{};
+      const auto delay = ds_profile_time_core(hdr, excess, dsin, ds_vec3_from_double(sensor), ds_vec3_from_double(x), angle);
+      EXPECT_NEAR(ds_to_double(delay), t, 1e-9);
+      EXPECT_NEAR(ds_to_double(angle), launch, 1e-8);
+      if (x.x > 0) { EXPECT_NEAR(t - norm(x) / p.c_ref, count == 1 ? 0. : .0015, 1e-9); }
+    }
+  }
+}
+}  // namespace sonar

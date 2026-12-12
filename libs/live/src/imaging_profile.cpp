@@ -1470,6 +1470,17 @@ ImagingTableSpec imaging_table_spec_for_grid(const PingRecord& record, const Map
   return imaging_table_spec_for_grid(record, g.origin, g.dirs, fine_ranges, surface_z);
 }
 
+ImagingProfile::ImagingProfile(const EnvironmentSection& section, double water_depth, double surface_z)
+    : section_(section), water_depth_(water_depth), surface_z_(surface_z), anchor_local_(false), anchor_decay_m_(0) {
+  if (section.empty() || !std::isfinite(surface_z)) throw std::invalid_argument("imaging: invalid section or surface");
+  if (!section.bathymetry.empty()) water_depth_ = *std::max_element(section.bathymetry.begin(), section.bathymetry.end());
+  if (!(water_depth_ > 0 && std::isfinite(water_depth_))) throw std::invalid_argument("imaging: section needs a bed");
+  // Validate dimensions before slicing the flattened speed field.
+  EnvironmentOptions options;
+  options.section = section;
+  (void)EnvironmentSectionState(options);
+}
+
 ImagingProfile::ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z,
                                bool anchor_local, double anchor_decay_m)
     : depth_(std::move(depth)), speed_(std::move(speed)), water_depth_(water_depth), surface_z_(surface_z),
@@ -1519,7 +1530,10 @@ std::int64_t ImagingProfile::fallback_count(const ImagingTable& table, const Pin
       for (int cz = 0; cz < cz_n; ++cz) {
         for (int cr = 0; cr < cr_n; ++cr) {
           const std::int64_t k = ((is + cs) * p.nz + iz + cz) * static_cast<std::int64_t>(p.nr) + ir + cr;
-          if (table.fallback[static_cast<std::size_t>(k)] != 0) return true;
+          std::int64_t a, b;
+          double w;
+          const int count = recon::profile_azimuth_blocks(p, x.x - s.x, x.y - s.y, a, b, w);
+          if (table.fallback[k + a] || (count == 2 && w > 0 && table.fallback[k + b])) return true;
         }
       }
     }
@@ -1537,6 +1551,16 @@ std::int64_t ImagingProfile::fallback_count_for_grid(const ImagingTable& table, 
                                                      const std::vector<Vec3d>& dirs, const std::vector<double>& fine_ranges) {
   const recon::BpProfileTable& p = table.view;
   if (table.fallback.empty() || dirs.empty() || fine_ranges.empty()) return 0;
+  if (p.n_az > 1) {
+    if (!table.any_fallback) return 0;
+    std::vector<Vec3d> line(fine_ranges.size());
+    std::int64_t n = 0;
+    for (const auto& dir : dirs) {
+      for (std::size_t i = 0; i < line.size(); ++i) line[i] = origin + dir * fine_ranges[i];
+      n += fallback_count(table, record, line);
+    }
+    return n;
+  }
   const std::size_t n_rx = record.geometry.rx.size();
   Vec3d centre{};
   for (std::size_t i = 0; i < n_rx; ++i) {
@@ -1767,6 +1791,90 @@ std::list<std::pair<FinalTableCacheKey, std::shared_ptr<const ImagingTable>>> g_
 
 }  // namespace
 
+// D-420 (ours). Reuse the ordinary grid sizing and exact sensor nodes. The
+// section is immutable for the lifetime of its profile; never share a table
+// via the depth-only cache. Keep the two floats and mask below 144 MiB.
+static std::unique_ptr<ImagingTable> section_table(const EnvironmentSection& section, double bed,
+                                                  const ImagingTableSpec& spec) {
+  constexpr double tau = 6.283185307179586;
+  const auto sectors = section.n_bearings();
+  const double rows = static_cast<double>(sectors) * (std::ceil((spec.z_hi - spec.z_lo) / kProfileDz) + 3) *
+                      static_cast<double>(std::max<std::size_t>(spec.sensor_depths.size(), 2));
+  const double dr = std::max({kProfileDr, spec.max_range / 4096., spec.max_range * rows / 15000000.});
+  const double c = spec.c_ref;
+  auto t = build_table({0., bed}, {c, c}, bed, spec.sensor_depths, c, spec.max_range, 0.,
+                       0., dr, kProfileDz, kProfileDzs, 2, 1e-11, kProfileJumpTol, spec.allow_exact);
+  auto& v = t->view;
+  // Keep the whole projected fan, including points beyond the physical
+  // boundaries. A tilted beam may still carry a real in-water echo there.
+  v.z0 = spec.z_lo;
+  v.nz = static_cast<std::int32_t>(std::ceil((spec.z_hi - spec.z_lo) / v.dz)) + 2;
+  v.n_az = static_cast<std::int32_t>(sectors);
+  v.az_periodic = sectors > 1;
+  v.az0 = sectors > 1 ? section.azimuth.front() : 0.;
+  v.daz = tau / static_cast<double>(sectors);
+  const auto size = recon::profile_table_values(v);
+  if (size > 16777216) throw std::length_error("section imaging table exceeds 16M nodes");
+  t->excess.assign(size, 0);
+  t->dsin.assign(size, 0);
+  t->fallback.assign(size, 1);
+  v.excess = t->excess.data();
+  v.dsin = t->dsin.data();
+  std::vector<double> ranges;
+  for (int i = 1; i < v.nr; ++i) ranges.push_back(i * dr);
+  double margin = 0;
+  const auto block = size / sectors;
+  RaySection2D previous;
+  for (int a = 0; a < v.n_az; ++a) {
+    const auto sec = slice_environment_section(section, v.az0 + a * v.daz, bed);
+    if (a && sec.speed == previous.speed && sec.bathymetry == previous.bathymetry) {
+      auto repeat = [&](auto& data) {
+        std::copy_n(data.begin() + (a - 1) * block, block, data.begin() + a * block);
+      };
+      repeat(t->excess);
+      repeat(t->dsin);
+      repeat(t->fallback);
+      continue;
+    }
+    previous = sec;
+    for (int s = 0; s < v.n_zs; ++s) {
+      const double zs = v.zs_exact ? v.zs_nodes[s] : v.zs0 + s * v.dzs;
+      std::vector<RayArrival> arrivals;
+      // Resolve near-horizontal rays finely while retaining steep paths at short range.
+      std::vector<double> launches;
+      for (int j = -256; j <= 256; ++j) {
+        const double u = j / 256.;
+        launches.push_back(1.56 * u * (0.06 + 0.94 * u * u));
+      }
+      if (v.z0 > bed || spec.z_hi < 0.) continue;
+      SectionRayFan fan(sec, zs, ranges, launches, 0);
+      for (int z = 0; z < v.nz; ++z) {
+        const double depth = v.z0 + z * v.dz;
+        if (depth < 0. || depth > bed) continue;
+        const double dz = depth - zs;
+        const std::size_t base = ((std::size_t(a) * v.n_zs + s) * v.nz + z) * v.nr;
+        for (int i = 1; i < v.nr; ++i) {
+          if (sec.has_bottom && depth > sec.bottom_at(i * dr)) continue;
+          arrivals.clear();
+          fan.arrivals(i - 1, depth, arrivals);
+          const RayArrival* first = nullptr;
+          for (const auto& ray : arrivals)
+            if (!ray.n_surface && !ray.n_bottom && ray.time > 0 && (!first || ray.time < first->time)) first = &ray;
+          if (!first) continue;
+          t->fallback[base + i] = 0;
+          const double length = std::hypot(i * dr, dz);
+          t->excess[base + i] = static_cast<float>(first->time - length / c);
+          t->dsin[base + i] = static_cast<float>(std::sin(first->launch) - dz / length);
+          margin = std::max(margin, std::abs(first->launch - std::atan2(dz, i * dr)));
+        }
+      }
+    }
+  }
+  t->any_fallback = std::find(t->fallback.begin(), t->fallback.end(), 1) != t->fallback.end();
+  v.angle_margin = static_cast<float>(margin + 1e-3);
+  return t;
+}
+
 std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTableSpec spec, const PingRecord& record) {
   // Anchored at the array (the supplied rung's anchor_local, environment.cpp): the speed at the receive reference
   // point's depth made the record's, the difference carried to other depths with exp(-dz^2 / 2 L^2) (L 0: uniform).
@@ -1797,6 +1905,18 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
     }
   }
 
+  if (!section_.empty()) {
+    auto t = section_table(section_, water_depth_, spec);
+    auto& v = t->view;
+    v.z0 += surface_z_;
+    v.zs0 += surface_z_;
+    for (int i = 0; i < v.n_knots; ++i) v.knot_z[i] += surface_z_;
+    if (v.zs_exact) for (int i = 0; i < v.n_zs; ++i) v.zs_nodes[i] += surface_z_;
+    ++builds_;
+    cache_.emplace_front(spec, std::move(t));
+    if (cache_.size() > kCacheSize) cache_.pop_back();
+    return cache_.front().second;
+  }
   const bool use_global_cache = global_profile_table_cache_enabled();
   const FinalTableCacheKey final_key{spec, water_depth_, surface_z_};
   if (!use_global_cache) {

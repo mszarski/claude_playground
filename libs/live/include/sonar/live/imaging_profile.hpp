@@ -113,6 +113,7 @@ class ImagingProfile {
   static constexpr std::size_t kCacheSize = 8;
   /// `anchor_local` (default on): the profile anchored to the record's sound speed at the array (file comment);
   /// `anchor_decay_m` its vertical scale (0: a uniform shift).
+  ImagingProfile(const EnvironmentSection& section, double water_depth, double surface_z);
   ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z,
                  bool anchor_local = true, double anchor_decay_m = 0.0);
   std::shared_ptr<const ImagingTable> table(const PingRecord& record, const std::vector<Vec3d>& points);
@@ -147,6 +148,7 @@ class ImagingProfile {
  private:
   std::shared_ptr<const ImagingTable> table_from_spec(ImagingTableSpec spec, const PingRecord& record);
 
+  EnvironmentSection section_;
   std::vector<double> depth_, speed_;
   double water_depth_, surface_z_;
   bool anchor_local_;

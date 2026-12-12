@@ -176,7 +176,7 @@ bool RangeMapper::Key::operator==(const Key& o) const {
 
 bool RangeMapper::SectionKey::operator==(const SectionKey& o) const {
   auto same = [](double a, double b) { return (a != a && b != b) || a == b; };
-  return azimuth == o.azimuth && range == o.range && depth == o.depth && speed == o.speed &&
+  return azimuth == o.azimuth && range == o.range && depth == o.depth && speed == o.speed && sigma == o.sigma &&
          bathymetry == o.bathymetry && b_spd == o.b_spd && b_den == o.b_den && b_att == o.b_att &&
          b_ss == o.b_ss && b_sa == o.b_sa && same(water, o.water) && z_r == o.z_r && c == o.c &&
          lo == o.lo && hi == o.hi && sigma_floor == o.sigma_floor;
@@ -386,6 +386,7 @@ bool RangeMapper::prepare_section(const PingRecord& record, double receive_depth
                  section.range,
                  section.depth,
                  section.speed,
+                 section.sigma,
                  cfg_bed ? std::vector<double>{} : section.bathymetry,
                  section.bottom_speed,
                  section.bottom_density,
@@ -426,7 +427,21 @@ bool RangeMapper::prepare_section(const PingRecord& record, double receive_depth
       slice.has_bottom = true;
       slice.max_bottom = wd_use;
     }
-    built->tables[b] = build_section_range_map(slice, z_q, c, r_lo, r_hi, o);
+    // Several NED bearings can describe identical water. Reuse only exact
+    // matches, keeping the independent uncertainty per bearing below.
+    for (std::size_t j = 0; j < b; ++j) {
+      auto equal = [&](const std::vector<double>& values, std::size_t stride) {
+        return values.empty() || (values.size() == stride * B &&
+            std::equal(values.begin() + j * stride, values.begin() + (j + 1) * stride, values.begin() + b * stride));
+      };
+      if (equal(section.speed, R * Z) && equal(section.bathymetry, R) && equal(section.bottom_speed, R) &&
+          equal(section.bottom_density, R) && equal(section.bottom_attenuation, R) &&
+          equal(section.bottom_shear_speed, R) && equal(section.bottom_shear_attenuation, R)) {
+        built->tables[b] = built->tables[j];
+        break;
+      }
+    }
+    if (!built->tables[b]) built->tables[b] = build_section_range_map(slice, z_q, c, r_lo, r_hi, o);
     double s_max = min_sigma_floor;
     if (sig_rz.size() == R * Z) {
       for (double sv : sig_rz) s_max = std::max(s_max, sv);

@@ -161,7 +161,7 @@ class RangeMapper {
     std::vector<double> sigma;
   };
   struct SectionKey {
-    std::vector<double> azimuth, range, depth, speed, bathymetry;
+    std::vector<double> azimuth, range, depth, speed, sigma, bathymetry;
     std::vector<double> b_spd, b_den, b_att, b_ss, b_sa;
     double water = 0.0, z_r = 0.0, c = 0.0, lo = 0.0, hi = 0.0, sigma_floor = 0.0;
     bool operator==(const SectionKey& o) const;

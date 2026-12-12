@@ -2078,22 +2078,25 @@ class LiveChain:
         env = record.environment
         pd = [float(v) for v in env.profile_depth]
         ps = [float(v) for v in env.profile_speed]
-        if len(pd) < 2 or len(pd) != len(ps):
+        section = self._env.section if self._env is not None and self._env.active else None
+        if section is None and (len(pd) < 2 or len(pd) != len(ps)):
             return
         wd = ip["water_depth_m"]
         if wd is not None:
             wd = float(wd)
         else:
             r_wd = float(env.water_depth)
-            if np.isfinite(r_wd) and r_wd > 0.0 and r_wd >= max(pd):
+            if np.isfinite(r_wd) and r_wd > 0.0 and (section is not None or r_wd >= max(pd)):
                 wd = r_wd
             else:
                 wd = None
+        if section is not None and section.bathymetry:
+            wd = max(section.bathymetry)
         if wd is None:
             # sonar-iiql: a cast with no bed is not imaged through (its boundary-free paths run on in water that is not
             # there); the one-speed map, as before the records carried casts. libs/live chain.cpp the same.
             return
-        key = (tuple(pd), tuple(ps), wd)
+        key = ("section", self._env.digest, wd) if section is not None else (tuple(pd), tuple(ps), wd)
         for idx, (k_cached, prof_cached) in enumerate(self._imaging_dynamic_cache):
             if k_cached == key:
                 if idx > 0:
@@ -2101,8 +2104,10 @@ class LiveChain:
                 self._imaging = prof_cached
                 return
         surface_z = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
-        prof = core.LiveImagingProfile(pd, ps, float("nan") if wd is None else wd, surface_z,
-                                       bool(ip["anchor_local"]), float(ip["anchor_decay_m"]))
+        if section is not None:
+            prof = core.LiveImagingProfile(section, wd, surface_z)
+        else:
+            prof = core.LiveImagingProfile(pd, ps, wd, surface_z, bool(ip["anchor_local"]), float(ip["anchor_decay_m"]))
         self._imaging_dynamic_cache.insert(0, (key, prof))
         if len(self._imaging_dynamic_cache) > 8:
             _, evicted = self._imaging_dynamic_cache.pop()
@@ -2267,6 +2272,15 @@ class LiveChain:
             from . import sync
             dead = {int(v) for v in cfg["dead_channels"]}
             record = sync.select_channels(record, [r for r in range(record.samples.n_channels) if r not in dead])
+        if self._env is not None:
+            from .recon import fls as _fls
+            origin = _fls.array_frame(record)[0]
+            from .elevation import DEFAULTS as _EL_D
+            env_surface = float((self._elevation or _EL_D)["surface_z"])
+            s_ = record.samples
+            env_reach = (0.5 * float(record.environment.sound_speed) * (float(s_.start_time) + float(s_.n_samples) / float(s_.sample_rate))
+                         if s_.sample_rate > 0.0 else 0.0)
+            self._env.update(record, float(origin[0]), float(origin[1]), float(origin[2]) - env_surface, env_reach)
         self._resolve_dynamic_imaging(record)
         # D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
         # sweep ping, and a tone-only ping before it is reported but not tracked (libs/live chain.cpp the same).
@@ -2892,14 +2906,16 @@ class LiveChain:
         # none without one in the record or the configuration (the chain below then runs as before). chain.cpp the same.
         env_on, env_extra = False, {}
         if self._env is not None:
-            from .elevation import DEFAULTS as _EL_D
-            env_surface = float((self._elevation or _EL_D)["surface_z"])
-            s_ = record.samples
-            env_reach = (0.5 * float(record.environment.sound_speed) * (float(s_.start_time) + float(s_.n_samples) / float(s_.sample_rate))
-                         if s_.sample_rate > 0.0 else 0.0)
-            env_on = bool(self._env.update(record, float(origin[0]), float(origin[1]), float(origin[2]) - env_surface, env_reach))
+            env_on = self._env.active
             env_text = self._env.report_json()
             env_extra = json.loads("{" + env_text + "}") if env_text else {}
+        def ping_profile(time_ns, x, y, own, sound, measured, water, depths, speeds, gradient, gradient_sigma):
+            if env_on:
+                side = 1.0 if look == "starboard" else -1.0
+                bearing = float(np.arctan2(side * axis[0], -side * axis[1]))
+                return self._env.ladder_profile(self._ladder, bearing, own, sound, water, gradient_sigma)
+            return self._ladder.evaluate(time_ns, x, y, own, sound, measured, water, depths, speeds, gradient, gradient_sigma)
+
         el_cfg = self._elevation if rows is not None else None
         els = [None] * len(hits)
         ladder = None                          # the rung of the sound-speed ladder this ping (elevation.profile)
@@ -2939,7 +2955,7 @@ class LiveChain:
                 ssp_ = el_cfg["ssp"] or {"depth": [], "speed": []}
                 if self._ladder is not None and el_cfg["depth"]:
                     measured = self._ladder.absorb(record, el_cfg["surface_z"]) or bool(cfg.get("sound_speed"))
-                    ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_, float(record.environment.sound_speed),
+                    ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_, float(record.environment.sound_speed),
                                                    bool(measured), water_, ssp_["depth"], ssp_["speed"], float(el_cfg["gradient_per_s"] or 0.0),
                                                    float(el_cfg["gradient_sigma_per_s"]))
                 through = core.live_water_profile(_po(el_cfg["profile"]) if el_cfg["profile"] is not None else None, ladder, ssp_["depth"], ssp_["speed"],
@@ -2995,7 +3011,7 @@ class LiveChain:
                 # The best rung this ping: fed from the record, so a replay climbs the ladder the same way.
                 measured = self._ladder.absorb(record, el_cfg["surface_z"]) or bool(cfg.get("sound_speed"))
                 ssp = el_cfg["ssp"] or {"depth": [], "speed": []}
-                ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_depth, float(sound), bool(measured),
+                ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_depth, float(sound), bool(measured),
                                                water if water is not None else float("nan"), ssp["depth"], ssp["speed"],
                                                float(el_cfg["gradient_per_s"] or 0.0), float(el_cfg["gradient_sigma_per_s"]))
                 if ladder["depth"]:
@@ -3019,7 +3035,7 @@ class LiveChain:
             if ladder is None and self._ladder is not None and want_rays:
                 measured = self._ladder.absorb(record, ecfg["surface_z"]) or bool(cfg.get("sound_speed"))
                 ssp_ = ecfg["ssp"] or {"depth": [], "speed": []}
-                ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), rays_depth,
+                ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), rays_depth,
                                                float(record.environment.sound_speed), bool(measured), rays_bottom, ssp_["depth"], ssp_["speed"],
                                                float(ecfg["gradient_per_s"] or 0.0), float(ecfg["gradient_sigma_per_s"]))
             ssp_ = ecfg["ssp"] or {"depth": [], "speed": []}

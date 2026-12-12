@@ -511,7 +511,7 @@ std::shared_ptr<MetalFilterBankEntry> cached_metal_filters(
 std::shared_ptr<MetalProfileTableEntry> cached_metal_profile(
     int device, std::uint64_t table_id, const recon::BpProfileTable& pt) {
   const auto count =
-      static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) * static_cast<std::size_t>(pt.nr);
+      recon::profile_table_values(pt);
   if (table_id != 0) {
     const std::lock_guard<std::mutex> lock(g_metal_filter_mutex);
     for (const auto& e : g_metal_profiles) {

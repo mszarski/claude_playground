@@ -500,15 +500,17 @@ std::shared_ptr<ImagingProfile> LiveChain::resolve_dynamic_imaging(const std::ve
                                                                    const std::vector<double>& speed,
                                                                    double water_depth) {
   for (auto it = dynamic_imaging_cache_.begin(); it != dynamic_imaging_cache_.end(); ++it) {
-    if (it->first.same(depth, speed, water_depth)) {
+    if (it->first.section_hash == env_.hash() && it->first.same(depth, speed, water_depth)) {
       dynamic_imaging_cache_.splice(dynamic_imaging_cache_.begin(), dynamic_imaging_cache_, it);
       return dynamic_imaging_cache_.front().second;
     }
   }
-  auto prof = std::make_shared<ImagingProfile>(depth, speed, water_depth,
+  const double surface = opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0;
+  auto prof = env_.active() ? std::make_shared<ImagingProfile>(env_.section(), water_depth, surface)
+                            : std::make_shared<ImagingProfile>(depth, speed, water_depth,
                                                opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0,
                                                opt_.imaging_profile.anchor_local, opt_.imaging_profile.anchor_decay_m);
-  dynamic_imaging_cache_.push_front({DynamicImagingKey{depth, speed, water_depth}, prof});
+  dynamic_imaging_cache_.push_front({DynamicImagingKey{depth, speed, water_depth, env_.hash()}, prof});
   if (dynamic_imaging_cache_.size() > kDynamicImagingCacheSize) {
     evicted_imaging_builds_ += dynamic_imaging_cache_.back().second->builds();
     dynamic_imaging_cache_.pop_back();
@@ -801,13 +803,22 @@ Report LiveChain::process(PingRecord& record) {
     drop_channels(record, opt_.dead_channels);
   }
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
+  // Resolve once, before imaging, so every stage sees the same guarded section.
+  const auto origin = array_axes(record).origin;
+  const auto& samples = record.samples;
+  const double reach = samples.sample_rate > 0 ? 0.5 * record.environment.sound_speed *
+      (samples.start_time + static_cast<double>(samples.n_samples) / samples.sample_rate) : 0.;
+  env_.update(record, origin.x, origin.y, origin.z - opt_.elevation.surface_z, reach);
   if (!imaging_static_) {
     imaging_.reset();
     if (opt_.imaging_profile.mode == "scene" && opt_.imaging_profile.record_profile && opt_.beamformer == "backprojection" &&
         opt_.doppler.mode == DopplerMode::Off) {
       const auto& pd = record.environment.profile_depth;
       const auto& ps = record.environment.profile_speed;
-      if (pd.size() >= 2 && pd.size() == ps.size()) {
+      const double bed = std::isfinite(opt_.imaging_profile.water_depth) ? opt_.imaging_profile.water_depth : record.environment.water_depth;
+      if (env_.active() && (!env_.section().bathymetry.empty() || bed > 0)) {
+        imaging_ = resolve_dynamic_imaging({}, {}, bed);
+      } else if (pd.size() >= 2 && pd.size() == ps.size()) {
         double wd = opt_.imaging_profile.water_depth;
         if (std::isnan(wd)) {
           const double r_wd = record.environment.water_depth;
@@ -1468,13 +1479,17 @@ Report LiveChain::process(PingRecord& record) {
   LadderProfile ladder;
   bool laddered = false;
   const double sound = record.environment.sound_speed;
-  // D-420: this ping's range-dependent section (environment_section.hpp), resolved at the array's position: none without
-  // one in the record or the configuration (the chain below then runs as before, bit for bit). live.py the same.
-  const double env_reach = record.samples.sample_rate > 0.0
-                               ? 0.5 * sound * (record.samples.start_time + static_cast<double>(record.samples.n_samples) / record.samples.sample_rate)
-                               : 0.0;
-  const bool env_on = env_.update(record, f.origin.x, f.origin.y, f.origin.z - eo.surface_z, env_reach);
+  const bool env_on = env_.active();
   const std::string env_extra = env_.report_json();
+  const auto ping_profile = [&](bool measured) {
+    const double own = f.origin.z - eo.surface_z;
+    if (env_on) {
+      const double side = starboard ? 1. : -1.;
+      return env_.ladder_profile(ladder_, std::atan2(side * span.x, -side * span.y), own, sound, water, eo.gradient_sigma);
+    }
+    return ladder_.evaluate(record.transmit.time_ns, f.origin.x, f.origin.y, own, sound, measured, water,
+                            eo.ssp_depth, eo.ssp_speed, eo.use_gradient ? eo.gradient : 0., eo.gradient_sigma);
+  };
   std::vector<double> profile_depth = eo.ssp_depth, profile_speed = eo.ssp_speed;   // depth along a ray instead of the straight line
   std::vector<double> limit_depth, limit_speed;   // the water the multipath term of the depth sigma is worked out in (elevation.multipath_sigma)
   double limit_range_resolution = 0.0, limit_aperture = 0.0;
@@ -1547,8 +1562,7 @@ Report LiveChain::process(PingRecord& record) {
       // The best rung of the sound-speed ladder this ping: fed from the record, so a replay climbs it the same way.
       laddered = true;
       const bool measured = ladder_.absorb(record, eo.surface_z) || opt_.sound_speed > 0.0;
-      ladder = ladder_.evaluate(record.transmit.time_ns, f.origin.x, f.origin.y, f.origin.z - eo.surface_z, sound, measured, water,
-                                eo.ssp_depth, eo.ssp_speed, eo.use_gradient ? eo.gradient : 0.0, eo.gradient_sigma);
+      ladder = ping_profile(measured);
     };
     if (eo.sector_from_rays || (eo.multipath_sigma && eo.depth)) {
       // hook (opt-in): the elevations sound can arrive from, and the echoes that share a range cell, by rays through
@@ -1608,8 +1622,7 @@ Report LiveChain::process(PingRecord& record) {
     if (!laddered && eo.profile.enabled && want_rays) {
       laddered = true;
       const bool measured = ladder_.absorb(record, eo.surface_z) || opt_.sound_speed > 0.0;
-      ladder = ladder_.evaluate(record.transmit.time_ns, f.origin.x, f.origin.y, f.origin.z - eo.surface_z, sound, measured, water, eo.ssp_depth,
-                                eo.ssp_speed, eo.use_gradient ? eo.gradient : 0.0, eo.gradient_sigma);
+      ladder = ping_profile(measured);
       rep.profile_rung = ladder.rung;
       rep.profile_bins = ladder.bins;
       rep.profile_lo = ladder.span_lo;
