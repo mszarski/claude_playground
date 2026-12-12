@@ -15,7 +15,36 @@ def add_noise(samples: np.ndarray, rms: float, rng: np.random.Generator) -> np.n
     if np.iscomplexobj(samples):
         noise = rng.standard_normal(samples.shape) + 1j * rng.standard_normal(samples.shape)
         return (samples + rms * noise).astype(np.complex64)
-    return (samples + rms * rng.standard_normal(samples.shape)).astype(np.float32)
+    return add_real_noise(samples, rms, rng, cast_first=False)
+
+
+_NOISE_BLOCK = 1 << 22  # 32 MiB of float64 draws, plus bounded generator scratch (ours).
+
+
+def add_real_noise(samples: np.ndarray, rms: float, rng: np.random.Generator, *, cast_first: bool) -> np.ndarray:
+    """Add real white noise in sample order. Self-noise rounds before addition, ordinary noise after it."""
+    if (samples.dtype != np.float32 or not samples.flags.c_contiguous or samples.size <= _NOISE_BLOCK
+            or type(rng) is not np.random.Generator):
+        noise = rms * rng.standard_normal(samples.shape)
+        return samples + noise.astype(samples.dtype) if cast_first else (samples + noise).astype(np.float32)
+
+    from . import parallel_normal
+
+    src = samples.ravel()
+    out = np.empty_like(src)
+    draws = np.empty(_NOISE_BLOCK, dtype=np.float64)
+    for start in range(0, src.size, _NOISE_BLOCK):
+        x = src[start:start + _NOISE_BLOCK]
+        y = out[start:start + _NOISE_BLOCK]
+        noise = draws[:x.size]
+        parallel_normal.standard_normal(rng, noise)
+        noise *= rms
+        if cast_first:
+            y[:] = noise
+            np.add(x, y, out=y)
+        else:
+            np.add(x, noise, out=y)
+    return out.reshape(samples.shape)
 
 
 def apply_hardware_tvg(record: "core.PingRecord", samples: np.ndarray) -> np.ndarray:
@@ -27,6 +56,9 @@ def apply_hardware_tvg(record: "core.PingRecord", samples: np.ndarray) -> np.nda
     t = s.start_time + np.arange(s.n_samples) / s.sample_rate
     gain = 10.0 ** (np.interp(t, t_knots, g_knots) / 20.0)
     return (samples * gain).astype(samples.dtype)
+
+
+_ADC_BLOCK = 1 << 16  # 256 KiB per float32 temporary (ours).
 
 
 def quantise(samples: np.ndarray, bits: int, full_scale: float) -> tuple[np.ndarray, float]:
@@ -42,6 +74,15 @@ def quantise(samples: np.ndarray, bits: int, full_scale: float) -> tuple[np.ndar
 
     if np.iscomplexobj(samples):
         return (q(samples.real) + 1j * q(samples.imag)).astype(np.complex64), step
+    if samples.dtype == np.float32 and samples.flags.c_contiguous and samples.size > _ADC_BLOCK:
+        # Keep q's scalar promotion, clipping and rounding unchanged. Only the result
+        # spans the frame. The temporary arrays fit in a single block.
+        src = samples.ravel()
+        out = np.empty_like(src)
+        for start in range(0, src.size, _ADC_BLOCK):
+            section = slice(start, start + _ADC_BLOCK)
+            out[section] = q(src[section])
+        return out.reshape(samples.shape), step
     return q(samples).astype(np.float32), step
 
 

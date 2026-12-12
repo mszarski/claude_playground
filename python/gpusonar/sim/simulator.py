@@ -969,7 +969,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                 sigma = np.sqrt(n0 * fs_self)                                # per real component: E|x|^2 = 2 N0 fs
                 samples = samples + (sigma * (g.standard_normal(samples.shape) + 1j * g.standard_normal(samples.shape))).astype(samples.dtype)
             else:
-                samples = samples + (np.sqrt(n0 * fs_self / 2.0) * g.standard_normal(samples.shape)).astype(samples.dtype)
+                samples = receiver.add_real_noise(samples, np.sqrt(n0 * fs_self / 2.0), g, cast_first=True)
         if fitted_noise:
             # `receiver.ambient_noise: {model: fitted, file: ...}`: noise with the spectrum, the
             # coherence between hydrophones and the tail of a recording (sim/noise_fit.py), in the
