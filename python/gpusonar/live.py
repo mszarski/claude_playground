@@ -3118,7 +3118,10 @@ class LiveChain:
                     continue
                 level_j = float(np.arcsin(np.clip(-ej.world[2], -1.0, 1.0)))
                 image_j = float(origin[2] + ej.range * ej.world[2])
-                sig_j = float(np.hypot(ej.range * np.cos(level_j) * ej.sigma, bend(level_j, ej.range, world_bearing(hits[j].bearing))))
+                # The straight-line image has not received the section correction.
+                image_sigma = (elevation.refraction_sigma(ej.range, sound, el_cfg["gradient_sigma_per_s"]) if env_on
+                               else bend(level_j, ej.range, world_bearing(hits[j].bearing)))
+                sig_j = float(np.hypot(ej.range * np.cos(level_j) * ej.sigma, image_sigma))
                 hit_outside_water[j] = bool(elevation.outside_water(image_j, sig_j, water, el_cfg["surface_z"],
                                                                     el_cfg["classify_sigma"], el_cfg["water_depth_sigma_m"]))
         if hits:
@@ -3384,7 +3387,8 @@ class LiveChain:
                     track_extra[c_.id]["depth_sigma_m"] = float(np.hypot(sigma_z, more))
                 if ladder is not None:
                     track_extra[c_.id]["depth_profile_source"] = ladder["rung"]
-                if el_cfg["classify"] and elevation.outside_water(tr.depth, float(np.hypot(np.sqrt(tr.depth_var), bent)), water, el_cfg["surface_z"],
+                image_sigma = elevation.refraction_sigma(slant, sound, el_cfg["gradient_sigma_per_s"]) if env_on else bent
+                if el_cfg["classify"] and elevation.outside_water(tr.depth, float(np.hypot(np.sqrt(tr.depth_var), image_sigma)), water, el_cfg["surface_z"],
                                                                   el_cfg["classify_sigma"], el_cfg["water_depth_sigma_m"]):
                     bounces.append(c_.id)      # its straight-line depth is above the surface or below the bottom: a bounce
         # A bounce is multipath; before echo grouping, so that it is never a group's object (sonar-bal: made multipath

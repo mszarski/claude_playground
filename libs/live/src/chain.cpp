@@ -1729,6 +1729,8 @@ Report LiveChain::process(PingRecord& record) {
     }
     return lim.extra;
   };
+  // The bounce test uses the straight-line image, before section correction.
+  // Its bending uncertainty is the prior, not the residual of the corrected ray.
   std::vector<char> hit_outside_water(hits.size(), 0), hit_secondary(hits.size(), 0);
   if (stacked && eo.depth) {
     for (std::size_t j = 0; j < hits.size(); ++j) {
@@ -1736,7 +1738,9 @@ Report LiveChain::process(PingRecord& record) {
       if (!ej.valid || ej.ambiguous) continue;
       const double level_j = std::asin(std::clamp(-ej.world.z, -1.0, 1.0));
       const double image_j = f.origin.z + ej.range * ej.world.z;
-      const double sig_j = std::hypot(ej.range * std::cos(level_j) * ej.sigma, bend(level_j, ej.range, world_bearing(hits[j].bearing)));
+      const double image_sigma = env_on ? refraction_sigma(ej.range, sound, eo.gradient_sigma)
+                                         : bend(level_j, ej.range, world_bearing(hits[j].bearing));
+      const double sig_j = std::hypot(ej.range * std::cos(level_j) * ej.sigma, image_sigma);
       hit_outside_water[j] = outside_water(image_j, sig_j, water, eo.surface_z, eo.classify_sigma, eo.water_depth_sigma) ? 1 : 0;
     }
   }
@@ -2028,7 +2032,8 @@ Report LiveChain::process(PingRecord& record) {
           rt.depth_sigma_m = std::hypot(rt.depth_sigma_m, more);
         }
         // Its straight-line depth is above the surface or below the bottom: a bounce.
-        if (eo.classify && outside_water(tr->depth, std::hypot(std::sqrt(tr->depth_var), bent), water, eo.surface_z, eo.classify_sigma,
+        const double image_sigma = env_on ? refraction_sigma(slant, sound, eo.gradient_sigma) : bent;
+        if (eo.classify && outside_water(tr->depth, std::hypot(std::sqrt(tr->depth_var), image_sigma), water, eo.surface_z, eo.classify_sigma,
                                          eo.water_depth_sigma)) {
           bounces.push_back(tc.id);
         }
