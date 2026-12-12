@@ -8534,3 +8534,9 @@ put to the owner before); it was reported to the owner the same day.
 
 - Whole-ping timing remains unverified. The local 192-range trial used 25% less CPU time with identical arrivals (D420_VALIDATION.md).
 - Reuse the first Runge–Kutta derivative within a step when bisecting to locate a boundary, depth crossing or time limit. Recheck the range interval at each evaluation and keep the original right-hand knot rule. Keep the final bisection result instead of repeating the identical step. No grid, tolerance or iteration count changes.
+
+### D-420 coverage and positioning checks (2026-12-12, ours)
+
+- In a synthetic FLS replay with a changed section, cached depth trials recommended 5 m while a fresh calculation gave 49.9 m. The current-depth picture already refreshed. Invalidate the alternative depths too when the section or its bearing changes. The new regression failed before and passed after this change.
+- The shared C++ coverage calculation uses parallel ray fans when automatic scheduling has at least two host threads per trial depth. Explicit workers are unchanged. Local automatic and serial reports matched. Wall-time benefit on a large machine remains unverified.
+- Keep the current matching radii, beam spacing and profile grids. The study now separates the positional components of a nearest miss and gives its distance to the outline. See D420_VALIDATION.md for first-ping timing and grid sensitivity.

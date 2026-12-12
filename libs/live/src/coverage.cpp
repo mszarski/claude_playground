@@ -1151,7 +1151,11 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   const bool from_site = !(std::isfinite(wd_in) && wd_in > 0.0) && std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0;
   const double water_now = from_site ? opt_.water_depth : (std::isfinite(wd_in) && wd_in > 0.0 ? wd_in : 0.0);
   const double r0 = opt_.range_first > 0.0 ? opt_.range_first : std::max(range_first, 50.0), r1 = opt_.range_last > 0.0 ? opt_.range_last : range_last;
-  bool same = have_ && have_section_ == water.has_section && (!water.has_section || section_hash_ == water.section_hash) &&
+  // The alternatives use the same bearing slice as the current depth. The
+  // local profile alone cannot identify a front farther along that slice.
+  const bool same_section = have_section_ == water.has_section && (!water.has_section || section_hash_ == water.section_hash);
+  if (!same_section) candidates_.reset();
+  bool same = have_ && same_section &&
               water.rung == rung_ && std::abs(array_depth - own_) < opt_.refresh_depth && std::abs(water_now - water_) < opt_.refresh_water_depth &&
               (water_now > 0.0) == (water_ > 0.0) && sonar.cw == cw_ && std::abs(sonar.f_centre - f_centre_) <= 1e-6 &&
               std::abs(sonar.bandwidth - bandwidth_) <= 1e-6 && std::abs(sonar.pulse - pulse_) <= 1e-6 &&
@@ -1276,7 +1280,12 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
       }
       order_slots.push_back(slot);
     }
-    if (opt_.workers == 0 && missing_slots.size() > 1) {
+    // An outer OpenMP team serializes the ray fan inside each depth. When
+    // there are at least two host threads per depth, let the heavier section
+    // fans use the full team instead. Explicit worker settings stay unchanged.
+    const bool parallel_rays = water.has_section && opt_.workers == 0 &&
+        static_cast<std::size_t>(sonar::detail::host_thread_limit()) >= 2 * missing_slots.size();
+    if (opt_.workers == 0 && missing_slots.size() > 1 && !parallel_rays) {
       parallel_for_host(static_cast<std::int64_t>(missing_slots.size()), [&](std::int64_t idx) {
         const std::size_t slot = missing_slots[static_cast<std::size_t>(idx)];
         const double z = candidates_->own[slot];

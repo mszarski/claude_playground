@@ -17,7 +17,7 @@ from gpusonar.config import load_scenario_config, load_yaml  # noqa: E402
 from gpusonar.live import LiveChain  # noqa: E402
 from gpusonar.recon.fls import array_frame  # noqa: E402
 from gpusonar.sim import run_scenario  # noqa: E402
-from gallery import scene_truth  # noqa: E402
+from gallery import object_outline, outline_distance, scene_truth  # noqa: E402
 
 
 def deployments():
@@ -66,6 +66,29 @@ def score(report, record, truth, time, gate, *, diagnostic_gate=None):
     result = dict(detections=len(det), missed=sorted(set(truth) - matches.keys()), matches=matches,
                   range_mapping=sorted({d.get("range_mapping", "off") for d in det}),
                   checks=sorted({d.get("environment_check", "none") for d in det}))
+    # A nearest return can be clutter or shared between labels. Keep this
+    # diagnostic independent of the one-to-one assignments at either radius.
+    result["nearest_error"] = {}
+    for j, label in enumerate(labels):
+        result["nearest_error"][label] = None
+        if not det:
+            continue
+        i = int(errors[:, j].argmin())
+        target = centres[j, :2] - origin[:2]
+        distance = np.linalg.norm(target)
+        delta = xy[i] - centres[j, :2]
+        actual = np.linalg.norm(xy[i] - origin[:2])
+        outline_m, _ = outline_distance(xy[i], object_outline(truth[label], time))
+        parts = dict(outline_m=outline_m, xy_m=float(errors[i, j]), range_bias_m=float(actual - distance),
+                     along_m=None, cross_m=None, bearing_error_deg=None)
+        if distance > 0:
+            unit = target / distance
+            along = float(unit @ delta)
+            cross = float(unit[0] * delta[1] - unit[1] * delta[0])
+            parts.update(along_m=along, cross_m=cross)
+            if actual > 0:
+                parts["bearing_error_deg"] = float(np.degrees(np.arctan2(cross, distance + along)))
+        result["nearest_error"][label] = parts
     if diagnostic_gate is not None:
         nearest = {key: float(errors[:, j].min()) if det else None for j, key in enumerate(labels)}
         result["diagnostic"] = dict(gate_m=diagnostic_gate, matches=assign(diagnostic_gate), nearest_xy_m=nearest)

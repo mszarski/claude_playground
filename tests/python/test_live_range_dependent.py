@@ -566,3 +566,59 @@ def test_section_step_at_range_knots_and_depth_crossings():
             assert (got["n_surface"], got["n_bottom"]) == (ref.n_surface, ref.n_bottom)
             np.testing.assert_allclose([got["time"], got["z"], got["s"]],
                                        [ref.time, ref.z, ref.s], rtol=0., atol=1e-11)
+
+
+def test_section_coverage_auto_workers_match_serial(fls_ping):
+    from gpusonar import core, coverage
+
+    ping = _section_ping(fls_ping, 0., 12.)
+    state = core.LiveEnvironmentSection({})
+    origin = tuple(ping.rx_positions().mean(axis=0))
+    assert state.update(ping, *origin, 200.)
+    opt = coverage.cpp_options(_deploy("flank_vehicle")["coverage"])
+    water = coverage.water([0., 60.], [ping.environment.sound_speed] * 2)
+
+    def compute(workers):
+        cov = core.Coverage(dict(opt, n_own=2, n_ranges=8, ray_fan=64, reverb_rings=16,
+                                 reverb_max_bounces=3, workers=workers))
+        cov.set_pd_table([-10., 10., 30.], [0., .5, 1.])
+        report = cov.update(ping, origin, 60., water, state, 0.)
+        assert '"recommend"' in report
+        return report
+
+    assert compute(0) == compute(1)
+
+
+def test_section_change_refreshes_depth_candidates(fls_ping):
+    """Same local speed and bed, different distant water. All depth trials must refresh."""
+    from gpusonar import core, coverage
+
+    ping = fls_ping.copy()
+    origin = tuple(ping.rx_positions().mean(axis=0))
+    speed = ping.environment.sound_speed
+    water = coverage.water([0., 60.], [speed, speed])
+    opt = coverage.cpp_options(_deploy("flank_vehicle")["coverage"])
+
+    def picture():
+        cov = core.Coverage(dict(opt, n_own=3, n_ranges=12, ray_fan=96, reverb_rings=16,
+                                 reverb_max_bounces=2, workers=1, range_first=50., range_last=300.))
+        cov.set_pd_table([48., 50., 52.], [0., .5, 1.])
+        return cov
+
+    def evaluate(cov, shift):
+        sec = core.EnvironmentSection()
+        sec.range = [0., 100., 400.]
+        sec.depth = [0., 10., 30., 60.]
+        sec.speed = [speed] * 4 + [speed + shift * z for z in (0., .2, .5, 1.)] * 2
+        sec.sigma = [1.] * 12
+        sec.bathymetry = [60.] * 3
+        ping.environment.section = sec
+        state = core.LiveEnvironmentSection({})
+        assert state.update(ping, *origin, 400.)
+        return cov.update(ping, origin, 60., water, state, 0.)
+
+    reused = picture()
+    original = evaluate(reused, 25.)
+    updated = evaluate(reused, -25.)
+    assert reused.refreshed() and original != updated
+    assert updated == evaluate(picture(), -25.)

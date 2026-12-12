@@ -52,3 +52,30 @@ def test_shipped_study_scenes_supply_depth(study):
     for name in names:
         env = study.load_scenario_config(name)["environment"]
         assert env.get("water_depth", 0) > 0, name
+
+
+def test_nearest_error_components_are_relative_to_moving_origin(study, monkeypatch):
+    monkeypatch.setattr(study, "array_frame", lambda _: (np.array([20., -5., 2.]), *np.eye(3)))
+    truth = {"crossing": (np.array([20., 85., 4.]), np.array([0., 5., 0.]))}
+    # At t=2 the target is 100 m along +y. The detection is at (-3, 104) relative to the array.
+    det = dict(range_m=np.hypot(3., 104.), bearing_deg=np.degrees(np.arctan2(104., -3.)))
+    row = study.score({"detections": [det]}, None, truth, 2., 4.)
+    assert row["missed"] == ["crossing"]
+    parts = row["nearest_error"]["crossing"]
+    assert parts["along_m"] == pytest.approx(4.)
+    assert parts["cross_m"] == pytest.approx(3.)
+    assert parts["range_bias_m"] == pytest.approx(det["range_m"] - 100.)
+    assert parts["bearing_error_deg"] == pytest.approx(det["bearing_deg"] - 90.)
+    assert parts["xy_m"] == pytest.approx(5.)
+    assert study.score({"detections": []}, None, truth, 2., 4.)["nearest_error"]["crossing"] is None
+
+
+def test_outline_is_diagnostic_only(study):
+    from gallery import TrueObject
+
+    truth = {"hull": TrueObject(np.array([100., 0., 1.]), np.array([5., 0., 0.]),
+                               [[70., 0.], [130., 0.]])}
+    row = study.score({"detections": [dict(range_m=147., bearing_deg=0.)]}, None, truth, 2., 10.)
+    assert row["missed"] == ["hull"]
+    assert row["nearest_error"]["hull"]["xy_m"] == 37.
+    assert row["nearest_error"]["hull"]["outline_m"] == 7.

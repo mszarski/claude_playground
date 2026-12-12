@@ -90,3 +90,36 @@ The host build passed 54 C++ live tests and eight Metal host tests. Native Metal
 ## Section ray stepping (local CPU comparison)
 
 A standalone C++ benchmark used sector 3 of the same 12 km control record, receiver depth 20 m, 400 m water depth, 2,001 rays over ±30 degrees, 400 maximum reflections, and queries at depths 4, 2 and 300 m. With one thread on the shared VM it took 306.309 CPU seconds before and 228.905 after over 192 ranges from 11,040 to 12,950 m at 10 m spacing. The 17,834 arrivals matched byte for byte when printed as hexadecimal floats with reflection counts and flags. A shorter run over 12 ranges from 11,940 to 12,050 m took 22.948 and 16.181 CPU seconds. This measures ray tracing alone. Both builds passed the section tests against the Python reference, including the new range-knot cases.
+
+## Full-resolution 12 km handoff, first ping only
+
+The no-wind run still missed both ship centres at 60 and 120 m. In wind the cold-sector ship went from a diagnostic-only match to a primary match. The across-front ship was missed. The nearest return can be unrelated clutter. These are distances to the labelled centres. The historical no-wind 100.07 m diagnostic match was on ping four, which was not repeated.
+
+| 6299d6ec C++ host, 32 vCPUs | Off, nearest (m) | Auto, nearest (m) | Detections off / auto | Matches at 60 m off / auto |
+|---|---:|---:|---:|---:|
+| No wind, across front | 349.19 | 288.34 | 3 / 3 | 0 / 0 |
+| No wind, cold sector | 208.51 | 191.08 | same ping | 0 / 0 |
+| Wind, across front | 12999.64 | 12965.93 | 1 / 1 | 0 / 0 |
+| Wind, cold sector | 101.88 | 42.97 | same ping | 0 / 1 |
+
+Jobs 6b1d080383f78225c4a0952b and 6b1d080383f78225c4a09529 completed successfully. Each simulated 8,040 beams with reverberation, 400 m water depth and 24 sectors. Every auto detection used the recorded bed and a consistent profile. Simulation took 20.66 and 152.58 seconds. Auto processing took 2214.08 and 2215.51 seconds respectively, including 109.00 and 112.98 seconds of imaging preparation and 702.22 and 700.61 seconds of range tables.
+
+For the off-mode no-wind first ping, changing the bearing step from 0.5 to 0.25 to 0.125 degrees gave 3, 3 and 2 detections in a host replay without coverage. Nearest horizontal distances were 349/209, 350/213 and 350/283 m respectively. No gate or deployment change. The new nearest-error diagnostic reports signed range bias, along-track and lateral errors relative to the line of sight, angular error in the world horizontal plane and distance to the moving outline for the same return. The primary score remains one-to-one against centres.
+
+## Flank grid sensitivity (local, one sector)
+
+The 12 km control record contains 24 bearings, 65 range knots over 14,301.75 m and 41 depths through 400 m. Against the configured synthetic water at time zero, halfway between range knots at stored bearings and depths, linear interpolation gave 0.009 m/s RMS and 0.217 m/s maximum absolute speed error. At the cold-sector ship's azimuth, over stored depths and range knots up to the ship, sampling the nearest bearing gave 1.693 m/s RMS and 13.81 m/s maximum error. Interpolating the two neighbouring speed fields gave 0.841 and 6.80 m/s. For the other ship both maximum errors were below 0.022 m/s. This compares speed fields, not interpolated travel times or detection accuracy.
+
+A two-thread C++ microbenchmark used the saved 45-degree slice, 2,001 rays, 20 m receiver, target depth 4 m with 2–300 m interval and 3 dB margin. Range tables covered 11,600–12,000 m. Of 81 input ranges from 11,800 to 12,000 m every 2.5 m, 44 were outside the invertible part of every table and 37 were mapped. Coarser depth grids retained the 30, 50 and 100 m knots. Differences below are maxima over those 37 probes compared with 10 m in each dimension. None is an absolute error against physical truth.
+
+| Range step (m) | Depth step (m) | CPU seconds | Range change (m) | Sigma change (m) |
+|---:|---:|---:|---:|---:|
+| 10 | 10 | 45.10 | 0 | 0 |
+| 5 | 10 | 90.57 | <0.001 | 2.28 |
+| 20 | 10 | 24.46 | <0.001 | 19.47 |
+| 40 | 10 | 12.57 | <0.001 | 15.84 |
+| 10 | 20 | 24.34 | 0.064 | 4.63 |
+| 10 | 40 | 17.26 | 0.204 | 9.29 |
+| 20 | 20 | 14.04 | 0.064 | 2.83 |
+
+The uncertainty moved even when the nominal range barely changed. Keep the existing grid pending broader convergence evidence.
