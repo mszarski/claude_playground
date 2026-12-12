@@ -118,7 +118,9 @@ SONAR_INLINE double profile_time(const BpProfileTable& p, const Vec3d& sensor, c
   double e = 0.0, d = 0.0;
   for (int ca = 0; ca < ca_n; ++ca) {
     const double wa = ca == 0 ? 1.0 - fa : fa;
-    for (int cs = 0; cs < 2; ++cs) {
+    // With zero stride both planes read identical corners and the second has zero weight.
+    // Keep distinct neighbours even at fs == 0 to preserve shadow-edge rejection.
+    for (int cs = 0; cs < (ss == 0 ? 1 : 2); ++cs) {
       const double ws = cs == 0 ? 1.0 - fs : fs;
       for (int cz = 0; cz < 2; ++cz) {
         const double wz = cz == 0 ? 1.0 - fz : fz;
@@ -233,20 +235,28 @@ SONAR_INLINE RefDelay reference_delay(const BpGroup& g, const Vec3d& x, bool sto
     r.tx_dir = Vec3f(apparent_vector(from_tx, dsin_tx, 1.0));
     Mat3d rot;
     Vec3d sensor = reference_position(g, 0.0, rot);
-    double dsin_rx;
-    double t_rx = profile_time(*profile, sensor, x, dsin_rx);
+    // Reuse the transmit leg when the two endpoints coincide. With azimuth
+    // blocks, signed zero can change atan2, so preserve its sign as well.
+    const bool colocated = sensor.x == g.tx_pos.x && sensor.y == g.tx_pos.y && sensor.z == g.tx_pos.z &&
+                           (profile->n_az <= 1 || (std::signbit(sensor.x) == std::signbit(g.tx_pos.x) &&
+                                                  std::signbit(sensor.y) == std::signbit(g.tx_pos.y)));
+    double dsin_rx = dsin_tx;
+    double t_rx = colocated ? t_tx : profile_time(*profile, sensor, x, dsin_rx);
     double tau = t_tx + t_rx;
     Vec3d v_ref{};
     if (!std::isfinite(tau)) return no_path(r, tau);  // never look a NaN time up in the trajectory table
     if (!stop_and_hop) {
-      for (int i = 0; i < 3; ++i) {
+      // Three updates plus a final evaluation at the arrival time. At an exact
+      // fixed point the remaining evaluations would have identical inputs.
+      for (int i = 0; i <= 3; ++i) {
         sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
         t_rx = profile_time(*profile, sensor, x, dsin_rx);
-        tau = t_tx + t_rx;
+        if (i == 3) break;
+        const double next = t_tx + t_rx;
+        if (next == tau) break;
+        tau = next;
         if (!std::isfinite(tau)) return no_path(r, tau);
       }
-      sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
-      t_rx = profile_time(*profile, sensor, x, dsin_rx);
       Mat3d rot_h;
       const double h = 1e-3;
       v_ref = (reference_position(g, tau + h, rot_h, trajectory_residual(g, ig, traj, tau + h)) -
