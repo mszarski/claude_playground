@@ -10,7 +10,7 @@ sonar: flank_32
 fidelity: eigenray3d
 sonar_overrides:
   receive: {window: {range: [4600, 5400]}}
-environment: {base: coastal_12c_bellhop_sand, water_depth_m: 100.0, absorption: ainslie_mccolm, water_depth_known: false}
+environment: {base: coastal_12c_bellhop_sand, water_depth_m: 100.0, absorption: ainslie_mccolm, water_depth_known: true}
 bathymetry: {plane: {depth: 100.0}}     # level: the same bed as the twin's
 propagation:
   range_step: 25.0

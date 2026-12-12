@@ -640,7 +640,7 @@ FINDINGS = [
      "FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping",
      "port recon/profile.py tables to the live chain's backprojection (both engines), opt-in",
      "done (D-353, D-359, D-362, D-370): chain.imaging_profile: {mode: scene} enabled across all 23 shipped backprojection deploy files "
-     "on Host, CUDA (+ cuda_graph) and Metal* (< 5 ms flat fast path, 59.9 ms cold / 81.0 ms L4 12 km); sweep_bank fusion tracked in LIVE-1"),
+     "on Host, CUDA (+ cuda_graph) and Metal* (< 5 ms flat fast path, 59.9 ms cold / 81.0 ms L4 12 km); sweep_bank fusion tracked in LIVE-1. D-420 adds range-dependent scene imaging from optional record 1.2.0 sections. GPU execution pending"),
     ("22 scenes put z = 0 at the seabed, not the sea surface",
      ["E1", "E35"],
      "every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it",

@@ -32,7 +32,7 @@ namespace sonar {
 
 inline constexpr const char* kSchemaName = "gpusonar.record";
 inline constexpr int kSchemaMajor = 1;
-inline constexpr int kSchemaMinor = 1;
+inline constexpr int kSchemaMinor = 2;
 inline constexpr int kSchemaPatch = 0;
 
 inline constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -181,6 +181,32 @@ struct Calibration {
   std::vector<Vec3d> position_offset;  ///< body frame, m
 };
 
+/// Optional range-dependent water, bathymetry and seabed section (schema 1.2.0; absent => exact 1-D behaviour).
+struct EnvironmentSection {
+  std::vector<double> azimuth;   ///< [B] rad, world NED (0 = north, +pi/2 = east); empty = azimuth-independent (B = 1)
+  std::vector<double> range;     ///< [R] m, horizontal distance from array/origin, strictly increasing, range[0] == 0.0
+  std::vector<double> depth;     ///< [Z] m below sea surface, positive down, strictly increasing
+  std::vector<double> speed;     ///< [B * R * Z] m/s, row-major [b][r][z]
+  std::vector<double> sigma;     ///< [B * R * Z] m/s, optional 1-sigma sound-speed uncertainty (empty = unknown)
+  std::vector<double> bathymetry;               ///< [B * R] m below sea surface, positive down (empty = flat/unknown)
+  std::vector<double> bottom_speed;             ///< [B * R] m/s (empty = uniform/unknown)
+  std::vector<double> bottom_density;           ///< [B * R] re water (empty = uniform/unknown)
+  std::vector<double> bottom_attenuation;       ///< [B * R] dB/wavelength (empty = uniform/unknown)
+  std::vector<double> bottom_shear_speed;       ///< [B * R] m/s (empty = fluid/unknown)
+  std::vector<double> bottom_shear_attenuation; ///< [B * R] dB/wavelength (empty = unknown)
+  std::string bundle_id;         ///< provenance / feed bundle identifier
+  std::string provenance;        ///< JSON or text description of source feeds
+
+  bool empty() const { return range.empty() || depth.empty() || speed.empty(); }
+  std::size_t n_bearings() const { return azimuth.empty() ? 1 : azimuth.size(); }
+  bool has_any_data() const {
+    return !azimuth.empty() || !range.empty() || !depth.empty() || !speed.empty() || !sigma.empty() ||
+           !bathymetry.empty() || !bottom_speed.empty() || !bottom_density.empty() ||
+           !bottom_attenuation.empty() || !bottom_shear_speed.empty() || !bottom_shear_attenuation.empty() ||
+           !bundle_id.empty() || !provenance.empty();
+  }
+};
+
 struct Environment {
   double sound_speed = kNaN;    ///< m/s at the sonar; no default: the source must state it
   double temperature = kNaN;    ///< deg C
@@ -188,6 +214,7 @@ struct Environment {
   double water_depth = kNaN;    ///< m
   std::vector<double> profile_depth;  ///< m, increasing
   std::vector<double> profile_speed;  ///< m/s
+  EnvironmentSection section;   ///< optional range-dependent section (schema 1.2.0)
 };
 
 /// One capture board with its own sample clock (for multi-board arrays).

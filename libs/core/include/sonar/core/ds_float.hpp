@@ -936,6 +936,8 @@ struct DsProfileHeader {
   ds_float knot_z[SONAR_DS_MAX_PROFILE_KNOTS];
   ds_float knot_c[SONAR_DS_MAX_PROFILE_KNOTS];
   ds_float zs_nodes[SONAR_DS_MAX_PROFILE_KNOTS];
+  sonar_ds_int32 n_az, az_periodic;
+  float az0, daz;
 };
 
 SONAR_DS_INLINE ds_float ds_nan() { return {SONAR_DS_NAN, 0.0f}; }
@@ -1008,17 +1010,45 @@ SONAR_DS_INLINE ds_float ds_profile_time_core(SONAR_DS_ADDRESS_CONST DsProfileHe
   const sonar_ds_int64 ss =
       (p.n_zs > 1 && p.zs_exact == 0) ? static_cast<sonar_ds_int64>(p.nz) * static_cast<sonar_ds_int64>(p.nr) : 0;
   const sonar_ds_int64 base = (is * p.nz + iz) * static_cast<sonar_ds_int64>(p.nr) + ir;
+  // Same world NED azimuth and block order as profile_azimuth_blocks.
+  sonar_ds_int64 off0 = 0, off1 = 0;
+  float fa = 0.0f;
+  if (p.n_az > 1) {
+#ifdef __METAL_VERSION__
+    const float bearing = metal::atan2(ds_to_float(hy), ds_to_float(hx));
+#else
+    const float bearing = std::atan2(ds_to_float(hy), ds_to_float(hx));
+#endif
+    float u = (bearing - p.az0) / p.daz;
+    const float n = static_cast<float>(p.n_az);
+    if (p.az_periodic) {
+      u -= n * ds_floor_f(u / n);
+      if (!(u >= 0.0f && u < n)) u = 0.0f;
+    } else {
+      if (!(u > 0.0f)) u = 0.0f;
+      if (u > n - 1.0f) u = n - 1.0f;
+    }
+    const int i = static_cast<int>(u);
+    const sonar_ds_int64 stride = static_cast<sonar_ds_int64>(p.n_zs) * p.nz * p.nr;
+    off0 = i * stride;
+    off1 = ((i + 1) % p.n_az) * stride;
+    fa = u - static_cast<float>(i);
+  }
   ds_float e[2][2][2];
   ds_float d[2][2][2];
   for (int cs = 0; cs < 2; ++cs) {
     for (int cz = 0; cz < 2; ++cz) {
       for (int cr = 0; cr < 2; ++cr) {
         const sonar_ds_int64 k = base + cs * ss + cz * sz + cr * sr;
-        const float ek = excess[k];
-        const float dk = dsin_tab[k];
+        const float ek = excess[k + off0];
+        const float dk = dsin_tab[k + off0];
         if (!(ek == ek) || !(dk == dk)) return ds_nan();  // a corner without a path (a shadow edge, a jump)
         e[cs][cz][cr] = ds_from_float(ek);
         d[cs][cz][cr] = ds_from_float(dk);
+        if (fa > 0.0f) {
+          e[cs][cz][cr] = ds_lerp(e[cs][cz][cr], ds_from_float(excess[k + off1]), fa);
+          d[cs][cz][cr] = ds_lerp(d[cs][cz][cr], ds_from_float(dsin_tab[k + off1]), fa);
+        }
       }
     }
   }

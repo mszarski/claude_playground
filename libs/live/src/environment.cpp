@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -827,6 +828,357 @@ void profile_ensemble(const ProfileOptions& o, const LadderProfile& ladder, doub
     speeds.push_back(member(1.0, false, gradient, gradient, 0.0));
     speeds.push_back(member(-1.0, false, gradient, gradient, 0.0));
   }
+}
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+inline double wrap_angle_near(double az, double ref) {
+  constexpr double kTwoPi = 2.0 * kPi;
+  double d = std::fmod(az - ref, kTwoPi);
+  if (d < 0.0) d += kTwoPi;
+  return ref + d;
+}
+
+inline void fnv_mix_u64(std::uint64_t& h, std::uint64_t v) {
+  h ^= v;
+  h *= 1099511628211ULL;
+}
+
+inline void fnv_mix_double(std::uint64_t& h, double x) {
+  std::uint64_t u = 0;
+  std::memcpy(&u, &x, sizeof(u));
+  fnv_mix_u64(h, u);
+}
+
+inline void fnv_mix_vec(std::uint64_t& h, const std::vector<double>& v) {
+  fnv_mix_u64(h, static_cast<std::uint64_t>(v.size()));
+  for (double x : v) fnv_mix_double(h, x);
+}
+
+inline void find_azimuth_bracket(const std::vector<double>& az, double bearing, std::size_t& b0, std::size_t& b1, double& w) {
+  const std::size_t B = az.size();
+  if (B <= 1) {
+    b0 = b1 = 0;
+    w = 0.0;
+    return;
+  }
+  const double a0 = az.front();
+  const double target = wrap_angle_near(bearing, a0);
+  if (target <= az.back()) {
+    const auto it = std::upper_bound(az.begin(), az.end(), target);
+    const std::size_t hi = static_cast<std::size_t>(std::distance(az.begin(), it));
+    if (hi == 0) {
+      b0 = b1 = 0;
+      w = 0.0;
+      return;
+    }
+    b0 = hi - 1;
+    b1 = std::min(hi, B - 1);
+    const double span = az[b1] - az[b0];
+    w = (span > 0.0) ? ((target - az[b0]) / span) : 0.0;
+    return;
+  }
+  const double wrap_hi = a0 + 2.0 * kPi;
+  const double gap_wrap = wrap_hi - az.back();
+  const double step_typ = (az.back() - a0) / static_cast<double>(B - 1);
+  if (gap_wrap <= 2.5 * step_typ + 1e-6) {
+    b0 = B - 1;
+    b1 = 0;
+    w = (gap_wrap > 0.0) ? ((target - az.back()) / gap_wrap) : 0.0;
+  } else {
+    // Partial sector coverage: clamp to nearest boundary edge.
+    const double d_hi = target - az.back();
+    const double d_lo = wrap_hi - target;
+    b0 = b1 = (d_lo < d_hi) ? 0 : (B - 1);
+    w = 0.0;
+  }
+}
+
+inline double eval_rz_grid(const std::vector<double>& r_grid, const std::vector<double>& z_grid,
+                           const std::vector<double>& arr, double r, double z) {
+  const std::size_t R = r_grid.size();
+  const std::size_t Z = z_grid.size();
+  auto cell = [](const std::vector<double>& g, double x, std::size_t& i, double& w) {
+    const std::size_t n = g.size();
+    if (n <= 1 || x <= g.front()) {
+      i = 0;
+      w = 0.0;
+      return;
+    }
+    if (x >= g.back()) {
+      i = n - 2;
+      w = 1.0;
+      return;
+    }
+    const auto it = std::upper_bound(g.begin(), g.end(), x);
+    i = static_cast<std::size_t>(std::distance(g.begin(), it)) - 1;
+    const double d = g[i + 1] - g[i];
+    w = (d > 0.0) ? ((x - g[i]) / d) : 0.0;
+  };
+  std::size_t ir = 0, iz = 0;
+  double wr = 0.0, wz = 0.0;
+  if (R <= 1 || r <= r_grid.front()) {
+    ir = 0;
+    wr = 0.0;
+  } else if (r >= r_grid.back()) {
+    ir = R - 1;
+    wr = 0.0;
+  } else {
+    cell(r_grid, r, ir, wr);
+  }
+  cell(z_grid, z, iz, wz);
+  if (R <= 1 || wr == 0.0) {
+    const double v0 = arr[ir * Z + iz];
+    const double v1 = arr[ir * Z + std::min(iz + 1, Z - 1)];
+    return v0 + wz * (v1 - v0);
+  }
+  const std::size_t iz1 = std::min(iz + 1, Z - 1);
+  const double v00 = arr[ir * Z + iz];
+  const double v01 = arr[ir * Z + iz1];
+  const double v10 = arr[(ir + 1) * Z + iz];
+  const double v11 = arr[(ir + 1) * Z + iz1];
+  const double v_lo = v00 + wr * (v10 - v00);
+  const double v_hi = v01 + wr * (v11 - v01);
+  return v_lo + wz * (v_hi - v_lo);
+}
+
+}  // namespace
+
+std::uint64_t environment_section_hash(const EnvironmentSection& sec, double water_depth, double min_sigma_floor) {
+  std::uint64_t h = 14695981039346656037ULL;
+  fnv_mix_vec(h, sec.azimuth);
+  fnv_mix_vec(h, sec.range);
+  fnv_mix_vec(h, sec.depth);
+  fnv_mix_vec(h, sec.speed);
+  fnv_mix_vec(h, sec.sigma);
+  fnv_mix_vec(h, sec.bathymetry);
+  fnv_mix_vec(h, sec.bottom_speed);
+  fnv_mix_vec(h, sec.bottom_density);
+  fnv_mix_vec(h, sec.bottom_attenuation);
+  fnv_mix_vec(h, sec.bottom_shear_speed);
+  fnv_mix_vec(h, sec.bottom_shear_attenuation);
+  fnv_mix_double(h, std::isfinite(water_depth) ? water_depth : -1.0);
+  fnv_mix_double(h, min_sigma_floor);
+  fnv_mix_u64(h, static_cast<std::uint64_t>(sec.bundle_id.size()));
+  for (unsigned char ch : sec.bundle_id) fnv_mix_u64(h, ch);
+  return h;
+}
+
+RaySection2D slice_environment_section(const EnvironmentSection& sec, double world_bearing_rad, double default_water_depth,
+                                       double min_sigma_floor, std::vector<double>* sigma_out,
+                                       std::vector<double>* r0_speed_out, std::vector<double>* r0_sigma_out,
+                                       double* representative_water_depth) {
+  if (sec.empty()) return {};
+  const std::size_t B = sec.n_bearings();
+  const std::size_t R = sec.range.size();
+  const std::size_t Z = sec.depth.size();
+  std::size_t b0 = 0, b1 = 0;
+  double w = 0.0;
+  find_azimuth_bracket(sec.azimuth, world_bearing_rad, b0, b1, w);
+
+  auto blend_rz = [&](const std::vector<double>& src, double fill_val) -> std::vector<double> {
+    std::vector<double> out(R * Z);
+    for (std::size_t ir = 0; ir < R; ++ir) {
+      for (std::size_t iz = 0; iz < Z; ++iz) {
+        const std::size_t off0 = (b0 * R + ir) * Z + iz;
+        const std::size_t off1 = (b1 * R + ir) * Z + iz;
+        const double v = (b0 == b1 || w == 0.0) ? src[off0] : (src[off0] + w * (src[off1] - src[off0]));
+        out[ir * Z + iz] = std::isfinite(v) ? v : fill_val;
+      }
+    }
+    return out;
+  };
+  auto blend_r = [&](const std::vector<double>& src, double nan_fallback) -> std::vector<double> {
+    if (src.empty()) return {};
+    std::vector<double> out(R);
+    for (std::size_t ir = 0; ir < R; ++ir) {
+      double v0 = src[b0 * R + ir];
+      double v1 = src[b1 * R + ir];
+      if (!std::isfinite(v0)) v0 = nan_fallback;
+      if (!std::isfinite(v1)) v1 = nan_fallback;
+      if (b0 == b1 || w == 0.0) {
+        out[ir] = v0;
+      } else if (std::isfinite(v0) && std::isfinite(v1)) {
+        out[ir] = v0 + w * (v1 - v0);
+      } else {
+        out[ir] = std::isfinite(v0) ? v0 : v1;
+      }
+    }
+    return out;
+  };
+
+  std::vector<double> spd = blend_rz(sec.speed, 1500.0);
+  const double wd_fb = (std::isfinite(default_water_depth) && default_water_depth > 0.0) ? default_water_depth : 0.0;
+  std::vector<double> bathy = blend_r(sec.bathymetry, wd_fb > 0.0 ? wd_fb : kNaN);
+  std::vector<double> b_spd = blend_r(sec.bottom_speed, kNaN);
+  std::vector<double> b_den = blend_r(sec.bottom_density, kNaN);
+  std::vector<double> b_att = blend_r(sec.bottom_attenuation, kNaN);
+  std::vector<double> b_ss = blend_r(sec.bottom_shear_speed, kNaN);
+  std::vector<double> b_sa = blend_r(sec.bottom_shear_attenuation, kNaN);
+
+  if (sigma_out != nullptr) {
+    if (sec.sigma.size() == B * R * Z) {
+      *sigma_out = blend_rz(sec.sigma, min_sigma_floor);
+      if (min_sigma_floor > 0.0) {
+        for (double& sv : *sigma_out) sv = std::max(sv, min_sigma_floor);
+      }
+    } else {
+      sigma_out->assign(R * Z, min_sigma_floor);
+    }
+  }
+  if (r0_speed_out != nullptr) {
+    r0_speed_out->assign(spd.begin(), spd.begin() + static_cast<std::ptrdiff_t>(Z));
+  }
+  if (r0_sigma_out != nullptr) {
+    if (sigma_out != nullptr && sigma_out->size() >= Z) {
+      r0_sigma_out->assign(sigma_out->begin(), sigma_out->begin() + static_cast<std::ptrdiff_t>(Z));
+    } else {
+      r0_sigma_out->assign(Z, min_sigma_floor);
+    }
+  }
+  if (representative_water_depth != nullptr) {
+    if (!bathy.empty() && std::isfinite(bathy.front()) && bathy.front() > 0.0) {
+      *representative_water_depth = bathy.front();
+    } else {
+      *representative_water_depth = wd_fb;
+    }
+  }
+
+  return RaySection2D(sec.range, sec.depth, std::move(spd), std::move(bathy), wd_fb,
+                      std::move(b_spd), std::move(b_den), std::move(b_att), std::move(b_ss), std::move(b_sa));
+}
+
+double profile_depth_sigma_section(double receiver_depth, double elevation, double slant_range,
+                                   const RaySection2D& sec, const std::vector<double>& sigma, double gradient_sigma,
+                                   bool arcs, bool nonlinear, double sound_speed) {
+  (void)arcs;
+  if (sec.empty()) return 0.0;
+  const std::size_t R = sec.range.size();
+  const std::size_t Z_orig = sec.depth.size();
+  const bool have_sig = (sigma.size() == R * Z_orig);
+  if (sec.is_geometry_range_independent()) {
+    const double wd = sec.has_bottom ? (sec.bathymetry.empty() ? sec.default_water_depth : sec.bathymetry.front()) : 0.0;
+    std::vector<double> spd0(Z_orig), sig0(Z_orig, 0.0);
+    for (std::size_t k = 0; k < Z_orig; ++k) {
+      spd0[k] = sec.speed[k];
+      if (have_sig) sig0[k] = sigma[k];
+    }
+    return profile_depth_sigma(receiver_depth, elevation, slant_range, sec.depth, spd0, sig0, gradient_sigma, wd,
+                               true, nonlinear, sound_speed);
+  }
+
+  // Insert receiver_depth into depth knots so e(r, receiver_depth) == 0 exactly.
+  std::vector<double> d = sec.depth;
+  const bool need_own =
+      receiver_depth > d.front() + 1e-9 && receiver_depth < d.back() - 1e-9 &&
+      std::none_of(d.begin(), d.end(), [&](double z) { return std::abs(z - receiver_depth) <= 1e-9; });
+  if (need_own) {
+    d.push_back(receiver_depth);
+    std::sort(d.begin(), d.end());
+  }
+  const std::size_t Z = d.size();
+  std::vector<double> mid_spd(R * Z), err_spd(R * Z);
+  const double g_lim = std::abs(gradient_sigma);
+  for (std::size_t ir = 0; ir < R; ++ir) {
+    const double r = sec.range[ir];
+    for (std::size_t iz = 0; iz < Z; ++iz) {
+      const double z = d[iz];
+      const double c_val = sec.c(r, z);
+      const double s_val = have_sig ? eval_rz_grid(sec.range, sec.depth, sigma, r, z) : 0.0;
+      const double e_mag = have_sig ? std::min(std::max(s_val, 0.0), g_lim * std::abs(z - receiver_depth))
+                                    : (g_lim * std::abs(z - receiver_depth));
+      const double sign_z = (std::abs(z - receiver_depth) <= 1e-12) ? 0.0 : (z < receiver_depth ? -1.0 : 1.0);
+      mid_spd[ir * Z + iz] = c_val;
+      err_spd[ir * Z + iz] = sign_z * e_mag;
+    }
+  }
+  auto make_tilted = [&](double alpha) {
+    std::vector<double> spd(R * Z);
+    for (std::size_t k = 0; k < R * Z; ++k) spd[k] = std::max(mid_spd[k] + alpha * err_spd[k], 1.0);
+    return RaySection2D(sec.range, d, std::move(spd), sec.bathymetry, sec.default_water_depth);
+  };
+  constexpr double kEps = 1.0 / 20.0;
+  const RaySection2D sec_p = make_tilted(kEps);
+  const RaySection2D sec_m = make_tilted(-kEps);
+  const double zp = ray_depth_arcs_section(receiver_depth, elevation, slant_range, sec_p, sound_speed);
+  const double zm = ray_depth_arcs_section(receiver_depth, elevation, slant_range, sec_m, sound_speed);
+  double out = 0.5 * std::abs(zp - zm) / kEps;
+  if (nonlinear) {
+    const double z0 = ray_depth_arcs_section(receiver_depth, elevation, slant_range, sec, sound_speed);
+    for (int k = -8; k <= 8; ++k) {
+      if (k == 0) continue;
+      const RaySection2D sk = make_tilted(static_cast<double>(k) / 8.0);
+      const double zk = ray_depth_arcs_section(receiver_depth, elevation, slant_range, sk, sound_speed);
+      if (std::isfinite(zk) && std::isfinite(z0)) out = std::max(out, std::abs(zk - z0));
+    }
+  }
+  return out;
+}
+
+LadderProfile SoundSpeedLadder::evaluate_section(std::int64_t time_ns, double x, double y, double own_depth,
+                                                 double sound_speed, bool measured, double water_depth,
+                                                 const std::vector<double>& supplied_depth,
+                                                 const std::vector<double>& supplied_speed, double gradient,
+                                                 double gradient_sigma, const EnvironmentSection& section,
+                                                 double world_bearing_rad, bool svs_check,
+                                                 double svs_sigma_floor, double svs_flag_sigmas,
+                                                 double svs_fallback_sigmas, double svs_sample_sigma) const {
+  if (section.empty()) {
+    return evaluate(time_ns, x, y, own_depth, sound_speed, measured, water_depth, supplied_depth, supplied_speed,
+                    gradient, gradient_sigma);
+  }
+  double wd_rep = water_depth;
+  std::vector<double> sig_raw, r0_spd, r0_sig;
+  RaySection2D slice =
+      slice_environment_section(section, world_bearing_rad, water_depth, svs_sigma_floor, &sig_raw, &r0_spd, &r0_sig, &wd_rep);
+  const double c_sec_own = slice.c(0.0, own_depth);
+  double sig_sec_own = svs_sigma_floor;
+  if (!r0_sig.empty()) {
+    sig_sec_own = eval_rz_grid({0.0}, slice.depth, r0_sig, 0.0, own_depth);
+  }
+  double eff_floor = svs_sigma_floor;
+  std::string check_status = measured ? "consistent" : "unmeasured";
+  double misfit = kNaN, misfit_sig = kNaN;
+  if (svs_check && std::isfinite(sound_speed) && sound_speed > 0.0) {
+    misfit = sound_speed - c_sec_own;
+    misfit_sig = std::hypot(std::max(sig_sec_own, 0.0), std::max(svs_sample_sigma, 0.0));
+    if (misfit_sig > 0.0 && std::abs(misfit) > svs_fallback_sigmas * misfit_sig) {
+      LadderProfile fb = evaluate(time_ns, x, y, own_depth, sound_speed, measured, water_depth, supplied_depth,
+                                  supplied_speed, gradient, gradient_sigma);
+      fb.check = "fallback";
+      fb.misfit = misfit;
+      fb.misfit_sigma = misfit_sig;
+      return fb;
+    }
+    if (misfit_sig > 0.0 && std::abs(misfit) > svs_flag_sigmas * misfit_sig) {
+      check_status = "widened";
+      eff_floor = std::max(svs_sigma_floor, std::abs(misfit));
+      slice = slice_environment_section(section, world_bearing_rad, water_depth, eff_floor, &sig_raw, &r0_spd, &r0_sig, &wd_rep);
+    }
+  }
+
+  LadderProfile out;
+  out.rung = "section";
+  out.depth = section.depth;
+  out.speed = std::move(r0_spd);
+  out.sigma = std::move(r0_sig);
+  out.span_lo = section.depth.front();
+  out.span_hi = section.depth.back();
+  out.bins = static_cast<std::int64_t>(section.depth.size());
+  out.gradient_sigma = gradient_sigma;
+  out.nonlinear = !opt_.supplied_source.empty();
+  out.source = section.bundle_id;
+  out.check = check_status;
+  out.misfit = misfit;
+  out.misfit_sigma = misfit_sig;
+  out.has_section = true;
+  out.section = std::move(slice);
+  out.section_sigma = std::move(sig_raw);
+  out.section_bundle_id = section.bundle_id;
+  out.section_hash = environment_section_hash(section, water_depth, eff_floor);
+  return out;
 }
 
 }  // namespace sonar::live

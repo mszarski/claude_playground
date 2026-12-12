@@ -95,6 +95,22 @@ void expect_equal(const PingRecord& a, const PingRecord& b, bool compare_samples
   EXPECT_TRUE(same(a.environment.water_depth, b.environment.water_depth));
   EXPECT_EQ(a.environment.profile_depth, b.environment.profile_depth);
   EXPECT_EQ(a.environment.profile_speed, b.environment.profile_speed);
+  EXPECT_EQ(a.environment.section.azimuth, b.environment.section.azimuth);
+  EXPECT_EQ(a.environment.section.range, b.environment.section.range);
+  EXPECT_EQ(a.environment.section.depth, b.environment.section.depth);
+  EXPECT_EQ(a.environment.section.speed, b.environment.section.speed);
+  EXPECT_EQ(a.environment.section.sigma, b.environment.section.sigma);
+  ASSERT_EQ(a.environment.section.bathymetry.size(), b.environment.section.bathymetry.size());
+  for (std::size_t i = 0; i < a.environment.section.bathymetry.size(); ++i) {
+    EXPECT_TRUE(same(a.environment.section.bathymetry[i], b.environment.section.bathymetry[i]));
+  }
+  EXPECT_EQ(a.environment.section.bottom_speed, b.environment.section.bottom_speed);
+  EXPECT_EQ(a.environment.section.bottom_density, b.environment.section.bottom_density);
+  EXPECT_EQ(a.environment.section.bottom_attenuation, b.environment.section.bottom_attenuation);
+  EXPECT_EQ(a.environment.section.bottom_shear_speed, b.environment.section.bottom_shear_speed);
+  EXPECT_EQ(a.environment.section.bottom_shear_attenuation, b.environment.section.bottom_shear_attenuation);
+  EXPECT_EQ(a.environment.section.bundle_id, b.environment.section.bundle_id);
+  EXPECT_EQ(a.environment.section.provenance, b.environment.section.provenance);
 
   EXPECT_EQ(a.metadata.array_id, b.metadata.array_id);
   EXPECT_EQ(a.metadata.mode, b.metadata.mode);
@@ -266,7 +282,7 @@ TEST(RecordIo, HfmRoundTripsAtSchema110AndReadsSchema100) {
   {
     io::RecordReader r(f.path);
     EXPECT_EQ(r.info().version_major, 1);
-    EXPECT_EQ(r.info().version_minor, 1);
+    EXPECT_EQ(r.info().version_minor, 2);
     EXPECT_EQ(r.info().version_patch, 0);
     const PingRecord back = r.read(0);
     EXPECT_EQ(back.transmit.waveform.type, WaveformType::Hfm);
@@ -274,21 +290,53 @@ TEST(RecordIo, HfmRoundTripsAtSchema110AndReadsSchema100) {
     expect_equal(hfm, back);
     EXPECT_TRUE(io::validate_file(f.path).ok()) << io::validate_file(f.path).to_string();
   }
-  // A 1.0.0 file remains readable and valid under the 1.1.0 reader.
-  PingRecord lfm = make_full_record(4, 64, SampleKind::ComplexBaseband, 1);
-  { io::RecordWriter(f.path).write(lfm); }
-  {
-    const hid_t file = H5Fopen(f.path.c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
-    const hid_t attr = H5Aopen(file, "schema_version_minor", H5P_DEFAULT);
-    const std::int64_t v0 = 0;
-    H5Awrite(attr, H5T_NATIVE_INT64, &v0);
-    H5Aclose(attr);
-    H5Fclose(file);
+  // Both 1.0.0 and 1.1.0 files remain readable and valid under the 1.2.0 reader.
+  for (std::int64_t minor : {0, 1}) {
+    PingRecord lfm = make_full_record(4, 64, SampleKind::ComplexBaseband, 1);
+    { io::RecordWriter(f.path).write(lfm); }
+    {
+      const hid_t file = H5Fopen(f.path.c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+      const hid_t attr = H5Aopen(file, "schema_version_minor", H5P_DEFAULT);
+      H5Awrite(attr, H5T_NATIVE_INT64, &minor);
+      H5Aclose(attr);
+      H5Fclose(file);
+    }
+    io::RecordReader r0(f.path);
+    EXPECT_EQ(r0.info().version_minor, static_cast<int>(minor));
+    expect_equal(lfm, r0.read(0));
+    EXPECT_TRUE(io::validate_file(f.path).ok());
   }
-  io::RecordReader r0(f.path);
-  EXPECT_EQ(r0.info().version_minor, 0);
-  expect_equal(lfm, r0.read(0));
-  EXPECT_TRUE(io::validate_file(f.path).ok());
+}
+
+TEST(RecordIo, EnvironmentSectionRoundTripsAndValidates) {
+  TempFile f;
+  PingRecord r = make_full_record(4, 64, SampleKind::ComplexBaseband, 1);
+  r.environment.sound_speed = 1499.0;
+  r.environment.profile_depth = {0.0, 50.0, 100.0};
+  r.environment.profile_speed = {1500.0, 1495.0, 1490.0};
+  r.geometry.rx_pose.position.z = 10.0;
+  r.environment.section.azimuth = {0.0, 1.5707963267948966};
+  r.environment.section.range = {0.0, 1000.0, 2000.0};
+  r.environment.section.depth = {0.0, 50.0, 100.0};
+  // B=2, R=3, Z=3 -> 18 speeds, 18 sigmas, 6 bathymetry/bottom entries
+  r.environment.section.speed = {
+      1500.0, 1495.0, 1490.0, 1500.0, 1495.0, 1490.0, 1480.0, 1480.0, 1481.0,
+      1500.0, 1495.0, 1490.0, 1500.0, 1495.0, 1490.0, 1500.0, 1495.0, 1490.0};
+  r.environment.section.sigma.assign(18, 0.5);
+  r.environment.section.bathymetry = {100.0, 95.0, 90.0, 100.0, 100.0, 100.0};
+  r.environment.section.bottom_speed = {1650.0, 1650.0, 1750.0, 1650.0, 1650.0, 1650.0};
+  r.environment.section.bottom_density = {1.9, 1.9, 2.0, 1.9, 1.9, 1.9};
+  r.environment.section.bottom_attenuation = {0.8, 0.8, 0.6, 0.8, 0.8, 0.8};
+  r.environment.section.bottom_shear_speed = {0.0, 0.0, 200.0, 0.0, 0.0, 0.0};
+  r.environment.section.bottom_shear_attenuation = {0.0, 0.0, 0.5, 0.0, 0.0, 0.0};
+  r.environment.section.bundle_id = "woa23:test";
+  r.environment.section.provenance = "{\"source\":\"test\"}";
+  { io::RecordWriter(f.path).write(r); }
+  const PingRecord back = io::RecordReader(f.path).read(0);
+  expect_equal(r, back);
+  const auto rep = io::validate_file(f.path);
+  EXPECT_TRUE(rep.ok()) << rep.to_string();
+  EXPECT_EQ(rep.warning_count(), 0U) << rep.to_string();
 }
 
 // --- Validator --------------------------------------------------------------

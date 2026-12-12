@@ -328,7 +328,9 @@ def mvdr_beamform(record, bearings_rad, n_subbands: int = 32, loading: float = 3
         f_abs = fc + 0.5 * (edges[k] + edges[k + 1])
         a = np.exp(2j * np.pi * f_abs * tau)                              # [B, N] steering vectors
         blocks = [xk[:, i * block:(i + 1) * block] for i in range(n_blocks)]
-        outer = [b @ b.conj().T for b in blocks]
+        # NumPy 2 preserves complex64 through the FFT. Accumulate the covariance in
+        # double precision before subtracting guard blocks, as in MvdrOuterKernel.
+        outer = [np.matmul(b, b.conj().T, dtype=np.complex128) for b in blocks]
         counts = [b.shape[1] for b in blocks]
         total, total_count = sum(outer), sum(counts)
         floor = noise_loading * mvdr_noise_floor(total / total_count) if noise_loading > 0.0 else 0.0

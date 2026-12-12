@@ -10,6 +10,8 @@
 namespace sonar::io {
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
+
 class Checker {
  public:
   explicit Checker(ValidationReport& report, std::string prefix = "")
@@ -264,6 +266,157 @@ void validate_into(const PingRecord& r, ValidationReport& report, const std::str
         msg << "gives " << at << " m/s at the array's depth, environment.sound_speed says " << e.sound_speed << " m/s (more than "
             << kProfileSpeedTolerance << " m/s apart)";
         c.warn("environment.profile_speed", msg.str());
+      }
+    }
+  }
+  const EnvironmentSection& es = e.section;
+  if (es.has_any_data()) {
+    bool axes_ok = true;
+    if (es.range.empty()) {
+      c.error("environment.section.range", "must not be empty");
+      axes_ok = false;
+    } else {
+      for (double v : es.range) {
+        if (!std::isfinite(v)) {
+          c.error("environment.section.range", "must be finite");
+          axes_ok = false;
+          break;
+        }
+      }
+      if (axes_ok && es.range.front() != 0.0) {
+        c.error("environment.section.range", "must start at 0.0");
+      }
+      for (std::size_t i = 1; i < es.range.size(); ++i) {
+        if (!(es.range[i] > es.range[i - 1])) {
+          c.error("environment.section.range", "must be strictly increasing");
+          axes_ok = false;
+          break;
+        }
+      }
+    }
+    if (es.depth.empty()) {
+      c.error("environment.section.depth", "must not be empty");
+      axes_ok = false;
+    } else {
+      for (double v : es.depth) {
+        if (!std::isfinite(v)) {
+          c.error("environment.section.depth", "must be finite");
+          axes_ok = false;
+          break;
+        }
+      }
+      for (std::size_t i = 1; i < es.depth.size(); ++i) {
+        if (!(es.depth[i] > es.depth[i - 1])) {
+          c.error("environment.section.depth", "must be strictly increasing");
+          axes_ok = false;
+          break;
+        }
+      }
+      if (axes_ok && es.depth.front() < 0.0) {
+        c.warn("environment.section.depth", "starts above the surface (depths are metres below it, positive down)");
+      }
+    }
+    if (!es.azimuth.empty()) {
+      bool az_ok = true;
+      for (double v : es.azimuth) {
+        if (!std::isfinite(v)) {
+          c.error("environment.section.azimuth", "must be finite");
+          az_ok = false;
+          break;
+        }
+      }
+      for (std::size_t i = 1; i < es.azimuth.size(); ++i) {
+        if (!(es.azimuth[i] > es.azimuth[i - 1])) {
+          c.error("environment.section.azimuth", "must be strictly increasing");
+          az_ok = false;
+          break;
+        }
+      }
+      if (az_ok && es.azimuth.size() >= 2 && (es.azimuth.back() - es.azimuth.front()) > 2.0 * kPi + 1e-9) {
+        c.error("environment.section.azimuth", "span must not exceed 2*pi radians");
+      }
+    }
+    const std::size_t B = es.n_bearings(), R = es.range.size(), Z = es.depth.size();
+    const std::size_t n_br = B * R, n_brz = B * R * Z;
+    bool sec_speeds_ok = false;
+    if (es.speed.empty()) {
+      c.error("environment.section.speed", "must not be empty");
+    } else if (R > 0 && Z > 0 && es.speed.size() != n_brz) {
+      c.error("environment.section.speed", "size must equal n_bearings * n_ranges * n_depths");
+    } else {
+      sec_speeds_ok = true;
+      bool warned_range = false;
+      for (double v : es.speed) {
+        if (!(std::isfinite(v) && v > 0.0)) {
+          c.error("environment.section.speed", "must be positive and finite");
+          sec_speeds_ok = false;
+          break;
+        }
+        if (!warned_range && (v < 1300.0 || v > 1700.0)) {
+          c.warn("environment.section.speed", "contains values outside 1300-1700 m/s");
+          warned_range = true;
+        }
+      }
+    }
+    if (!es.sigma.empty()) {
+      if (R > 0 && Z > 0 && es.sigma.size() != n_brz) {
+        c.error("environment.section.sigma", "size must equal n_bearings * n_ranges * n_depths");
+      } else {
+        for (double v : es.sigma) {
+          if (!(std::isfinite(v) && v >= 0.0)) {
+            c.error("environment.section.sigma", "must be non-negative and finite");
+            break;
+          }
+        }
+      }
+    }
+    if (!es.bathymetry.empty()) {
+      if (R > 0 && es.bathymetry.size() != n_br) {
+        c.error("environment.section.bathymetry", "size must equal n_bearings * n_ranges");
+      } else {
+        for (double v : es.bathymetry) {
+          if (!std::isnan(v) && !(std::isfinite(v) && v > 0.0)) {
+            c.error("environment.section.bathymetry", "entries must be positive and finite (or NaN)");
+            break;
+          }
+        }
+      }
+    }
+    auto check_2d_pos = [&](const std::vector<double>& arr, const char* name, bool allow_zero) {
+      if (arr.empty()) return;
+      if (R > 0 && arr.size() != n_br) {
+        c.error(name, "size must equal n_bearings * n_ranges");
+        return;
+      }
+      for (double v : arr) {
+        const bool ok = std::isfinite(v) && (allow_zero ? (v >= 0.0) : (v > 0.0));
+        if (!ok) {
+          c.error(name, allow_zero ? "must be non-negative and finite" : "must be positive and finite");
+          break;
+        }
+      }
+    };
+    check_2d_pos(es.bottom_speed, "environment.section.bottom_speed", false);
+    check_2d_pos(es.bottom_density, "environment.section.bottom_density", false);
+    check_2d_pos(es.bottom_attenuation, "environment.section.bottom_attenuation", true);
+    check_2d_pos(es.bottom_shear_speed, "environment.section.bottom_shear_speed", true);
+    check_2d_pos(es.bottom_shear_attenuation, "environment.section.bottom_shear_attenuation", true);
+    if (axes_ok && sec_speeds_ok && R > 0 && Z > 0 && e.sound_speed > 0.0 && std::isfinite(e.sound_speed) &&
+        std::isfinite(r.geometry.rx_pose.position.z)) {
+      const double z = std::clamp(r.geometry.rx_pose.position.z, es.depth.front(), es.depth.back());
+      double at = es.speed[0];
+      for (std::size_t i = 1; i < Z; ++i) {
+        if (z <= es.depth[i]) {
+          at = es.speed[i - 1] + (z - es.depth[i - 1]) / (es.depth[i] - es.depth[i - 1]) * (es.speed[i] - es.speed[i - 1]);
+          break;
+        }
+        at = es.speed[i];
+      }
+      if (std::abs(at - e.sound_speed) > 2.0) {
+        std::ostringstream msg;
+        msg << "at r=0 gives " << at << " m/s at the array's depth, environment.sound_speed says " << e.sound_speed
+            << " m/s (more than 2 m/s apart)";
+        c.warn("environment.section.speed", msg.str());
       }
     }
   }

@@ -39,6 +39,10 @@ inline DsBpGroup pack_ds_group(const BpGroup& g) {
 inline DsProfileHeader pack_profile_header(const BpProfileTable& p) {
   DsProfileHeader h{};
   h.n_zs = p.n_zs;
+  h.n_az = p.n_az;
+  h.az_periodic = p.az_periodic;
+  h.az0 = static_cast<float>(p.az0);
+  h.daz = static_cast<float>(p.daz);
   h.nz = p.nz;
   h.nr = p.nr;
   h.n_knots = p.n_knots;

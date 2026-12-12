@@ -549,6 +549,30 @@ class SonarModel:
             # the live chain maps echo time to range through it (chain.range_mapping). `profile_known: false`: none written.
             e.profile_depth = [float(v) for v in prof["depth"]]
             e.profile_speed = [float(v) for v in prof["speed"]]
+        sec = env.get("section")
+        if sec is not None:
+            es = e.section
+            if sec.get("azimuth") is not None:
+                es.azimuth = [float(v) for v in sec["azimuth"]]
+            if sec.get("range") is not None:
+                es.range = [float(v) for v in sec["range"]]
+            if sec.get("depth") is not None:
+                es.depth = [float(v) for v in sec["depth"]]
+            if sec.get("speed") is not None:
+                es.speed = [float(v) for v in np.asarray(sec["speed"], dtype=float).ravel()]
+            if sec.get("sigma") is not None:
+                es.sigma = [float(v) for v in np.asarray(sec["sigma"], dtype=float).ravel()]
+            if sec.get("bathymetry") is not None:
+                es.bathymetry = [float(v) for v in np.asarray(sec["bathymetry"], dtype=float).ravel()]
+            for bkey in ("bottom_speed", "bottom_density", "bottom_attenuation",
+                         "bottom_shear_speed", "bottom_shear_attenuation"):
+                if sec.get(bkey) is not None:
+                    setattr(es, bkey, [float(v) for v in np.asarray(sec[bkey], dtype=float).ravel()])
+            if sec.get("bundle_id") is not None:
+                es.bundle_id = str(sec["bundle_id"])
+            if sec.get("provenance") is not None:
+                es.provenance = str(sec["provenance"])
+            e.section = es
         r.environment = e
 
         r.set_default_channel_tables()

@@ -119,16 +119,22 @@ void set_refraction(recon::BpOptions& opt, const py::object& refraction, ArrF& p
     }
     prof_excess = d["excess"].cast<ArrF>();
     prof_dsin = d["dsin"].cast<ArrF>();
-    if (prof_excess.ndim() != 3 || prof_dsin.ndim() != 3 || prof_excess.shape(0) != prof_dsin.shape(0) ||
-        prof_excess.shape(1) != prof_dsin.shape(1) || prof_excess.shape(2) != prof_dsin.shape(2)) {
-      throw std::invalid_argument("refraction (profile table): excess and dsin must be [n_zs, nz, nr] alike");
-    }
+    const auto axis = prof_excess.ndim() - 3;
+    if ((axis != 0 && axis != 1) || prof_dsin.ndim() != prof_excess.ndim() ||
+        !std::equal(prof_excess.shape(), prof_excess.shape() + prof_excess.ndim(), prof_dsin.shape()))
+      throw std::invalid_argument("refraction (profile table): excess and dsin must be [n_zs, nz, nr] alike with optional azimuth axis");
     auto& t = opt.profile_table;
+    if (axis) {
+      t.n_az = static_cast<std::int32_t>(prof_excess.shape(0));
+      t.az0 = d["az0"].cast<double>();
+      t.daz = d["daz"].cast<double>();
+      t.az_periodic = d["az_periodic"].cast<int>();
+    }
     t.excess = prof_excess.data();
     t.dsin = prof_dsin.data();
-    t.n_zs = static_cast<std::int32_t>(prof_excess.shape(0));
-    t.nz = static_cast<std::int32_t>(prof_excess.shape(1));
-    t.nr = static_cast<std::int32_t>(prof_excess.shape(2));
+    t.n_zs = static_cast<std::int32_t>(prof_excess.shape(axis));
+    t.nz = static_cast<std::int32_t>(prof_excess.shape(axis + 1));
+    t.nr = static_cast<std::int32_t>(prof_excess.shape(axis + 2));
     t.zs0 = d["zs0"].cast<double>();
     t.dzs = d["dzs"].cast<double>();
     t.z0 = d["z0"].cast<double>();

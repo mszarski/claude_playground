@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "sonar/core/record.hpp"
+#include "sonar/live/raytrace.hpp"
 
 namespace sonar::live {
 
@@ -115,6 +116,11 @@ struct MultipathProfile {
   /// Non-empty: no timing depth through this water, and why (water_profile: "profile_unanchored", a climatology not tied to
   /// the own-ship sound speed this ping; the timing stage then stated a ship 4 m deep as 238.3 +- 15.3 m, sonar-gjtk).
   std::string withhold;
+  /// Optional 2-D range-dependent slice along look/bearing when active (zero impact when has_section == false).
+  bool has_section = false;
+  RaySection2D section;
+  std::vector<double> section_sigma;
+  std::uint64_t section_hash = 0;
 };
 
 class RayPattern;
