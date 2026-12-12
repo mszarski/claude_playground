@@ -119,16 +119,17 @@ def apply_channel_errors(record: "core.PingRecord", errors: dict) -> None:
     n_ch = x.shape[0]
     gain = np.asarray(errors.get("gain", np.ones(n_ch)), dtype=float)
     phase = np.asarray(errors.get("phase", np.zeros(n_ch)), dtype=float)
-    factor = gain * np.exp(1j * phase)
-    kind = s.kind
-    if np.iscomplexobj(x):
-        s.array = (x * factor[:, None]).astype(np.complex64)
-    else:
-        # A phase shift of a real signal: rotate its analytic signal and take the real part.
-        spectrum = np.fft.rfft(x, axis=1)
-        s.array = np.fft.irfft(spectrum * factor[:, None], n=x.shape[1], axis=1).astype(np.float32)
-    s.kind = kind
-    record.samples = s
+    if np.any(gain != 1.0) or np.any(phase != 0.0):
+        factor = gain * np.exp(1j * phase)
+        kind = s.kind
+        if np.iscomplexobj(x):
+            s.array = (x * factor[:, None]).astype(np.complex64)
+        else:
+            # A phase shift of a real signal: rotate its analytic signal and take the real part.
+            spectrum = np.fft.rfft(x, axis=1)
+            s.array = np.fft.irfft(spectrum * factor[:, None], n=x.shape[1], axis=1).astype(np.float32)
+        s.kind = kind
+        record.samples = s
     cal = record.calibration
     cal.position_offset = [(0.0, 0.0, 0.0)] * n_ch
     record.calibration = cal
@@ -505,6 +506,9 @@ IMPAIRMENTS_KEYS = {
     "phase_noise_deg_rms", "lo_phase_error_deg_rms",
     "iq_gain_imbalance_db", "iq_phase_imbalance_deg",
     "dc_offset", "enabled",
+}
+ELEMENT_ERRORS_KEYS = {
+    "gain_db_rms", "phase_deg_rms", "position_m_rms", "seed", "enabled",
 }
 
 _FAMILY_ALIASES = {"butter": "butterworth", "butterworth": "butterworth",
@@ -1095,3 +1099,94 @@ def apply_impairments(record: "core.PingRecord | None", samples: np.ndarray, cfg
     res = work.astype(out_dtype, copy=False)
     return res[0] if squeeze else res
 
+
+# --- opt-in per-element array tolerances (`receive.element_errors`) ---------------------------------
+#
+# Fixed per physical element across a run (independent seeded RNG so other random draws stay
+# untouched): gain_db_rms (dB, log-normal amplitude), phase_deg_rms (deg, Gaussian phase), and
+# position_m_rms (m, per-axis body-frame Gaussian offset). Values are `ours, unconfirmed` until
+# measured on hardware. Position errors perturb the true element lever arms used by synthesis while
+# leaving the record's calibration tables neutral so the processor sees nominal geometry.
+
+
+def element_errors_config(source) -> dict | None:
+    """Validate and normalise `receive.element_errors` (`ours`; returns `None` when absent or
+    `enabled: false` so default simulation paths stay bit-identical)."""
+    raw = _extract_rx_subblock(source, "element_errors")
+    if raw is None or raw is False:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("receive.element_errors must be a mapping")
+    unknown = set(raw) - ELEMENT_ERRORS_KEYS
+    if unknown:
+        raise ValueError(f"receive.element_errors: unknown keys {sorted(unknown)}")
+    if not bool(raw.get("enabled", True)):
+        return None
+    gain_db = float(raw.get("gain_db_rms", 0.0))
+    phase_deg = float(raw.get("phase_deg_rms", 0.0))
+    if not np.isfinite(gain_db) or gain_db < 0.0:
+        raise ValueError("receive.element_errors.gain_db_rms must be finite and >= 0")
+    if not np.isfinite(phase_deg) or phase_deg < 0.0:
+        raise ValueError("receive.element_errors.phase_deg_rms must be finite and >= 0")
+    pos_raw = raw.get("position_m_rms", 0.0)
+    pos_arr = np.asarray(0.0 if pos_raw is None else pos_raw, dtype=float)
+    if pos_arr.ndim == 0:
+        pos_vec = np.full(3, float(pos_arr), dtype=float)
+    elif pos_arr.shape == (3,):
+        pos_vec = pos_arr.astype(float)
+    else:
+        raise ValueError("receive.element_errors.position_m_rms must be a scalar or [sx, sy, sz]")
+    if not np.all(np.isfinite(pos_vec)) or np.any(pos_vec < 0.0):
+        raise ValueError("receive.element_errors.position_m_rms must be finite and >= 0")
+    seed = 0 if raw.get("seed") is None else int(raw["seed"])
+    return {
+        "gain_db_rms": gain_db,
+        "phase_deg_rms": phase_deg,
+        "position_m_rms": pos_vec,
+        "seed": seed,
+    }
+
+
+def draw_element_errors(n_elements: int, source) -> dict | None:
+    """Draw fixed per-element `{gain, phase, position}` errors for `n_elements` using the
+    sub-block's own seeded RNG (`None` when disabled or all RMS spreads are zero)."""
+    c = element_errors_config(source)
+    if c is None:
+        return None
+    n = int(n_elements)
+    pos_std = c["position_m_rms"]
+    if c["gain_db_rms"] == 0.0 and c["phase_deg_rms"] == 0.0 and not np.any(pos_std > 0.0):
+        return None
+    gen = np.random.default_rng([int(c["seed"]), 0x454C4552])
+    gain = (10.0 ** (gen.normal(0.0, c["gain_db_rms"], n) / 20.0)
+            if c["gain_db_rms"] > 0.0 else np.ones(n, dtype=float))
+    phase = (np.radians(gen.normal(0.0, c["phase_deg_rms"], n))
+             if c["phase_deg_rms"] > 0.0 else np.zeros(n, dtype=float))
+    position = (gen.normal(0.0, 1.0, (n, 3)) * pos_std[None, :]
+                if np.any(pos_std > 0.0) else np.zeros((n, 3), dtype=float))
+    return {"gain": gain, "phase": phase, "position": position}
+
+
+def channel_element_errors(record: "core.PingRecord", element_errors: dict | None,
+                           channel_errors: dict | None = None) -> dict | None:
+    """Slice per-element errors onto `record`'s channels (respecting `mux_groups` via
+    `metadata.channel_element`) and combine with any explicit per-channel `channel_errors`."""
+    if element_errors is None:
+        return channel_errors
+    n_ch = int(record.samples.n_channels)
+    ch_el = list(record.metadata.channel_element)
+    idx = np.asarray(ch_el if len(ch_el) == n_ch else range(n_ch), dtype=np.intp)
+    gain = np.asarray(element_errors["gain"], dtype=float)[idx]
+    phase = np.asarray(element_errors["phase"], dtype=float)[idx]
+    pos = np.asarray(element_errors["position"], dtype=float)[idx]
+    if channel_errors is not None:
+        if channel_errors.get("gain") is not None:
+            gain = gain * np.asarray(channel_errors["gain"], dtype=float)
+        if channel_errors.get("phase") is not None:
+            phase = phase + np.asarray(channel_errors["phase"], dtype=float)
+        if channel_errors.get("position") is not None:
+            pos = pos + np.asarray(channel_errors["position"], dtype=float)
+    out = {"gain": gain, "phase": phase}
+    if np.any(pos != 0.0):
+        out["position"] = pos
+    return out

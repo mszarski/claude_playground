@@ -308,6 +308,9 @@ class SonarModel:
         if rx.get("impairments") is not None:
             from .sim.receiver import impairments_config
             impairments_config(rx["impairments"])
+        if rx.get("element_errors") is not None:
+            from .sim.receiver import element_errors_config
+            element_errors_config(rx["element_errors"])
         mux = rx.get("mux")
         if mux:
             groups = []

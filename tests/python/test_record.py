@@ -127,4 +127,3 @@ def test_environment_section_round_trip_h5py_and_backward_compat(tmp_path, recor
     b11 = r11.read(0)
     assert b11.environment.section.empty()
     assert gs.validate_file(p11).ok
-

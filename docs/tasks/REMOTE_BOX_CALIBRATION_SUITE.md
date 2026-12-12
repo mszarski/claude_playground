@@ -81,6 +81,11 @@ Create `python/gpusonar/trial_ingest.py` and CLI `tools/ingest_trial_log.py`:
      - **Stage 4 (Dual-engine `LiveChain` & Recon validation):** Replays the ingested `.h5` records through **both** Python (`gpusonar.live.LiveChain`) and C++ (`build/bin/sonar_live --replay`), verifying Python == C++ agreement, counting empirical false alarms/ping on target-free segments against `FLK-3`, and scoring range/bearing/depth residuals against any supplied AIS/GPS truth.
      - **Stage 5 (Sanitized Git-Safe Export, `--export-safe <dir>`):** Emits **only** `<trial_slug>_overrides.yaml` and `<trial_slug>_summary.json` containing dimensionless/aggregate physical constants (`offset_db`, `fit_rms_db`, `noise_level_db`, `k_shape`, `texture_corr_m`, `false_alarms_per_ping`, `track_rmse_m`, `levels_mode`), explicitly stripping all file paths, timestamps, raw sample arrays, and `lat/lon` coordinates, and running an automated assertion that zero raw/PII fields exist in the exported JSON/YAML!
 
+#### Fitting `receive.element_errors` from Real Data (`D-421`)
+- **Single point target or calibration sphere (1+ pings, 1+ positions):** Pass ingested `PingRecord`(s) and the known `[x, y, z]` world target position(s) to `gpusonar.calibrate.estimate_element_gain_phase(records, target_positions)` (least-squares rank-1 SVD of `channel_responses` against the ideal two-way steering vector). The returned `ElementGainPhase` exposes per-channel `gain`/`phase` (for `calibrate.store_calibration`) and `est.to_element_errors_config(seed=...)` giving `{gain_db_rms, phase_deg_rms, seed}` for `sonar_overrides.receive.element_errors`.
+- **Multi-bearing position separation (`>= 3` bearings):** When `--transponder-truth` supplies three or more bearings, `calibrate.estimate_channel_errors(records, source_positions, planar=...)` jointly separates `gain`, `phase`, and body-frame `position`; take `[sx, sy, sz] = np.std(est.position, axis=0, ddof=1)` for `position_m_rms`.
+- Keep fitted `receive.element_errors` values flagged `ours` / `unconfirmed` in YAML overrides until confirmed across multiple deployments, and export only the aggregate RMS figures (never raw trial records or coordinates).
+
 ---
 
 ## 2. Step-by-Step Runbook for the Agent Executing on the Remote Data Box

@@ -600,10 +600,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
             direct_cfg = source_models.direct_path_config(sonar) if transmit else None
             overload_cfg = receiver.overload_config(sonar)
             receiver.report_gain_switch(record, overload_cfg)
-        if channel_errors is not None and channel_errors.get("position") is not None:
+        el_errors = receiver.draw_element_errors(sonar.n_elements, sonar)
+        effective_channel_errors = receiver.channel_element_errors(record, el_errors, channel_errors)
+        if effective_channel_errors is not None and effective_channel_errors.get("position") is not None:
             # True element position errors drive synthesis; the processor is not told.
             cal = record.calibration
-            cal.position_offset = [tuple(p) for p in np.asarray(channel_errors["position"], dtype=float)]
+            cal.position_offset = [tuple(p) for p in np.asarray(effective_channel_errors["position"], dtype=float)]
             record.calibration = cal
         coded = _coded_setup(sonar, record, direct_cfg=direct_cfg, cross_ping=cross_ping, beam_floor_db=beam_floor_db,
                              previous_pings=previous_pings) if transmit else None
@@ -861,7 +863,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                                                           window=(s.start_time - n_pre / s.sample_rate, n_pre))
                 if pre_window is None:
                     pre_window = np.zeros((s.n_channels, n_pre))
-                pre_window = receiver.apply_channel_factors(np.asarray(pre_window, dtype=float), channel_errors)
+                pre_window = receiver.apply_channel_factors(np.asarray(pre_window, dtype=float), effective_channel_errors)
                 ref = sonar.config["receive"].get("reference")
                 if ref and ref.get("dedicated"):
                     for channel in ref["channels"]:           # a reference input has no hydrophone on it
@@ -872,8 +874,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
         if transmit:
             receiver.add_reference_signal(record, sonar, clocks)
         _set_board_clocks(record, sonar, truth=False)
-        if channel_errors is not None:
-            receiver.apply_channel_errors(record, channel_errors)
+        if effective_channel_errors is not None:
+            receiver.apply_channel_errors(record, effective_channel_errors)
         if ins_rate > 0.0 and ownship_pose_buffer is None:
             _add_true_ins(record, np.asarray(acceleration, dtype=float), ins_rate)
         taps.sim_tap(record, "reference_and_clocks")
