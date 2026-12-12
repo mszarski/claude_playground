@@ -8566,3 +8566,8 @@ On the first four Bellhop pings, replaying the same samples before this correcti
 - Cache one angle per bisection level within a pair. When the angle repeats at increasing range, continue from the last step a fresh ray would also take. Finish a query-specific partial step on a copy. Keep the remaining step budget across calls and retain the original depth grid, table spacing, subdivision limit and output order.
 - This is a host calculation shared by the live engines. See the section fan measurements in `docs/tasks/D420_VALIDATION.md` and the fresh-ray comparisons in `tests/cpp/test_live.cpp`. Adaptive depth selection stays separate.
 
+### D-420 follow-up prototypes (2026-12-12)
+
+The adaptive selector is offline only. In a wider sensitivity sweep uncertainty shifted by up to 4.65 m. Neither live engine coarsens its grid. Compressed real integer reads showed no consistent benefit. The native integer fast path requires matching layouts and delegates conversion of other formats to HDF5. Blocked ADC and real noise generation aim to bound temporary allocations while preserving rounding, draw order and the generator's subsequent state. Profile lookup reuses exactly equal endpoints and terminates at exact fixed points. Device runtime and whole-ping speedups need separate checks.
+
+See docs/tasks/D420_ADAPTIVE_DEPTH.md, D420_PROFILE_REUSE.md, RECEIVER_BLOCKS.md and RECORD_INTEGER_IO.md for evidence. FFT-plan caching and optional libdeflate compression remain independent experiments.

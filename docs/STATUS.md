@@ -1,5 +1,7 @@
 # Status
 
+**Performance validation branch, 2026-12-12.** The full-resolution cache, bounded receiver allocations, native integer reads, profile lookup reuse and offline depth selection are queued after D-420. This branch is for combined checks. See the individual task documents for limitations.
+
 **D-420 section fan follow-up, 2026-12-12.** Full-chain timing and GPU validation are open. The host prototype reuses common steps during angular subdivision at the existing grid resolution. See [the paired measurements](tasks/D420_VALIDATION.md#section-fan-prefix-reuse).
 
 **D-420 package branch, 2026-12-12.** Available sections are recorded by default. The depth handoff and on-demand range tables are under validation. The first front trial still has a large depth error. See [the D-420 measurements and remaining gates](tasks/D420_VALIDATION.md). GPU runtime parity and the six-shard suite remain open.
