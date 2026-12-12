@@ -243,10 +243,12 @@ struct SectionRayEnd {
 
 /// Single ray followed in horizontal range through a 2-D (r, z) section (exact 1-D RayStepper when range-independent).
 class SectionRayStepper {
+  static constexpr std::int64_t kDefaultMaxSteps = 200000;
+
  public:
   SectionRayStepper(const RaySection2D& sec, double z0, double launch, double max_step_m = 20.0);
-  SectionRayEnd to(double r_end, int max_bounces = 1 << 30, std::int64_t max_steps = 200000);
-  SectionRayEnd to_time(double t_end, int max_bounces = 1 << 30, std::int64_t max_steps = 200000);
+  SectionRayEnd to(double r_end, int max_bounces = 1 << 30, std::int64_t max_steps = kDefaultMaxSteps);
+  SectionRayEnd to_time(double t_end, int max_bounces = 1 << 30, std::int64_t max_steps = kDefaultMaxSteps);
   double r() const { return r_; }
 
  private:
@@ -262,7 +264,10 @@ class SectionRayStepper {
   std::vector<RayStepper> stepper_1d_;  ///< 0 or 1 element
   double c_1d_bot_ = 1500.0, p_1d_ = 0.0;
 
-  SectionRayEnd step_range(double r_end, double t_limit, bool stop_at_time, int max_bounces, std::int64_t max_steps);
+  friend class SectionRayFan;
+  // Only subdivision trials retain the full-step prefix and its remaining step budget.
+  SectionRayEnd step_range(double r_end, double t_limit, bool stop_at_time, int max_bounces,
+                           std::int64_t& max_steps, bool keep_prefix = false);
 };
 
 SectionRayEnd ray_trace_section(const RaySection2D& sec, double z0, double launch, double r_end,

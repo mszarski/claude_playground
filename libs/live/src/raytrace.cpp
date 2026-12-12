@@ -4,9 +4,11 @@
 #include "sonar/live/raytrace.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 #include "sonar/core/parallel.hpp"
@@ -1296,7 +1298,7 @@ SectionRayStepper::SectionRayStepper(const RaySection2D& sec, double z0, double 
 }
 
 SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool stop_at_time, int max_bounces,
-                                            std::int64_t max_steps) {
+                                            std::int64_t& max_steps, bool keep_prefix) {
   const double nan_val = std::numeric_limits<double>::quiet_NaN();
   if (use_1d_) {
     const RayEnd end = stepper_1d_[0].to(r_end, max_bounces, max_steps);
@@ -1342,8 +1344,16 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
     const double tan_abs = std::abs(std::tan(theta_));
     const double span = std::max(std::min(dz_local, sec_->has_bottom ? std::max(d0, 2.0) : dz_local), 1.0);
     const double h_z = (tan_abs > 1e-3) ? (0.5 * span / tan_abs) : h_cap;
-    double h = std::min(rem, std::clamp(h_z, 0.25, h_cap));
-    if (rem < 0.25) h = rem;
+    const double proposed = std::clamp(h_z, 0.25, h_cap);
+    // Stopping at an output range can split an RK4 step and change every
+    // later trial. Keep only steps a fresh, longer trace would take, including
+    // those cut at a section knot. Finish the shortened tail on a copy.
+    if (keep_prefix && r_knot == r_end && rem < proposed) {
+      max_steps -= steps;
+      auto tail = *this;
+      return tail.to(r_end, max_bounces, max_steps);
+    }
+    const double h = std::min(rem, proposed);
 
     const std::size_t Z = sec_->depth.size();
     std::size_t iz_dir = iz;
@@ -1589,6 +1599,7 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
   }
 
   if (steps >= max_steps) dead_ = true;
+  if (keep_prefix) max_steps -= steps;
   SectionRayEnd out;
   out.end = {z_, dead_ ? nan_val : t_, std::sin(theta_), ns_, nb_, turns_, !dead_};
   out.grazing_surface = grazing_surf_;
@@ -1756,6 +1767,27 @@ void SectionRayFan::shoot(int max_bounces) {
   parallel_for_host(static_cast<std::int64_t>(n - 1), [&](std::int64_t u_idx) {
     const auto u = static_cast<std::size_t>(u_idx);
     std::vector<TaggedSegment>& local_out = pair_edges[u];
+
+    // Neighbouring ranges often bisect the same launch pair at the same
+    // angle. One slot per level bounds storage independently of range count.
+    // Slots belong to this pair alone and disappear before the next pair.
+    constexpr int kLevels = 22;
+    struct Prefix {
+      double launch;
+      double last_range;
+      SectionRayStepper ray;
+      std::int64_t remaining = SectionRayStepper::kDefaultMaxSteps;
+    };
+    std::array<std::optional<Prefix>, kLevels> prefixes;
+    auto trial = [&](double mid, double r, int level) {
+      if (n_r == 1) return SectionRayStepper(sec_, z_source_, mid, max_step_m_).to(r, max_bounces);
+      auto& slot = prefixes[static_cast<std::size_t>(level)];
+      if (!slot || slot->launch != mid || r < slot->last_range) {
+        slot.emplace(Prefix{mid, r, SectionRayStepper(sec_, z_source_, mid, max_step_m_)});
+      }
+      slot->last_range = r;
+      return slot->ray.step_range(r, 0.0, false, max_bounces, slot->remaining, true);
+    };
     auto refine = [&](auto& self, std::size_t k, double la, const SectionRayEnd& a,
                       double lb, const SectionRayEnd& b, int level) -> void {
       const bool same = a.end.ok && b.end.ok && a.end.n_surface == b.end.n_surface && a.end.n_bottom == b.end.n_bottom;
@@ -1765,9 +1797,9 @@ void SectionRayFan::shoot(int max_bounces) {
         }
         return;
       }
-      if (level >= 22 || !(a.end.ok || b.end.ok)) return;
+      if (level >= kLevels || !(a.end.ok || b.end.ok)) return;
       const double mid = 0.5 * (la + lb);
-      const SectionRayEnd rm = SectionRayStepper(sec_, z_source_, mid, max_step_m_).to(ranges_[k], max_bounces);
+      const SectionRayEnd rm = trial(mid, ranges_[k], level);
       self(self, k, la, a, mid, rm, level + 1);
       self(self, k, mid, rm, lb, b, level + 1);
     };

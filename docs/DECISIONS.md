@@ -8553,3 +8553,9 @@ The first integration run exposed five failing cases in four areas. The NumPy MV
 The C++ and Python section lookups need only the calibrated receive centre. Computing orientation early intercepted the FLS boresight error in C++ and triggered invalid division in Python. Compute the centre independently and leave the existing orientation check after row resolution. Environment files now use config.load_yaml so exponent literals stay numeric. The documentation conflict tool now handles help before opening files.
 
 Local checks included the existing FLS refusal case, the two MVDR comparisons under the runner's CPU feature set, the YAML reader audit, three file extensions with exponent literals, and tool help. No changes to grid spacing or integration thresholds.
+
+### D-420 follow-up, reuse prefixes in section fan subdivision (2026-12-12)
+
+- Extra memory per active launch pair includes up to 22 ray states with their bottom-hit histories. Reusing a state after a range query shortened the last Runge–Kutta step changed later answers in both new tests. Whole-ping performance and GPU integration remain unverified for this branch.
+- Cache one angle per bisection level within a pair. When the angle repeats at increasing range, continue from the last step a fresh ray would also take. Finish a query-specific partial step on a copy. Keep the remaining step budget across calls and retain the original depth grid, table spacing, subdivision limit and output order.
+- This is a host calculation shared by the live engines. See the section fan measurements in `docs/tasks/D420_VALIDATION.md` and the fresh-ray comparisons in `tests/cpp/test_live.cpp`. Adaptive depth selection stays separate.

@@ -33,6 +33,51 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDeg = kPi / 180.0;
 
+// One ray stays near the source depth and the steep ray is dropped. Both
+// ends of each segment near the bed come from angular subdivision. Those
+// trials must arrive exactly as if shot afresh at each requested range,
+// even when the preceding query cut an integration step short.
+void check_section_subdivision(int max_bounces, bool filter) {
+  const RaySection2D sec({0., 77., 207., 300.}, {0., 32., 77., 140.},
+                         {1490., 1500., 1491., 1488., 1497., 1503., 1494., 1490.,
+                          1491., 1499., 1488., 1487., 1493., 1504., 1496., 1491.},
+                         {122., 120., 119., 121.});
+  const RayBottom bed{true, 1800., 1.7, 0.3};
+  const std::vector<double> angles{0., 1.1}, ranges{200., 202.125, 206.99, 207., 207.002, 207.002, 213., 219.4};
+  const double z = 114.;
+  const std::vector<double> depths = filter ? std::vector<double>{z} : std::vector<double>{};
+  const auto fan = [&](const std::vector<double>& r) {
+    return SectionRayFan(sec, 25., r, angles, max_bounces, depths, 10., bed, 17.);
+  };
+  const auto batch = fan(ranges);
+  for (std::size_t k = 0; k < ranges.size(); ++k) {
+    SCOPED_TRACE(ranges[k]);
+    std::vector<RayArrival> got, want;
+    batch.arrivals(k, z, got);
+    fan({ranges[k]}).arrivals(0, z, want);
+    ASSERT_EQ(want.size(), static_cast<std::size_t>(1 + max_bounces));
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t i = 0; i < got.size(); ++i) {
+      const auto& a = got[i];
+      const auto& b = want[i];
+      EXPECT_EQ(a.time, b.time);
+      EXPECT_EQ(a.p, b.p);
+      EXPECT_EQ(a.launch, b.launch);
+      EXPECT_EQ(a.s_end, b.s_end);
+      EXPECT_EQ(a.amplitude, b.amplitude);
+      EXPECT_EQ(a.n_surface, b.n_surface);
+      EXPECT_EQ(a.n_bottom, b.n_bottom);
+      EXPECT_EQ(a.grazing_bottom, b.grazing_bottom);
+      EXPECT_EQ(a.has_bottom_refl, b.has_bottom_refl);
+      EXPECT_EQ(a.bottom_refl, b.bottom_refl);
+    }
+  }
+}
+
+TEST(SectionRayFan, ClippedStepsDoNotChangeLaterSubdivisions) { check_section_subdivision(0, false); }
+
+TEST(SectionRayFan, RefinedBottomHitsSurviveFilteredQueries) { check_section_subdivision(1, true); }
+
 TEST(Cluster, TouchingCellsBecomeOneDetectionAtTheirCentroid) {
   const std::int64_t rows = 5, cols = 8;
   std::vector<unsigned char> det(rows * cols, 0);
