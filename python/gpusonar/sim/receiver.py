@@ -15,7 +15,36 @@ def add_noise(samples: np.ndarray, rms: float, rng: np.random.Generator) -> np.n
     if np.iscomplexobj(samples):
         noise = rng.standard_normal(samples.shape) + 1j * rng.standard_normal(samples.shape)
         return (samples + rms * noise).astype(np.complex64)
-    return (samples + rms * rng.standard_normal(samples.shape)).astype(np.float32)
+    return add_real_noise(samples, rms, rng, cast_first=False)
+
+
+_NOISE_BLOCK = 1 << 22  # 32 MiB of float64 draws, plus bounded generator scratch (ours).
+
+
+def add_real_noise(samples: np.ndarray, rms: float, rng: np.random.Generator, *, cast_first: bool) -> np.ndarray:
+    """Add real white noise in sample order. Self-noise rounds before addition, ordinary noise after it."""
+    if (samples.dtype != np.float32 or not samples.flags.c_contiguous or samples.size <= _NOISE_BLOCK
+            or type(rng) is not np.random.Generator):
+        noise = rms * rng.standard_normal(samples.shape)
+        return samples + noise.astype(samples.dtype) if cast_first else (samples + noise).astype(np.float32)
+
+    from . import parallel_normal
+
+    src = samples.ravel()
+    out = np.empty_like(src)
+    draws = np.empty(_NOISE_BLOCK, dtype=np.float64)
+    for start in range(0, src.size, _NOISE_BLOCK):
+        x = src[start:start + _NOISE_BLOCK]
+        y = out[start:start + _NOISE_BLOCK]
+        noise = draws[:x.size]
+        parallel_normal.standard_normal(rng, noise)
+        noise *= rms
+        if cast_first:
+            y[:] = noise
+            np.add(x, y, out=y)
+        else:
+            np.add(x, noise, out=y)
+    return out.reshape(samples.shape)
 
 
 def apply_hardware_tvg(record: "core.PingRecord", samples: np.ndarray) -> np.ndarray:
