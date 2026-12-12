@@ -5,7 +5,7 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 `libs/core/include/sonar/core/record.hpp`; the two have the same fields.
 
 - Container: HDF5 (why: `DECISIONS.md` A-01).
-- Schema: `gpusonar.record`, version **1.1.0** (`1.0.0` before `sonar-o6tv`, which added analytic `waveform_type = 4`, HFM).
+- Schema: `gpusonar.record`, version **1.2.0** (`1.1.0` before `pkg/w11-liverange`, which added optional `environment/section/`; `1.0.0` before `sonar-o6tv`, which added analytic `waveform_type = 4`, HFM).
 - Code: `libs/io` (`RecordWriter`, `RecordReader`, `validate`, `validate_file`).
 - The files are plain HDF5. `h5py` reads them with no gpusonar code
   (`tests/python/test_record.py::test_file_is_readable_with_plain_h5py`).
@@ -14,7 +14,7 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 
 The sound-speed profile of the imaging correction (`sonar-xp9i` phase 2, 2026-12-04) is not in the record: it is carried
 in the reconstruction options (`BpOptions::profile`, as the sediment interface of D-23 is) and given by the caller or the
-chain step. The schema did not change (still 1.1.0).
+chain step. That change kept schema 1.1.0. Since D-420, a reader may also derive imaging tables from the optional 1.2.0 section. The tables themselves are never stored.
 
 **The sound-speed profile in the record (`sonar-iiql`, the owner 2026-12-08: "use the record and have a default that is
 flat", then "flat only when no profile is present, otherwise use it").** The optional datasets
@@ -216,6 +216,7 @@ paper's kinematic model and is what the backprojection kernel evaluates.
 | `sound_speed` | m/s at the sonar (the local value; see "Conventions whose wording changed") |
 | `temperature`, `salinity`, `water_depth` | °C, PSU, m; NaN if unknown |
 | `profile_depth`, `profile_speed` | optional sound-speed profile: depth (m below the surface, positive down) strictly increasing, speed (m/s); the local one the vehicle measured. Written by the simulator since `sonar-iiql` (unless `profile_known: false`); read by the live chain's range mapping and its `imaging_profile: scene` |
+| `section/` | optional range-dependent ocean, bathymetry, and seabed subgroup (**since 1.2.0**, `pkg/w11-liverange`; absent in `1.0.0`/`1.1.0` records and whenever no range-dependent data is present). Subgroup datasets/attributes: `azimuth [B]` (optional, world NED rad, strictly increasing; absent/empty means $B=1$ isotropic), `range [R]` (m, strictly increasing, `range[0] == 0.0`), `depth [Z]` (m below surface, positive down, strictly increasing), `speed [B, R, Z]` (m/s), optional `sigma [B, R, Z]` (1-sigma m/s), optional `bathymetry [B, R]` (m below surface, NaN at individual nodes allowed), optional `bottom_speed [B, R]`, `bottom_density [B, R]`, `bottom_attenuation [B, R]`, `bottom_shear_speed [B, R]`, `bottom_shear_attenuation [B, R]`, and string attributes `bundle_id`, `provenance`. |
 
 **`metadata/`**
 
@@ -248,6 +249,7 @@ Errors (the record is unusable):
 - order: navigation times, profile depths or gain-ramp times not increasing; transmit
   times going backwards in a file;
 - profile (`sonar-iiql`): a profile speed that is not positive and finite, a profile depth that is not finite;
+- section (`1.2.0`): when `environment/section` has data, non-finite or non-increasing `range` / `depth` / `azimuth`, `range[0] != 0.0`, `azimuth` span exceeding $2\pi$, mismatched shapes or non-positive `speed` / `bottom_speed` / `bottom_density` / `bathymetry`, negative `sigma` or attenuation;
 - file: wrong schema name, unsupported major version.
 
 Warnings (usable, but look):
@@ -257,6 +259,7 @@ Warnings (usable, but look):
 - sound speed outside 1300–1700 m/s;
 - profile (`sonar-iiql`): a first depth above the surface (negative), a single sample, a first depth below `water_depth`,
   and the profile at the receive pose's depth (clamped to its ends) more than 2 m/s from `sound_speed`;
+- section (`1.2.0`): `depth[0] < 0.0`, speeds outside 1300–1700 m/s, or `speed(b=0, r=0, z=rx_z)` more than 2 m/s from `sound_speed`;
 - empty array ID, unknown mode, pitch within 1° of gimbal lock, sequence going backwards.
 
 ## WAV sidecar

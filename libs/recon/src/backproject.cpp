@@ -41,7 +41,8 @@ void check_options(const BpOptions& o, const BpInputs* inputs = nullptr) {
     throw std::invalid_argument("backproject: the sound-speed profile correction and the sediment interface "
                                 "(refraction) cannot be combined");
   }
-  if (p.excess == nullptr || p.dsin == nullptr || p.n_zs < 1 || p.nz < 1 || p.nr < 1 || !(p.dzs > 0.0) ||
+  if (p.n_az < 1 || (p.n_az > 1 && (!std::isfinite(p.az0) || !std::isfinite(p.daz) || !(p.daz > 0))) ||
+      p.excess == nullptr || p.dsin == nullptr || p.n_zs < 1 || p.nz < 1 || p.nr < 1 || !(p.dzs > 0.0) ||
       !(p.dz > 0.0) || !(p.dr > 0.0) || !(p.c_ref > 0.0) || !std::isfinite(p.c_ref) || p.n_knots < 1 ||
       p.n_knots > kMaxProfileKnots || !(p.angle_margin >= 0.0F) || (p.zs_exact != 0 && p.n_zs > kMaxProfileKnots)) {
     throw std::invalid_argument("backproject: the sound-speed profile table is incomplete (tables, sizes > 0, "

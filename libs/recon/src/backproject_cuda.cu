@@ -64,8 +64,8 @@ std::uint64_t profile_key(const BpOptions& o) {
   if (!o.profile) return 0;
   const BpProfileTable& t = o.profile_table;
   std::uint64_t h = 1469598103934665603ULL;
-  const std::int32_t ints[5] = {t.n_zs, t.nz, t.nr, t.n_knots, t.zs_exact};
-  const double steps[7] = {t.zs0, t.dzs, t.z0, t.dz, t.r0, t.dr, t.c_ref};
+  const std::int32_t ints[7] = {t.n_zs, t.nz, t.nr, t.n_knots, t.zs_exact, t.n_az, t.az_periodic};
+  const double steps[9] = {t.zs0, t.dzs, t.z0, t.dz, t.r0, t.dr, t.c_ref, t.az0, t.daz};
   fnv(h, ints, sizeof(ints));
   fnv(h, steps, sizeof(steps));
   fnv(h, &t.angle_margin, sizeof(t.angle_margin));
@@ -295,7 +295,7 @@ std::size_t backproject_memory_required(const BpInputs& inputs, std::size_t n_po
   if (with_weight_sum) n += align_up(n_points * sizeof(float), alignment);
   if (options.profile) {  // the sound-speed profile's two tables (sonar-xp9i phase 2)
     const BpProfileTable& p = options.profile_table;
-    const auto nt = static_cast<std::size_t>(p.n_zs) * static_cast<std::size_t>(p.nz) * static_cast<std::size_t>(p.nr);
+    const auto nt = recon::profile_table_values(p);
     n += 2 * align_up(nt * sizeof(float), alignment);
   }
   if (options.cull_block > 0) {
@@ -349,7 +349,7 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
     std::size_t n_prof = 0;
     if (options.profile) {
       const BpProfileTable& pt = options.profile_table;
-      n_prof = static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) * static_cast<std::size_t>(pt.nr);
+      n_prof = recon::profile_table_values(pt);
       d_prof_excess = resident->work_slab.allocate_array<float>(n_prof);
       d_prof_dsin = resident->work_slab.allocate_array<float>(n_prof);
       graph_options.profile_table.excess = d_prof_excess;
@@ -489,7 +489,7 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
   BpOptions dev_options = options;
   if (options.profile) {
     const BpProfileTable& p = options.profile_table;
-    const auto nt = static_cast<std::size_t>(p.n_zs) * static_cast<std::size_t>(p.nz) * static_cast<std::size_t>(p.nr);
+    const auto nt = recon::profile_table_values(p);
     dev_options.profile_table.excess = slab_upload(slab, p.excess, nt);
     dev_options.profile_table.dsin = slab_upload(slab, p.dsin, nt);
   }

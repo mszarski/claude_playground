@@ -378,7 +378,7 @@ def test_an_old_record_file_without_a_profile_loads_and_maps_flat(thermocline, t
     w.close()
     import h5py
     with h5py.File(path, "r") as f:
-        assert (f.attrs["schema_version_major"], f.attrs["schema_version_minor"]) == (1, 1)
+        assert (f.attrs["schema_version_major"], f.attrs["schema_version_minor"]) == (1, 2)
         assert "profile_depth" not in f["pings/00000000/environment"]
     reader = core.RecordReader(str(path))
     back = [reader.read(i) for i in range(len(reader))]

@@ -8484,6 +8484,12 @@ put to the owner before); it was reported to the owner the same day.
   - **`sas_auv_multipath` vs `sas_auv_multipath_free` (`sas_minsas120`, 53 pings, `x in [5, 25], y in [36, 50]`):** simulation `9.68 s` / `5.85 s`, `sas_image` `0.30 s` at `1.0 cm`. Seabed median rises `+4.87 dB` (`+2.9 dB` on `sas_auv`); sharpness falls `83,564 -> 45,994` at `1.0 cm` (`90,922 -> 39,274` at `2.5 cm`; before: `178,767 -> 63,747`). At `1.0 cm`, `bed, mixed` is `+4.4 dB` (`1 m`: `93.1` vs `88.7 dB`) and `+3.2 dB` (`3 m`: `92.8` vs `89.7 dB`) over direct, whereas on the `8 m` moored target MINSAS's narrower `19 deg` beam puts `bed, mixed` `-5.0 dB` below direct (`83.7` vs `88.7 dB`; `+6.6 dB` on `sas_auv`).
 - **Verification.** `tests/python/test_overview_docs.py`, `tests/python/test_scenario_diagrams_all.py`, `tests/python/test_state_documents.py`, `tests/python/test_assumptions_doc.py`, `tests/python/test_realistic_scenes.py -k test_documented_full_size_classes` passed locally.
 
+### D-420 Range-dependent live environment (2026-12-12, package under validation)
+
+- **Open.** The terraced-bed trial has up to 0.15 m more horizontal error. The front trial still has 29.97 m absolute depth error. No default was changed in this continuation. GPU runtime validation is outstanding.
+- **Choice (ours).** Schema 1.2.0 adds an optional environment section. Resolve and check it once before the map. Reuse that result for scene imaging, range, the sound-speed ladder and coverage. Cache identity includes uncertainty. Direct rays use the existing 2-D section propagator. A tilted fan can extend outside the water even for an in-water echo, so those projected points retain their straight delay and count as fallbacks.
+- **Evidence.** [Validation and remaining work](tasks/D420_VALIDATION.md), tests/python/test_live_range_dependent.py and tests/cpp/test_metal.cpp. The schema and simulator emission were approved in the original design. The live switch is unchanged from the package handoff.
+
 ### D-421 Opt-in per-element array tolerances (`receive.element_errors`) and single/multi-ping element gain/phase calibration (`pkg/w11-elerr`; owner-approved 2026-12-10)
 
 - **Worse / limits first.**
@@ -8510,3 +8516,40 @@ put to the owner before); it was reported to the owner the same day.
 - **Which stage drops it.** The echo (peak) falls `0.7-1.9` dB and the background median rises (the flat noise is now the floor), so the CFAR statistic sits below the threshold on most pings: the detector (CFAR threshold, then the `min_snr_db 13` and `cells >= 2` filters) removes it, so the tracker never gets enough hits for its M-of-N (2 of 4 confirmed tracks remain, D-418). The tracker settings are not the cause.
 - **Answer.** Physical: the boat is near the window edge and its range-dependent echo has little margin over the new floor; the chain's thresholds are consistent with it. A fix would be to lower `pfa` or `min_snr_db` for this sonar (opt-in), which raises false alarms on the other six scenes; not done, not asked for without a measured trade table. If the owner wants it, the first run is a `pfa 1e-6` and `min_snr_db 12` pass on the seven scenes of the runbook, worst first, in both engines.
 - **Not done.** No before/after table on the seven scenes, no C++ change, no test change.
+
+### D-420 simulator recording follow-up (2026-12-12)
+
+- The owner accepted the two-row fjord tradeoff and requested recording by default with tests for missing data. On ping 2, horizontal error rose from 11.214 to 27.918 m while absolute depth error fell from 31.477 to 0.096 m. All four labelled centres matched in both modes. Source is the [paired study](tasks/D420_VALIDATION.md).
+- The simulator now writes available range sections by default. Explicit `record.environment_section: false` omits them. The schema and the live reader's `auto` default are unchanged. Missing or withheld data still permits an empty section.
+- The primary Flank study radius stays at 60 m. An optional wider comparison reports its radius separately. Changing that radius changes scoring only.
+- The original 12 km front trials supplied 24 sound-speed sectors but withheld water depth. A host replay of the first control ping confirmed `flat_no_bed` and inactive profile imaging in both engines even though the section passed consistency checks. At the owner's request, 14 affected Flank study scenes and the level and canyon comparison twins now supply their configured depths. Explicit withholding still works. This changes which site information the simulated processor receives.
+
+### D-420 range mapping performance experiment (2026-12-12, ours)
+
+- Requesting every bearing saved no work and took longer in the local trial. The largest gain was for detections clustered in a few bearings. See [measurements](tasks/D420_VALIDATION.md).
+- Both engines now defer each section table until the first lookup that needs it. Identical slices still share one table and retain separate uncertainty. Preparation owns each slice and computes the original first-bearing depth metadata without tracing. Explicit table inspection still evaluates the first bearing. A first lookup can now incur the tracing cost.
+- The existing build count tracks prepared sets. The new ready_bearings count includes duplicate bearings that share a finished table. The ray count, depth and range grids and interpolation rules are unchanged.
+
+### D-420 ray step reuse (2026-12-12, ours)
+
+- Whole-ping timing remains unverified. The local 192-range trial used 25% less CPU time with identical arrivals (D420_VALIDATION.md).
+- Reuse the first Runge–Kutta derivative within a step when bisecting to locate a boundary, depth crossing or time limit. Recheck the range interval at each evaluation and keep the original right-hand knot rule. Keep the final bisection result instead of repeating the identical step. No grid, tolerance or iteration count changes.
+
+### D-420 coverage and positioning checks (2026-12-12, ours)
+
+- In a synthetic FLS replay with a changed section, cached depth trials recommended 5 m while a fresh calculation gave 49.9 m. The current-depth picture already refreshed. Invalidate the alternative depths too when the section or its bearing changes. The new regression failed before and passed after this change.
+- The shared C++ coverage calculation uses parallel ray fans when automatic scheduling has at least two host threads per trial depth. Explicit workers are unchanged. Local automatic and serial reports matched. Wall-time benefit on a large machine remains unverified.
+- Keep the current matching radii, beam spacing and profile grids. The study now separates the positional components of a nearest miss and gives its distance to the outline. See D420_VALIDATION.md for first-ping timing and grid sensitivity.
+
+### D-420 crossing search (2026-12-12, ours)
+
+- Coarser grids move uncertainty, so keep the original grid defaults. See D420_VALIDATION.md for timings and observed numerical differences.
+- For a transverse depth crossing, use the estimated slope to predict the interval after 21 bisections. Check both ends by Runge–Kutta evaluation and keep the same last midpoint. Retain the full 22-step search at low angle, close to the stopping tolerance or when the bracket cannot be verified. Surface and bed crossings retain their existing search.
+
+### D-420 integration corrections (2026-12-12)
+
+The first integration run exposed five failing cases in four areas. The NumPy MVDR reference now stores block covariance in complex128, which can double the storage for those matrices on NumPy 2. It follows the double accumulation in MvdrOuterKernel. Both response checks failed on the L4 runner and locally with NumPy 2.5.5, x86-64-v3 and Haswell OpenBLAS. Both passed after the change with the same thresholds.
+
+The C++ and Python section lookups need only the calibrated receive centre. Computing orientation early intercepted the FLS boresight error in C++ and triggered invalid division in Python. Compute the centre independently and leave the existing orientation check after row resolution. Environment files now use config.load_yaml so exponent literals stay numeric. The documentation conflict tool now handles help before opening files.
+
+Local checks included the existing FLS refusal case, the two MVDR comparisons under the runner's CPU feature set, the YAML reader audit, three file extensions with exponent literals, and tool help. No changes to grid spacing or integration thresholds.

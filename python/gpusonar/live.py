@@ -178,6 +178,16 @@ DEFAULTS = {
     # and its limits are docs/tasks/PROFILE_RANGE.md.
     "range_mapping": {"mode": "auto", "water_depth_m": None, "target_depth_m": None, "depth_interval_m": None, "profile_sigma_m_s": 0.0,
                       "arrival": "leading_edge", "arrival_margin_db": 3.0, "bottom": None},
+    # D-420 (pkg/w11-liverange): the range-dependent environment (libs/live environment_section.hpp, the one class both
+    # engines resolve with; docs/tasks/LIVE_RANGE_DEPENDENT.md). mode "auto" (the one switch): the record's
+    # environment/section (schema 1.2.0) when it carries one, else `section` (inline) or `file` (YAML, JSON, NPZ or HDF5:
+    # a polar section azimuth_deg / range_m / depth_m / speed_m_s [, sigma_m_s, bathymetry_m, bottom_*], or a world NED
+    # grid north_m / east_m / depth_m / speed_m_s [...] sliced about each ping every azimuth_step_deg), else none: today's
+    # chain, bit for bit. "off": never. The guard: the section at the vehicle against the record's measured speed (and
+    # profile); beyond svs_flag_sigmas its sigma is widened to the misfit, beyond svs_fallback_sigmas the ping runs 1-D.
+    "environment": {"mode": "auto", "file": None, "section": None, "azimuth_step_deg": 15.0, "range_step_m": 0.0,
+                    "svs_check": True, "svs_flag_sigmas": 3.0, "svs_fallback_sigmas": 6.0, "svs_sigma_m_s": 1.0,
+                    "svs_sample_sigma_m_s": 0.05},
     "dead_channels": [],                       # channel rows (after synchronisation) left out of every stage
     "classify": {"min_speed": 1.0, "static_speed": 1.0, "max_fit_rms": None,
                  # Opt-in: through the measured positions at most one point the per-axis deleted-residual test finds an
@@ -732,7 +742,7 @@ def check_keys(cfg: dict) -> None:
     key=value options (options.cpp) refuse an unknown key in the same way."""
     from .elevation import DEFAULTS as EL
     _refuse_unknown(cfg, CHAIN_KEYS, "chain.")
-    for name in ("cfar", "sbl", "tracker", "classify", "doppler", "imaging_profile", "range_mapping"):
+    for name in ("cfar", "sbl", "tracker", "classify", "doppler", "imaging_profile", "range_mapping", "environment"):
         if isinstance(cfg.get(name), dict):
             _refuse_unknown(cfg[name], DEFAULTS[name], f"chain.{name}.")
     if isinstance((cfg.get("classify") or {}).get("multipath"), dict):
@@ -943,6 +953,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
             o["range_mapping_profile_sigma_m_s"] = float(rm["profile_sigma_m_s"])
         if rm["depth_interval_m"] is not None:
             o["range_mapping_depth_interval_m"] = [float(v) for v in rm["depth_interval_m"]]
+    o.update(environment_options(cfg))                  # D-420: said only when not the default
     if decimate_options(cfg.get("decimate")) is not None:
         o["decimate"] = decimate_options(cfg["decimate"])
     if cfg.get("blanking") is not None:
@@ -1775,6 +1786,93 @@ def range_mapping_options(cfg: dict) -> dict:
     return rm
 
 
+_SECTION_FIELDS = {          # file / inline key -> (flat option suffix, scale); azimuth in degrees or radians
+    "range_m": ("range", 1.0), "range": ("range", 1.0), "depth_m": ("depth", 1.0), "depth": ("depth", 1.0),
+    "speed_m_s": ("speed", 1.0), "speed": ("speed", 1.0), "sigma_m_s": ("sigma", 1.0), "sigma": ("sigma", 1.0),
+    "bathymetry_m": ("bathymetry", 1.0), "bathymetry": ("bathymetry", 1.0),
+    "bottom_speed_m_s": ("bottom_speed", 1.0), "bottom_speed": ("bottom_speed", 1.0),
+    "bottom_density": ("bottom_density", 1.0),
+    "bottom_attenuation_db_wavelength": ("bottom_attenuation", 1.0), "bottom_attenuation": ("bottom_attenuation", 1.0),
+    "bottom_shear_speed_m_s": ("bottom_shear_speed", 1.0), "bottom_shear_speed": ("bottom_shear_speed", 1.0),
+    "bottom_shear_attenuation_db_wavelength": ("bottom_shear_attenuation", 1.0),
+    "bottom_shear_attenuation": ("bottom_shear_attenuation", 1.0),
+    "azimuth_deg": ("azimuth", float(np.pi / 180.0)), "azimuth": ("azimuth", 1.0),
+    "north_m": ("north", 1.0), "east_m": ("east", 1.0),
+}
+
+
+def load_environment_bundle(path: str) -> dict:
+    """A section or grid bundle from a file (D-420): YAML or JSON (a mapping), NPZ, or HDF5 (datasets at the root or under
+    /environment/section). Keys as chain.environment.section takes them."""
+    import os
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext in (".yaml", ".yml", ".json"):
+        from .config import load_yaml
+        got = load_yaml(path)
+        return got.get("section", got) if isinstance(got.get("section"), dict) else got
+    if ext == ".npz":
+        with np.load(path, allow_pickle=False) as z:
+            return {k: (str(z[k]) if z[k].dtype.kind in "US" else z[k]) for k in z.files}
+    if ext in (".h5", ".hdf5", ".nc"):
+        import h5py
+        out = {}
+        with h5py.File(path, "r") as f:
+            g = f["environment/section"] if "environment/section" in f else f
+            for k in g.keys():
+                if isinstance(g[k], h5py.Dataset):
+                    out[k] = g[k][()]
+            for k in ("bundle_id", "provenance"):
+                if k in g.attrs:
+                    v = g.attrs[k]
+                    out[k] = v.decode() if isinstance(v, bytes) else str(v)
+        return out
+    raise ValueError(f"chain.environment.file: {path!r} (.yaml, .yml, .json, .npz, .h5 or .hdf5)")
+
+
+def environment_options(cfg: dict) -> dict:
+    """The chain's `environment` section (D-420) as the flat key -> text options libs/live reads (options.cpp,
+    core.LiveEnvironmentSection), checked by libs/live itself; {} for the defaults, so that every other line is as before."""
+    env = cfg.get("environment")
+    if env is None:
+        env = {}
+    if not isinstance(env, dict):
+        raise ValueError(f"chain.environment: {env!r} (a section: mode, file, section, azimuth_step_deg, svs_*)")
+    env = {**DEFAULTS["environment"], **env}
+    if env["mode"] not in ("auto", "off"):
+        raise ValueError(f"chain.environment.mode: {env['mode']!r} (auto or off)")
+    if env["file"] is not None and env["section"] is not None:
+        raise ValueError("chain.environment: file or section, not both")
+    flat = {}
+    if env["mode"] != "auto":
+        flat["environment"] = env["mode"]
+    for key, opt in (("azimuth_step_deg", "azimuth_step_deg"), ("range_step_m", "range_step_m"),
+                     ("svs_flag_sigmas", "svs_flag_sigmas"), ("svs_fallback_sigmas", "svs_fallback_sigmas"),
+                     ("svs_sigma_m_s", "svs_sigma_m_s"), ("svs_sample_sigma_m_s", "svs_sample_sigma_m_s")):
+        if float(env[key]) != float(DEFAULTS["environment"][key]):
+            flat[f"environment_{opt}"] = repr(float(env[key]))
+    if bool(env["svs_check"]) != True:  # noqa: E712
+        flat["environment_svs_check"] = "false"
+    bundle = load_environment_bundle(env["file"]) if env["file"] is not None else env["section"]
+    if bundle is not None:
+        if not isinstance(bundle, dict):
+            raise ValueError(f"chain.environment.section: {bundle!r} (a mapping)")
+        kind = "grid" if ("north_m" in bundle or "east_m" in bundle) else "section"
+        for k, v in bundle.items():
+            if k in ("bundle_id", "provenance"):
+                if k == "bundle_id":
+                    flat[f"environment_{kind}_bundle_id"] = str(v)
+                continue
+            if k not in _SECTION_FIELDS:
+                raise ValueError(f"chain.environment.section: unknown key {k!r} ({', '.join(sorted(_SECTION_FIELDS))})")
+            name, scale = _SECTION_FIELDS[k]
+            if kind == "section" and name in ("north", "east") or kind == "grid" and name in ("range", "azimuth"):
+                raise ValueError(f"chain.environment.section: {k!r} does not belong in a {kind}")
+            vals = np.asarray(v, dtype=float).ravel() * scale
+            flat[f"environment_{kind}_{name}"] = ",".join(repr(float(x)) for x in vals)
+    # libs/live checks them (shapes, increasing grids, positive speeds) as the C++ chain will.
+    return {k: v for k, v in core.live_environment_option_pairs(flat)} if flat else {}
+
+
 def _finite(v):
     """A number for the report line, None (null) when it is not finite (libs/live chain.cpp num())."""
     return float(v) if np.isfinite(v) else None
@@ -1874,6 +1972,9 @@ class LiveChain:
             self._multipath = ChainStage(self.cfg["multipath_depth"])
         self._coverage = None                  # hook: the coverage picture, Python engine (the C++ engine runs it itself)
         self._coverage_table = self.cfg.get("coverage") is None     # the detection-probability table is made at the first ping
+        # D-420: this ping's range-dependent section, Python engine (the C++ engine runs its own; the one class both resolve with)
+        env_opts = environment_options(self.cfg)
+        self._env = core.LiveEnvironmentSection(env_opts) if self.cfg["engine"] != "cpp" else None
         if self.cfg.get("coverage") is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
             from .coverage import chain_options as coverage_options
             self._coverage = core.Coverage(dict(coverage_options(self.cfg["coverage"]), surface_z=float((self.cfg.get("elevation") or {}).get("surface_z", 0.0))))
@@ -1974,22 +2075,25 @@ class LiveChain:
         env = record.environment
         pd = [float(v) for v in env.profile_depth]
         ps = [float(v) for v in env.profile_speed]
-        if len(pd) < 2 or len(pd) != len(ps):
+        section = self._env.section if self._env is not None and self._env.active else None
+        if section is None and (len(pd) < 2 or len(pd) != len(ps)):
             return
         wd = ip["water_depth_m"]
         if wd is not None:
             wd = float(wd)
         else:
             r_wd = float(env.water_depth)
-            if np.isfinite(r_wd) and r_wd > 0.0 and r_wd >= max(pd):
+            if np.isfinite(r_wd) and r_wd > 0.0 and (section is not None or r_wd >= max(pd)):
                 wd = r_wd
             else:
                 wd = None
+        if section is not None and section.bathymetry:
+            wd = max(section.bathymetry)
         if wd is None:
             # sonar-iiql: a cast with no bed is not imaged through (its boundary-free paths run on in water that is not
             # there); the one-speed map, as before the records carried casts. libs/live chain.cpp the same.
             return
-        key = (tuple(pd), tuple(ps), wd)
+        key = ("section", self._env.digest, wd) if section is not None else (tuple(pd), tuple(ps), wd)
         for idx, (k_cached, prof_cached) in enumerate(self._imaging_dynamic_cache):
             if k_cached == key:
                 if idx > 0:
@@ -1997,8 +2101,10 @@ class LiveChain:
                 self._imaging = prof_cached
                 return
         surface_z = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
-        prof = core.LiveImagingProfile(pd, ps, float("nan") if wd is None else wd, surface_z,
-                                       bool(ip["anchor_local"]), float(ip["anchor_decay_m"]))
+        if section is not None:
+            prof = core.LiveImagingProfile(section, wd, surface_z)
+        else:
+            prof = core.LiveImagingProfile(pd, ps, wd, surface_z, bool(ip["anchor_local"]), float(ip["anchor_decay_m"]))
         self._imaging_dynamic_cache.insert(0, (key, prof))
         if len(self._imaging_dynamic_cache) > 8:
             _, evicted = self._imaging_dynamic_cache.pop()
@@ -2163,6 +2269,15 @@ class LiveChain:
             from . import sync
             dead = {int(v) for v in cfg["dead_channels"]}
             record = sync.select_channels(record, [r for r in range(record.samples.n_channels) if r not in dead])
+        if self._env is not None:
+            # Section lookup only needs the centre. Validate the look direction after resolving rows.
+            origin = record.rx_positions().mean(axis=0)
+            from .elevation import DEFAULTS as _EL_D
+            env_surface = float((self._elevation or _EL_D)["surface_z"])
+            s_ = record.samples
+            env_reach = (0.5 * float(record.environment.sound_speed) * (float(s_.start_time) + float(s_.n_samples) / float(s_.sample_rate))
+                         if s_.sample_rate > 0.0 else 0.0)
+            self._env.update(record, float(origin[0]), float(origin[1]), float(origin[2]) - env_surface, env_reach)
         self._resolve_dynamic_imaging(record)
         # D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
         # sweep ping, and a tone-only ping before it is reported but not tracked (libs/live chain.cpp the same).
@@ -2784,6 +2899,20 @@ class LiveChain:
         origin, _, across_w, _ = _fls.array_frame(record)
         axis = across_w[:2]
         look = look_side(record, cfg["look"], axis)      # the side the bearings are on this ping (boresight: the elements')
+        # D-420: this ping's range-dependent section (libs/live environment_section.hpp), resolved at the array's position:
+        # none without one in the record or the configuration (the chain below then runs as before). chain.cpp the same.
+        env_on, env_extra = False, {}
+        if self._env is not None:
+            env_on = self._env.active
+            env_text = self._env.report_json()
+            env_extra = json.loads("{" + env_text + "}") if env_text else {}
+        def ping_profile(time_ns, x, y, own, sound, measured, water, depths, speeds, gradient, gradient_sigma):
+            if env_on:
+                side = 1.0 if look == "starboard" else -1.0
+                bearing = float(np.arctan2(side * axis[0], -side * axis[1]))
+                return self._env.ladder_profile(self._ladder, bearing, own, sound, water, gradient_sigma)
+            return self._ladder.evaluate(time_ns, x, y, own, sound, measured, water, depths, speeds, gradient, gradient_sigma)
+
         el_cfg = self._elevation if rows is not None else None
         els = [None] * len(hits)
         ladder = None                          # the rung of the sound-speed ladder this ping (elevation.profile)
@@ -2823,7 +2952,7 @@ class LiveChain:
                 ssp_ = el_cfg["ssp"] or {"depth": [], "speed": []}
                 if self._ladder is not None and el_cfg["depth"]:
                     measured = self._ladder.absorb(record, el_cfg["surface_z"]) or bool(cfg.get("sound_speed"))
-                    ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_, float(record.environment.sound_speed),
+                    ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_, float(record.environment.sound_speed),
                                                    bool(measured), water_, ssp_["depth"], ssp_["speed"], float(el_cfg["gradient_per_s"] or 0.0),
                                                    float(el_cfg["gradient_sigma_per_s"]))
                 through = core.live_water_profile(_po(el_cfg["profile"]) if el_cfg["profile"] is not None else None, ladder, ssp_["depth"], ssp_["speed"],
@@ -2879,7 +3008,7 @@ class LiveChain:
                 # The best rung this ping: fed from the record, so a replay climbs the ladder the same way.
                 measured = self._ladder.absorb(record, el_cfg["surface_z"]) or bool(cfg.get("sound_speed"))
                 ssp = el_cfg["ssp"] or {"depth": [], "speed": []}
-                ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_depth, float(sound), bool(measured),
+                ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), own_depth, float(sound), bool(measured),
                                                water if water is not None else float("nan"), ssp["depth"], ssp["speed"],
                                                float(el_cfg["gradient_per_s"] or 0.0), float(el_cfg["gradient_sigma_per_s"]))
                 if ladder["depth"]:
@@ -2903,7 +3032,7 @@ class LiveChain:
             if ladder is None and self._ladder is not None and want_rays:
                 measured = self._ladder.absorb(record, ecfg["surface_z"]) or bool(cfg.get("sound_speed"))
                 ssp_ = ecfg["ssp"] or {"depth": [], "speed": []}
-                ladder = self._ladder.evaluate(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), rays_depth,
+                ladder = ping_profile(int(record.transmit.time_ns), float(origin[0]), float(origin[1]), rays_depth,
                                                float(record.environment.sound_speed), bool(measured), rays_bottom, ssp_["depth"], ssp_["speed"],
                                                float(ecfg["gradient_per_s"] or 0.0), float(ecfg["gradient_sigma_per_s"]))
             ssp_ = ecfg["ssp"] or {"depth": [], "speed": []}
@@ -2923,10 +3052,21 @@ class LiveChain:
         axis = axis / max(np.linalg.norm(axis), 1e-12)
         side = 1.0 if look == "starboard" else -1.0
         broadside = side * np.array([-axis[1], axis[0]])
-        def bend(level, rng):
+
+        def world_bearing(b):
+            """D-420: a detection's world NED bearing (rad from north towards east) from its bearing off broadside."""
+            lk = np.sin(b) * axis + np.cos(b) * broadside
+            return float(np.arctan2(lk[1], lk[0]))
+
+        def bend(level, rng, wb=0.0):
             """What the angle cannot know: how the ray bent on the way. The prior alone, or what the profile's rung claims
             (with a provenance, elevation.profile.supplied.source: how far its cast holds, the cap its error obeys, the full
-            tilt as well; libs/live chain.cpp the same)."""
+            tilt as well; libs/live chain.cpp the same). D-420: with a section, its sigma tilted along the bearing `wb`."""
+            if env_on:
+                rung = ladder is not None and bool(ladder["depth"])
+                g_cap = ladder["gradient_sigma"] if (rung and np.isfinite(ladder["gradient_sigma"])) else float(el_cfg["gradient_sigma_per_s"])
+                return float(self._env.depth_sigma(own_depth, float(level), float(rng), float(wb), float(g_cap),
+                                                   bool(rung and ladder["nonlinear"]), float(sound)))
             if ladder is not None and ladder["depth"]:
                 sig = core.live_sigma_at_range(ladder["sigma"], ladder["sigma_far"], ladder["cast_distance"], ladder["decorrelation"], float(rng))
                 g_cap = ladder["gradient_sigma"] if np.isfinite(ladder["gradient_sigma"]) else float(el_cfg["gradient_sigma_per_s"])
@@ -2978,7 +3118,7 @@ class LiveChain:
                     continue
                 level_j = float(np.arcsin(np.clip(-ej.world[2], -1.0, 1.0)))
                 image_j = float(origin[2] + ej.range * ej.world[2])
-                sig_j = float(np.hypot(ej.range * np.cos(level_j) * ej.sigma, bend(level_j, ej.range)))
+                sig_j = float(np.hypot(ej.range * np.cos(level_j) * ej.sigma, bend(level_j, ej.range, world_bearing(hits[j].bearing))))
                 hit_outside_water[j] = bool(elevation.outside_water(image_j, sig_j, water, el_cfg["surface_z"],
                                                                     el_cfg["classify_sigma"], el_cfg["water_depth_sigma_m"]))
         if hits:
@@ -3056,7 +3196,10 @@ class LiveChain:
         if self._range_map is not None and hits:
             rm_water = _positive(record.environment.water_depth)     # the override, range_mapping.water_depth_m, is the mapper's
             rm_surface = float(self._elevation["surface_z"]) if self._elevation is not None else 0.0
-            rm_on = bool(self._range_map.prepare(record, float(origin[2]) - rm_surface, float("nan") if rm_water is None else rm_water))
+            rm_wd = float("nan") if rm_water is None else rm_water
+            # D-420: with a section this ping, one table per azimuth sector through it, read along each detection's bearing.
+            rm_on = bool(self._range_map.prepare_section(record, float(origin[2]) - rm_surface, rm_wd, self._env.section, float(self._env.sigma_floor))
+                         if env_on else self._range_map.prepare(record, float(origin[2]) - rm_surface, rm_wd))
         rm_ref = subs[0] if (self._imaging is not None and subs and hits) else record   # sample_ref_rec in chain.cpp
         for i, h in enumerate(hits):
             look = np.sin(h.bearing) * axis + np.cos(h.bearing) * broadside
@@ -3066,9 +3209,10 @@ class LiveChain:
                 # curved path stands for; the table maps that time whatever path the map assumed (libs/live chain.cpp the same).
                 r_time = self._sample_range(rm_ref, h.range, h.bearing) if self._imaging is not None else float(h.range)
                 margin = float(h.snr_db) - float(cfg["min_snr_db"]) if np.isfinite(h.snr_db) else float("inf")
-                rm = self._range_map.map(float(r_time), margin)   # (range, correction, sigma, status); the leading edge's margin
+                rm = (self._range_map.map_at_bearing(float(r_time), margin, world_bearing(h.bearing)) if env_on
+                      else self._range_map.map(float(r_time), margin))   # (range, correction, sigma, status); the leading edge's margin
                 rm_shift[i] = float(rm[0]) - float(h.range) if rm[3] == "profile" else 0.0
-                rm_extra[i] = {"range_mapping": rm[3], "range_mapping_source": "record", "range_flat_m": float(r_time),
+                rm_extra[i] = {"range_mapping": rm[3], "range_mapping_source": "section" if env_on else "record", "range_flat_m": float(r_time),
                                **({"range_mapping_bed": self._range_map.bed_source} if self._range_map.bed_source else {}),
                                **({"range_mapping_depth_m": dz_[0], "range_mapping_depth_interval_m": [dz_[1], dz_[2]]}
                                   if (dz_ := list(self._range_map.depths)) else {}),
@@ -3114,12 +3258,16 @@ class LiveChain:
                     sigma_z = float(e.range * np.cos(level) * e.sigma)    # from the angle: noise, roll, attitude timing
                     folded, path = (elevation.fold_depth(image, water, el_cfg["surface_z"]) if el_cfg["fold"]
                                     else (image, "direct"))
-                    if profile is not None:
+                    if env_on:
+                        # D-420: back along the ray through the range-dependent section, along the detection's bearing.
+                        folded = el_cfg["surface_z"] + float(self._env.ray_depth(float(origin[2] - el_cfg["surface_z"]), level, float(e.range),
+                                                                                  world_bearing(h.bearing), float(sound)))
+                    elif profile is not None:
                         # Back along the ray through the profile, not the straight line.
                         folded = el_cfg["surface_z"] + elevation.ray_depth(origin[2] - el_cfg["surface_z"], level, e.range, profile[0], profile[1], water,
                                                                            method=el_cfg["ray_method"], sound_speed=sound)
                     # What the angle cannot know: the gradient along the path, and the water depth a bottom bounce is folded about.
-                    bent = bend(level, e.range)
+                    bent = bend(level, e.range, world_bearing(h.bearing))
                     fold_sigma = 2.0 * el_cfg["water_depth_sigma_m"] if path in ("bottom", "multiple") else 0.0
                     extra[i].update(depth_m=folded, depth_sigma_m=float(np.sqrt(sigma_z**2 + bent**2 + fold_sigma**2)),
                                     depth_refraction_sigma_m=bent, image_depth_m=image, path=path)
@@ -3211,12 +3359,17 @@ class LiveChain:
                     track_extra[c_.id] = {"depth_m": None}
                     continue
                 slant = float(np.hypot(np.hypot(c_.position[1] - own[0], c_.position[0] - own[1]), tr.depth - origin[2]))
-                bent = bend(float(np.arcsin(np.clip((origin[2] - tr.depth) / slant, -1.0, 1.0))), slant)
+                wb_track = float(np.arctan2(c_.position[0] - own[1], c_.position[1] - own[0]))   # D-420: the track's world bearing
+                bent = bend(float(np.arcsin(np.clip((origin[2] - tr.depth) / slant, -1.0, 1.0))), slant, wb_track)
                 folded, path = (elevation.fold_depth(tr.depth, water, el_cfg["surface_z"]) if el_cfg["fold"] else (tr.depth, "direct"))
                 fold_sigma = 2.0 * el_cfg["water_depth_sigma_m"] if path in ("bottom", "multiple") else 0.0
                 # The filter averages what differs from ping to ping; the bending of the ray does not.
                 sigma_z = float(np.sqrt(tr.depth_var + bent**2 + fold_sigma**2))
-                if profile is not None:
+                if env_on:
+                    folded = el_cfg["surface_z"] + float(self._env.ray_depth(float(origin[2] - el_cfg["surface_z"]),
+                                                                              float(np.arcsin((origin[2] - tr.depth) / slant)), float(slant),
+                                                                              wb_track, float(sound)))
+                elif profile is not None:
                     # The track's straight-line depth as an arrival angle at its range, then along the ray.
                     folded = el_cfg["surface_z"] + elevation.ray_depth(origin[2] - el_cfg["surface_z"], float(np.arcsin((origin[2] - tr.depth) / slant)),
                                                                        slant, profile[0], profile[1], water, method=el_cfg["ray_method"],
@@ -3275,6 +3428,7 @@ class LiveChain:
                                 **({"arrivals": [[a[0] + rm_shift[i_], *a[1:]] if rm_shift[i_] else list(a) for a in h.arrivals]}
                                    if h.arrivals and len(h.arrivals) > 1 else {}), **(x or {}),
                                 **(rm_extra[i_] or {}),                    # sonar-iiql: only where the record's profile was used or failed
+                                **env_extra,                               # D-420: only where a section was carried or configured
                                 # opt-in (D4; owner question 6): the bank's coarse range rate and its resolution
                                 **({"range_rate_m_s": _finite(h.range_rate), "range_rate_step_m_s": _finite(h.range_rate_step)}
                                    if (bank is not None or tone_run_) and cfg["doppler"]["report"] else {}),
@@ -3314,7 +3468,8 @@ class LiveChain:
                                      bearing_gate=float(getattr(self, "_multipath_bearing", float("nan"))),
                                      sample_range_fn=mp_sr_fn)
         if self._coverage is not None:         # hook: one member of the report line, refreshed when something changed
-            report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water) + "}"))
+            report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water,
+                                                                    self._env if env_on else None, float(np.arctan2(broadside[1], broadside[0]))) + "}"))
         if cfg.get("cuda_graph"):
             report["cuda_graph_launches"] = self.cuda_graph_launches
         if self._grating_veto is not None:

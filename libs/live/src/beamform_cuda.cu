@@ -145,8 +145,8 @@ std::uint64_t bp_profile_key(const recon::BpProfileTable* pt) {
   if (pt == nullptr || pt->n_zs <= 0 || pt->nz <= 0 || pt->nr <= 0) return 0;
   const recon::BpProfileTable& t = *pt;
   std::uint64_t h = 1469598103934665603ULL;
-  const std::int32_t ints[5] = {t.n_zs, t.nz, t.nr, t.n_knots, t.zs_exact};
-  const double steps[7] = {t.zs0, t.dzs, t.z0, t.dz, t.r0, t.dr, t.c_ref};
+  const std::int32_t ints[7] = {t.n_zs, t.nz, t.nr, t.n_knots, t.zs_exact, t.n_az, t.az_periodic};
+  const double steps[9] = {t.zs0, t.dzs, t.z0, t.dz, t.r0, t.dr, t.c_ref, t.az0, t.daz};
   fnv1a_bytes(h, ints, sizeof(ints));
   fnv1a_bytes(h, steps, sizeof(steps));
   fnv1a_bytes(h, &t.angle_margin, sizeof(t.angle_margin));
@@ -248,7 +248,7 @@ struct PlainCudaGraphCache {
                                                         std::size_t r_idx, cudaStream_t stream, bool use_stream) {
     if (pt == nullptr || pt->n_zs <= 0 || pt->nz <= 0 || pt->nr <= 0) return {nullptr, nullptr};
     const auto n_floats =
-        static_cast<std::size_t>(pt->n_zs) * static_cast<std::size_t>(pt->nz) * static_cast<std::size_t>(pt->nr);
+        recon::profile_table_values(*pt);
     if (table_id != 0) {
       for (auto it = prof_lru.begin(); it != prof_lru.end(); ++it) {
         if (it->table_id == table_id && it->n_floats == n_floats) {
@@ -356,7 +356,7 @@ std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
       const recon::BpProfileTable* pt = (*row_profiles)[r_idx];
       if (pt != nullptr && pt->n_zs > 0 && pt->nz > 0 && pt->nr > 0) {
         const auto nf =
-            static_cast<std::size_t>(pt->n_zs) * static_cast<std::size_t>(pt->nz) * static_cast<std::size_t>(pt->nr);
+            recon::profile_table_values(*pt);
         max_prof_floats = std::max(max_prof_floats, nf);
       }
     }
@@ -443,7 +443,7 @@ std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
         row_opt.profile_table.dsin = d_ds;
       } else {
         const auto nf =
-            static_cast<std::size_t>(prof->n_zs) * static_cast<std::size_t>(prof->nz) * static_cast<std::size_t>(prof->nr);
+            recon::profile_table_values(*prof);
         cuda_check(cudaMemcpy(d_local_excess, prof->excess, nf * sizeof(float), cudaMemcpyHostToDevice),
                    "upload profile excess");
         cuda_check(cudaMemcpy(d_local_dsin, prof->dsin, nf * sizeof(float), cudaMemcpyHostToDevice),

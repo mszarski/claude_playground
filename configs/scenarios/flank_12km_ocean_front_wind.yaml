@@ -28,7 +28,7 @@ environment:
   wind_speed_m_s: 5.0
   shipping: 0.5
   absorption: ainslie_mccolm
-  water_depth_known: false
+  water_depth_known: true
 propagation:
   paths: own
   max_range: 13200.0

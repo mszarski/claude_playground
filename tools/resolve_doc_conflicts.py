@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Resolve doc merge conflicts: Since lines -> highest D-number side; DECISIONS -> both sides ordered by D-number."""
-import re, sys
+import argparse
+import re
 
 def dnum(text):
     m = re.findall(r"D-(\d{3})", text)
@@ -10,7 +11,9 @@ def first_d(text):
     m = re.search(r"### D-(\d{3})", text)
     return int(m.group(1)) if m else 0
 
-for path in sys.argv[1:]:
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("paths", nargs="*", metavar="FILE", help="documentation file to resolve in place")
+for path in parser.parse_args().paths:
     src = open(path).read()
     pat = re.compile(r"<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n", re.S)
     def fix(m):

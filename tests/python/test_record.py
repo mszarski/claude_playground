@@ -77,3 +77,53 @@ def test_rx_positions_follow_pose(record):
     np.testing.assert_allclose(p0[:, 1], 0.094 * np.arange(4), atol=1e-12)
     p1 = record.rx_positions(2.0)
     np.testing.assert_allclose(p1[:, 1] - p0[:, 1], 2.0, atol=1e-12)
+
+
+def test_environment_section_round_trip_h5py_and_backward_compat(tmp_path, record):
+    rec = record.copy()
+    env = rec.environment
+    env.sound_speed = 1500.0
+    sec = env.section
+    sec.azimuth = [0.0, float(np.pi / 2.0)]
+    sec.range = [0.0, 1000.0]
+    sec.depth = [0.0, 50.0, 100.0]
+    sec.speed = [1500.0, 1495.0, 1490.0, 1480.0, 1480.0, 1481.0,
+                 1500.0, 1495.0, 1490.0, 1500.0, 1495.0, 1490.0]
+    sec.sigma = [0.5] * 12
+    sec.bathymetry = [100.0, 90.0, 100.0, 100.0]
+    sec.bottom_speed = [1650.0, 1750.0, 1650.0, 1650.0]
+    sec.bottom_density = [1.9, 2.0, 1.9, 1.9]
+    sec.bottom_attenuation = [0.8, 0.6, 0.8, 0.8]
+    sec.bundle_id = "test_bundle"
+    sec.provenance = '{"source":"test"}'
+    env.section = sec
+    rec.environment = env
+    assert gs.validate(rec).ok
+
+    path = str(tmp_path / "sec.h5")
+    with gs.RecordWriter(path) as w:
+        w.write(rec)
+    with h5py.File(path, "r") as f:
+        assert (f.attrs["schema_version_major"], f.attrs["schema_version_minor"]) == (1, 2)
+        g = f["pings/00000000/environment/section"]
+        assert g["speed"].shape == (2, 2, 3)
+        assert g["bathymetry"].shape == (2, 2)
+        assert g.attrs["bundle_id"] == "test_bundle"
+
+    back = gs.RecordReader(path).read(0)
+    assert list(back.environment.section.speed) == list(rec.environment.section.speed)
+    assert list(back.environment.section.bathymetry) == list(rec.environment.section.bathymetry)
+    assert back.environment.section.bundle_id == "test_bundle"
+
+    # Backward compatibility: a 1.1.0 file without environment/section reads cleanly with empty section.
+    p11 = str(tmp_path / "v11.h5")
+    with gs.RecordWriter(p11) as w:
+        w.write(record)
+    with h5py.File(p11, "r+") as f:
+        f.attrs["schema_version_minor"] = np.int64(1)
+        assert "section" not in f["pings/00000000/environment"]
+    r11 = gs.RecordReader(p11)
+    assert r11.info.schema_version == (1, 1, 0)
+    b11 = r11.read(0)
+    assert b11.environment.section.empty()
+    assert gs.validate_file(p11).ok

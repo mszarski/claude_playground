@@ -33,6 +33,8 @@ struct ArrayAxes {
   std::vector<Vec3d> positions;  ///< world, calibration position offsets included
 };
 ArrayAxes array_axes(const PingRecord& record);
+/// Calibrated receive centre independent of the look direction and row geometry.
+Vec3d array_origin(const PingRecord& record);
 
 /// Per-channel aperture weights: "rect", "hann" or "hamming". The window is laid across the
 /// aperture and reaches its end value half a pitch beyond the outer elements.

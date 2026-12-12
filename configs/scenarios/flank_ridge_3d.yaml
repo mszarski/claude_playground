@@ -12,7 +12,7 @@ sonar: flank_32
 fidelity: eigenray3d
 sonar_overrides:
   receive: {window: {range: [4600, 5400]}}
-environment: {base: coastal_12c_bellhop_sand, water_depth_m: 120.0, absorption: ainslie_mccolm, water_depth_known: false}
+environment: {base: coastal_12c_bellhop_sand, water_depth_m: 120.0, absorption: ainslie_mccolm, water_depth_known: true}
 bathymetry: {ridge: {depth: 120.0, height: 60.0, point: [0.0, 2500.0], azimuth_deg: 45.0, sigma: 250.0}}
 propagation:
   range_step: 25.0

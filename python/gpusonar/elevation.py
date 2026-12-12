@@ -477,6 +477,146 @@ def outside_water(z: float, sigma: float, water_depth: float | None, surface_z: 
                 and d > water_depth + n_sigma * float(np.hypot(sigma, water_depth_sigma)))
 
 
+def slice_section_2d(section, world_bearing_rad: float = 0.0, water_depth: float = 0.0, min_sigma_floor: float = 0.0):
+    """Slice an EnvironmentSection (or mapping with azimuth/range/depth/speed/bathymetry/bottom_*) along `world_bearing_rad`.
+    Returns `(Section2D, sigma_rz [R, Z], r0_speed [Z], r0_sigma [Z])` matching C++ `slice_environment_section`."""
+    from .raytrace import Section2D
+    if isinstance(section, dict):
+        az = np.asarray(section.get("azimuth", []), dtype=float).ravel()
+        rng = np.asarray(section["range"], dtype=float).ravel()
+        dep = np.asarray(section["depth"], dtype=float).ravel()
+        spd_raw = np.asarray(section["speed"], dtype=float)
+        sig_raw = np.asarray(section.get("sigma", []), dtype=float)
+        bathy_raw = np.asarray(section.get("bathymetry", []), dtype=float)
+        bs_raw = np.asarray(section.get("bottom_speed", []), dtype=float)
+        bd_raw = np.asarray(section.get("bottom_density", []), dtype=float)
+        ba_raw = np.asarray(section.get("bottom_attenuation", []), dtype=float)
+        bss_raw = np.asarray(section.get("bottom_shear_speed", []), dtype=float)
+        bsa_raw = np.asarray(section.get("bottom_shear_attenuation", []), dtype=float)
+    else:
+        az = np.asarray(section.azimuth, dtype=float).ravel()
+        rng = np.asarray(section.range, dtype=float).ravel()
+        dep = np.asarray(section.depth, dtype=float).ravel()
+        spd_raw = np.asarray(section.speed, dtype=float)
+        sig_raw = np.asarray(section.sigma, dtype=float)
+        bathy_raw = np.asarray(section.bathymetry, dtype=float)
+        bs_raw = np.asarray(section.bottom_speed, dtype=float)
+        bd_raw = np.asarray(section.bottom_density, dtype=float)
+        ba_raw = np.asarray(section.bottom_attenuation, dtype=float)
+        bss_raw = np.asarray(section.bottom_shear_speed, dtype=float)
+        bsa_raw = np.asarray(section.bottom_shear_attenuation, dtype=float)
+
+    B = max(1, int(az.size))
+    R, Z = int(rng.size), int(dep.size)
+    spd_3d = spd_raw.reshape(B, R, Z)
+    if B <= 1:
+        b0, b1, w = 0, 0, 0.0
+    else:
+        a0 = float(az[0])
+        target = a0 + ((float(world_bearing_rad) - a0) % (2.0 * np.pi))
+        if target <= float(az[-1]):
+            hi = int(np.searchsorted(az, target, side="right"))
+            b0 = max(0, hi - 1)
+            b1 = min(hi, B - 1)
+            span = float(az[b1] - az[b0])
+            w = (target - float(az[b0])) / span if span > 0.0 else 0.0
+        else:
+            wrap_hi = a0 + 2.0 * np.pi
+            gap = wrap_hi - float(az[-1])
+            step_typ = (float(az[-1]) - a0) / max(B - 1, 1)
+            if gap <= 2.5 * step_typ + 1e-6:
+                b0, b1 = B - 1, 0
+                w = (target - float(az[-1])) / gap if gap > 0.0 else 0.0
+            else:
+                b0 = b1 = 0 if (wrap_hi - target) < (target - float(az[-1])) else (B - 1)
+                w = 0.0
+
+    def blend_rz(arr3d):
+        if b0 == b1 or w == 0.0:
+            return arr3d[b0].copy()
+        return arr3d[b0] + w * (arr3d[b1] - arr3d[b0])
+
+    wd_fb = float(water_depth) if (water_depth is not None and np.isfinite(water_depth) and water_depth > 0.0) else 0.0
+
+    def blend_r(arr1d, nan_fb):
+        if arr1d.size != B * R:
+            return None
+        arr2d = arr1d.reshape(B, R)
+        v0 = np.where(np.isfinite(arr2d[b0]), arr2d[b0], nan_fb)
+        if b0 == b1 or w == 0.0:
+            return v0
+        v1 = np.where(np.isfinite(arr2d[b1]), arr2d[b1], nan_fb)
+        both = np.isfinite(v0) & np.isfinite(v1)
+        out = np.where(both, v0 + w * (v1 - v0), np.where(np.isfinite(v0), v0, v1))
+        return out
+
+    spd_2d = blend_rz(spd_3d)
+    bathy_r = blend_r(bathy_raw, wd_fb if wd_fb > 0.0 else float("nan"))
+    if sig_raw.size == B * R * Z:
+        sig_2d = np.maximum(blend_rz(sig_raw.reshape(B, R, Z)), float(min_sigma_floor))
+    else:
+        sig_2d = np.full((R, Z), float(min_sigma_floor), dtype=float)
+    sec2d = Section2D(
+        rng, dep, spd_2d, bathymetry_m=bathy_r, water_depth=wd_fb,
+        bottom_speed=blend_r(bs_raw, float("nan")),
+        bottom_density=blend_r(bd_raw, float("nan")),
+        bottom_attenuation=blend_r(ba_raw, float("nan")),
+        bottom_shear_speed=blend_r(bss_raw, float("nan")),
+        bottom_shear_attenuation=blend_r(bsa_raw, float("nan")),
+    )
+    return sec2d, sig_2d, spd_2d[0].copy(), sig_2d[0].copy()
+
+
+def profile_depth_sigma_section(receiver_depth: float, elevation: float, slant_range: float, sec, sigma,
+                                gradient_sigma: float, nonlinear: bool = False,
+                                sound_speed: float | None = None) -> float:
+    """Python reference for 2-D range-dependent `profile_depth_sigma_section` (matches C++ environment.cpp)."""
+    from .raytrace import Section2D, section_ray_depth_reference
+    if sec.is_geometry_range_independent():
+        sig0 = np.zeros(sec.depth.size, dtype=float) if sigma is None or len(sigma) == 0 else np.asarray(sigma, dtype=float).reshape(sec.range.size, sec.depth.size)[0]
+        wd = float(sec.bathymetry[0]) if sec.bathymetry is not None else sec.default_water_depth
+        return profile_depth_sigma(receiver_depth, elevation, slant_range, sec.depth, sec.speed[0], sig0,
+                                   gradient_sigma, wd or None, method="arcs", nonlinear=nonlinear, sound_speed=sound_speed)
+
+    d = list(sec.depth)
+    if float(d[0]) + 1e-9 < receiver_depth < float(d[-1]) - 1e-9 and all(abs(z - receiver_depth) > 1e-9 for z in d):
+        d.append(float(receiver_depth))
+        d.sort()
+    d_arr = np.asarray(d, dtype=float)
+    R, Z = sec.range.size, d_arr.size
+    sig_grid = None if sigma is None or len(sigma) == 0 else np.asarray(sigma, dtype=float).reshape(R, sec.depth.size)
+    mid_spd = np.zeros((R, Z), dtype=float)
+    err_spd = np.zeros((R, Z), dtype=float)
+    g_lim = abs(float(gradient_sigma))
+    for ir in range(R):
+        r = float(sec.range[ir])
+        for iz in range(Z):
+            z = float(d_arr[iz])
+            mid_spd[ir, iz] = sec.c(r, z)
+            s_val = float(np.interp(z, sec.depth, sig_grid[ir])) if sig_grid is not None else 0.0
+            e_mag = min(max(s_val, 0.0), g_lim * abs(z - receiver_depth)) if sig_grid is not None else (g_lim * abs(z - receiver_depth))
+            sign_z = 0.0 if abs(z - receiver_depth) <= 1e-12 else (-1.0 if z < receiver_depth else 1.0)
+            err_spd[ir, iz] = sign_z * e_mag
+
+    def tilted(alpha):
+        return Section2D(sec.range, d_arr, np.maximum(mid_spd + alpha * err_spd, 1.0),
+                         bathymetry_m=sec.bathymetry, water_depth=sec.default_water_depth)
+
+    eps = 0.05
+    zp = section_ray_depth_reference(receiver_depth, elevation, slant_range, tilted(eps), sound_speed=sound_speed)
+    zm = section_ray_depth_reference(receiver_depth, elevation, slant_range, tilted(-eps), sound_speed=sound_speed)
+    out = 0.5 * abs(zp - zm) / eps
+    if nonlinear:
+        z0 = section_ray_depth_reference(receiver_depth, elevation, slant_range, sec, sound_speed=sound_speed)
+        for k in range(-8, 9):
+            if k == 0:
+                continue
+            zk = section_ray_depth_reference(receiver_depth, elevation, slant_range, tilted(k / 8.0), sound_speed=sound_speed)
+            if np.isfinite(zk) and np.isfinite(z0):
+                out = max(out, abs(zk - z0))
+    return float(out)
+
+
 def ray_depth(receiver_depth: float, elevation: float, slant_range: float, ssp_depth, ssp_speed,
               water_depth: float | None = None, step: float | None = None, method: str = "steps",
               sound_speed: float | None = None) -> float:

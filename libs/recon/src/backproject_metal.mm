@@ -362,8 +362,7 @@ void backproject_metal(const BpInputs& inputs, const std::vector<Vec3d>& points,
   SharedMetalBuffer b_prof_excess, b_prof_dsin;
   if (options.profile) {
     const BpProfileTable& pt = options.profile_table;
-    const std::size_t nt = static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) *
-                           static_cast<std::size_t>(pt.nr);
+    const std::size_t nt = recon::profile_table_values(pt);
     b_prof_excess = SharedMetalBuffer::wrap_or_upload(device, pt.excess, nt * sizeof(float));
     b_prof_dsin = SharedMetalBuffer::wrap_or_upload(device, pt.dsin, nt * sizeof(float));
   } else {

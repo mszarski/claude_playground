@@ -208,6 +208,25 @@ PYBIND11_MODULE(_gpusonar, m) {
       .def_readwrite("delay", &Calibration::delay)
       .def_readwrite("position_offset", &Calibration::position_offset);
 
+  py::class_<EnvironmentSection>(m, "EnvironmentSection")
+      .def(py::init<>())
+      .def_readwrite("azimuth", &EnvironmentSection::azimuth)
+      .def_readwrite("range", &EnvironmentSection::range)
+      .def_readwrite("depth", &EnvironmentSection::depth)
+      .def_readwrite("speed", &EnvironmentSection::speed)
+      .def_readwrite("sigma", &EnvironmentSection::sigma)
+      .def_readwrite("bathymetry", &EnvironmentSection::bathymetry)
+      .def_readwrite("bottom_speed", &EnvironmentSection::bottom_speed)
+      .def_readwrite("bottom_density", &EnvironmentSection::bottom_density)
+      .def_readwrite("bottom_attenuation", &EnvironmentSection::bottom_attenuation)
+      .def_readwrite("bottom_shear_speed", &EnvironmentSection::bottom_shear_speed)
+      .def_readwrite("bottom_shear_attenuation", &EnvironmentSection::bottom_shear_attenuation)
+      .def_readwrite("bundle_id", &EnvironmentSection::bundle_id)
+      .def_readwrite("provenance", &EnvironmentSection::provenance)
+      .def("empty", &EnvironmentSection::empty)
+      .def("n_bearings", &EnvironmentSection::n_bearings)
+      .def("copy", [](const EnvironmentSection& s) { return EnvironmentSection(s); });
+
   py::class_<Environment>(m, "Environment")
       .def(py::init<>())
       .def_readwrite("sound_speed", &Environment::sound_speed)
@@ -215,7 +234,8 @@ PYBIND11_MODULE(_gpusonar, m) {
       .def_readwrite("salinity", &Environment::salinity)
       .def_readwrite("water_depth", &Environment::water_depth)
       .def_readwrite("profile_depth", &Environment::profile_depth)
-      .def_readwrite("profile_speed", &Environment::profile_speed);
+      .def_readwrite("profile_speed", &Environment::profile_speed)
+      .def_readwrite("section", &Environment::section);
 
   py::class_<Board>(m, "Board")
       .def(py::init<>())

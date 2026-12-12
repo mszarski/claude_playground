@@ -93,19 +93,30 @@ BeamMap empty_map(const PingRecord& record, const std::vector<double>& bearings)
   return m;
 }
 
+Vec3d receive_centre(const PingRecord& record, std::vector<Vec3d>* positions) {
+  const auto n = record.geometry.rx.size();
+  if (!n) throw std::invalid_argument("array_origin: needs receive elements");
+  Vec3d centre{};
+  for (std::size_t i = 0; i < n; ++i) {
+    Vec3d lever = record.geometry.rx[i].lever_arm;
+    if (i < record.calibration.position_offset.size()) lever += record.calibration.position_offset[i];
+    const Vec3d p = world_position(record.geometry.rx_pose, lever);
+    if (positions) positions->push_back(p);
+    centre += p / static_cast<double>(n);
+  }
+  return centre;
+}
+
 }  // namespace
+
+Vec3d array_origin(const PingRecord& record) { return receive_centre(record, nullptr); }
 
 ArrayAxes array_axes(const PingRecord& record) {
   const auto n = record.geometry.rx.size();
   if (n < 2) throw std::invalid_argument("array_axes: needs at least two receive elements");
   ArrayAxes f;
   f.positions.reserve(n);
-  for (std::size_t i = 0; i < n; ++i) {
-    Vec3d lever = record.geometry.rx[i].lever_arm;
-    if (i < record.calibration.position_offset.size()) lever += record.calibration.position_offset[i];
-    f.positions.push_back(world_position(record.geometry.rx_pose, lever));
-    f.origin += f.positions.back() / static_cast<double>(n);
-  }
+  f.origin = receive_centre(record, &f.positions);
   f.forward = world_direction(record.geometry.rx_pose, record.geometry.rx[0].boresight);
   Vec3d a = principal_axis(f.positions, f.origin);
   a = a - f.forward * dot(a, f.forward);
