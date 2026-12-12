@@ -186,3 +186,32 @@ Each 32-vCPU job simulated one full first ping at original resolution, retained 
 Both coarse variants kept all four reported bearings and the same match decisions at 60 and 120 m. No wind still missed both centres and wind matched one at 60 m. Against the original, the largest reported range shift was under 0.064 m and the largest sigma shift was 5.35 m. The off comparison reproduced the original detections exactly. The wider probe results argue against making either grid change the default.
 
 The first two jobs stopped before compilation when a test edit matched both range-map paths. The corrected experiment targeted the section path only. Jobs 6b1d1ee1cc12545d6565207a and 6b1d1ee1cc12545d65652079 each passed 11 preliminary tests and completed with exit code zero. No GPU or integration runs were part of this comparison.
+
+## Section fan prefix reuse
+
+Retaining the partial step at a previous output range changed subsequent arrivals. A local build with the copy at the shortened step disabled failed both new `SectionRayFan` tests. The original code and the corrected cache passed both. The tests compare a batch to independent single-range fans, with and without a bottom reflection, including a duplicate range and queries near a range knot. The live C++ suite passed 56 tests and the Metal host suite passed eight. Native Metal, CUDA, Python suites and whole-ping timing were outside this branch's checks.
+
+The standalone benchmark uses 40 synthetic sections with seed 3499, varying bed depth, zero through five allowed reflections and 10 or 20 m maximum integration steps. Both builds use the same input sequence. Timing covers construction of the 115-ray fans. Arrival queries and hexadecimal text output are outside the timer. From the checkout root on Linux with GCC and OpenMP, run the following commands to compare this branch with its parent.
+
+```bash
+set -eu
+export OMP_NUM_THREADS=1
+out=$(mktemp -d)
+git archive 17eed6a6 libs/live libs/core | tar -x -C "$out"
+for tree in "$out" .; do
+  exe="$out/after"
+  if [ "$tree" = "$out" ]; then exe="$out/before"; fi
+  g++ -std=c++20 -O3 -DNDEBUG -fopenmp -I"$tree/libs/live/include" -I"$tree/libs/core/include" \
+    tools/benchmark_section_fan.cpp "$tree/libs/live/src/raytrace.cpp" -o "$exe"
+done
+for run in before after after before; do
+  "$out/$run" > "$out/$run.out"
+  wc -l "$out/$run.out"
+  sha256sum "$out/$run.out"
+done
+cmp "$out/before.out" "$out/after.out"
+```
+
+On the shared Linux host with GCC 14.2.0 the two measurements of the original build were 14.1993 and 13.7157 CPU seconds, against 10.2271 and 7.42553 with step reuse. The ratio of mean times was 1.58. Each run emitted 64,741 rows with the same SHA-256 `539bfef24f0428b8089071c1881e2c6b089b04e81cc5be7364c5bb35d03a663a`. Floating-point and random input generation can vary across toolchains. Compare the two revisions on the same machine.
+
+An earlier two-thread prototype on the 24 original 10 m sectors above matched all 1,944 printed probe rows at 14 significant digits. Its table builds used 365.80 CPU seconds versus the earlier four-thread 480.48. This single observation used different thread counts. Neither measurement establishes an end-to-end speedup.

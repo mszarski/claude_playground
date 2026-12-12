@@ -8559,3 +8559,10 @@ Local checks included the existing FLS refusal case, the two MVDR comparisons un
 The historical three-row thermocline regression changed a static track into a multipath track when a recorded section was used. The section refines the depth and estimates the remaining uncertainty after correction, while the outside-water test still uses the uncorrected image. Use the configured gradient uncertainty for that image in both engines, for individual returns and tracks. Retain section uncertainty for corrected depth reports. This can leave more marginal images unclassified as bounces. No change to the classification threshold or paths without a section.
 
 On the first four Bellhop pings, replaying the same samples before this correction gave a final range of 2594.81 m with sections and 2589.82 m without. Both were inside the existing 40 m gate. The failure was the classification. After the change the unmodified regression passed in both engines using the pinned Bellhop build, along with the fold-depth and bounce-grouping checks. The system summary generator also refreshed seven lines of simulator references and its 80 tests passed locally.
+
+### D-420 follow-up, reuse prefixes in section fan subdivision (2026-12-12)
+
+- Extra memory per active launch pair includes up to 22 ray states with their bottom-hit histories. Reusing a state after a range query shortened the last Runge–Kutta step changed later answers in both new tests. Whole-ping performance and GPU integration remain unverified for this branch.
+- Cache one angle per bisection level within a pair. When the angle repeats at increasing range, continue from the last step a fresh ray would also take. Finish a query-specific partial step on a copy. Keep the remaining step budget across calls and retain the original depth grid, table spacing, subdivision limit and output order.
+- This is a host calculation shared by the live engines. See the section fan measurements in `docs/tasks/D420_VALIDATION.md` and the fresh-ray comparisons in `tests/cpp/test_live.cpp`. Adaptive depth selection stays separate.
+
