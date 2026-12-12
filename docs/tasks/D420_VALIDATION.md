@@ -123,3 +123,9 @@ A two-thread C++ microbenchmark used the saved 45-degree slice, 2,001 rays, 20 m
 | 20 | 20 | 14.04 | 0.064 | 2.83 |
 
 The uncertainty moved even when the nominal range barely changed. Keep the existing grid pending broader convergence evidence.
+
+## Faster crossing calculation
+
+The original 6299d6ec solver took 62.68 CPU seconds on the same 400 m band and 10 m grids. The derivative-reuse version took 45.10 s. The bracket predictor plus derivative reuse took 19.31 s, or 3.25 times faster than the original. All 81 outputs including uncertainty and mapping status agreed to 14 significant digits at fixed spacing. With both steps set to 20 m, the combined version took 6.87 s (9.12 times faster), with the 0.064 m range and 2.83 m sigma changes above. These are single trials on a shared VM, not whole-ping gains.
+
+On the 192-range fan the combined prototype took 93.05 CPU seconds versus 306.31 before either change. The 17,834 arrivals matched exactly. A separate C++ stress test (mt19937 seed 142012, 300 random sections with 10 range nodes and 17 depth nodes, sloped beds, 40 launches per section, half limited by time) matched all 12,000 endpoints against the derivative-reuse version. It checked horizontal range, depth, time, sine, validity, surface and bottom counts and grazing angles as hexadecimal floats or integers. The host build also passed the six new Python-reference cases, 54 C++ live and eight Metal host checks.

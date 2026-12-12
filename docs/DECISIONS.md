@@ -8540,3 +8540,8 @@ put to the owner before); it was reported to the owner the same day.
 - In a synthetic FLS replay with a changed section, cached depth trials recommended 5 m while a fresh calculation gave 49.9 m. The current-depth picture already refreshed. Invalidate the alternative depths too when the section or its bearing changes. The new regression failed before and passed after this change.
 - The shared C++ coverage calculation uses parallel ray fans when automatic scheduling has at least two host threads per trial depth. Explicit workers are unchanged. Local automatic and serial reports matched. Wall-time benefit on a large machine remains unverified.
 - Keep the current matching radii, beam spacing and profile grids. The study now separates the positional components of a nearest miss and gives its distance to the outline. See D420_VALIDATION.md for first-ping timing and grid sensitivity.
+
+### D-420 crossing search (2026-12-12, ours)
+
+- Coarser grids move uncertainty, so keep the original grid defaults. See D420_VALIDATION.md for timings and observed numerical differences.
+- For a transverse depth crossing, use the estimated slope to predict the interval after 21 bisections. Check both ends by Runge–Kutta evaluation and keep the same last midpoint. Retain the full 22-step search at low angle, close to the stopping tolerance or when the bracket cannot be verified. Surface and bed crossings retain their existing search.

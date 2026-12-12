@@ -1424,11 +1424,39 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
     if (f_dk < 1.0 && f_dk > 1e-7 && f_dk < f_surf && f_dk < f_bot) {
       double f_lo = 0.0, f_hi = 1.0, f = 0.5;
       double zk = z_, thk = theta_, tk = t_;
-      for (int it = 0; it < 22; ++it) {
+      // On a transverse crossing, predict which dyadic interval the
+      // original 21 halvings selected. Verify both ends with RK4. Fall
+      // back to all halvings on a tangent, ambiguous root or missed bracket.
+      constexpr int kDepthIterations = 22;
+      constexpr double kDepthTolerance = 1e-11;
+      bool bracketed = false;
+      const double direction = dk_up ? -1.0 : 1.0;
+      if (direction * theta_ > 0.01 && direction * th1 > 0.01) {
+        integrate(f_dk * h, zk, thk, tk);
+        const double slope_z = std::tan(thk);
+        if (direction * slope_z > 0.01) {
+          constexpr double bins = 1 << (kDepthIterations - 1);
+          const double guess = f_dk - (zk - z_dk) / (h * slope_z);
+          const double lo = std::floor(guess * bins) / bins;
+          const double hi = lo + 1.0 / bins;
+          if (lo >= 0. && hi <= 1.) {
+            integrate(lo * h, zk, thk, tk);
+            if (direction * (zk - z_dk) < -kDepthTolerance) {
+              integrate(hi * h, zk, thk, tk);
+              if (direction * (zk - z_dk) > kDepthTolerance) {
+                f_lo = lo;
+                f_hi = hi;
+                bracketed = true;
+              }
+            }
+          }
+        }
+      }
+      for (int it = bracketed ? kDepthIterations - 1 : 0; it < kDepthIterations; ++it) {
         f = 0.5 * (f_lo + f_hi);
         integrate(f * h, zk, thk, tk);
         const double err = zk - z_dk;
-        if (std::abs(err) < 1e-11) break;
+        if (std::abs(err) < kDepthTolerance) break;
         if (dk_up) {
           if (err < 0.0) f_hi = f; else f_lo = f;
         } else {

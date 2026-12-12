@@ -622,3 +622,22 @@ def test_section_change_refreshes_depth_candidates(fls_ping):
     updated = evaluate(reused, -25.)
     assert reused.refreshed() and original != updated
     assert updated == evaluate(picture(), -25.)
+
+
+@pytest.mark.parametrize("angle", [-.62, -.17, -.009, .009, .17, .62])
+def test_section_crossing_matches_full_bisection(angle):
+    """The accelerated crossing and near-tangent fallback agree with the Python solver."""
+    from gpusonar import core, raytrace
+
+    ranges = [0., 170., 340., 510.]
+    depths = np.arange(0., 105., 5.).tolist()
+    speed = [[1500. + 4. * np.sin(.002 * r + .1 * z) for z in depths] for r in ranges]
+    bed = [100., 83., 90., 92.]
+    section = raytrace.Section2D(ranges, depths, speed, bathymetry_m=bed)
+    ref = raytrace.section_trace(section, 23., angle, 480., max_bounces=12)
+    got = core.ray_trace_section(ranges, depths, np.ravel(speed).tolist(), bed, 0., 23., angle, 480.,
+                                 max_bounces=12)
+    assert got["ok"] and ref.ok
+    assert (got["n_surface"], got["n_bottom"]) == (ref.n_surface, ref.n_bottom)
+    np.testing.assert_allclose([got["time"], got["z"], got["s"]],
+                               [ref.time, ref.z, ref.s], rtol=0., atol=1e-11)
