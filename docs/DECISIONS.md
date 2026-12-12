@@ -8553,3 +8553,9 @@ The first integration run exposed five failing cases in four areas. The NumPy MV
 The C++ and Python section lookups need only the calibrated receive centre. Computing orientation early intercepted the FLS boresight error in C++ and triggered invalid division in Python. Compute the centre independently and leave the existing orientation check after row resolution. Environment files now use config.load_yaml so exponent literals stay numeric. The documentation conflict tool now handles help before opening files.
 
 Local checks included the existing FLS refusal case, the two MVDR comparisons under the runner's CPU feature set, the YAML reader audit, three file extensions with exponent literals, and tool help. No changes to grid spacing or integration thresholds.
+
+### D-420 straight-line image uncertainty (2026-12-12)
+
+The historical three-row thermocline regression changed a static track into a multipath track when a recorded section was used. The section refines the depth and estimates the remaining uncertainty after correction, while the outside-water test still uses the uncorrected image. Use the configured gradient uncertainty for that image in both engines, for individual returns and tracks. Retain section uncertainty for corrected depth reports. This can leave more marginal images unclassified as bounces. No change to the classification threshold or paths without a section.
+
+On the first four Bellhop pings, replaying the same samples before this correction gave a final range of 2594.81 m with sections and 2589.82 m without. Both were inside the existing 40 m gate. The failure was the classification. After the change the unmodified regression passed in both engines using the pinned Bellhop build, along with the fold-depth and bounce-grouping checks. The system summary generator also refreshed seven lines of simulator references and its 80 tests passed locally.
