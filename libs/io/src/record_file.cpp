@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -247,6 +249,38 @@ std::vector<I> quantise(const std::vector<float>& data, double scale) {
     out[i] = static_cast<I>(v);
   }
   return out;
+}
+
+template <typename I>
+void decode_in_place(hid_t ds, hid_t mem, Samples& s) {
+  static_assert(sizeof(I) <= sizeof(float));
+  // Stage the words at the end of the output. Each float ends at or before
+  // the end of its input word, so forward expansion preserves all unread bytes.
+  auto buffer = std::as_writable_bytes(std::span{s.data});
+  auto* src = buffer.last(s.data.size() * sizeof(I)).data();
+  check(H5Dread(ds, mem, H5S_ALL, H5S_ALL, H5P_DEFAULT, src), "read samples");
+  const auto scale = static_cast<float>(s.storage_scale);
+  for (std::size_t i = 0; i < s.data.size(); ++i) {
+    I word;
+    std::memcpy(&word, src + i * sizeof(I), sizeof(I));
+    s.data[i] = static_cast<float>(word) * scale;
+  }
+}
+
+bool read_native_integers(hid_t ds, Samples& s) {
+  if (s.data.empty() || (s.storage != StorageType::Int16 && s.storage != StorageType::Int32)) {
+    return false;
+  }
+  Hid disk(H5Dget_type(ds), Kind::Type, "get samples type");
+  Hid mem = sample_type(s.storage, s.is_complex());
+  // Leave byte swapping, other compound layouts and mismatched tags to HDF5.
+  if (H5Tequal(disk, mem) <= 0) return false;
+  if (s.storage == StorageType::Int16) {
+    decode_in_place<std::int16_t>(ds, mem, s);
+  } else {
+    decode_in_place<std::int32_t>(ds, mem, s);
+  }
+  return true;
 }
 
 }  // namespace
@@ -601,12 +635,13 @@ PingRecord RecordReader::read(std::int64_t index, bool load_samples) const {
         throw std::runtime_error("record: samples shape disagrees with n_channels/n_samples");
       }
       s.data.resize(s.expected_size());
-      // Always read as float32 (HDF5 converts integer storage), then rescale.
-      Hid mem = sample_type(StorageType::Float32, s.is_complex());
-      check(H5Dread(ds, mem, H5S_ALL, H5S_ALL, H5P_DEFAULT, s.data.data()), "read samples");
-      if (s.storage != StorageType::Float32 && s.storage_scale != 1.0) {
-        const auto scale = static_cast<float>(s.storage_scale);
-        for (auto& v : s.data) v *= scale;
+      if (!read_native_integers(ds, s)) {
+        Hid mem = sample_type(StorageType::Float32, s.is_complex());
+        check(H5Dread(ds, mem, H5S_ALL, H5S_ALL, H5P_DEFAULT, s.data.data()), "read samples");
+        if (s.storage != StorageType::Float32 && s.storage_scale != 1.0) {
+          const auto scale = static_cast<float>(s.storage_scale);
+          for (auto& v : s.data) v *= scale;
+        }
       }
     }
   }
