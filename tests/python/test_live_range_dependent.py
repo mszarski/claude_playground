@@ -546,3 +546,23 @@ def test_section_tables_follow_demand():
     assert lookup(-.1) == pytest.approx(lookup(2 * np.pi - .1))
     assert mapper.ready_bearings == 4
     assert mapper.table()["depths"] == mapper.depths
+
+
+def test_section_step_at_range_knots_and_depth_crossings():
+    """Retrying a shortened step must use the correct side of every range knot."""
+    from gpusonar import core, raytrace
+
+    ranges = [0., 20., 40., 60., 80.]
+    depths = [0., 5., 10., 15., 20.]
+    speed = [[1500. + (i % 2) * 6. - j * (1. + i) for j in range(5)] for i in range(5)]
+    bed = [20., 18., 16., 18., 20.]
+    section = raytrace.Section2D(ranges, depths, speed, bathymetry_m=bed)
+    for angle in (-.39, .34):
+        for end in (39.99999, 40., 40.00001, 80., 95.):
+            ref = raytrace.section_trace(section, 10., angle, end, max_bounces=8)
+            got = core.ray_trace_section(ranges, depths, np.ravel(speed).tolist(), bed,
+                                         0., 10., angle, end, max_bounces=8)
+            assert got["ok"] and ref.ok
+            assert (got["n_surface"], got["n_bottom"]) == (ref.n_surface, ref.n_bottom)
+            np.testing.assert_allclose([got["time"], got["z"], got["s"]],
+                                       [ref.time, ref.z, ref.s], rtol=0., atol=1e-11)

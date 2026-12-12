@@ -8529,3 +8529,8 @@ put to the owner before); it was reported to the owner the same day.
 - Requesting every bearing saved no work and took longer in the local trial. The largest gain was for detections clustered in a few bearings. See [measurements](tasks/D420_VALIDATION.md).
 - Both engines now defer each section table until the first lookup that needs it. Identical slices still share one table and retain separate uncertainty. Preparation owns each slice and computes the original first-bearing depth metadata without tracing. Explicit table inspection still evaluates the first bearing. A first lookup can now incur the tracing cost.
 - The existing build count tracks prepared sets. The new ready_bearings count includes duplicate bearings that share a finished table. The ray count, depth and range grids and interpolation rules are unchanged.
+
+### D-420 ray step reuse (2026-12-12, ours)
+
+- Whole-ping timing remains unverified. The local 192-range trial used 25% less CPU time with identical arrivals (D420_VALIDATION.md).
+- Reuse the first Runge–Kutta derivative within a step when bisecting to locate a boundary, depth crossing or time limit. Recheck the range interval at each evaluation and keep the original right-hand knot rule. Keep the final bisection result instead of repeating the identical step. No grid, tolerance or iteration count changes.

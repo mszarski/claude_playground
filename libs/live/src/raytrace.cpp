@@ -1028,7 +1028,7 @@ inline std::size_t lower_cell(const std::vector<double>& grid, double x) {
 }
 
 inline void eval_section_cell(const RaySection2D& sec, double r, double z, std::size_t iz,
-                              double& c_out, double& dcdr, double& dcdz) {
+                              double& c_out, double& dcdr, double& dcdz, std::size_t hint = 0) {
   const std::size_t R = sec.range.size();
   const std::size_t Z = sec.depth.size();
   const double dz_cell = sec.depth[iz + 1] - sec.depth[iz];
@@ -1042,7 +1042,7 @@ inline void eval_section_cell(const RaySection2D& sec, double r, double z, std::
     dcdz = (c1 - c0) / dz_cell;
     return;
   }
-  const std::size_t ir = lower_cell(sec.range, r);
+  const std::size_t ir = (r >= sec.range[hint] && r < sec.range[hint + 1]) ? hint : lower_cell(sec.range, r);
   const double dr_cell = sec.range[ir + 1] - sec.range[ir];
   const double wr = (r - sec.range[ir]) / dr_cell;
   const double c00 = sec.speed[ir * Z + iz];
@@ -1054,31 +1054,6 @@ inline void eval_section_cell(const RaySection2D& sec, double r, double z, std::
   c_out = std::max(c_lo + wz * (c_hi - c_lo), 1.0);
   dcdz = (c_hi - c_lo) / dz_cell;
   dcdr = ((c10 - c00) + wz * ((c11 - c01) - (c10 - c00))) / dr_cell;
-}
-
-inline void rk4_section_step(const RaySection2D& sec, std::size_t iz_cell, double r, double z, double th, double t, double h,
-                             double& z_out, double& th_out, double& t_out) {
-  auto rhs = [&](double rr, double zz, double angle, double& dz, double& dth, double& dt) {
-    double c_val = 1500.0, dcdr = 0.0, dcdz = 0.0;
-    eval_section_cell(sec, rr, zz, iz_cell, c_val, dcdr, dcdz);
-    const double ca = std::clamp(angle, -kMaxSectionTheta, kMaxSectionTheta);
-    const double cos_a = std::cos(ca);
-    const double tan_a = std::tan(ca);
-    dz = tan_a;
-    dth = (tan_a * dcdr - dcdz) / c_val;
-    dt = 1.0 / (c_val * cos_a);
-  };
-  double dz1 = 0.0, dth1 = 0.0, dt1 = 0.0;
-  double dz2 = 0.0, dth2 = 0.0, dt2 = 0.0;
-  double dz3 = 0.0, dth3 = 0.0, dt3 = 0.0;
-  double dz4 = 0.0, dth4 = 0.0, dt4 = 0.0;
-  rhs(r, z, th, dz1, dth1, dt1);
-  rhs(r + 0.5 * h, z + 0.5 * h * dz1, th + 0.5 * h * dth1, dz2, dth2, dt2);
-  rhs(r + 0.5 * h, z + 0.5 * h * dz2, th + 0.5 * h * dth2, dz3, dth3, dt3);
-  rhs(r + h, z + h * dz3, th + h * dth3, dz4, dth4, dt4);
-  z_out = z + (h / 6.0) * (dz1 + 2.0 * dz2 + 2.0 * dz3 + dz4);
-  th_out = th + (h / 6.0) * (dth1 + 2.0 * dth2 + 2.0 * dth3 + dth4);
-  t_out = t + (h / 6.0) * (dt1 + 2.0 * dt2 + 2.0 * dt3 + dt4);
 }
 
 inline double interp_1d_r(const std::vector<double>& grid, const std::vector<double>& vals, double r) {
@@ -1371,7 +1346,7 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
     if (rem < 0.25) h = rem;
 
     const std::size_t Z = sec_->depth.size();
-    std::size_t iz_dir = lower_cell(sec_->depth, z_);
+    std::size_t iz_dir = iz;
     if (iz_dir > 0 && std::abs(z_ - sec_->depth[iz_dir]) <= 1e-12) {
       if (theta_ < 0.0) {
         --iz_dir;
@@ -1385,7 +1360,35 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
     }
 
     double z1 = 0.0, th1 = 0.0, t1 = 0.0;
-    rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, h, z1, th1, t1);
+    // Every bisection below starts from this same state. Reuse the first RK4
+    // derivative and the range cell, checking for the right-hand cell at a knot.
+    const auto& sec = *sec_;
+    const auto ir_step = lower_cell(sec.range, r_);
+    auto rhs = [&](double rr, double zz, double angle, double& dz, double& dth, double& dt) {
+      double c_val = 1500.0, dcdr = 0.0, dcdz = 0.0;
+      eval_section_cell(sec, rr, zz, iz_dir, c_val, dcdr, dcdz, ir_step);
+      const double ca = std::clamp(angle, -kMaxSectionTheta, kMaxSectionTheta);
+      const double cos_a = std::cos(ca);
+      const double tan_a = std::tan(ca);
+      dz = tan_a;
+      dth = (tan_a * dcdr - dcdz) / c_val;
+      dt = 1.0 / (c_val * cos_a);
+    };
+    double dz1 = 0.0, dth1 = 0.0, dt1 = 0.0;
+    rhs(r_, z_, theta_, dz1, dth1, dt1);
+    auto integrate = [&](double h_trial, double& z_out, double& th_out, double& t_out) {
+      const double r = r_, z = z_, th = theta_, t = t_;
+      double dz2 = 0.0, dth2 = 0.0, dt2 = 0.0;
+      double dz3 = 0.0, dth3 = 0.0, dt3 = 0.0;
+      double dz4 = 0.0, dth4 = 0.0, dt4 = 0.0;
+      rhs(r + 0.5 * h_trial, z + 0.5 * h_trial * dz1, th + 0.5 * h_trial * dth1, dz2, dth2, dt2);
+      rhs(r + 0.5 * h_trial, z + 0.5 * h_trial * dz2, th + 0.5 * h_trial * dth2, dz3, dth3, dt3);
+      rhs(r + h_trial, z + h_trial * dz3, th + h_trial * dth3, dz4, dth4, dt4);
+      z_out = z + (h_trial / 6.0) * (dz1 + 2.0 * dz2 + 2.0 * dz3 + dz4);
+      th_out = th + (h_trial / 6.0) * (dth1 + 2.0 * dth2 + 2.0 * dth3 + dth4);
+      t_out = t + (h_trial / 6.0) * (dt1 + 2.0 * dt2 + 2.0 * dt3 + dt4);
+    };
+    integrate(h, z1, th1, t1);
     if (std::abs(th1) >= kMaxSectionTheta) {
       dead_ = true;
       break;
@@ -1423,7 +1426,7 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
       double zk = z_, thk = theta_, tk = t_;
       for (int it = 0; it < 22; ++it) {
         f = 0.5 * (f_lo + f_hi);
-        rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, f * h, zk, thk, tk);
+        integrate(f * h, zk, thk, tk);
         const double err = zk - z_dk;
         if (std::abs(err) < 1e-11) break;
         if (dk_up) {
@@ -1432,18 +1435,18 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
           if (err > 0.0) f_hi = f; else f_lo = f;
         }
       }
+      // The final trial already evaluated this step.
       const double hh = f * h;
-      rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, hh, zk, thk, tk);
       if (stop_at_time && tk >= t_limit) {
         double tl_lo = 0.0, tl_hi = f;
         for (int it = 0; it < 24; ++it) {
           const double tm = 0.5 * (tl_lo + tl_hi);
           double zm = 0.0, thm = 0.0, tim = 0.0;
-          rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, tm * h, zm, thm, tim);
+          integrate(tm * h, zm, thm, tim);
           if (tim > t_limit) tl_hi = tm; else tl_lo = tm;
         }
         const double fm = 0.5 * (tl_lo + tl_hi);
-        rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, fm * h, z_, theta_, t_);
+        integrate(fm * h, z_, theta_, t_);
         r_ += fm * h;
         break;
       }
@@ -1469,7 +1472,7 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
         for (int it = 0; it < 24; ++it) {
           f = 0.5 * (f_lo + f_hi);
           const double hh = f * h;
-          rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, hh, z_hit, th_hit, t_hit);
+          integrate(hh, z_hit, th_hit, t_hit);
           const double err = hit_surf ? z_hit : (z_hit - (D0 + slope * hh));
           if (std::abs(err) < 1e-11) break;
           if (hit_surf) {
@@ -1480,18 +1483,17 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
         }
       }
       const double hh = f * h;
-      rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, hh, z_hit, th_hit, t_hit);
 
       if (stop_at_time && t_hit >= t_limit) {
         double tl_lo = 0.0, tl_hi = f;
         for (int it = 0; it < 24; ++it) {
           const double tm = 0.5 * (tl_lo + tl_hi);
           double zm = 0.0, thm = 0.0, tim = 0.0;
-          rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, tm * h, zm, thm, tim);
+          integrate(tm * h, zm, thm, tim);
           if (tim > t_limit) tl_hi = tm; else tl_lo = tm;
         }
         const double fm = 0.5 * (tl_lo + tl_hi);
-        rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, fm * h, z_, theta_, t_);
+        integrate(fm * h, z_, theta_, t_);
         r_ += fm * h;
         break;
       }
@@ -1528,12 +1530,12 @@ SectionRayEnd SectionRayStepper::step_range(double r_end, double t_limit, bool s
       for (int it = 0; it < 24; ++it) {
         const double fm = 0.5 * (f_lo + f_hi);
         double zm = 0.0, thm = 0.0, tim = 0.0;
-        rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, fm * h, zm, thm, tim);
+        integrate(fm * h, zm, thm, tim);
         if (tim > t_limit) f_hi = fm; else f_lo = fm;
       }
       const double fm = 0.5 * (f_lo + f_hi);
       double z_e = 0.0, th_e = 0.0, t_e = 0.0;
-      rk4_section_step(*sec_, iz_dir, r_, z_, theta_, t_, fm * h, z_e, th_e, t_e);
+      integrate(fm * h, z_e, th_e, t_e);
       if ((theta_ < 0.0 && th_e > 0.0) || (theta_ > 0.0 && th_e < 0.0) || (theta_ != 0.0 && th_e == 0.0)) {
         ++turns_;
       }
