@@ -6,18 +6,18 @@ import pytest
 from gpusonar.sim.simulator import run_scenario
 
 
-def test_simulator_record_environment_section_opt_in_flank_and_fls():
-    # Opt-in off (default): ssp_front_static_trial_2row writes empty section.
+def test_simulator_records_available_sections_by_default():
+    # Explicit opt-out suppresses even a known front.
     rec_off = run_scenario(
         "ssp_front_static_trial_2row",
-        overrides={"pings": {"count": 1}, "propagation": {"n_beams": 401}},
+        overrides={"pings": {"count": 1}, "propagation": {"n_beams": 401}, "record": {"environment_section": False}},
     ).records[0]
     assert rec_off.environment.section.empty()
 
-    # Opt-in on: ssp_front_static_trial_2row writes range-dependent 2-D speed section.
+    # With no record block the range-dependent profile is attached.
     rec_on = run_scenario(
         "ssp_front_static_trial_2row",
-        overrides={"pings": {"count": 1}, "propagation": {"n_beams": 401}, "record": {"environment_section": True}},
+        overrides={"pings": {"count": 1}, "propagation": {"n_beams": 401}},
     ).records[0]
     sec = rec_on.environment.section
     assert not sec.empty()
@@ -33,17 +33,18 @@ def test_simulator_record_environment_section_opt_in_flank_and_fls():
     # Identical synthetic echoes when section is merely attached to the record.
     np.testing.assert_array_equal(rec_off.samples.array, rec_on.samples.array)
 
-    # FLS terraced bathymetry: bathymetry[B, R] captures terrace step; opt-in off stays empty.
+    # FLS terraced bathymetry: bathymetry[B, R] captures terrace step; explicit opt-out stays empty.
     fls_off = run_scenario(
         "fls_120k_thermocline_terrace",
-        overrides={"pings": {"count": 1}, "reverberation": []},
+        overrides={"pings": {"count": 1}, "reverberation": [], "record": {"environment_section": False}},
     ).records[0]
     assert fls_off.environment.section.empty()
 
     fls_on = run_scenario(
         "fls_120k_thermocline_terrace",
-        overrides={"pings": {"count": 1}, "reverberation": [], "record": {"environment_section": True}},
+        overrides={"pings": {"count": 1}, "reverberation": []},
     ).records[0]
+    np.testing.assert_array_equal(fls_off.samples.array, fls_on.samples.array)
     fsec = fls_on.environment.section
     assert not fsec.empty()
     assert fsec.n_bearings() >= 1
@@ -51,6 +52,26 @@ def test_simulator_record_environment_section_opt_in_flank_and_fls():
     assert float(bathy[0, 0]) == pytest.approx(60.0)
     assert np.min(bathy) == pytest.approx(46.0)
     assert float(bathy[0, -1]) == pytest.approx(52.0)
+
+
+@pytest.mark.parametrize("scene,extra", [
+    ("fls_120k_thermocline", {}),  # A local profile alone is not a range section.
+    ("fls_120k_thermocline_terrace", {"environment": {"water_depth_known": False}}),
+    ("ssp_front_static_trial_2row", {"environment": {"profile_known": False},
+                                    "propagation": {"n_beams": 401}}),
+])
+def test_no_available_section_stays_absent_on_disk(scene, extra, tmp_path):
+    import h5py
+    import gpusonar as gs
+
+    rec = run_scenario(scene, overrides={"pings": {"count": 1}, "reverberation": [], **extra}).records[0]
+    assert rec.environment.section.empty()
+    path = str(tmp_path / "no-section.h5")
+    with gs.RecordWriter(path) as writer:
+        writer.write(rec)
+    with h5py.File(path, "r") as f:
+        assert "section" not in f["pings/00000000/environment"]
+    assert gs.RecordReader(path).read(0).environment.section.empty()
 
 
 def test_simulator_record_environment_section_3d_bearing_plane():
@@ -419,3 +440,67 @@ def test_rolled_fan_keeps_out_of_water_pixels(fls_ping):
     assert table["z0"] <= pts[0, 2] <= table["z0"] + (table["excess"].shape[1] - 1) * table["dz"]
     assert prof.fallbacks(fls_ping, pts) == 1
     assert not np.any(table["excess"]) and not np.any(table["dsin"])
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["flat-surface", "wind"])
+def ocean_front_record(request, tmp_path_factory):
+    """Keep wind and site, reduce beam count and omit diffuse reverb for the handoff checks."""
+    import gpusonar as gs
+    from gpusonar.config import load_scenario_config
+
+    wind = request.param
+    tmp_path = tmp_path_factory.mktemp("front")
+    name = "flank_12km_ocean_front" + ("_wind" if wind else "")
+    cfg = load_scenario_config(name)
+    assert cfg["environment"].get("water_depth") == 400.0
+    assert (cfg["propagation"]["wind_speed"] > 0) == wind
+    sim = run_scenario(name, overrides={"pings": {"count": 1}, "reverberation": [],
+                                        "propagation": {"n_beams": 1005}})
+    rec = sim.records[0]
+    assert gs.validate(rec).ok
+    sec = rec.environment.section
+    assert sec.bundle_id == "simulator"
+    assert sec.n_bearings() == 24
+    assert sec.range[0] == 0 and sec.range[-1] >= 12800
+    assert sec.depth[0] == 0 and sec.depth[-1] >= 400
+    speed = np.asarray(sec.speed).reshape(24, len(sec.range), len(sec.depth))
+    assert np.isfinite(speed).all() and np.ptp(speed[:, -1, 0]) > 1
+    path = str(tmp_path / "front.h5")
+    with gs.RecordWriter(path) as writer:
+        writer.write(rec)
+    restored = gs.RecordReader(path).read(0)
+    for ping in (rec, rec.copy(), restored):
+        assert ping.environment.water_depth == 400
+        np.testing.assert_array_equal(ping.samples.array, rec.samples.array)
+        for key in ("range", "depth", "azimuth", "speed", "bathymetry", "sigma", "bundle_id", "provenance"):
+            np.testing.assert_array_equal(getattr(ping.environment.section, key), getattr(sec, key))
+    return restored
+
+
+def test_ocean_front_record_handoff(ocean_front_record):
+    from gpusonar import core
+
+    rec = ocean_front_record
+    state = core.LiveEnvironmentSection({})
+    assert state.update(rec, *rec.rx_positions().mean(axis=0), 12800.)
+    assert state.active
+    np.testing.assert_array_equal(state.section.speed, rec.environment.section.speed)
+
+
+@pytest.mark.parametrize("engine,backend", [("cpp", "cuda"), ("cpp", "host"), ("python", "host")])
+def test_ocean_front_record_reaches_live_engines(ocean_front_record, engine, backend):
+    import gpusonar as gs
+    from gpusonar.live import LiveChain
+
+    if backend == "cuda" and not gs.core.cuda_available():
+        pytest.skip("CUDA device required")
+    with LiveChain(dict(_deploy("flank_vehicle"), engine=engine, backend=backend)) as live:
+        detections = live.run([ocean_front_record.copy()])[0]["detections"]
+        assert live.imaging_profile
+        assert detections
+        for d in detections:
+            assert d["environment_section"] == "record"
+            assert d["environment_check"] == "consistent"
+            assert d["range_mapping_source"] == "section"
+            assert d["range_mapping_bed"] == "record"
+            assert d["range_mapping"] != "flat_no_bed"

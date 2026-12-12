@@ -329,7 +329,7 @@ def _retarded_shift(out_er, back_er, rows, q, p, vq, vp, point_accels, point_hit
 
 def _populate_record_environment_section(record: "core.PingRecord", provider, env: dict,
                                          sonar: SonarModel, scenario_time: float) -> None:
-    """Populate `record.environment.section` (schema 1.2.0) when opt-in `record.environment_section` is active."""
+    """Populate `record.environment.section` (schema 1.2.0) when range-dependent data is available."""
     base_prov = getattr(provider, "reverberation_provider", provider)
     profile_known = env.get("profile_known", True) is not False
     water_depth_known = env.get("water_depth") is not None
@@ -517,8 +517,10 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose | None", scene: Scene, *,
                   target_pose_buffers=None, self_noise: dict | None = None,
                   self_noise_rng: np.random.Generator | None = None,
                   static_scatterers: str = "points",
-                  record_environment_section: bool = False) -> "core.PingRecord":
+                  record_environment_section: bool = True) -> "core.PingRecord":
     """Simulate one transmit and return its record.
+
+    Set `record_environment_section=False` to omit the optional range section even when available.
 
     `ownship_pose_buffer` (core.PoseRingBuffer, optional; RTSIM-1): continuous maneuvering ownship trajectory buffer.
     When provided, interpolates C^1 Hermite ownship pose & acceleration at `scenario_time`, populates
@@ -1628,8 +1630,9 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed
-    if bool((cfg.get("record") or {}).get("environment_section", False)):
-        ping_kwargs["record_environment_section"] = True
+    record_cfg = cfg.get("record") or {}
+    if "environment_section" in record_cfg:
+        ping_kwargs["record_environment_section"] = bool(record_cfg["environment_section"])
     # The short-range mode (sonar.short_range, opt-in): a second kind of ping on a schedule. Its pings are made by a sonar model
     # of their own (the sweep cut short, its own window) and draw their noise from a generator of their own, so that the long
     # pings of a run with the mode are those of a run without it at the same transmit times.

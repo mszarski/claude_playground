@@ -12,6 +12,7 @@
 base: flank_trial_1000m
 name: flank_trial_1000m_realenv
 environment:
+  water_depth_known: true
   reference_depth_m: 5.0
   profile:
     depth_m: [0.0, 30.0]

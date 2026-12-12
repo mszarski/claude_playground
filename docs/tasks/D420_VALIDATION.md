@@ -1,6 +1,6 @@
 # D-420 validation on 12 December 2026
 
-The package remains open. These are synthetic, single-ping CPU checks. The first comparison uses the shipped two-row static deployment. The second uses the 120 kHz FLS deployment with reverberation removed from the simulated input in both modes. Both compare the same samples with `chain.environment.mode` set to `off` and `auto`.
+The package remains open. The initial measurements below are synthetic, single-ping CPU checks. The first comparison uses the shipped two-row static deployment. The second uses the 120 kHz FLS deployment with reverberation removed from the simulated input in both modes. Both compare the same samples with `chain.environment.mode` set to `off` and `auto`.
 
 ## Where the results got worse
 
@@ -33,5 +33,36 @@ For a wider comparison omit the scene names and use `--all-pings`. The study scr
 
 - Built pre-package revision `09b3a88` separately. With no section, all six host reports matched exactly after removing processing time. The probes used one seeded point ping for each of flank_vehicle, fls_120k and fls_330k_3d with both engines. The deployed configuration tests also compare off and auto on scene records.
 - Host CTest registered 275 tests with five device skips and zero failures. The range-map and record suites passed 23 tests. The environment tests check direct delays against the horizontal integral, guard transitions, file priority, the ladder, changing uncertainty, wrapped bearings, coverage and the tilted fan.
-- Built both changed CUDA translation units for SM 89. Tested the Metal arithmetic on the host. Native GPU execution, the full shipped-scene table, native Metal and the six-shard integration run are unconfirmed. The local build excludes Ceres motion estimation.
-- The carried-forward section switch is auto. Recording a section remains opt-in. No production default change or merge is proposed on this evidence.
+- Built both changed CUDA translation units for SM 89. Tested the Metal arithmetic on the host. These initial checks predate the A10G study below. Native Metal and the six-shard integration run remain unconfirmed. The local build excludes Ceres motion estimation.
+- The live switch remains `auto`. The simulator follow-up changes recording as described below.
+
+## A10G study on 5ffde59
+
+[Hugging Face job 6b1cce30cc12545d656437e9](https://huggingface.co/jobs/mszarski/6b1cce30cc12545d656437e9) ran the five selected pytest files on one NVIDIA A10G with CUDA 12.6. All 221 passed with three warnings and no skips. The native CUDA bearing test ran. That case alone does not establish parity for every engine and deployment. The study ran separately after pytest.
+
+The one-ping C++ host and CUDA runs agreed within 0.000002 m on the reported horizontal and absolute depth errors. The front retained 29.972 m absolute depth error in auto. The reduced terrace trial excluded reverberation and retained all three matches with the losses above.
+
+### Matching radius
+
+Each 12 km scene has two labelled ship centres per ping over four pings. Each mode had zero matches within 60 m in both scenes. The control produced 11 detections per mode and the wind case produced five per mode. A miss means no qualifying match. Counts alone do not tell us whether these detections were echoes from the ships.
+
+For a separate sensitivity check, run the following on the simulator follow-up.
+
+```bash
+PYTHONPATH=python python tools/live_section_study.py --engine cpp --backend host --all-pings \
+  --flank-diagnostic-gate-m 120 --out radius.json flank_12km_ocean_front flank_12km_ocean_front_wind
+```
+
+The diagnostic repeats one-to-one assignment at 120 m on the same reports. It leaves the primary matches, lost counts and errors unchanged. Nearest distances can share a detection and do not by themselves count as matches. On the host the control gained one match per mode, 100.07 m from the labelled centre on ping four.
+
+## Simulator follow-up
+
+At the owner's request the simulator records available sections by default. Use `record.environment_section: false` to omit them. The record schema and live reader are unchanged. The GPU job explicitly enabled recording and ran before this default changed.
+
+The new default test failed on 5ffde59 and passed with the change. The host suites passed 458 Python cases including the diagnostic tests, with one CUDA and seven Metal device skips. All eight Metal C++ host tests passed, including the one- and four-sector comparisons and shader text checks. These checks do not compile the Objective-C++ or Metal shaders with Apple's toolchain.
+
+## Depth handoff and study limits
+
+The A10G service reported a timeout after 96 minutes despite the shell exit marker. Only 19 of 24 study rows arrived. Seven scenes returned measurements (29 paired pings), six lacked Bellhop3D, and six withheld depth with no usable range section. The two FLS real-environment scenes and three SSP trials did not return full-study rows. The full terrace case with reverberation matched all nine labelled centres per mode across three pings. The worst horizontal increase was 0.104 m. This is separate from the reduced terrace trial.
+
+The original control's first ping preserved the samples and all 24 sectors across copying and HDF5. Both live engines reported `consistent` and `flat_no_bed` together. The study now lists range-mapping states and flags affected pings. The updated wind and no-wind fixtures test the 400 m depth, 24 bearings, speed variation, HDF5, in-memory copying, and the live resolver. They keep the scene's wind treatment but use one ping, 1,005 beams and no diffuse reverberation. They test data transfer, not the full scene's scientific accuracy.

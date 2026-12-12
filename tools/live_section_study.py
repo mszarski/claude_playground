@@ -38,25 +38,38 @@ def candidates():
             yield path.stem
 
 
-def score(report, record, truth, time, gate):
+def score(report, record, truth, time, gate, *, diagnostic_gate=None):
     """Use the recorded fan axes, with at most one detection per scene item."""
     origin, forward, across, _ = array_frame(record)
     det = report["detections"]
     centres = np.array([pos + time * vel for pos, vel in truth.values()])
-    matches = {}
+    labels = list(truth)
+    errors = np.empty((len(det), len(labels)))
     if det and truth:
         theta = np.radians([d["bearing_deg"] for d in det])[:, None]
         dirs = np.cos(theta) * forward + np.sin(theta) * across
         dirs = dirs[:, :2] / np.maximum(1.e-12, np.linalg.norm(dirs[:, :2], axis=1)[:, None])
         xy = origin[:2] + np.array([d["range_m"] for d in det])[:, None] * dirs
         errors = np.linalg.norm(xy[:, None, :] - centres[None, :, :2], axis=2)
-        for i, j in zip(*linear_sum_assignment(np.where(errors <= gate, errors, gate * (1 + len(det))))):
-            if errors[i, j] <= gate:
+
+    def assign(radius):
+        matches = {}
+        cost = np.where(errors <= radius, errors, radius * (1 + len(det)))
+        for i, j in zip(*linear_sum_assignment(cost)):
+            if errors[i, j] <= radius:
                 z = det[i].get("depth_m")
-                matches[list(truth)[j]] = dict(xy_m=float(errors[i, j]),
-                                               depth_m=None if z is None else abs(float(z - centres[j, 2])))
-    return dict(detections=len(det), missed=sorted(set(truth) - matches.keys()), matches=matches,
-                checks=sorted({d.get("environment_check", "none") for d in det}))
+                matches[labels[j]] = dict(xy_m=float(errors[i, j]),
+                                          depth_m=None if z is None else abs(float(z - centres[j, 2])))
+        return matches
+
+    matches = assign(gate)
+    result = dict(detections=len(det), missed=sorted(set(truth) - matches.keys()), matches=matches,
+                  range_mapping=sorted({d.get("range_mapping", "off") for d in det}),
+                  checks=sorted({d.get("environment_check", "none") for d in det}))
+    if diagnostic_gate is not None:
+        nearest = {key: float(errors[:, j].min()) if det else None for j, key in enumerate(labels)}
+        result["diagnostic"] = dict(gate_m=diagnostic_gate, matches=assign(diagnostic_gate), nearest_xy_m=nearest)
+    return result
 
 
 def compare(name, args, deploys):
@@ -68,24 +81,28 @@ def compare(name, args, deploys):
             raise ValueError(f"no deployment for {sonar}")
         deploy = "flank_vehicle"
     chain = load_yaml(ROOT / f"configs/deploy/{deploy}.yaml")["chain"]
-    overrides = {"record": {"environment_section": True}}
+    overrides = {}  # Exercise the simulator default and respect explicit opt-outs.
     if not args.all_pings:
         overrides["pings"] = {"count": 1}
     if args.no_reverb:
         overrides["reverberation"] = []
     sim = run_scenario(name, overrides=overrides)
-    if not any(not rec.environment.section.empty() for rec in sim.records):
-        return dict(scene=name, status="no section")
+    missing = [i for i, rec in enumerate(sim.records, 1) if rec.environment.section.empty()]
+    if not sim.records or missing:
+        return dict(scene=name, status="no section", missing_pings=missing, pings=len(sim.records))
     truth = scene_truth(sim.config)
     if not truth:
         raise ValueError("no labelled centres")
     gate = 60. if sonar.startswith("flank") else 10.
+    diagnostic_gate = args.flank_diagnostic_gate_m if sonar.startswith("flank") else None
     row = dict(scene=name, deployment=deploy, gate_m=gate, status="measured")
     for mode in ("off", "auto"):
         with LiveChain(dict(chain, engine=args.engine, backend=args.backend, environment={"mode": mode})) as live:
             reports = live.run([rec.copy() for rec in sim.records])
-        row[mode] = [score(rep, rec, truth, float(t), gate)
+        row[mode] = [score(rep, rec, truth, float(t), gate, diagnostic_gate=diagnostic_gate)
                      for rep, rec, t in zip(reports, sim.records, sim.times, strict=True)]
+    row["flat_no_bed_pings"] = [i for i, ping in enumerate(row["auto"], 1)
+                                if "flat_no_bed" in ping["range_mapping"]]
     diffs = [a["matches"][k]["xy_m"] - b["matches"][k]["xy_m"]
              for b, a in zip(row["off"], row["auto"]) for k in a["matches"].keys() & b["matches"].keys()]
     row["worst_xy_change_m"] = max(diffs, default=None)
@@ -100,8 +117,13 @@ def main():
     ap.add_argument("--engine", choices=["cpp", "python"], default="cpp")
     ap.add_argument("--all-pings", action="store_true")
     ap.add_argument("--no-reverb", action="store_true")
+    ap.add_argument("--flank-diagnostic-gate-m", type=float,
+                    help="Also score Flank detections at a wider radius, preserving the primary 60 m score.")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
+    radius = args.flank_diagnostic_gate_m
+    if radius is not None and (not np.isfinite(radius) or radius <= 60):
+        ap.error("--flank-diagnostic-gate-m must be finite and greater than 60")
     rows = []
     deploys = deployments()
     for name in args.scenes or candidates():

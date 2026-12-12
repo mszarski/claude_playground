@@ -52,11 +52,11 @@ Meanwhile, the simulator already supports `profiles_by_range`, `Bathymetry` (`si
 
 ---
 
-## 3. Simulator emission (opt-in)
+## 3. Simulator emission
 
-Scenario config adds opt-in `record: {environment_section: true}` (default `false`; registered in `python/gpusonar/config_keys.py`). `SonarModel.make_record(..., environment=env)` accepts optional `env["section"]`.
+The simulator records available range sections by default. Use `record: {environment_section: false}` or `simulate_ping(..., record_environment_section=False)` to omit them. A local profile alone produces no section. `SonarModel.make_record(..., environment=env)` accepts optional `env["section"]`.
 
-When `record.environment_section: true` and the scenario has any range-dependent structure (`profiles_by_range`, `ocean_3d` / `front` / `internal_waves`, non-flat `bathymetry`, or `geoacoustics_by_range`):
+When recording is enabled and the scenario has any range-dependent structure (`profiles_by_range`, `ocean_3d` / `front` / `internal_waves`, non-flat `bathymetry`, or `geoacoustics_by_range`):
 
 - If `ocean_3d` or non-isotropic 3-D `bathymetry` is active, sample $B$ azimuth sectors covering $[0, 2\pi)$ around the ping's receive reference $(x, y)$; otherwise emit $B = 1$ (`azimuth = []`).
 - Sample `speed` on `[B, R, Z]` at `scenario_time`.
