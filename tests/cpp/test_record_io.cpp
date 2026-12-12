@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "sonar/io/record_file.hpp"
 #include "sonar/io/validate.hpp"
@@ -241,6 +242,46 @@ TEST(RecordIo, RejectsMismatchedSampleBuffer) {
   a.samples.data.pop_back();
   io::RecordWriter w(f.path);
   EXPECT_THROW(w.write(a), std::runtime_error);
+}
+
+TEST(RecordIo, NativeIntegerDecodeMatchesHdf5ConversionBitForBit) {
+  for (auto kind : {SampleKind::RealPassband, SampleKind::ComplexBaseband}) {
+    for (auto storage : {StorageType::Int16, StorageType::Int32}) {
+      for (double scale : {1.0, 0.23}) {
+        TempFile f;
+        // Odd scalar counts exercise the overlap at the end of the int16 buffer.
+        PingRecord a = make_full_record(3, 17, kind);
+        a.samples.storage = storage;
+        a.samples.storage_scale = scale;
+        a.samples.data[0] = -3.0e9F;
+        a.samples.data[1] = 3.0e9F;
+        a.samples.data[2] = 16777218.0F;
+        a.samples.data[3] = 0.0F;
+        io::WriterOptions opt;
+        opt.compression_level = scale == 1.0 ? 0 : 1;
+        { io::RecordWriter(f.path, opt).write(a); }
+        const auto native = io::RecordReader(f.path).read(0);
+
+        // A different declared integer width must fall back to HDF5's float
+        // conversion from the original dataset, with the same scaling.
+        const hid_t file = H5Fopen(f.path.c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+        const hid_t ping = H5Gopen2(file, "/pings/00000000", H5P_DEFAULT);
+        const hid_t attr = H5Aopen(ping, "storage_type", H5P_DEFAULT);
+        const auto other = storage == StorageType::Int16 ? StorageType::Int32 : StorageType::Int16;
+        const auto tag = static_cast<std::int64_t>(other);
+        EXPECT_GE(H5Awrite(attr, H5T_NATIVE_INT64, &tag), 0);
+        H5Aclose(attr);
+        H5Gclose(ping);
+        H5Fclose(file);
+        const auto converted = io::RecordReader(f.path).read(0);
+        ASSERT_EQ(converted.samples.storage, other);
+        ASSERT_EQ(native.samples.data.size(), a.samples.data.size());
+        ASSERT_EQ(converted.samples.data.size(), a.samples.data.size());
+        EXPECT_EQ(std::memcmp(native.samples.data.data(), converted.samples.data.data(),
+                              a.samples.data.size() * sizeof(float)), 0);
+      }
+    }
+  }
 }
 
 TEST(RecordIo, RejectsForeignFilesAndFutureMajorVersions) {
